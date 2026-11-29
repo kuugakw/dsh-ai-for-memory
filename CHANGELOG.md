@@ -4,12 +4,13 @@
 
 ## 未发布
 
-### 类型债务：tools、local-engine 与 store 清零
+### 类型债务：tools、local-engine、store 与 session-repair 清零
 
 - **`lib/tools.js` 的隐式 any 120 → 0**：tool schema、六个工具的执行入口、source/检索/RAG 结果、promote/conflict/decision 格式化器都补了 JSDoc；动态存储与外部模型返回值用 `/ ** @type {any} */` 句柄收口，行为不变。
 - **`lib/local-engine.js` 的隐式 any 116 → 0**：进程/锁/引擎状态、启动与停止、argv 白名单、健康探测、日志与指纹都补了 JSDoc；`removeEngineLock` 的可选参数与动态子进程事件带上类型。
 - **`lib/store.js` 的隐式 any 93 → 0**：知识文档归一化、归档/快照、使用权重、冲突审计、决策/上下文存档与状态汇总补了 JSDoc；缓存与动态 JSON 结果用局部 `any` 句柄收口。
-- 全仓 `noImplicitAny` 1221 → **892**，`BUDGET` 同步下调，只降不升；`typecheck:strict` 通过，剩余大头是 `session-repair.js`（78）。`npm test` 289 项通过（5 skip）。
+- **`lib/session-repair.js` 的隐式 any 78 → 0**：Zstd 容器/序号压缩、会话日志解析、生命周期校验、消息身份修复、修复计划与写回、扫描与目标解析补了 JSDoc；`validatorCache`、扫描行与冲突报告带上显式句柄。
+- 全仓 `noImplicitAny` 1221 → **803**，`BUDGET` 同步下调，只降不升；`typecheck:strict` 通过，剩余大头是 `external.js`（62）、`rag.js`（59）、`git-sync.js`（57）。`npm test` 289 项通过（5 skip）。
 
 ### 发布校验修复（0.5.26 事后）
 
