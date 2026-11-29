@@ -29,6 +29,9 @@
 - **知识写入锁**：`remember` / `verify` / `unverify` / `forget` 的读-改-写统一走 `<knowledge>/.write.lock`，并发写不再丢 tags/evidence/确认。
 - **MCP 令牌**：生成/读取放进文件锁并用 temp+rename 原子写；rotate 写后回读校验，registry 不可写时返回 500 而不是假成功。
 - **归档与模型路径**：`archive` 的“读 dedup id → 追加”加写锁，多进程不再重复归档；`modelPath` 只接受模型文件夹内的相对路径，绝对路径/UNC 被拒绝；`.sync/config.json` 与 reveal 建目录补 0600/0700。
+- **会话修复写回窗口**：临时文件写完后、rename 前再次校验 fingerprint，冲突时删除临时文件并返回 conflict，不再静默覆盖新追加事件。
+- **生命周期清理**：插件卸载时清除 idle stop 定时器与 per-session 计数；`restoreLocalEngines` 的 promise rejection 被捕获，不再可能变成 unhandled rejection。
+- **身份字段脱敏**：快照 `name` 与知识 `doc_id` 也走 `redactSecrets`，不再从文件名/正文绕过脱敏。
 - 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
 
 ## 0.5.27（2026-11-29）
