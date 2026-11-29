@@ -176,9 +176,7 @@ export function apply(ctx, config) {
   // server on a new port while the survivor keeps its VRAM. Adoption never
   // starts or stops a model; lifecycle is an explicit user action.
   try {
-    void restoreLocalEngines({ scanProcesses: true }).catch((error) => {
-      console.error(`[ai-for-memory] 本地引擎接管失败：${errorMessage(error)}`);
-    });
+    void restoreLocalEngines({ scanProcesses: true }).catch(console.error);
   } catch (error) {
     console.error(`[ai-for-memory] 本地引擎接管失败：${errorMessage(error)}`);
   }
