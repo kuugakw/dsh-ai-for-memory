@@ -36,6 +36,57 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.5.26
 
 也可以在 DSH 的 **设置 → 插件 → 添加插件** 中直接填 npm 包名 `dsh-ai-for-memory` 安装。
 
+### 安装时报 `ERR_PNPM_UNEXPECTED_STORE`
+
+如果日志里出现：
+
+```text
+The store at C:\Users\<你>\AppData\Local\pnpm\store\v11 is not used because packages cannot be hard linked from it into this project.
+Using the store at D:\.pnpm-store\v11 instead.
+[ERR_PNPM_UNEXPECTED_STORE] Unexpected store location
+The dependencies at "D:\...\profiles\desktop\node_modules" are currently linked from the store at "C:\...\pnpm\store\v11".
+pnpm now wants to use the store at "D:\.pnpm-store\v11"
+```
+
+这不是插件包的问题，是 DSH profile 的 `node_modules` 和 pnpm store 不在同一个盘：
+
+- profile 在 `D:`，旧 store 在 `C:`，pnpm 无法跨盘硬链接，于是回退到 `D:\.pnpm-store`；
+- 但现有 `node_modules` 仍链接自 `C:` store，pnpm 拒绝在不重装的情况下换 store。
+
+在**那个 profile 目录**里任选一种修法：
+
+**A. 把 store 也放到 D:，重装一次 profile 依赖（推荐，硬链接最快）**
+
+```powershell
+cd D:\ai\dsh\home\profiles\desktop
+pnpm config set store-dir D:\.pnpm-store --location project
+pnpm install
+```
+
+然后重试 `dsh plugin --profile desktop add dsh-ai-for-memory@0.5.26`。`pnpm install` 会把现有依赖重新链接到 D: store；不需要删 `pnpm-lock.yaml`。
+
+**B. 保留 C: store，允许跨盘复制**
+
+```powershell
+pnpm config set store-dir C:\Users\<你>\AppData\Local\pnpm\store\v11 --global
+pnpm config set package-import-method copy --global
+```
+
+然后重试安装。复制比硬链接慢、占双份空间，但不用重装整个 profile。
+
+**C. 只修这个 profile、不改全局**
+
+在 `D:\ai\dsh\home\profiles\desktop\.npmrc` 写入：
+
+```ini
+store-dir=D:\.pnpm-store
+package-import-method=copy
+```
+
+再执行 `pnpm install` / 重试安装。
+
+修完后用 `dsh plugin --profile desktop list` 确认插件已加载；如果 profile 目录不是 `D:\ai\dsh\home`，把路径换成你的实际 `DSH_HOME`。不要为了绕过这个错误直接删 `node_modules` 之外的文件；真正的修法是让 store 和 profile 同盘，或显式允许跨盘复制。
+
 **从插件索引安装**（DSH 实验特性）：在 **插件 → 实验性插件** 里开启 **Custom plugin indexes**，进入 **发现 → 添加索引源**，填入：
 
 ```text

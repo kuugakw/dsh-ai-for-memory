@@ -10,6 +10,10 @@
 
 确认 bundle 已安装，并重新加载插件；检查面板是否被 DSH 的布局设置隐藏。
 
+**安装插件时报 `ERR_PNPM_UNEXPECTED_STORE`？**
+
+DSH profile 的 `node_modules` 和 pnpm store 不在同一个盘：pnpm 无法跨盘硬链接，回退到另一个 store 后又发现现有依赖链接自旧 store。按 [安装文档的 pnpm store 一节](installation.md#安装时报-err_pnpm_unexpected_store) 处理：把 store 设到 profile 所在盘并 `pnpm install`，或设置 `package-import-method=copy` 允许复制。不是插件包损坏。
+
 **RAG 打不开？**
 
 RAG 需要同时配置 Embedding 模型和 Rerank 模型。只有其中一个时，保存挂载会被拒绝。
