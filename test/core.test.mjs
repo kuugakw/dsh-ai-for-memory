@@ -4389,7 +4389,7 @@ test('cancelling a starting engine reports cancellation, not a crash', async (t)
     const modelDir = path.join(models, 'Embedding', 'slow');
     fs.mkdirSync(modelDir, { recursive: true });
     fs.writeFileSync(path.join(modelDir, 'slow.gguf'), '');
-    const binary = path.join(modelDir, 'slow-engine.sh');
+    const binary = path.join(root, 'llama-server-slow.sh');
     fs.writeFileSync(binary, '#!/bin/sh\nexec sleep 5\n');
     fs.chmodSync(binary, 0o755);
     fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({
@@ -4432,7 +4432,7 @@ test('concurrent dynamic-port starts spawn only one llama-server', async (t) => 
     fs.mkdirSync(modelDir, { recursive: true });
     fs.writeFileSync(path.join(modelDir, 'concurrent.gguf'), '');
     const spawnLog = path.join(modelDir, 'spawns.txt');
-    const binary = path.join(modelDir, 'slow-engine.sh');
+    const binary = path.join(root, 'llama-server-slow.sh');
     // Dynamic port (no port in model.json) is the window: startLocalEngine
     // awaits freePort() before it can create an engines entry.
     fs.writeFileSync(binary, `#!/bin/sh\necho $$ >> "${spawnLog}"\nexec sleep 5\n`);
