@@ -73,7 +73,7 @@ Rerank 示例：
 
 - `Embedding` 和 `Rerank` 是插件当前使用的两类；
 - `engine` 目前支持 `llama.cpp`；有 `.gguf` 时默认即为它；
-- `binary` 可指定 `llama-server`，省略时用 `DSH_LLAMA_SERVER` / `LLAMA_SERVER` 环境变量，再退回 PATH；
+- `binary` 可指定 PATH 上的 `llama-server`，或模型目录之外的绝对路径；文件名必须以 `llama-server` 开头，且不接受模型包自带的可执行文件（防止下载模型包变成代码执行）；省略时用 `DSH_LLAMA_SERVER` / `LLAMA_SERVER` 环境变量，再退回 PATH；
 - `modelPath` 相对于模型文件夹；省略时自动找文件夹里的 `.gguf`；面板「llama.cpp → 高级设置」可直接改，不用手写 `model.json`；
 - `pooling` 用于 Embedding，BGE-M3 建议 `cls`；`ctxSize` 默认 2048（可调，面板每个本地模型旁有 `ctx-size` 输入框；embedding 实际输入很短，过大的 ctx 会白占常驻 KV cache）；`port` 省略时自动选空闲端口；端口被抢占（`EADDRINUSE`）时自动换端口重试最多 3 次，显式 `port` 不重试；
 - 面板里点「启动引擎并填入」会启动 `llama-server`，再填入地址和模型名，仍需点「保存设置」；

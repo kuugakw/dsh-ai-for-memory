@@ -4307,9 +4307,13 @@ test('a failed llama-server start reports its stderr and exact command', async (
     fs.mkdirSync(modelDir, { recursive: true });
     fs.writeFileSync(path.join(modelDir, 'fake.gguf'), '');
     // The test executable deliberately does not understand llama-server's
-    // -m/--host flags, so it exits quickly with a real stderr diagnostic.
+    // -m/--host flags, so it exits quickly with a real stderr diagnostic. It is
+    // copied outside the model folder and named llama-server so the binary guard
+    // accepts it without allowing a downloaded pack to ship its own executable.
+    const fakeServer = path.join(root, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
+    fs.copyFileSync(process.execPath, fakeServer);
     fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({
-      binary: process.execPath,
+      binary: fakeServer,
       startupTimeoutMs: 1500,
     }));
 

@@ -24,6 +24,7 @@
 - **自检读对 schema.json**：安全体检改用 `schemaFilePath/readSchemaVersion`，能区分缺失、损坏、版本不一致；不再永远报绿。
 - **多类型导出**：`dest` 是单个文件且 `types` 多于一个时直接拒绝，不再后写覆盖前写。
 - **请求语义**：`readJson` 区分 415/413/400；`/snapshot/compare` 补 POST 方法校验。
+- **本地引擎身份**：`binary` 必须是 `llama-server` 命令名或模型目录外的绝对路径，模型包自带可执行文件会被拒绝；启动后除 `/health` 外还校验 pid 与 `/props` 模型身份，避免把记忆文本发给占用配置端口的其他服务。
 - 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
 
 ## 0.5.27（2026-11-29）
