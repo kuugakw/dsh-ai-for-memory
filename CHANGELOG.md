@@ -9,6 +9,17 @@
 - 0.5.27 的 `npm publish` 成功，但紧接着的 `verify-release.mjs` 在 registry 尚未暴露 attestation 时失败，导致 Release 步骤被跳过；本地等待后再验已通过。
 - publish workflow 的校验步骤改为最多重试 6 次、每次间隔 10 秒；market 仍会在 publish 中止后补建缺失的 Release 并部署索引。0.5.27 的 Release 与 Pages 已由重跑的 market 补齐。
 
+## 未发布
+
+### 安全审计修复
+
+- **`POST /api/config` 不再回显密钥**：保存配置后只返回非敏感字段，`externalApiKey` / `externalEmbedApiKey` / `externalRerankApiKey` / `mcpToken` 不再经过 HTTP 响应；补了 canary 回归测试。
+- **incidents 不能绕过确认闸门**：`category: "incidents"` 只有“新建事故”才跳过冲突确认；用同一 doc_id 改写已有已确认事实时恢复 `needs_confirm`，不会继承旧的 verified 状态。
+- **脱敏修复**：`DB_PASSWORD="…"` / `MYSQL_PASSWORD='…'` 这类带引号的 env 写法现在会命中；`redactDeep` 去掉 10 层截断并加 WeakMap 循环保护；长无分隔字母数字串的 key 规则改为有界匹配，200 KB 输入约 70 ms（原 112 s）。
+- **链接防线扩展到追加/迁移/导出**：`appendJsonLine` 拒绝符号链接/硬链接目标；迁移备份拒绝把链接指向的外部文件复制进 `backups/`；导出目录本身为链接时直接拒绝，嵌套目标的 realpath 必须仍在 `exports/` 内。
+- **SQL 派生表 DoS**：`FROM` 中的 `VALUES (...)` 或含 `UNION ALL` 的 `SELECT` 派生表被拒绝；CTE 派生表保持可用（500 字节的 `VALUES` 交叉积原本可阻塞宿主十几秒）。
+- 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
+
 ## 0.5.27（2026-11-29）
 
 ### 类型：全仓 strict 清零并开启

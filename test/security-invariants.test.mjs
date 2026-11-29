@@ -401,8 +401,23 @@ test('panel config save covers root, directory, URL, RAG and editor branches', a
     externalRerankApiKey: '-',
   });
   assert.equal(ok.statusCode, 200);
-  assert.equal(JSON.parse(ok.body).saved.autoEveryRounds, 3);
-  assert.equal(JSON.parse(ok.body).saved.mcpToken, '');
+  const saved = JSON.parse(ok.body).saved;
+  assert.equal(saved.autoEveryRounds, 3);
+  assert.equal(Object.hasOwn(saved, 'mcpToken'), false);
+  assert.equal(Object.hasOwn(saved, 'externalApiKey'), false);
+  assert.equal(Object.hasOwn(saved, 'externalEmbedApiKey'), false);
+  assert.equal(Object.hasOwn(saved, 'externalRerankApiKey'), false);
+
+  const secretBase = base();
+  secretBase.config = normalizeConfig({
+    externalApiKey: 'sk-CANARY-PRIMARY-1234567890',
+    externalEmbedApiKey: 'sk-CANARY-EMBED-abcdef',
+    externalRerankApiKey: 'sk-CANARY-RERANK-zzzz',
+    mcpToken: 'CANARY-MCP-TOKEN-777',
+  });
+  const leaked = await save(secretBase, { autoEveryRounds: 4 });
+  assert.equal(leaked.statusCode, 200);
+  assert.equal(leaked.body.includes('CANARY'), false, 'config save must not echo stored secrets');
 });
 
 test('panel read routes answer for a fixed root and reject unregistered roots', async () => {
