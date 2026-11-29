@@ -18,6 +18,12 @@
 - **脱敏修复**：`DB_PASSWORD="…"` / `MYSQL_PASSWORD='…'` 这类带引号的 env 写法现在会命中；`redactDeep` 去掉 10 层截断并加 WeakMap 循环保护；长无分隔字母数字串的 key 规则改为有界匹配，200 KB 输入约 70 ms（原 112 s）。
 - **链接防线扩展到追加/迁移/导出**：`appendJsonLine` 拒绝符号链接/硬链接目标；迁移备份拒绝把链接指向的外部文件复制进 `backups/`；导出目录本身为链接时直接拒绝，嵌套目标的 realpath 必须仍在 `exports/` 内。
 - **SQL 派生表 DoS**：`FROM` 中的 `VALUES (...)` 或含 `UNION ALL` 的 `SELECT` 派生表被拒绝；CTE 派生表保持可用（500 字节的 `VALUES` 交叉积原本可阻塞宿主十几秒）。
+- **RAG 不再返回已删除/旧正文**：索引分片只是缓存，候选统一回查 `store.documents()`；`forget` 后的文档不再从语义通道返回，确认更新后使用新正文/verified 状态。
+- **快照并发与状态读竞态**：快照 id 增加随机后缀，同秒同名不再互相覆盖；`listSnapshots/loadSnapshot` 跳过并发删除的文件，不再抛 ENOENT。
+- **迁移锁等待放宽**：迁移锁改为 120 s 等待 / 300 s stale，10k 级首次升级时第二个进程不再 5 s 就失败。
+- **自检读对 schema.json**：安全体检改用 `schemaFilePath/readSchemaVersion`，能区分缺失、损坏、版本不一致；不再永远报绿。
+- **多类型导出**：`dest` 是单个文件且 `types` 多于一个时直接拒绝，不再后写覆盖前写。
+- **请求语义**：`readJson` 区分 415/413/400；`/snapshot/compare` 补 POST 方法校验。
 - 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
 
 ## 0.5.27（2026-11-29）

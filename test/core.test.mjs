@@ -5761,9 +5761,10 @@ test('concurrent RAG builds serialize and a stale writer lock is ignored', async
   const candidates = ragCandidates(store, [1, 1, 1, 1, 1, 1], { topK: 10 });
   assert.equal(candidates.ok, true);
   assert.equal(candidates.candidates.length, 6);
-  // Cached text/category in shards means the search path does not need this.
+  // The shard is only a cache: a document missing from the live store (forgotten
+  // or never present) must not be returned from the index.
   const textOnly = { root, documents: () => [] };
-  assert.equal(ragCandidates(textOnly, [1, 1, 1, 1, 1, 1], { topK: 10 }).candidates.length, 6);
+  assert.equal(ragCandidates(textOnly, [1, 1, 1, 1, 1, 1], { topK: 10 }).candidates.length, 0);
 });
 
 test('knowledge backend config accepts json / sqlite and rejects unknown values', () => {
