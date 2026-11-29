@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.5.27-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.5.27-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.5.28-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.5.28-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.5.27 是类型严格版。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、六个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把全仓 803 个隐式 any 与 85 个 strictNullChecks 错误清零，`tsconfig` 开启完整 `strict`，并保留零预算类型守卫；同时补上 tarball 发布缺少 registry `gitHead` 时的 provenance 校验与 Release 自动补建。行为不变，只是以后漏类型会直接让 CI 失败。
+> **0.5.28 是安全加固版。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、六个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版修复审计发现的安全与并发问题：配置不再回显密钥、incidents 不能绕过确认、脱敏 ReDoS 与深层泄漏、SQL 派生表 DoS、链接写穿、RAG 删除后仍返回旧正文、引擎 `binary` 任意执行、知识并发写丢确认、MCP token 非原子写等。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.5.27）。插件索引这类新渠道从当前版本（0.5.27）起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.5.28）。插件索引这类新渠道从当前版本（0.5.28）起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -127,7 +127,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.5.27
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.5.28
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -210,10 +210,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.5.27**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.5.28**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新：
 
+- **0.5.28**：安全加固版——配置不会回显 API Key/MCP token；incidents 不能绕过确认；脱敏修复带引号 env、深层截断和 ReDoS；SQL 派生表 DoS；追加/迁移/导出拒绝链接写穿；RAG 不再返回已删除/旧正文；引擎 binary 限制为 llama-server 且模型包不能自带可执行文件；知识并发写锁、归档锁、MCP token 原子写；
 - **0.5.27**：类型严格版——全仓 803 个隐式 any + 85 个 strictNullChecks 错误清零，`tsconfig` 开启完整 `strict`，零预算守卫只降不升；修复 tarball 发布缺少 `gitHead` 时的 provenance 校验，market 会自动补建缺失的 GitHub Release；行为不变；
 - **0.5.26**：边界与可验证性版——Windows junction/硬链接路径防线、引擎 argv 白名单、`GET /api/state` 只读、发布 tarball 的 GitHub artifact attestation + npm provenance 自动校验、面板 API 覆盖 67.36%、`api.js` 隐式 any 清零、10k/30k 规模曲线与 [剩余风险](docs/residual-risks.md)；
 - **0.5.25**：检索与配置结构版——新增 [记忆召回基准](docs/recall-benchmark.md)（41 条记忆 / 20 条查询，exact、paraphrase、trap、provenance 四类，对比 BM25/vector/hybrid；hybrid R@5 95%、MRR 0.771，未确认说法 top-3 0%）；配置保存入口收敛为 `validateConfig()` 一处判断，非法值统一 400 且不落盘，删除约 400 行重复校验；

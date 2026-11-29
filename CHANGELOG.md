@@ -2,14 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 0.5.28（2026-11-29）
 
 ### 发布校验等待 provenance 传播
 
 - 0.5.27 的 `npm publish` 成功，但紧接着的 `verify-release.mjs` 在 registry 尚未暴露 attestation 时失败，导致 Release 步骤被跳过；本地等待后再验已通过。
 - publish workflow 的校验步骤改为最多重试 6 次、每次间隔 10 秒；market 仍会在 publish 中止后补建缺失的 Release 并部署索引。0.5.27 的 Release 与 Pages 已由重跑的 market 补齐。
-
-## 未发布
 
 ### 安全审计修复
 
