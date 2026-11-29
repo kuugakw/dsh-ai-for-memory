@@ -4,6 +4,11 @@
 
 ## 未发布
 
+### 类型债务：tools 清零
+
+- **`lib/tools.js` 的隐式 any 120 → 0**：tool schema、六个工具的执行入口、source/检索/RAG 结果、promote/conflict/decision 格式化器都补了 JSDoc；动态存储与外部模型返回值用 `/ ** @type {any} */` 句柄收口，行为不变。全仓 `noImplicitAny` 1221 → **1101**，`BUDGET` 同步下调，只降不升。
+- **`typecheck:strict` 通过**：剩余大头变成 `local-engine.js`（116）、`store.js`（93）、`session-repair.js`（78）；`npm test` 289 项通过（5 skip）。
+
 ### 发布校验修复（0.5.26 事后）
 
 - **tarball 发布没有 registry `gitHead`**：`npm publish <tgz>` 成功后 registry 的 `gitHead` 为空，`verify-release.mjs` 在 0.5.26 发布后误判失败，导致 publish workflow 的 Release 步骤被跳过。现在验证脚本从 SLSA provenance 读取 `gitCommit`，并用 provenance subject sha512 与 registry integrity 对比；0.5.26 验证通过（commit `351169b`、digest 一致）。
