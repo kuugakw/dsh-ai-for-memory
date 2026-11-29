@@ -25,6 +25,9 @@
 - **多类型导出**：`dest` 是单个文件且 `types` 多于一个时直接拒绝，不再后写覆盖前写。
 - **请求语义**：`readJson` 区分 415/413/400；`/snapshot/compare` 补 POST 方法校验。
 - **本地引擎身份**：`binary` 必须是 `llama-server` 命令名或模型目录外的绝对路径，模型包自带可执行文件会被拒绝；启动后除 `/health` 外还校验 pid 与 `/props` 模型身份，避免把记忆文本发给占用配置端口的其他服务。
+- **进程锁与停止**：锁文件名加入 `ENGINE_OWNER`（读旧名兼容），两个 profile 共用 models 目录不再互相覆盖；停止裸 PID 只有在命令行匹配，或锁明确记录 `llama-server` 且健康探测仍匹配时才执行；子进程已退出时不再发 SIGKILL。
+- **知识写入锁**：`remember` / `verify` / `unverify` / `forget` 的读-改-写统一走 `<knowledge>/.write.lock`，并发写不再丢 tags/evidence/确认。
+- **MCP 令牌**：生成/读取放进文件锁并用 temp+rename 原子写；rotate 写后回读校验，registry 不可写时返回 500 而不是假成功。
 - 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
 
 ## 0.5.27（2026-11-29）
