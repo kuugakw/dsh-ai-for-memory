@@ -48,10 +48,8 @@ jobs:
         with:
           node-version: 22
 
-      # The publish workflow creates the release after npm publish. If that
-      # step was skipped (e.g. a verification failure after a successful
-      # publish), the index job can still finish the release instead of leaving
-      # a published npm version with no GitHub Release.
+      # A fresh index run also repairs a release whose publish job stopped after
+      # npm publish (the publish verification retries registry propagation now).
       - name: Ensure the GitHub release exists
         env:
           GH_TOKEN: ${{ github.token }}

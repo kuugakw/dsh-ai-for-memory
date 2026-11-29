@@ -62,7 +62,15 @@ jobs:
         run: npm publish ./dsh-ai-for-memory-*.tgz --provenance --access public
 
       - name: Verify published provenance and commit
-        run: node scripts/verify-release.mjs "$(node -p "require('./package.json').version")"
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if node scripts/verify-release.mjs "$(node -p "require('./package.json').version")"; then
+              exit 0
+            fi
+            echo "registry/provenance not visible yet (attempt ${attempt}/6); waiting 10s..."
+            sleep 10
+          done
+          exit 1
 
       - name: Verify the tarball attestation
         env:
