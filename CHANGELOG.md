@@ -4,12 +4,12 @@
 
 ## 未发布
 
-### 类型：全仓 noImplicitAny 清零并开启
+### 类型：全仓 strict 清零并开启
 
-- **803 → 0**：`lib/` 与 `index.js` 的全部隐式 any 已清零，覆盖 `tools.js`（120）、`local-engine.js`（116）、`store.js`（93）、`session-repair.js`（78）、`context-management.js`（68）、`retrieval.js`（65）、`external.js`（62）、`rag.js`（59）、`git-sync.js`（57）、`knowledge-query.js`（52）等 30 个文件。
-- 只补 JSDoc 参数/返回类型、局部 `/** @type {any} */`/`/** @type {any[]} */` 句柄和动态 JSON 类型，不改运行时逻辑；外部模型、存储、会话修复、引擎生命周期等动态边界保持原行为。
-- `tsconfig.json` 的 `noImplicitAny` 改为 **true**，`npm run typecheck` 直接强制；`scripts/check-implicit-any.mjs` 预算降为 **0**，只允许保持，不允许回涨。
-- 验证：`npm test` 289 通过（5 skip），`coverage` 全局行 88.91%、函数 89.59%、分支 70.53%，按文件地板达标；`npm run check` 通过。
+- **803 个隐式 any + 85 个 strictNullChecks 错误 → 0**：`lib/` 与 `index.js` 的全部类型错误已清零，覆盖 `tools.js`（120）、`local-engine.js`（116）、`store.js`（93）、`session-repair.js`（78）、`context-management.js`（68）、`retrieval.js`（65）、`external.js`（62）、`rag.js`（59）、`git-sync.js`（57）、`knowledge-query.js`（52）等 30 多个文件。
+- 只补 JSDoc 参数/返回类型、局部 `/** @type {any} */`/`/** @type {any[]} */` 句柄、可选值默认与动态 JSON 类型，不改运行时逻辑；外部模型、存储、会话修复、引擎生命周期等动态边界保持原行为。
+- `tsconfig.json` 改为 **`strict: true`**，`noImplicitAny`、`strictNullChecks` 等全部严格项由 `npm run typecheck` 直接强制；`scripts/check-implicit-any.mjs` 预算降为 **0**，只允许保持，不允许回涨。
+- 验证：`npm test` 289 通过（5 skip），`coverage` 全局行 88.89%、函数 89.59%、分支 70.53%，按文件地板达标；`npm run lint` 与 `npm run check` 通过。
 
 ### 发布校验修复（0.5.26 事后）
 
