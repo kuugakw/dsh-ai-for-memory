@@ -2,10 +2,9 @@
 /**
  * noImplicitAny debt ratchet.
  *
- * `tsconfig.json` still has `noImplicitAny: false`: turning it on today produces
- * ~1.3k errors, mostly implicit `any` callback parameters. This script counts
- * those errors and fails only when the count grows. Reduce the budget as
- * modules are annotated; never raise it to make a change pass.
+ * `tsconfig.json` enables `noImplicitAny`; this script is the independent
+ * zero-budget guard for the same flag. It fails when any implicit any appears.
+ * Reduce the budget as modules are annotated; never raise it to make a change pass.
  *
  *   npm run typecheck:strict
  */
@@ -14,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BUDGET = 803;
+const BUDGET = 0;
 
 const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
 const result = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.json', '--noImplicitAny'], {

@@ -50,6 +50,10 @@ import { createTools, toRegistrableTool } from './lib/tools.js';
 import { installContextManagement } from './lib/context-management.js';
 export { installContextManagement, planPrefixReset } from './lib/context-management.js';
 
+/**
+ * @param {any} ctx
+ * @param {any} config
+ */
 export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
   let workingDirectory;
@@ -59,6 +63,7 @@ export function apply(ctx, config) {
     workingDirectory = undefined;
   }
   const registryDir = defaultRegistryDir();
+  /** @param {string} serviceName */
   const getService = (serviceName) => {
     try {
       return typeof ctx?.get === 'function' ? ctx.get(serviceName) : undefined;
@@ -98,6 +103,10 @@ export function apply(ctx, config) {
    * Run one existing memory tool for an MCP caller. The caller supplies a
    * registered root; the synthetic session is only a carrier for the root and
    * never a real DSH conversation.
+   *
+   * @param {string} toolName
+   * @param {any} args
+   * @param {any} [target]
    */
   const runMcpTool = async (toolName, args, target = {}) => {
     if (typeof toolName !== 'string' || toolName === '') throw new Error('缺少工具名');
@@ -122,13 +131,16 @@ export function apply(ctx, config) {
         header: { cwd: workspace },
       };
     let injected = null;
+    /**
+     * @type {{agent: {session: any, whenIdle: any, inject: (payload: any) => Promise<void>}}}
+     */
     const exec = {
       agent: {
         session: liveSession,
         whenIdle: typeof liveAgent?.whenIdle === 'function' ? liveAgent.whenIdle.bind(liveAgent) : undefined,
         inject: async (payload) => {
           const text = Array.isArray(payload?.content)
-            ? payload.content.map((item) => item?.text ?? '').filter(Boolean).join('\n')
+            ? (/** @type {any[]} */ (payload.content)).map((item) => item?.text ?? '').filter(Boolean).join('\n')
             : '';
           if (text !== '') injected = text;
           if (liveAgent && typeof liveAgent.inject === 'function') await liveAgent.inject(payload);
