@@ -32,6 +32,9 @@
 - **会话修复写回窗口**：临时文件写完后、rename 前再次校验 fingerprint，冲突时删除临时文件并返回 conflict，不再静默覆盖新追加事件。
 - **生命周期清理**：插件卸载时清除 idle stop 定时器与 per-session 计数；`restoreLocalEngines` 的 promise rejection 被捕获，不再可能变成 unhandled rejection。
 - **身份字段脱敏**：快照 `name` 与知识 `doc_id` 也走 `redactSecrets`，不再从文件名/正文绕过脱敏。
+- **启动/停止竞态**：`freePort()` 窗口内的 stop 会记录取消标记，启动在 spawn 前检查并返回 cancelled，不再静默忽略停止请求。
+- **审计标签**：shell 分类支持 `bash -lc` / `sh -ec` 组合短选项，`node -e` / `python -c` 等内联解释器标为 high（只影响决策审计标签）。
+- **备份与权限**：迁移备份目录加随机后缀，同毫秒重试不再覆盖回滚点；registry、锁目录、SQLite 目录、session-doctor 写目录统一 0700。
 - 新增 `test/audit-regressions.test.mjs`（5 条回归）；`npm test` 299 项通过（5 skip）。
 
 ## 0.5.27（2026-11-29）
