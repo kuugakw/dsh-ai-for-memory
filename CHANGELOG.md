@@ -4,10 +4,11 @@
 
 ## 未发布
 
-### 类型债务：tools 清零
+### 类型债务：tools 与 local-engine 清零
 
-- **`lib/tools.js` 的隐式 any 120 → 0**：tool schema、六个工具的执行入口、source/检索/RAG 结果、promote/conflict/decision 格式化器都补了 JSDoc；动态存储与外部模型返回值用 `/ ** @type {any} */` 句柄收口，行为不变。全仓 `noImplicitAny` 1221 → **1101**，`BUDGET` 同步下调，只降不升。
-- **`typecheck:strict` 通过**：剩余大头变成 `local-engine.js`（116）、`store.js`（93）、`session-repair.js`（78）；`npm test` 289 项通过（5 skip）。
+- **`lib/tools.js` 的隐式 any 120 → 0**：tool schema、六个工具的执行入口、source/检索/RAG 结果、promote/conflict/decision 格式化器都补了 JSDoc；动态存储与外部模型返回值用 `/ ** @type {any} */` 句柄收口，行为不变。
+- **`lib/local-engine.js` 的隐式 any 116 → 0**：进程/锁/引擎状态、启动与停止、argv 白名单、健康探测、日志与指纹都补了 JSDoc；`removeEngineLock` 的可选参数与动态子进程事件带上类型。
+- 全仓 `noImplicitAny` 1221 → **985**，`BUDGET` 同步下调，只降不升；`typecheck:strict` 通过，剩余大头是 `store.js`（93）、`session-repair.js`（78）。`npm test` 289 项通过（5 skip）。
 
 ### 发布校验修复（0.5.26 事后）
 
