@@ -31,7 +31,10 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Run after a failed publish too: npm publish may have succeeded before the
+    # registry propagation check failed. The npm packument wait below refuses
+    # to deploy an index for a version npm does not actually serve.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

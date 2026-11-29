@@ -63,12 +63,12 @@ jobs:
 
       - name: Verify published provenance and commit
         run: |
-          for attempt in 1 2 3 4 5 6; do
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
             if node scripts/verify-release.mjs "$(node -p "require('./package.json').version")"; then
               exit 0
             fi
-            echo "registry/provenance not visible yet (attempt ${attempt}/6); waiting 10s..."
-            sleep 10
+            echo "registry/provenance not visible yet (attempt ${attempt}/18); waiting 20s..."
+            sleep 20
           done
           exit 1
 

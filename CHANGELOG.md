@@ -7,7 +7,7 @@
 ### 发布校验等待 provenance 传播
 
 - 0.5.27 的 `npm publish` 成功，但紧接着的 `verify-release.mjs` 在 registry 尚未暴露 attestation 时失败，导致 Release 步骤被跳过；本地等待后再验已通过。
-- publish workflow 的校验步骤改为最多重试 6 次、每次间隔 10 秒；market 仍会在 publish 中止后补建缺失的 Release 并部署索引。0.5.27 的 Release 与 Pages 已由重跑的 market 补齐。
+- publish workflow 的校验步骤改为最多重试 18 次、每次间隔 20 秒（registry 传播慢于 60 秒时不再误判失败）；market 在 publish 失败后也会运行，但会等 npm packument 真正列出该版本后才部署索引。0.5.27 的 Release 与 Pages 已由重跑的 market 补齐。
 
 ### 安全审计修复
 
