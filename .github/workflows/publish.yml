@@ -20,6 +20,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The tag object (and its SSH signature) must be present for
+          # `git verify-tag`; the default shallow checkout only has the commit.
+          fetch-depth: 0
 
       # A wrong tag would publish one version under another release name (or
       # fail mid-publish); catch it before npm sees anything.
@@ -30,6 +34,13 @@ jobs:
             echo "tag ${GITHUB_REF_NAME} does not match package.json ${expected}" >&2
             exit 1
           fi
+
+      # From 0.6.0 on, an unsigned tag must never publish. The public signing
+      # key is in the repo, so CI can verify without the private key.
+      - name: Verify signed tag
+        run: |
+          git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"
+          git verify-tag "$GITHUB_REF_NAME"
 
       - uses: actions/setup-node@v4
         with:
@@ -63,8 +74,9 @@ jobs:
 
       - name: Verify published provenance and commit
         run: |
+          git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
-            if node scripts/verify-release.mjs "$(node -p "require('./package.json').version")"; then
+            if node scripts/verify-release.mjs "$(node -p "require('./package.json').version")" --require-tag-signature; then
               exit 0
             fi
             echo "registry/provenance not visible yet (attempt ${attempt}/18); waiting 20s..."

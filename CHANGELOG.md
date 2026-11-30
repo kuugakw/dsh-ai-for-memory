@@ -2,7 +2,7 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 0.6.0（2026-11-30）
 
 ### 检索方式（全局 + 按功能）
 
@@ -16,6 +16,14 @@
 - **RAG 全量重建**：面板新增「全量重建（全部重新嵌入）」；`aim_memory action=index full=true` 同效。普通更新只嵌入新增/变更文档；全量重建忽略旧向量，适用于同一地址/模型名下原地升级、怀疑旧向量不可信或切换后想彻底重建的场景。失败时旧索引保持不变，不会留下半套向量。
 - 快照去重/结构整理仍是本地确定性算法，不在本轮外部检索范围内。
 - 归档分类 / 知识库提炼 / 上下文摘要不是检索排序，保留各自的「本地规则 / 外部模型」开关，并在 UI 中单独标为“处理方式”；上下文清理的“话题相似度”走检索方式，“摘要方式”仍是独立维度。
+
+### 发布 tag 签名（0.6.0 起）
+
+- **0.6.0 的 `v0.6.0` tag 使用 SSH 签名**；公钥在 `.github/allowed_signers` 和 `docs/release-signing-key.pub`，可用 `git verify-tag v0.6.0` 核对。
+- **publish workflow 在 npm 发布前强制校验 tag 签名**：`actions/checkout` 拉全量 tag，配置 `gpg.ssh.allowedSignersFile`，`git verify-tag "$GITHUB_REF_NAME"` 失败即停止，不会出现“先发 npm 再发现 tag 没签”。
+- `scripts/verify-release.mjs` 从 0.6.0 起默认要求 tag 签名；仍可用 `--require-tag-signature` 显式开启。0.5.x 及更早的未签名 tag 不受影响。
+- 维护者需要把 `docs/release-signing-key.pub` 添加到 GitHub 账号的 **Signing keys**，GitHub 页面才会显示 Verified；CI 的密码学校验不依赖 GitHub 页面状态。
+- 签名私钥不在仓库里，保存在维护者本机 `~/.ssh/dsh-release-signing`；丢失后需换新 key 并更新 `allowed_signers`，已发布 tag 不要重签。
 
 ### llama.cpp 1.1 兼容
 

@@ -31,8 +31,8 @@ Release 标题**只写版本号**（如 `0.1.1`），不写「第 N 个正式版
 
 1. 本地跑全部门禁：`npm ci && npm test && npm run check && npm run typecheck && npm run coverage`；
 2. 按重大/功能/修复位更新 `package.json`，并同步 README 的两个徽章、安装命令与“当前版本”行，`docs/features.md` 的对应版本，`docs/installation.md` 的安装命令，以及 `CHANGELOG.md` 的当前版本小节；再跑 `npm install --package-lock-only` 让 lockfile 根版本跟上（元数据检查会校验它）；
-3. 再跑一次 `npm run check`，提交发布改动，打 `v*` tag；
-4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后在 tagged commit 上重建索引并部署 Pages（失败不会部署旧索引），本地再把生成的 `market/index.json` 提交一次。
+3. 再跑一次 `npm run check`，提交发布改动，用 `git tag -s` 打签名 `v*` tag（0.6.0 起强制）；
+4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后在 tagged commit 上重建索引并部署 Pages（失败不会部署旧索引），本地再把生成的 `market/index.json` 提交一次。
 
 ### npm 发布
 
@@ -42,7 +42,7 @@ npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，�
 
 同一个 workflow 在 `npm publish` 成功后用 `GITHUB_TOKEN`（`contents: write`）自动创建 GitHub Release，标题与 tag 一致、正文由 GitHub 生成；Release 创建在发布之后，发布失败不会留下指向空版本的 Release。
 
-发布后自动跑 `node scripts/verify-release.mjs <version>` 和 `gh attestation verify`：前者核对 npm provenance、OIDC trusted publisher、tarball integrity 与 `gitHead`/tag 提交，后者核对实际发布的 tarball 的 GitHub artifact attestation。完整说明、验证命令和 tag 签名步骤见 [发布验证](release-verification.md)。
+发布后自动跑 `node scripts/verify-release.mjs <version> --require-tag-signature` 和 `gh attestation verify`：前者核对 npm provenance、OIDC trusted publisher、tarball integrity、`gitHead`/provenance commit 与 tag 提交，以及 tag 签名，后者核对实际发布的 tarball 的 GitHub artifact attestation。0.6.0 起未签名 tag 会让发布失败；公钥与本地/CI 配置见 [发布验证](release-verification.md)。
 
 `0.0.0-stage` 是首次发布流程留下的占位版本，已用 `npm deprecate` 标记废弃（该操作需要 npm 账号的一次性验证码，CI 的 OIDC 令牌不能代替）。
 

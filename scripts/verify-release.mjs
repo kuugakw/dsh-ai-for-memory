@@ -5,11 +5,11 @@
  * For a version, this checks:
  *   - npm has a provenance attestation (OIDC trusted publishing, not a token);
  *   - the registry's `gitHead` equals the local tag's commit;
- *   - the local tag is signed (warning by default, `--require-tag-signature`
- *     turns it into an error);
+ *   - the local tag is signed (required from 0.6.0; older versions warn unless
+ *     `--require-tag-signature` is passed);
  *   - the registry tarball integrity is present (npm audit covers signatures).
  *
- *   node scripts/verify-release.mjs 0.5.25
+ *   node scripts/verify-release.mjs 0.6.0
  *   node scripts/verify-release.mjs 0.5.25 --require-tag-signature
  *
  * The script is also run by the publish workflow after `npm publish`; a missing
@@ -20,7 +20,13 @@ import { execFileSync } from 'node:child_process';
 const PACKAGE = 'dsh-ai-for-memory';
 const args = process.argv.slice(2);
 const version = args.find((value) => !value.startsWith('-')) ?? '';
-const requireTagSignature = args.includes('--require-tag-signature');
+const requireTagSignature = args.includes('--require-tag-signature')
+  // 0.6.0 is the first release whose tag is signed; older tags stay warning-only
+  // so their historical verification is still possible.
+  || (() => {
+    const [major, minor] = version.split('.').map((part) => Number.parseInt(part, 10));
+    return Number.isInteger(major) && Number.isInteger(minor) && (major > 0 || (major === 0 && minor >= 6));
+  })();
 
 function git(...argv) {
   try {
@@ -98,7 +104,8 @@ const registryHead = String(dist.gitHead ?? doc.gitHead ?? '');
 const head = registryHead || provenanceCommit;
 const local = git('rev-parse', '--verify', `${tag}^{}`);
 if (!local) {
-  warnings.push(`local tag ${tag} is not present; cannot compare gitHead`);
+  if (requireTagSignature) problems.push(`local tag ${tag} is missing; cannot verify its signature`);
+  else warnings.push(`local tag ${tag} is not present; cannot compare gitHead`);
 } else if (head === '') {
   warnings.push('neither registry gitHead nor provenance commit is available');
 } else {

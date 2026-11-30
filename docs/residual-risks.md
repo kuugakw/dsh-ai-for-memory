@@ -38,11 +38,11 @@
 
 **结论**：3k 是当前可接受规模；10k 冷启动已明显；**30k 还不能算支持**，hybrid/SQL 需要单独 profiling 和优化。面板首次打开 10k 库会有数秒等待，这是已知体验成本。
 
-## 5. 发布 tag 仍未签名
+## 5. 发布 tag 签名（0.6.0 起已启用）
 
-**现状**：npm 0.5.25 有 provenance/OIDC trusted publisher；GitHub tag 是 annotated 但未 GPG/SSH 签名。验证脚本会明确报告 `signed tag: false`。
+**现状**：0.6.0 起 `v0.6.0` 使用 SSH 签名，publish workflow 在 npm 发布前执行 `git verify-tag`，0.6.0 及之后的 `verify-release.mjs` 默认要求签名。公钥在 `.github/allowed_signers` / `docs/release-signing-key.pub`；私钥在维护者本机 `~/.ssh/dsh-release-signing`，不在仓库。
 
-**残余风险**：能识别“是否由本仓库 workflow 发布”，但不能用 `git verify-tag` 证明 tag 是维护者签的；详见 [发布验证](release-verification.md)。
+**残余风险**：私钥目前是**无口令**的本机文件；拿到这台机器或该文件的人可以签任意 tag、伪造“维护者签名”。它解决的是“发布 tag 有没有密码学签名、是否由 `allowed_signers` 里的 key 签的”，不是“私钥绝不会泄露”。后续应迁到硬件密钥或受口令保护的签名流程；若私钥丢失/泄露，换新 key 并更新 `allowed_signers`，不要重签已发布 tag。
 
 ## 变更规则
 
