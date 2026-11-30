@@ -401,7 +401,7 @@ JSON 仍是底座，SQL 只是派生视图。
 
 RAG 索引建立在知识库上：
 
-- 四种运行模式：本地算法（BM25 + 哈希向量）、Embedding 语义（单模型）、Embedding + Rerank（双模型）、自动（按本机模型选择）；
+- 四种检索方式：本地算法（BM25 + 哈希向量）、Embedding 语义（单模型）、Embedding + Rerank（双模型）、自动（按本机模型选择）；全局默认，知识库/上下文清理可单独覆盖；
 - 分片存储，只在内容变化时重写对应分片；
 - 支持 Embedding + Rerank；
 - 默认通过 RRF 与本地 BM25 融合；
@@ -584,7 +584,7 @@ models/
 
 设置分为：
 
-- **常规与上下文**：记忆目录、目录名、自动整理、自动快照、RAG 运行模式、MCP、SQL、默认开放等；
+- **常规与上下文**：记忆目录、目录名、自动整理、自动快照、检索方式（RAG 索引在其下）、MCP、SQL、默认开放等；
 - **模型与检索**：外部模型、额外模型目录、llama-server 路径、Embedding/Rerank、连接测试；
 - **llama.cpp**：选择模型，调整 ctx-size、端口、pooling、启动超时、binary、额外参数；
 - **高级策略与保留**：上下文预算、清理预算、知识上限、快照上限、保留天数、请求锚点等；
@@ -735,7 +735,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `requestAnchor` | `true` | 检查点到且本步无新请求时注入上一轮请求锚点 |
 | `mcpEnabled` | `false` | 是否启用 MCP 出口（默认关闭，开启仍需 `capabilityMcp`） |
 | `mcpToken` | 空 | 可选自定义 Bearer 令牌；空=自动生成本机令牌 |
-| `ragMode` | `auto` | RAG 运行模式：本地算法 / Embedding 语义 / Embedding + Rerank / 自动 |
+| `retrievalMode` | `auto` | 全局检索方式：本地算法 / Embedding 语义 / Embedding + Rerank / 自动；`retrievalOverrides` 可按知识库、上下文清理单独覆盖 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置 |
 | `externalEmbedModel` | 空 | Embedding 模型 |
 | `externalRerankModel` | 空 | Rerank 模型 |
@@ -816,7 +816,7 @@ aim_decide decision="删除生产数据库" risk=high irreversible=true
 
 1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 模型」填额外模型目录；
 2. 在面板「模型」或「llama.cpp」页启动 Embedding / Rerank；
-3. 启动 Embedding（需要重排再启动 Rerank），在「RAG 运行模式」选 Embedding 语义或双模型；
+3. 启动 Embedding（需要重排再启动 Rerank），在「检索方式」选 Embedding 语义或双模型；
 4. 需要时在面板建立/更新 RAG 索引。
 
 ### 会话日志损坏

@@ -80,6 +80,8 @@ import {
 } from '../lib/session-repair.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, compileParameterSchema, Config, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, searchWithRag, workspaceOf, wrapMemoryData } from '../index.js';
+import { selectTurnsByEmbedding } from '../lib/context-management.js';
+import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
 
 // Tests create `agm-test-*` workspaces and call tools against them; without an
 // isolated home they register those roots in the developer's real
@@ -5851,6 +5853,55 @@ test('embedding-only RAG fuses semantic candidates without calling rerank', asyn
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('context topic selection can use embeddings without an index', async () => {
+  const endpoint = normalizeExternal({ baseUrl: 'http://mock.local', model: 'mock-embed' });
+  const fake = async (url, init) => {
+    if (url.endsWith('/embeddings')) {
+      const body = JSON.parse(init.body);
+      const inputs = Array.isArray(body.input) ? body.input : [body.input];
+      return new Response(JSON.stringify({
+        data: inputs.map((text) => ({ embedding: String(text).includes('alpha') || String(text).includes('current') ? [1, 0] : [0, 1] })),
+      }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  const turns = [
+    { turn: 1, text: 'alpha topic' },
+    { turn: 2, text: 'beta topic' },
+    { turn: 3, text: 'current topic' },
+  ];
+  const selection = await selectTurnsByEmbedding(
+    turns,
+    { keepRecent: 1, anchorTurns: 1, embeddingThreshold: 0.55, fetchImpl: fake },
+    endpoint,
+  );
+  assert.equal(selection.via, 'embedding');
+  assert.deepEqual(selection.keep.map((turn) => turn.turn), [1, 3]);
+  assert.deepEqual(selection.clear.map((turn) => turn.turn), [2]);
+});
+
+test('retrieval modes apply globally and per feature', () => {  const config = normalizeConfig({
+    retrievalMode: 'hybrid',
+    retrievalOverrides: { knowledge: 'local', context: '' },
+  });
+  assert.equal(config.retrievalMode, 'hybrid');
+  assert.equal(config.retrievalOverrides.knowledge, 'local');
+  assert.equal(retrievalModeFor(config, 'knowledge'), 'local');
+  assert.equal(retrievalModeFor(config, 'context'), 'hybrid');
+  const effective = effectivePluginConfig(config);
+  assert.equal(effective.ragMode, 'local');
+  assert.equal(effective.ragMount, false);
+  assert.equal(effective.retrievalModes.context, 'hybrid');
+  // Legacy fields migrate into the unified retrieval mode.
+  assert.equal(normalizeConfig({ ragMode: 'embedding' }).retrievalMode, 'embedding');
+  assert.equal(normalizeConfig({ ragMount: true }).retrievalMode, 'hybrid');
+  assert.equal(normalizeConfig({ retrievalMode: 'local' }).ragMount, false);
+  assert.deepEqual(
+    normalizeConfig({ retrievalOverrides: { context: 'local', bogus: 'hybrid' } }).retrievalOverrides,
+    { context: 'local' },
+  );
 });
 
 test('RAG modes distinguish embedding-only from the two-model mode', () => {

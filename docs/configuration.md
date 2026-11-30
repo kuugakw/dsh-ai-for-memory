@@ -70,8 +70,9 @@
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` / `always` / `turn` |
-| `ragMode` | `auto` | RAG 运行模式：`local` / `embedding` / `hybrid` / `auto` |
-| `ragMount` | `false` | 旧版布尔开关；由 `ragMode` 派生，保留兼容 |
+| `retrievalMode` | `auto` | 全局检索方式：`local` / `embedding` / `hybrid` / `auto` |
+| `retrievalOverrides` | `{}` | 按功能覆盖：`knowledge`、`context`；空字符串=跟随全局 |
+| `ragMode` / `ragMount` | 派生 | 旧版字段；由 `retrievalMode` / `retrievalOverrides.knowledge` 派生，保留兼容 |
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
@@ -105,7 +106,7 @@
 | `autoDecisionRetentionDays` | 30 | 每轮自动活动记录（`decision_auto_*`）保留天数；只删这类记录，0=只看数量上限；`aim_decide` 审查记录不受它影响 |
 | `backupRetentionDays` | 0 | 迁移备份（`backups/schema-v*`）保留天数；0=永不自动清理，>0 时保留清理会删掉更旧的备份。备份含迁移前明文，确认迁移成功后建议清理 |
 | `autoDecisionLog` | `true` | 每轮把工具调用和本地文件改动自动记入决策层（outcome=observed，不进知识库） |
-| `ragMount` | false | 是否把 RAG 索引挂到检索 |
+| `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
 | `externalEmbedModel` | 空 | Embedding 模型 |
 | `externalRerankModel` | 空 | Rerank 模型 |

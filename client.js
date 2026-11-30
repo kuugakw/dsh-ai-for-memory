@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
         overviewGenerated: '更新时间',
         overviewRoot: '当前记忆目录',
         overviewBackend: '知识存储',
-        overviewRag: 'RAG 索引',
+        overviewRag: '检索方式',
         overviewNetwork: '网络同步',
         overviewConfigured: '已配置',
         overviewNotConfigured: '未配置',
@@ -132,7 +132,17 @@ window.__ModuleLoader__.load({
         settingsTitle: '设置',
         settingsSubtitle: '插件内部设置；保存后自动重载，不需要打开 DSH 设置页。',
         settingsGeneral: '常规与上下文',
-        settingsModels: '模型与检索',
+        settingsModels: '检索方式',
+        retrievalTitle: '检索方式',
+        retrievalHint: '默认方式作用于所有需要检索的功能；当前可单独覆盖知识库检索与上下文清理，快照去重/结构整理仍是本地确定性算法。下面的 RAG 只是知识库的语义索引实现。',
+        retrievalDefault: '默认检索方式',
+        retrievalInherit: '跟随默认',
+        retrievalKnowledge: '知识库检索',
+        retrievalContext: '上下文清理',
+        retrievalKnowledgeHint: 'aim_search / SQL / 知识库检索使用；只有非本地模式才需要 RAG 索引。',
+        retrievalContextHint: '上下文按话题清理时的相似度；Embedding 直接调用模型，不建索引。',
+        ragIndexTitle: '知识库语义索引（RAG）',
+        ragIndexHint: '仅知识库检索使用。本地算法模式不需要索引；Embedding / 双模型模式才需要建立。',
         settingsLlama: 'llama.cpp',
         settingsAdvanced: '高级策略与保留',
         settingsNetwork: '网络同步',
@@ -512,7 +522,7 @@ window.__ModuleLoader__.load({
         retentionCleaning: '清理中…',
         retentionDone: '保留清理完成',
         retentionFailed: '保留清理失败',
-        ragTitle: 'RAG 运行模式（知识库检索）',
+        ragTitle: '知识库语义索引（RAG）',
         ragMode: '模式',
         ragModeAuto: '自动（检测到模型就用）',
         ragModeLocal: '只用本地算法（BM25 + 哈希向量）',
@@ -735,7 +745,7 @@ window.__ModuleLoader__.load({
         overviewGenerated: 'Updated',
         overviewRoot: 'Memory root',
         overviewBackend: 'Knowledge storage',
-        overviewRag: 'RAG index',
+        overviewRag: 'Retrieval',
         overviewNetwork: 'Network sync',
         overviewConfigured: 'Configured',
         overviewNotConfigured: 'Not configured',
@@ -752,7 +762,17 @@ window.__ModuleLoader__.load({
         settingsTitle: 'Settings',
         settingsSubtitle: 'Plugin-local settings. Saving reloads the plugin automatically; no DSH settings page needed.',
         settingsGeneral: 'General & context',
-        settingsModels: 'Models & retrieval',
+        settingsModels: 'Retrieval',
+        retrievalTitle: 'Retrieval method',
+        retrievalHint: 'The default applies to every retrieval feature; knowledge search and context cleanup can be overridden today, while snapshot dedupe stays deterministic local logic. RAG below is only the knowledge semantic index.',
+        retrievalDefault: 'Default retrieval method',
+        retrievalInherit: 'Inherit default',
+        retrievalKnowledge: 'Knowledge search',
+        retrievalContext: 'Context cleanup',
+        retrievalKnowledgeHint: 'Used by aim_search / SQL / knowledge search. Only non-local modes need the RAG index.',
+        retrievalContextHint: 'Topic similarity for context clearing; embeddings are called directly, no index.',
+        ragIndexTitle: 'Knowledge semantic index (RAG)',
+        ragIndexHint: 'Only knowledge search uses it. Local mode needs no index; Embedding / two-model modes do.',
         settingsLlama: 'llama.cpp',
         settingsAdvanced: 'Advanced & retention',
         settingsNetwork: 'Network sync',
@@ -1132,7 +1152,7 @@ window.__ModuleLoader__.load({
         retentionCleaning: 'Cleaning…',
         retentionDone: 'Retention cleanup finished',
         retentionFailed: 'Retention cleanup failed',
-        ragTitle: 'RAG mode (knowledge search)',
+        ragTitle: 'Knowledge semantic index (RAG)',
         ragMode: 'Mode',
         ragModeAuto: 'Auto (use models when available)',
         ragModeLocal: 'Local algorithm only (BM25 + hash vectors)',
@@ -1917,7 +1937,8 @@ window.__ModuleLoader__.load({
       const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
-      const [formRagMode, setFormRagMode] = React.useState('local');
+      const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
+      const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
       // MCP egress for other local tools. The token is write-only: state only
       // reports whether one is stored, never the value.
       const [formMcpEnabled, setFormMcpEnabled] = React.useState(false);
@@ -2053,8 +2074,10 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
           if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
           if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
-          if (typeof payload.ragModeConfigured === 'string') setFormRagMode(payload.ragModeConfigured);
-          else if (typeof payload.ragMode === 'string') setFormRagMode(payload.ragMode);
+          if (typeof payload.retrievalModeConfigured === 'string') setFormRetrievalMode(payload.retrievalModeConfigured);
+          else if (typeof payload.ragModeConfigured === 'string') setFormRetrievalMode(payload.ragModeConfigured);
+          if (payload.retrievalOverrides && typeof payload.retrievalOverrides === 'object'
+            && !Array.isArray(payload.retrievalOverrides)) setFormRetrievalOverrides(payload.retrievalOverrides);
           if (typeof payload.mcpEnabled === 'boolean') setFormMcpEnabled(payload.mcpEnabled);
           if (typeof payload.capabilityExport === 'boolean') setFormCapabilityExport(payload.capabilityExport);
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
@@ -2291,13 +2314,14 @@ window.__ModuleLoader__.load({
         .every((key) => (counts[key] ?? 0) === 0);
       // Mode-specific readiness: embedding-only needs one model, hybrid needs
       // both, local needs none. Auto may be satisfied by live local engines.
+      const formKnowledgeMode = formRetrievalOverrides.knowledge || formRetrievalMode;
       const hasLocalEmbed = Boolean(data?.localModelRouting?.embedding);
       const hasLocalRerank = Boolean(data?.localModelRouting?.rerank);
-      const ragFormReady = formRagMode === 'local'
+      const ragFormReady = formKnowledgeMode === 'local'
         ? true
-        : formRagMode === 'embedding'
+        : formKnowledgeMode === 'embedding'
           ? formEmbedModel.trim() !== '' || hasLocalEmbed
-          : formRagMode === 'hybrid'
+          : formKnowledgeMode === 'hybrid'
             ? (formEmbedModel.trim() !== '' || hasLocalEmbed) && (formRerankModel.trim() !== '' || hasLocalRerank)
             : (formEmbedModel.trim() !== '' || hasLocalEmbed) && data?.ragModelsReady === true;
       const sharedNote = scope?.kind === 'session' && hasNothingHere && data?.shared?.hasData
@@ -2365,8 +2389,8 @@ window.__ModuleLoader__.load({
           contextUsagePercent: Number(formUsage) || 70,
           defaultPublic: formDefaultPublic,
           topicalClear: formTopical,
-          ragMount: formRagMode !== 'local',
-          ragMode: formRagMode,
+          retrievalMode: formRetrievalMode,
+          retrievalOverrides: formRetrievalOverrides,
           mcpEnabled: formMcpEnabled,
           mcpToken: formMcpToken.trim(),
           capabilityExport: formCapabilityExport,
@@ -2428,8 +2452,8 @@ window.__ModuleLoader__.load({
           && payload.contextUsagePercent === body.contextUsagePercent
           && payload.defaultPublic === body.defaultPublic
           && payload.topicalClear === body.topicalClear
-          && payload.ragMount === body.ragMount
-          && payload.ragModeConfigured === body.ragMode
+          && payload.retrievalModeConfigured === body.retrievalMode
+          && JSON.stringify(payload.retrievalOverrides ?? {}) === JSON.stringify(body.retrievalOverrides ?? {})
           && payload.mcpEnabled === body.mcpEnabled
           && payload.capabilityExport === body.capabilityExport
           && payload.capabilityForget === body.capabilityForget
@@ -4208,7 +4232,7 @@ window.__ModuleLoader__.load({
         [t.overviewGitignore, `${gitignoreText}${data?.gitignore?.entry ? `（${data.gitignore.entry}）` : ''}`],
         [t.overviewLimits, `${data?.maxContentChars ?? 30000} 字符｜快照 ${formatBytes(data?.maxSnapshotBytes ?? 262144)}｜top ${data?.defaultTopK ?? 5}`],
         [t.overviewBackend, data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'],
-        [t.overviewRag, formRagMode !== 'local'
+        [t.overviewRag, formKnowledgeMode !== 'local'
           ? (ragIndex?.built
             ? `${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs}`
               + ` · ${t.ragDeduped} ${ragIndex.deduped ?? 0}`
@@ -4599,7 +4623,7 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('contexts') }, `${t.tabContexts} · ${counts.contexts ?? 0}`),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('models') }, t.settingsModels),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('network') }, t.settingsNetwork),
-              formRagMode !== 'local' && ragFormReady
+              formKnowledgeMode !== 'local' && ragFormReady
                 ? h('button', {
                   type: 'button',
                   className: 'aim-btn',
@@ -5153,6 +5177,74 @@ window.__ModuleLoader__.load({
 
         isSettings && settingsSection === 'models'
           ? h('section', { style: styles.card },
+          h('h3', { style: styles.cardTitle }, t.retrievalTitle),
+          h('p', { style: styles.hint }, t.retrievalHint),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.retrievalDefault),
+            h('select', {
+              style: { ...styles.input, width: 'auto', minWidth: '260px' },
+              value: formRetrievalMode,
+              onChange: (event) => setFormRetrievalMode(event.target.value),
+            },
+            h('option', { value: 'auto' }, t.ragModeAuto),
+            h('option', { value: 'local' }, t.ragModeLocal),
+            h('option', { value: 'embedding' }, t.ragModeEmbedding),
+            h('option', { value: 'hybrid' }, t.ragModeHybrid))),
+          h('p', { style: styles.hint },
+            formRetrievalMode === 'local' ? t.ragModeHintLocal
+              : formRetrievalMode === 'embedding' ? t.ragModeHintEmbedding
+                : formRetrievalMode === 'hybrid' ? t.ragModeHintHybrid
+                  : t.ragModeHintAuto),
+          h('div', { style: { ...styles.grid2, marginTop: '8px' } },
+            h('label', { style: styles.label }, t.retrievalKnowledge,
+              h('select', {
+                style: styles.input,
+                value: formRetrievalOverrides.knowledge ?? '',
+                onChange: (event) => setFormRetrievalOverrides((prev) => ({ ...prev, knowledge: event.target.value })),
+              },
+              h('option', { value: '' }, t.retrievalInherit),
+              h('option', { value: 'auto' }, t.ragModeAuto),
+              h('option', { value: 'local' }, t.ragModeLocal),
+              h('option', { value: 'embedding' }, t.ragModeEmbedding),
+              h('option', { value: 'hybrid' }, t.ragModeHybrid))),
+            h('label', { style: styles.label }, t.retrievalContext,
+              h('select', {
+                style: styles.input,
+                value: formRetrievalOverrides.context ?? '',
+                onChange: (event) => setFormRetrievalOverrides((prev) => ({ ...prev, context: event.target.value })),
+              },
+              h('option', { value: '' }, t.retrievalInherit),
+              h('option', { value: 'auto' }, t.ragModeAuto),
+              h('option', { value: 'local' }, t.ragModeLocal),
+              h('option', { value: 'embedding' }, t.ragModeEmbedding)))),
+          h('p', { style: styles.hint },
+            `${t.retrievalKnowledge}：${t.retrievalKnowledgeHint} ${t.retrievalContext}：${t.retrievalContextHint}`),
+          h('div', { style: { borderTop: `1px solid ${colors.border}`, margin: '10px 0' } }),
+          h('h3', { style: styles.cardTitle }, t.ragIndexTitle),
+          h('p', { style: styles.hint }, t.ragIndexHint),
+          h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.button,
+              disabled: ragBusy || formKnowledgeMode === 'local' || !ragFormReady,
+              onClick: buildRag,
+            }, ragBusy ? t.ragBuilding : t.ragBuild),
+            h('span', { style: styles.hint }, ragIndex?.built
+              ? `${t.ragIndexed} ${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs} 篇 · `
+                + `${t.ragDeduped} ${ragIndex.deduped ?? 0} 篇`
+                + (Number(ragIndex.truncated) > 0 ? ` · ${t.ragTruncated} ${ragIndex.truncated} 篇` : '')
+                + ` · ${ragIndex.dim}d · ${ragIndex.model || 'local'}`
+              : t.ragNoIndex)),
+          ragIndex?.stale
+            ? h('p', { style: { ...styles.hint, color: '#c2410c', margin: '6px 0 0' } },
+              `${t.ragStale}（${ragIndex.dim}d · ${ragIndex.model || 'local'} → ${ragIndex.current_model || 'local'}）`)
+            : null,
+          formKnowledgeMode !== 'local' && !ragFormReady
+            ? h('p', { style: { ...styles.hint, color: '#c2410c' } },
+              formKnowledgeMode === 'embedding' ? t.ragNeedEmbedding : t.ragNeedHybrid)
+            : null,
+          h('div', { style: { borderTop: `1px solid ${colors.border}`, margin: '10px 0' } }),
           llamaColumns,
           h('h3', { style: styles.cardTitle }, t.externalTitle),
           h('p', { style: styles.hint }, t.externalHint),
@@ -5968,45 +6060,7 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setFormSnapshotMax(event.target.value),
                 })))
             : null,
-          h('div', { style: styles.modeRow },
-            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.ragTitle),
-            h('select', {
-              style: { ...styles.input, width: 'auto', minWidth: '280px' },
-              value: formRagMode,
-              onChange: (event) => setFormRagMode(event.target.value),
-            },
-            h('option', { value: 'auto' }, t.ragModeAuto),
-            h('option', { value: 'local' }, t.ragModeLocal),
-            h('option', { value: 'embedding' }, t.ragModeEmbedding),
-            h('option', { value: 'hybrid' }, t.ragModeHybrid))),
-          h('p', { style: styles.hint },
-            formRagMode === 'local' ? t.ragModeHintLocal
-              : formRagMode === 'embedding' ? t.ragModeHintEmbedding
-                : formRagMode === 'hybrid' ? t.ragModeHintHybrid
-                  : t.ragModeHintAuto),
-          formRagMode !== 'local' && !ragFormReady
-            ? h('p', { style: { ...styles.hint, color: '#c2410c' } },
-              formRagMode === 'embedding' ? t.ragNeedEmbedding : t.ragNeedHybrid)
-            : null,
-          h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.button,
-              disabled: ragBusy || formRagMode === 'local' || !ragFormReady,
-              onClick: buildRag,
-            }, ragBusy ? t.ragBuilding : t.ragBuild),
-            h('span', { style: styles.hint }, ragIndex?.built
-              ? `${t.ragIndexed} ${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs} 篇 · `
-                + `${t.ragDeduped} ${ragIndex.deduped ?? 0} 篇`
-                + (Number(ragIndex.truncated) > 0 ? ` · ${t.ragTruncated} ${ragIndex.truncated} 篇` : '')
-                + ` · ${ragIndex.dim}d · ${ragIndex.model || 'local'}`
-              : t.ragNoIndex)),
-          ragIndex?.stale
-            ? h('p', { style: { ...styles.hint, color: '#c2410c', margin: '6px 0 0' } },
-              `${t.ragStale}（${ragIndex.dim}d · ${ragIndex.model || 'local'} → ${ragIndex.current_model || 'local'}）`)
-            : null,
-          h('p', { style: { ...styles.hint, margin: '8px 0 0' } }, t.storageBase),
+          h('p', { style: styles.hint }, t.storageBase),
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.storageSqlTitle),
             h('button', {

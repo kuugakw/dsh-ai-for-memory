@@ -4,15 +4,16 @@
 
 ## 未发布
 
-### RAG 运行模式
+### 检索方式（全局 + 按功能）
 
-- **面板新增模式选择栏**：`本地算法` / `Embedding 语义` / `Embedding + Rerank` / `自动`。不再只有“挂载/不挂载”二选一。
-- **Embedding 语义模式**只要求 Embedding 模型，不需要 Rerank；候选按余弦排序后与本地 BM25 做 RRF，结果标注 `rag_via=embedding`。
-- **双模型模式**保持原有先 Embedding 召回、再 Rerank；Rerank 缺失或返回退化分数时明确回退，不再拿随机顺序当重排。
-- **本地算法模式**不建 RAG 索引、不调外部模型，只用 BM25 + 哈希向量。
-- **自动模式**：本地 Embedding + Rerank 都在运行时用双模型，只有 Embedding 时用单模型，都没有时回退本地算法。
-- 新增配置 `ragMode`；旧 `ragMount` 布尔继续兼容并映射到 `hybrid`/`local`，旧 profile 不丢设置。
-- 索引构建、`aim_memory action=index`、状态行、工具说明和面板提示都按模式给出对应要求；本地算法模式点建索引会明确提示不需要。
+- **面板把「RAG 运行模式」上移为「检索方式」**：默认方式作用于知识库检索和上下文清理；RAG 索引降为知识库下面的实现，不再是独立总开关。
+- 四种方式：`本地算法` / `Embedding 语义` / `Embedding + Rerank` / `自动`。
+- **按功能覆盖**：新增 `retrievalOverrides.knowledge` / `.context`，空字符串跟随全局；知识库和上下文清理可以各自选不同方式。
+- **上下文清理接上 Embedding**：非本地方式下，按话题清理会直接调用 Embedding 算余弦，不建 RAG 索引、不需要 Rerank；失败时回退原来的本地相似度。
+- **知识库检索**继续走 RAG 索引：Embedding 只要求一个模型，双模型再加重排；RAG 缺失/退化时安全回退。
+- 新配置 `retrievalMode` / `retrievalOverrides`；旧 `ragMode` / `ragMount` 自动迁移，旧 profile 不丢设置。
+- 索引构建、`aim_memory action=index`、状态行、工具说明和面板提示都按当前功能的方式给出要求；本地算法模式点建索引会明确提示不需要。
+- 快照去重/结构整理仍是本地确定性算法，不在本轮外部检索范围内。
 
 ### llama.cpp 1.1 兼容
 
@@ -30,7 +31,7 @@
 
 ### 安全回归
 
-- **`extraArgs` 短参数**：白名单补充 `-a` / `-a=value` 的拒绝用例。未知短参数、`--host=`、`--port=`、`--model=` 等仍由 allowlist 拒绝，不依赖黑名单逐个追；`-a` 不会被当成安全别名放行。
+- **`extraArgs` 短参数**：白名单加入最新版的安全短名 `-a`（`--alias`）及 `-ctk`/`-ctv`/`-kvo`/`-nkvo`/`-nr`/`-to`；`--host=`、`--port=`、`--model=` 等仍被 allowlist 拒绝，不依赖黑名单逐个追。
 - **追加写入的父目录链接**：`appendJsonLine` 新增 `baseDir` 父目录 `realpath` 校验，store 的五处 append 都传入根目录；父目录是 junction / 符号链接指向库外时直接拒绝，不再只检查最终文件。
 - 新增 `appendJsonLine` 父目录 junction 回归测试（Windows junction / POSIX 目录链接），硬链接与最终文件链接用例保留。
 
@@ -38,7 +39,7 @@
 
 - **本地 BM25/向量按块计分**：超过 600 字符的知识文档按 360 字符切块（80 字符重叠，优先段落/句子边界），取最匹配的块参与排序；返回仍是父文档一条命中，附带 `chunked`、`chunk_index`、`chunk_start`、`chunk_chars`，摘要从命中段开始，不再从文档开头截 240 字。
 - **RAG 逐块嵌入/重排**：长文档每个块单独嵌入、单独重排，结果按父文档去重；rerank 收到的是命中块而不是整篇长文，避免超出上下文或相关性被无关段落稀释。manifest 升到 v4，旧 v3 索引仍可读，下次重建自动升级。
-- 新增 `test/long-doc.test.mjs`（6 条，含整篇 BM25 会误判、切块后正确排序的对照、退化 rerank 回退）；`npm test` 309 项通过（5 skip）。
+- 新增 `test/long-doc.test.mjs`（6 条，含整篇 BM25 会误判、切块后正确排序的对照、退化 rerank 回退）；`npm test` 311 项通过（5 skip）。
 
 ### 本地模型实测修正
 
