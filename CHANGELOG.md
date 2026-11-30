@@ -8,6 +8,7 @@
 
 - 新增 `scripts/bench-recall-rag.mjs`（`npm run bench:recall:rag`）：用真实 Embedding/Rerank 服务重建 RAG 索引，输出裸 Embedding、裸 Rerank 与插件真实 `searchWithRag` 路径的 R@1/3/5、MRR、nDCG 和耗时。
 - 用 Qwen3-Embedding-4B + Qwen3-Reranker-4B 实测 41 条记忆 / 20 条查询：真实 RAG 的 R@3 90→95%、MRR 0.771→0.788、paraphrase R@1 50→66.7%，但整体 R@1 仍 65%、R@5 仍 95%；裸 Rerank 的 paraphrase R@1 到 83.3%，代价是未确认说法进 top-3 达到 100%（插件先验后回到 0%）。`q-engine-prov` 仍 miss。
+- 加权实验：RAG 通道权重 2 把整体 R@1 拉到 70%、paraphrase 到 83.3%、MRR 0.830，但 provenance R@1 仍 33.3%；提高 local 权重会吐回 paraphrase，未确认惩罚 0/0.1 也救不回 `q-cross-prov`。默认融合保持 1:1，权重只作为 `searchWithRag()` 的实验参数和基准选项。
 - `searchWithRag()` 返回值增加 `hits`（已脱敏/已排序的最终行），供基准和诊断使用；文本出口不变。
 
 ### 文档

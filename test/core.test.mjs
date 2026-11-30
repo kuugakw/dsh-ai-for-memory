@@ -2247,6 +2247,14 @@ test('RRF fuses RAG and local ranks without dropping channel-unique documents', 
     { name: 'local', rows: [{ doc_id: 'same', text: 'B', origin_key: 'b' }] },
   ]);
   assert.equal(isolated.length, 2);
+  // Optional channel weights: a higher RAG weight should let the RAG-only row
+  // win even though both channels put their own candidate first.
+  const weighted = reciprocalRankFusion([
+    { name: 'rag', weight: 2, rows: [{ doc_id: 'rag_only', text: 'RAG', origin_key: 's1' }] },
+    { name: 'local', rows: [{ doc_id: 'local_only', text: 'BM25', origin_key: 's1' }] },
+  ]);
+  assert.equal(weighted[0].doc_id, 'rag_only');
+  assert.ok(Math.abs(weighted[0].rrf_score - 2 / 61) < 1e-12);
 });
 
 test('RAG + local BM25 are fused with RRF and the deduped old doc remains visible', async () => {

@@ -44,6 +44,8 @@
 
 2026-11-30 又用两个 Qwen 模型实测了一遍：Qwen3-Embedding-4B + Qwen3-Reranker-4B。插件真实 RAG 路径把 paraphrase R@1 从 50% 提到 **66.7%**、R@3 到 100%，整体 R@3 90→95、MRR 0.771→0.788；但**整体 R@1 仍是 65%、R@5 仍是 95%，没有把 top-1 拉上去**。裸 Rerank 能把 paraphrase R@1 推到 83.3%，却让未确认说法进入 top-3 的比例变成 **100%**；加回先验后降到 0%，provenance R@1 又降到 33.3%。`q-engine-prov` 仍 miss（RAG 排名 10）。详细表见 [真实模型实测](recall-benchmark.md#真实-embedding--rerank两个-qwen-的实测)。
 
+加权 RRF 又试了一轮：把 RAG 通道权重调到 2，整体 R@1 能到 **70%**、paraphrase 到 83.3%、MRR 0.830、nDCG 0.872；但 provenance R@1 仍是 **33.3%**，`q-cross-prov` 从本地第 1 掉到第 2。提高 local 权重会把 paraphrase 收益吐回去，把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1——竞争项是语义相似、文本错误的已验证项，不是未确认项。**没有找到同时保住 provenance 和 paraphrase 收益的配置，所以默认融合仍是 1:1**。
+
 **残余风险**：查询与目标没有共享 token 时，哈希向量补不上同义改写，BM25 也救不回来；真实 Embedding 能补一部分 paraphrase，但会把“听起来像”的未确认说法排到前面，必须靠先验压回去。用户会把“没召回”理解成“记忆里没有”；反过来，R@1 的低分不代表目标不在候选里——paraphrase 的 R@5 是 100%，但 top-1 不能当作语义等价的证明。真实 RAG 约 512 ms/查询（4B 模型 CPU），本地 hybrid 约 0.38 ms，不能默认强开。
 
 **为什么没做**：默认路径刻意保留零依赖；真实 Embedding 需要外部模型、网络/本地算力、隐私和部署成本。现在已经测过一版双 Qwen，结论是“有局部收益、整体 R@1 不变、provenance 有退化风险”，所以不能把它写成已解决，也没有直接替换默认检索。上下文清理的 Embedding 是另一条路径，不能算进同一个结论。

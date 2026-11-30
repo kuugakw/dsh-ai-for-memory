@@ -16,6 +16,9 @@
  *     --embed-base=http://127.0.0.1:61430 --embed-model=Qwen3-Embedding-4B-Q4_K_M \
  *     --rerank-base=http://127.0.0.1:61444 --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
  *
+ * Optional fusion experiments:
+ *   --weights=2 --local-weights=1.5,2 --gate=0.1
+ *
  * This is a benchmark, not a test. Do not put the printed numbers in CI
  * thresholds: model versions and CPU speeds legitimately change them.
  */
@@ -40,11 +43,26 @@ const EMBED_MODEL = argValue('embed-model', process.env.AIM_EMBED_MODEL ?? '');
 const RERANK_BASE = argValue('rerank-base', process.env.AIM_RERANK_BASE_URL ?? '');
 const RERANK_MODEL = argValue('rerank-model', process.env.AIM_RERANK_MODEL ?? '');
 const HAS_RERANK = RERANK_BASE !== '' && RERANK_MODEL !== '';
+const WEIGHTS = (argValue('weights', '') || '')
+  .split(',')
+  .map((value) => Number(value))
+  .filter((value) => Number.isFinite(value) && value > 0);
+const GATE = (() => {
+  const raw = argValue('gate', '');
+  if (raw === '') return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+})();
+const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
+  .split(',')
+  .map((value) => Number(value))
+  .filter((value) => Number.isFinite(value) && value > 0);
 const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
   console.error('usage: node scripts/bench-recall-rag.mjs --embed-base=<url> --embed-model=<name> '
-    + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--json]');
+    + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--weights=1,2] '
+    + '[--local-weights=1.5,2] [--gate=0.1] [--json]');
   process.exit(2);
 }
 
@@ -122,6 +140,17 @@ try {
 
   const modes = ['local', 'embedding'];
   if (HAS_RERANK) modes.push('rerank', 'rag');
+  if (HAS_RERANK && WEIGHTS.length > 0) {
+    for (const weight of WEIGHTS) modes.push(`rw${weight}`);
+  }
+  if (HAS_RERANK && WEIGHTS.length > 0 && GATE !== null) {
+    for (const weight of WEIGHTS) modes.push(`rw${weight}g${GATE}`);
+  }
+  if (HAS_RERANK && WEIGHTS.length > 0 && LOCAL_WEIGHTS.length > 0) {
+    for (const weight of WEIGHTS) {
+      for (const localWeight of LOCAL_WEIGHTS) modes.push(`rw${weight}lw${localWeight}`);
+    }
+  }
   const perMode = Object.fromEntries(modes.map((mode) => [mode, []]));
   const perQuery = [];
 
@@ -225,6 +254,84 @@ try {
         ndcg: ndcgAt(ragHits, query.target, TOP_K),
         unverifiedTop3: ragHits.slice(0, 3).some((hit) => hit.unverified === true),
       });
+
+      if (WEIGHTS.length > 0) {
+        for (const weight of WEIGHTS) {
+          const variantStarted = performance.now();
+          const variant = await searchWithRag(
+            ragConfig,
+            [{ store, label: 'bench', key: 'bench', scope: 'session' }],
+            query.text,
+            { topK: TOP_K, ragWeight: weight },
+          );
+          const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+          if (!variant.ok || variantHits.length === 0) {
+            throw new Error(`${query.id} weighted RAG failed: ${variant.note ?? 'empty'}`);
+          }
+          perMode[`rw${weight}`].push({
+            query: query.id,
+            kind: query.kind,
+            mode: `rw${weight}`,
+            target: query.target,
+            rank: rankOf(variantHits, query.target),
+            ms: performance.now() - variantStarted,
+            ndcg: ndcgAt(variantHits, query.target, TOP_K),
+            unverifiedTop3: variantHits.slice(0, 3).some((hit) => hit.unverified === true),
+          });
+        }
+      }
+      if (GATE !== null) {
+        for (const weight of WEIGHTS) {
+          const variantStarted = performance.now();
+          const variant = await searchWithRag(
+            ragConfig,
+            [{ store, label: 'bench', key: 'bench', scope: 'session' }],
+            query.text,
+            { topK: TOP_K, ragWeight: weight, unverifiedPenalty: GATE },
+          );
+          const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+          if (!variant.ok || variantHits.length === 0) {
+            throw new Error(`${query.id} gated RAG failed: ${variant.note ?? 'empty'}`);
+          }
+          perMode[`rw${weight}g${GATE}`].push({
+            query: query.id,
+            kind: query.kind,
+            mode: `rw${weight}g${GATE}`,
+            target: query.target,
+            rank: rankOf(variantHits, query.target),
+            ms: performance.now() - variantStarted,
+            ndcg: ndcgAt(variantHits, query.target, TOP_K),
+            unverifiedTop3: variantHits.slice(0, 3).some((hit) => hit.unverified === true),
+          });
+        }
+      }
+      if (LOCAL_WEIGHTS.length > 0) {
+        for (const weight of WEIGHTS) {
+          for (const localWeight of LOCAL_WEIGHTS) {
+            const variantStarted = performance.now();
+            const variant = await searchWithRag(
+              ragConfig,
+              [{ store, label: 'bench', key: 'bench', scope: 'session' }],
+              query.text,
+              { topK: TOP_K, ragWeight: weight, localWeight },
+            );
+            const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+            if (!variant.ok || variantHits.length === 0) {
+              throw new Error(`${query.id} weighted-local RAG failed: ${variant.note ?? 'empty'}`);
+            }
+            perMode[`rw${weight}lw${localWeight}`].push({
+              query: query.id,
+              kind: query.kind,
+              mode: `rw${weight}lw${localWeight}`,
+              target: query.target,
+              rank: rankOf(variantHits, query.target),
+              ms: performance.now() - variantStarted,
+              ndcg: ndcgAt(variantHits, query.target, TOP_K),
+              unverifiedTop3: variantHits.slice(0, 3).some((hit) => hit.unverified === true),
+            });
+          }
+        }
+      }
     }
 
     for (const mode of modes) {
