@@ -10,11 +10,17 @@
 - **全局 llama-server 路径**：新增「llama-server 路径」输入，可填可执行文件或 llama.cpp 的 build 目录（自动找 `llama-server.exe` / `llama-server`）。模型 `model.json` 的 `binary` 优先，其次全局路径，再退回 `DSH_LLAMA_SERVER` / `LLAMA_SERVER` / PATH。
 - 面板「保存路径」只写入这两个字段，不重写其余配置；模型列表和启动按钮立即按新路径刷新。模型启动/保存/自动启动都带上模型实际根目录，自定义目录中的模型不会因默认根目录解析失败。
 
+### 安全回归
+
+- **`extraArgs` 短参数**：白名单补充 `-a` / `-a=value` 的拒绝用例。未知短参数、`--host=`、`--port=`、`--model=` 等仍由 allowlist 拒绝，不依赖黑名单逐个追；`-a` 不会被当成安全别名放行。
+- **追加写入的父目录链接**：`appendJsonLine` 新增 `baseDir` 父目录 `realpath` 校验，store 的五处 append 都传入根目录；父目录是 junction / 符号链接指向库外时直接拒绝，不再只检查最终文件。
+- 新增 `appendJsonLine` 父目录 junction 回归测试（Windows junction / POSIX 目录链接），硬链接与最终文件链接用例保留。
+
 ### 长文档检索
 
 - **本地 BM25/向量按块计分**：超过 600 字符的知识文档按 360 字符切块（80 字符重叠，优先段落/句子边界），取最匹配的块参与排序；返回仍是父文档一条命中，附带 `chunked`、`chunk_index`、`chunk_start`、`chunk_chars`，摘要从命中段开始，不再从文档开头截 240 字。
 - **RAG 逐块嵌入/重排**：长文档每个块单独嵌入、单独重排，结果按父文档去重；rerank 收到的是命中块而不是整篇长文，避免超出上下文或相关性被无关段落稀释。manifest 升到 v4，旧 v3 索引仍可读，下次重建自动升级。
-- 新增 `test/long-doc.test.mjs`（5 条，含整篇 BM25 会误判、切块后正确排序的对照）；`npm test` 305 项通过（5 skip）。
+- 新增 `test/long-doc.test.mjs`（5 条，含整篇 BM25 会误判、切块后正确排序的对照）；`npm test` 306 项通过（5 skip）。
 
 ## 0.5.28（2026-11-29）
 

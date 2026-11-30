@@ -4125,8 +4125,12 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
 
     for (const args of [
       ['--host', '0.0.0.0'],
+      ['--host=0.0.0.0'],
       ['--port', '9999'],
+      ['--port=9999'],
       ['-m', 'other.gguf'],
+      ['-a', 'renamed'],
+      ['-a=renamed'],
       ['--api-key=secret'],
       ['--evil-flag'],
       ['oops'],

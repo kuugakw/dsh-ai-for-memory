@@ -82,6 +82,30 @@ test('appendJsonLine refuses a hard-linked target', (t) => {
   }
 });
 
+test('appendJsonLine refuses a parent junction escaping the store root', (t) => {
+  const root = tempRoot('aim-append-parent-');
+  const outside = tempRoot('aim-append-parent-outside-');
+  try {
+    const knowledgeDir = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledgeDir, { recursive: true });
+    fs.rmSync(knowledgeDir, { recursive: true, force: true });
+    try {
+      fs.symlinkSync(outside, knowledgeDir, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch {
+      t.skip('directory links are unavailable on this platform');
+      return;
+    }
+    assert.throws(
+      () => appendJsonLine(path.join(knowledgeDir, 'leak.jsonl'), { id: 1 }, { baseDir: root }),
+      /符号链接目录/,
+    );
+    assert.equal(fs.existsSync(path.join(outside, 'leak.jsonl')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test('export rejects an exports directory that links into another memory layer', (t) => {
   const root = tempRoot('aim-export-inside-');
   try {
