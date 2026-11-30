@@ -273,6 +273,18 @@ test('panel conversation and validation routes answer without crashing', async (
 
     res = await call(routes, '/ai-for-memory/api/local-engine', { method: 'GET' });
     assert.equal(res.statusCode, 200, res.body);
+
+    // Local paths are validated before the config editor is consulted, so a
+    // relative model root / executable path cannot be saved.
+    res = await call(routes, '/ai-for-memory/api/config', {
+      body: { localModelsRoot: 'relative-models' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.match(json(res).error, /绝对路径/);
+    res = await call(routes, '/ai-for-memory/api/config', {
+      body: { localLlamaServer: 'llama.cpp/llama-server' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

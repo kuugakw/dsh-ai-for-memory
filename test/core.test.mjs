@@ -2774,6 +2774,8 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.minClearChars, 200);
   assert.equal(defaults.externalBaseUrl, '');
   assert.equal(defaults.engineLifecycle, 'manual');
+  assert.equal(defaults.localModelsRoot, '');
+  assert.equal(defaults.localLlamaServer, '');
   const validator = Config['~standard'].validate;
   assert.equal(validator({ autoEnabled: true, autoEveryRounds: 3 }).value.autoEnabled, true);
   assert.equal(validator({ engineLifecycle: 'turn' }).value.engineLifecycle, 'turn');
@@ -4186,6 +4188,51 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
     const routingCategory = catalog.categories.find((category) => category.name === 'Routing');
     assert.equal(routingCategory.models[0].runnable, false);
     assert.match(routingCategory.models[0].error, /预留/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('extra model root and global llama-server path fill discovery gaps', () => {
+  const root = tempRoot();
+  try {
+    const customModels = path.join(root, 'outside-models');
+    const modelDir = path.join(customModels, 'Embedding', 'custom');
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(path.join(modelDir, 'custom.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({ model: 'custom' }));
+
+    const catalog = listLocalModels('', customModels);
+    assert.equal(catalog.roots[0].dir, path.resolve(customModels));
+    assert.equal(catalog.roots[0].source, 'custom');
+    assert.ok(catalog.categories.some((category) => category.models.some((model) => model.id === 'Embedding/custom')));
+
+    const binDir = path.join(root, 'llama.cpp');
+    fs.mkdirSync(binDir);
+    const binaryName = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
+    fs.writeFileSync(path.join(binDir, binaryName), '');
+    if (process.platform !== 'win32') fs.chmodSync(path.join(binDir, binaryName), 0o755);
+
+    const resolved = resolveModel({
+      modelsRoot: customModels,
+      modelId: 'Embedding/custom',
+      defaultBinary: binDir,
+    });
+    assert.equal(resolved.ok, true, resolved.error);
+    assert.equal(resolved.model.binary, path.join(binDir, binaryName));
+
+    // A model-local binary still wins over the global fallback.
+    const own = path.join(root, 'llama-server-own');
+    fs.writeFileSync(own, '');
+    if (process.platform !== 'win32') fs.chmodSync(own, 0o755);
+    fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({ model: 'custom', binary: own }));
+    const ownResolved = resolveModel({
+      modelsRoot: customModels,
+      modelId: 'Embedding/custom',
+      defaultBinary: binDir,
+    });
+    assert.equal(ownResolved.ok, true, ownResolved.error);
+    assert.equal(ownResolved.model.binary, own);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

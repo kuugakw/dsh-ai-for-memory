@@ -27,6 +27,7 @@ import { installApi } from './lib/api.js';
 // existing callers and tests that import it from the plugin entry point.
 export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
+import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
 
@@ -176,7 +177,13 @@ export function apply(ctx, config) {
   // server on a new port while the survivor keeps its VRAM. Adoption never
   // starts or stops a model; lifecycle is an explicit user action.
   try {
-    void restoreLocalEngines({ scanProcesses: true }).catch(console.error);
+    void restoreLocalEngines({
+      modelsRoots: [
+        ...(resolved.localModelsRoot ? [resolved.localModelsRoot] : []),
+        ...defaultModelRoots(),
+      ],
+      scanProcesses: true,
+    }).catch(console.error);
   } catch (error) {
     console.error(`[ai-for-memory] 本地引擎接管失败：${errorMessage(error)}`);
   }

@@ -21,7 +21,7 @@
 | 分组 | 内容 |
 |---|---|
 | 常规与上下文 | 记忆目录、目录名、自动整理、自动快照、RAG 挂载、MCP 出口、上下文清理、SQL 镜像、默认开放 |
-| 模型与检索 | 外部模型、本地模型目录、Embedding/Rerank 两栏模型、连接测试 |
+| 模型与检索 | 外部模型、额外模型目录、llama-server 路径、Embedding/Rerank 两栏模型、连接测试 |
 | llama.cpp | 本地引擎运行方式（常闭 / 常开 / 每轮开关）；选择模型后在「高级设置（model.json）」里改类型、权重相对路径、ctx-size、端口、pooling、启动超时、binary、extraArgs，保存后启动/停止；Loose 模型也可在模型卡上标记类型 |
 | 高级策略与保留 | 自动整理/提炼上限、清理阈值、风险审查范围、请求锚点、每轮自动活动开关、各层保留天数 |
 | 网络同步 | Git 同步开关、角色、remote、同步内容、初始化/提交/推送/拉取/探测 |
@@ -81,4 +81,4 @@
 
 模型页的本地引擎行现在同时提供「启动引擎并填入」和「停止引擎」；外部模型调试区可直接执行 `models` / `probe` / `chat` / `embed` / `rerank`。
 
-模型页顶部固定为 **Embedding 模型** 和 **Rerank 模型** 两栏，Loose 根目录 GGUF 也会按类型归入对应栏；每栏可直接看运行状态、改 ctx-size、启动/停止。独立「llama.cpp」设置页提供本地引擎运行方式（常闭 / 常开 / 每轮开关）与完整调参（ctx-size、端口、pooling、启动超时、binary、extraArgs），保存写回 `model.json` 或根目录 `.model-meta.json`，再点启动生效。
+模型页顶部固定为 **Embedding 模型** 和 **Rerank 模型** 两栏，Loose 根目录 GGUF 也会按类型归入对应栏；每栏可直接看运行状态、改 ctx-size、启动/停止。模型页顶部还可填「额外模型目录」和「llama-server 路径」并单独保存：前者用于模型不在 `$DSH_HOME/ai-for-memory/models/` 的情况；后者接受可执行文件或 llama.cpp 的 build 目录，模型 `model.json` 里的 `binary` 优先。独立「llama.cpp」设置页提供本地引擎运行方式（常闭 / 常开 / 每轮开关）与完整调参（ctx-size、端口、pooling、启动超时、binary、extraArgs），保存写回 `model.json` 或根目录 `.model-meta.json`，再点启动生效。

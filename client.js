@@ -264,6 +264,13 @@ window.__ModuleLoader__.load({
         externalHint: 'Embedding 和 Rerank 不只给 RAG 用：归档分类、知识库提炼和上下文清理也可以走它们。本插件不在进程内加载权重或做推理；推荐用 llama.cpp / Ollama / LM Studio 等工具启动模型，再通过 API 接入。模型配置放在 $DSH_HOME/ai-for-memory/models/，详见「本地模型目录」。',
         localModelsTitle: '本地模型目录（手动放置）',
         localModelsHint: '用户配置从 $DSH_HOME/ai-for-memory/models/ 读取；插件自带的 models/ 只作为可选扫描源，更新插件不会保留里面的 model.json。把文件夹放进 models/Embedding 或 models/Rerank，启动本地服务后在下面一键填入地址。',
+  localModelsPath: '额外模型目录（留空=默认）',
+  localModelsPathHint: '填一个绝对路径，里面放 Embedding/、Rerank/ 或散装 .gguf；会先扫描这个目录，再扫描默认目录。适合模型不在 DSH_HOME 下的情况。',
+  localLlamaPath: 'llama-server 路径（留空=PATH）',
+  localLlamaPathHint: '可填 llama-server(.exe) 或 llama.cpp 的 build 目录；模型自己的 model.json 里填了 binary 时以它为准。',
+  localPathsSave: '保存路径',
+  localPathsSaved: '路径已保存；模型列表和启动按钮会按新路径刷新。',
+  localPathsFailed: '保存路径失败',
         localModelsEmpty: '还没有发现已登记模型。在 $DSH_HOME/ai-for-memory/models/ 下新建模型文件夹和 model.json。',
         localModelsRoot: '目录',
         localModelReady: '已配置 API',
@@ -865,6 +872,13 @@ window.__ModuleLoader__.load({
         externalHint: 'Embedding and Rerank are not only for RAG: archive classification, knowledge extraction and context cleanup can use them too. This plugin does not load weights or run inference in-process; run the model with llama.cpp / Ollama / LM Studio and connect over API. Model configuration goes under $DSH_HOME/ai-for-memory/models/; see "Local model folder".',
         localModelsTitle: 'Local model folder (manual)',
         localModelsHint: 'User configuration is read from $DSH_HOME/ai-for-memory/models/. The plugin-bundled models/ directory is only an optional scan source; model.json there is lost on update. Put a folder in models/Embedding or models/Rerank, start the local server, then fill the address below.',
+  localModelsPath: 'Extra model folder (empty = defaults)',
+  localModelsPathHint: 'An absolute path containing Embedding/, Rerank/ or loose .gguf files. It is scanned before the default folders, for models that do not live under DSH_HOME.',
+  localLlamaPath: 'llama-server path (empty = PATH)',
+  localLlamaPathHint: 'Use llama-server(.exe) or the llama.cpp build directory. A model model.json with its own binary still wins.',
+  localPathsSave: 'Save paths',
+  localPathsSaved: 'Paths saved; the model list and start buttons use them now.',
+  localPathsFailed: 'Saving paths failed',
         localModelsEmpty: 'No registered model found. Create a model folder and model.json under $DSH_HOME/ai-for-memory/models/.',
         localModelsRoot: 'Directory',
         localModelReady: 'API configured',
@@ -1838,6 +1852,9 @@ window.__ModuleLoader__.load({
       const [formDir, setFormDir] = React.useState('.ai-for-memory');
       const [formMode, setFormMode] = React.useState('manual');
       const [formEngineLifecycle, setFormEngineLifecycle] = React.useState('manual');
+      const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
+      const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
+      const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
       const [formRounds, setFormRounds] = React.useState(5);
       // Automatic snapshots: independent of automatic tidying, on by default,
       // every N turns, capped at M entries (near-duplicates pruned by similarity).
@@ -2003,6 +2020,8 @@ window.__ModuleLoader__.load({
           if (typeof payload.autoEnabled === 'boolean') setFormMode(payload.autoEnabled ? 'auto' : 'manual');
           else if (payload.mode === 'manual' || payload.mode === 'auto') setFormMode(payload.mode);
           if (['manual', 'always', 'turn'].includes(payload.engineLifecycle)) setFormEngineLifecycle(payload.engineLifecycle);
+          if (typeof payload.localModelsRoot === 'string') setFormLocalModelsRoot(payload.localModelsRoot);
+          if (typeof payload.localLlamaServer === 'string') setFormLocalLlamaServer(payload.localLlamaServer);
           if (Number.isInteger(payload.autoEveryRounds)) setFormRounds(payload.autoEveryRounds);
           if (typeof payload.autoSnapshot === 'boolean') setFormAutoSnapshot(payload.autoSnapshot);
           if (Number.isInteger(payload.autoSnapshotEvery)) setFormSnapshotEvery(payload.autoSnapshotEvery);
@@ -2304,6 +2323,8 @@ window.__ModuleLoader__.load({
           autoEnabled: formMode === 'auto',
           autoEveryRounds: Number(formRounds) || 5,
           engineLifecycle: formEngineLifecycle,
+          localModelsRoot: formLocalModelsRoot.trim(),
+          localLlamaServer: formLocalLlamaServer.trim(),
           autoSnapshot: formAutoSnapshot,
           autoSnapshotEvery: Number(formSnapshotEvery) || 5,
           autoSnapshotMax: Number(formSnapshotMax) || 10,
@@ -2364,6 +2385,8 @@ window.__ModuleLoader__.load({
           && payload.autoEnabled === body.autoEnabled
           && payload.autoEveryRounds === body.autoEveryRounds
           && payload.engineLifecycle === body.engineLifecycle
+          && payload.localModelsRoot === body.localModelsRoot
+          && payload.localLlamaServer === body.localLlamaServer
           && payload.autoSnapshot === body.autoSnapshot
           && payload.autoSnapshotEvery === body.autoSnapshotEvery
           && payload.autoSnapshotMax === body.autoSnapshotMax
@@ -2428,6 +2451,31 @@ window.__ModuleLoader__.load({
           setNotice({ kind: 'err', text: `${t.saveFailed}: ${String(saveError?.message ?? saveError)}` });
         } finally {
           setSaving(false);
+        }
+      };
+
+      /**
+       * Save only the two path fields, so the models page does not need the
+       * full settings form. The route merges partial patches into the current
+       * config; no other setting is rewritten.
+       */
+      const saveLocalPaths = async () => {
+        setLocalPathsBusy(true);
+        setNotice(null);
+        try {
+          await callApi('/config', {
+            method: 'POST',
+            body: {
+              localModelsRoot: formLocalModelsRoot.trim(),
+              localLlamaServer: formLocalLlamaServer.trim(),
+            },
+          });
+          setNotice({ kind: 'ok', text: t.localPathsSaved });
+          await load('');
+        } catch (pathError) {
+          setNotice({ kind: 'err', text: `${t.localPathsFailed}: ${String(pathError?.message ?? pathError)}` });
+        } finally {
+          setLocalPathsBusy(false);
         }
       };
 
@@ -2508,7 +2556,7 @@ window.__ModuleLoader__.load({
           try {
             const payload = await callApi('/local-engine/start', {
               method: 'POST',
-              body: { model: model.id },
+              body: { model: model.id, root: model.modelsRoot },
             });
             if (payload?.ok !== true || !payload?.endpoint) {
               setNotice({
@@ -2831,6 +2879,7 @@ window.__ModuleLoader__.load({
             method: 'POST',
             body: {
               model: llamaSelected.id,
+              root: llamaSelected.modelsRoot,
               kind: llamaKind,
               modelPath: llamaModelPath.trim(),
               ctxSize: Number(llamaCtx),
@@ -2856,7 +2905,7 @@ window.__ModuleLoader__.load({
         try {
           const payload = await callApi('/local-engine/start', {
             method: 'POST',
-            body: { model: model.id },
+            body: { model: model.id, root: model.modelsRoot },
           });
           if (payload?.ok !== true) {
             setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${clipPreview(payload?.error ?? '', 500)}` });
@@ -2903,7 +2952,7 @@ window.__ModuleLoader__.load({
         try {
           await callApi('/local-engine/config', {
             method: 'POST',
-            body: { model: model.id, kind },
+            body: { model: model.id, root: model.modelsRoot, kind },
           });
           setNotice({ kind: 'ok', text: t.localModelKindSaved });
           await load('');
@@ -2925,7 +2974,7 @@ window.__ModuleLoader__.load({
         try {
           await callApi('/local-engine/config', {
             method: 'POST',
-            body: { model: model.id, ctxSize: value },
+            body: { model: model.id, root: model.modelsRoot, ctxSize: value },
           });
           setLocalCtxDrafts((prev) => {
             const next = { ...prev };
@@ -5079,6 +5128,28 @@ window.__ModuleLoader__.load({
           },
           h('div', { style: { fontWeight: 600, fontSize: '12.5px' } }, t.localModelsTitle),
           h('p', { style: styles.hint }, t.localModelsHint),
+          h('div', { style: styles.grid2 },
+            h('label', { style: styles.label }, t.localModelsPath,
+              h('input', {
+                style: styles.input,
+                value: formLocalModelsRoot,
+                placeholder: (data?.localModels?.roots ?? []).find((row) => row.source === 'user')?.dir ?? '',
+                onChange: (event) => setFormLocalModelsRoot(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localLlamaPath,
+              h('input', {
+                style: styles.input,
+                value: formLocalLlamaServer,
+                placeholder: 'llama-server',
+                onChange: (event) => setFormLocalLlamaServer(event.target.value),
+              }))),
+          h('div', { style: { display: 'flex', gap: '7px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '4px' } },
+            h('button', {
+              type: 'button', className: 'aim-btn', style: styles.button,
+              disabled: localPathsBusy, onClick: saveLocalPaths,
+            }, localPathsBusy ? t.saving : t.localPathsSave),
+            h('span', { style: styles.hint }, t.localModelsPathHint),
+            h('span', { style: styles.hint }, t.localLlamaPathHint)),
           (data?.localModels?.roots ?? (data?.localModels?.root
             ? [{ dir: data.localModels.root }]
             : [])).length > 0

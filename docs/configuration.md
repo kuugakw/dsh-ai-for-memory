@@ -67,6 +67,9 @@
 | `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名 |
 | `defaultTopK` | 5 | 默认返回条数 |
 | `knowledgeBackend` | `json` | `json` 或 `sqlite` |
+| `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
+| `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
+| `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` / `always` / `turn` |
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
