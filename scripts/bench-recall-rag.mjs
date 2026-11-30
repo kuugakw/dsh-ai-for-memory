@@ -17,7 +17,7 @@
  *     --rerank-base=http://127.0.0.1:61444 --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
  *
  * Optional fusion experiments:
- *   --weights=2 --local-weights=1.5,2 --gate=0.1
+ *   --weights=2 --local-weights=1.5,2 --gate=0.1 --route-default
  *
  * This is a benchmark, not a test. Do not put the printed numbers in CI
  * thresholds: model versions and CPU speeds legitimately change them.
@@ -57,12 +57,13 @@ const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
   .split(',')
   .map((value) => Number(value))
   .filter((value) => Number.isFinite(value) && value > 0);
+const ROUTE_DEFAULT = process.argv.includes('--route-default');
 const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
   console.error('usage: node scripts/bench-recall-rag.mjs --embed-base=<url> --embed-model=<name> '
     + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--weights=1,2] '
-    + '[--local-weights=1.5,2] [--gate=0.1] [--json]');
+    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--json]');
   process.exit(2);
 }
 
@@ -150,6 +151,10 @@ try {
     for (const weight of WEIGHTS) {
       for (const localWeight of LOCAL_WEIGHTS) modes.push(`rw${weight}lw${localWeight}`);
     }
+  }
+  if (HAS_RERANK && ROUTE_DEFAULT) {
+    if (!WEIGHTS.includes(2)) throw new Error('--route-default requires --weights=2 (the high-RAG arm)');
+    modes.push('route-default');
   }
   const perMode = Object.fromEntries(modes.map((mode) => [mode, []]));
   const perQuery = [];
@@ -331,6 +336,19 @@ try {
             });
           }
         }
+      }
+      if (ROUTE_DEFAULT) {
+        // Exploratory post-hoc route: default-state questions use the lexical
+        // arm; everything else uses the high-RAG arm. This is deliberately not
+        // a production default until it is validated on more query sets.
+        const useLocal = /默认/.test(query.text);
+        const chosen = useLocal
+          ? perMode.local[perMode.local.length - 1]
+          : perMode.rw2[perMode.rw2.length - 1];
+        perMode['route-default'].push({
+          ...chosen,
+          mode: useLocal ? 'route-local' : 'route-rw2',
+        });
       }
     }
 
