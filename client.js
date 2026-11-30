@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({
         processingTitle: '处理方式（归档 / 提炼 / 清理）',
         processingHint: '这三项不是检索排序：归档分类、知识库事实提炼、上下文摘要由本地规则或外部模型完成。上下文清理的「话题相似度」用上面的检索方式，和这里的摘要方式是两个独立维度。',
         ragIndexTitle: '知识库语义索引（RAG）',
-        ragIndexHint: '仅知识库检索使用。本地算法模式不需要索引；Embedding / 双模型模式才需要建立。',
+        ragIndexHint: '仅知识库检索使用。本地算法模式不需要索引；Embedding / 双模型模式才需要建立。模型或服务升级后用「全量重建」忽略旧向量、全部重新嵌入。',
         settingsLlama: 'llama.cpp',
         settingsAdvanced: '高级策略与保留',
         settingsNetwork: '网络同步',
@@ -540,6 +540,9 @@ window.__ModuleLoader__.load({
         ragHintOn: '已挂载：aim_search 优先用外部嵌入 + 重排检索知识库，结果会标注「检索方式：RAG」；关掉即回到本地 BM25。',
         ragHintOff: '未挂载：aim_search 用本地 BM25 + 哈希向量（离线可用）；打开后改用外部嵌入检索，可随时摘下来。',
         ragBuild: '建立/更新 RAG 索引',
+        ragFullBuild: '全量重建（全部重新嵌入）',
+        ragFullBuilt: '全量重建完成',
+        ragFullConfirm: '全量重建会忽略已有向量，把知识库里的全部文档/块重新嵌入。模型或服务升级后建议执行；知识库较大时会调用较久。继续？',
         ragBuilding: '正在建索引…',
         ragBuilt: '索引已更新，共',
         ragBuildFail: '建索引失败',
@@ -776,7 +779,7 @@ window.__ModuleLoader__.load({
         processingTitle: 'Processing mode (archive / extraction / cleanup)',
         processingHint: 'These are not retrieval ranking: archive classification, knowledge extraction and context summaries run on local rules or an external model. Context-cleanup topic similarity uses the retrieval mode above; the summary mode here is a separate dimension.',
         ragIndexTitle: 'Knowledge semantic index (RAG)',
-        ragIndexHint: 'Only knowledge search uses it. Local mode needs no index; Embedding / two-model modes do.',
+        ragIndexHint: 'Only knowledge search uses it. Local mode needs no index; Embedding / two-model modes do. After upgrading the model or service, use "Full rebuild" to ignore cached vectors and re-embed everything.',
         settingsLlama: 'llama.cpp',
         settingsAdvanced: 'Advanced & retention',
         settingsNetwork: 'Network sync',
@@ -1172,6 +1175,9 @@ window.__ModuleLoader__.load({
         ragHintOn: 'Mounted: aim_search uses external embeddings + rerank over the knowledge layer and marks results as RAG. Turn it off to go back to local BM25.',
         ragHintOff: 'Not mounted: aim_search uses local BM25 + hashing vectors (offline). Turn it on to switch retrieval to the external embedding index; it can be unmounted at any time.',
         ragBuild: 'Build / refresh RAG index',
+        ragFullBuild: 'Full rebuild (re-embed everything)',
+        ragFullBuilt: 'Full rebuild complete',
+        ragFullConfirm: 'A full rebuild ignores cached vectors and re-embeds every document/chunk. Use it after upgrading the model or service; it can take a while for a large knowledge base. Continue?',
         ragBuilding: 'Building index…',
         ragBuilt: 'Index updated:',
         ragBuildFail: 'Index build failed',
@@ -2708,7 +2714,7 @@ window.__ModuleLoader__.load({
           : [...current, id]));
       };
       /** Build/refresh the RAG index for the currently visible scope. */
-      const buildRag = async () => {
+      const buildRag = async (full = false) => {
         setRagBusy(true);
         setNotice(null);
         try {
@@ -2716,6 +2722,7 @@ window.__ModuleLoader__.load({
             method: 'POST',
             body: {
               root: selectedRoot,
+              full: full === true,
               scope: scope?.kind === 'shared' ? 'shared' : 'session',
               session: data?.currentSessionId
                 || data?.selectedSession?.session_id
@@ -2739,7 +2746,7 @@ window.__ModuleLoader__.load({
               : '';
             setNotice({
               kind: 'ok',
-              text: `${t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
+              text: `${full ? t.ragFullBuilt : t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
             });
             load(selectedRoot, scope);
           } else {
@@ -4633,7 +4640,7 @@ window.__ModuleLoader__.load({
                   className: 'aim-btn',
                   style: styles.button,
                   disabled: ragBusy,
-                  onClick: buildRag,
+                  onClick: () => buildRag(false),
                 }, ragBusy ? t.ragBuilding : t.ragBuild)
                 : null,
               formNetworkEnabled
@@ -5232,8 +5239,17 @@ window.__ModuleLoader__.load({
               className: 'aim-btn',
               style: styles.button,
               disabled: ragBusy || formKnowledgeMode === 'local' || !ragFormReady,
-              onClick: buildRag,
+              onClick: () => buildRag(false),
             }, ragBusy ? t.ragBuilding : t.ragBuild),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.button,
+              disabled: ragBusy || formKnowledgeMode === 'local' || !ragFormReady,
+              onClick: () => {
+                if (window.confirm(t.ragFullConfirm)) void buildRag(true);
+              },
+            }, ragBusy ? t.ragBuilding : t.ragFullBuild),
             h('span', { style: styles.hint }, ragIndex?.built
               ? `${t.ragIndexed} ${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs} 篇 · `
                 + `${t.ragDeduped} ${ragIndex.deduped ?? 0} 篇`

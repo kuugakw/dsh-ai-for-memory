@@ -5422,6 +5422,26 @@ test('RAG index embeds once, reuses unchanged docs and prunes removed ones', asy
   assert.equal(ragStats(root).docs, 2);
 });
 
+test('RAG full rebuild ignores cached vectors even when the embedding space is unchanged', async () => {
+  const root = tempRoot();
+  const store = { root, documents: () => [{ doc_id: 'k_a', text: 'same text', category: 'ui_facts', source: 'agent' }] };
+  let calls = 0;
+  const fake = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ data: [{ embedding: [calls, 1] }] }), { status: 200 });
+  };
+  const first = await buildRagIndex(store, localExternal(), { fetchImpl: fake });
+  assert.equal(first.ok, true);
+  assert.equal(first.embedded, 1);
+  const cached = await buildRagIndex(store, localExternal(), { fetchImpl: fake });
+  assert.equal(cached.embedded, 0);
+  const forced = await buildRagIndex(store, localExternal(), { fetchImpl: fake, force: true });
+  assert.equal(forced.ok, true);
+  assert.equal(forced.changed, true);
+  assert.equal(forced.embedded, 1);
+  assert.deepEqual(readRagIndex(root).docs.k_a.vector, [2, 1]);
+});
+
 test('RAG embedding failure leaves the previous index intact', async () => {
   const root = tempRoot();
   const store = { root, documents: () => [{ doc_id: 'k_a', text: 'old', category: 'ui_facts', source: 'agent' }] };
