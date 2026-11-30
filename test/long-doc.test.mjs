@@ -7,7 +7,7 @@ import test from 'node:test';
 import { MemoryStore } from '../lib/store.js';
 import { buildRagIndex, ragCandidates, readRagIndex, rerankCandidates } from '../lib/rag.js';
 import { normalizeExternal } from '../lib/external.js';
-import { search, snippetOf } from '../lib/retrieval.js';
+import { search, snippetOf, buildIndex, bm25Score, tokenize } from '../lib/retrieval.js';
 import { CHUNK_MIN_CHARS, CHUNK_TARGET_CHARS, isLongText, splitText } from '../lib/chunking.js';
 
 function tempRoot() {
@@ -31,6 +31,34 @@ test('long-text chunking keeps offsets and overlap, short text stays one chunk',
     assert.ok(chunk.text.length <= CHUNK_TARGET_CHARS);
     if (index > 0) assert.ok(chunk.start < chunks[index - 1].end, 'neighbouring chunks must overlap');
   }
+});
+
+test('a concentrated section beats scattered term occurrences in a longer page', () => {
+  const padding = '无关背景说明。'.repeat(140);
+  const terms = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
+  const concentrated = `${padding}\n\n关键段落：${terms.join(' ')} 一起出现。\n\n${padding}`;
+  // The same five terms are repeated three times each, but spread across five
+  // distant sections. Whole-document BM25 sums the term frequencies and lets
+  // this page edge out the one useful section; chunk scoring must not.
+  const scattered = terms
+    .map((term) => `${padding}\n\n${`${term} `.repeat(3)}分散段落。\n\n${padding}`)
+    .join('\n\n');
+  const docs = [
+    { doc_id: 'concentrated', category: 'project_facts', text: concentrated },
+    { doc_id: 'scattered', category: 'project_facts', text: scattered },
+  ];
+  const query = terms.join(' ');
+  const queryTokens = tokenize(query);
+  const wholeDoc = buildIndex(docs);
+  assert.ok(
+    bm25Score(wholeDoc, queryTokens, 'scattered') > bm25Score(wholeDoc, queryTokens, 'concentrated'),
+    'fixture must reproduce the whole-document dilution bug',
+  );
+
+  const hits = search(docs, query, { mode: 'bm25', topK: 2 });
+  assert.equal(hits[0].doc_id, 'concentrated');
+  assert.equal(hits[0].chunked, true);
+  assert.ok(hits[0].chunk_index > 0);
 });
 
 test('local retrieval scores a long document by its matching section', () => {
