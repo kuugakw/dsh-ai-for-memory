@@ -34,7 +34,7 @@ $DSH_HOME/ai-for-memory/models/
 
 `model.json` 里的 `extraArgs`、`ctxSize`、`port`、`binary` 是机器相关配置，必须放在这个用户目录，不要放插件安装目录。用户目录中的同名模型优先于插件自带的 `models/`。启动成功的本地 Embedding / Rerank 引擎会自动成为对应端点的回退：未配置外部 Embedding/Rerank 地址，或地址仍是旧的 loopback 端口时，检索、RAG、promote/archive 等调用会直接使用运行中的本地模型；显式配置的云端地址优先，不会被本地引擎覆盖。
 
-`extraArgs` 是**白名单**，只接受 llama-server 的调参参数（如 `--threads`、`--threads-batch`、`--n-gpu-layers`、`--tensor-split`、`--flash-attn`、`--pooling`、`--cache-type-k/v`，以及 `-ngl`、`-t` 等短名）。未知参数、位置参数、缺少值或类型不对（如 `--n-gpu-layers many`）都会在加载 `model.json` 或面板保存时被拒绝。网络绑定、端口、权重、静态目录、密钥本来就不在白名单里——不是逐个拦住，而是默认不允许。
+`extraArgs` 是**白名单**，只接受 llama-server 的调参参数（如 `--threads`、`--threads-batch`、`--n-gpu-layers`、`--tensor-split`、`--flash-attn`、`--pooling`、`--cache-type-k/v`、`--load-mode`、`--numa`，以及 `-ngl`、`-t`、`-a` 等短名）。未知参数、位置参数、缺少值或类型不对（如 `--n-gpu-layers many`）都会在加载 `model.json` 或面板保存时被拒绝。网络绑定、端口、权重、静态目录、密钥本来就不在白名单里——不是逐个拦住，而是默认不允许。旧参数会先按最新版改名：`--mlock` → `--load-mode mlock`，`--no-mmap` → `--load-mode none`。
 
 也可以把 `.gguf` 直接丢在 `models/` 根目录：面板会把它列在 **Loose** 分类下，按文件名推断类型（`embedding` / `bge-m3` / `jina-embeddings` → Embedding；`rerank` / `reranker` / `cross-encoder` → Rerank）。推断只用于提示，不是事实；识别不出来时面板会显示「未识别」，必须由用户点「标为 Embedding」或「标为 Rerank」。用户标记和根目录模型的 ctx/port 存在 `models/.model-meta.json`，不会改写 GGUF。
 
@@ -43,7 +43,7 @@ $DSH_HOME/ai-for-memory/models/
 ```json
 {
   "name": "bge-m3（本地服务）",
-  "baseUrl": "http://127.0.0.1:8080",
+  "baseUrl": "http://127.0.0.1:9931",
   "model": "bge-m3"
 }
 ```
@@ -103,12 +103,26 @@ Rerank 示例：
 - **短轮次不会杀加载中的模型**：轮末不立即停进程，而是等空闲窗口；即使窗口到期时模型还在加载，停止也会等它就绪后再做，不会把 SIGTERM 记成「启动失败」。
 - **检测规则**：模型目录里存在 `.gguf`、`kind` 是 `Embedding`/`Rerank`、`engine` 为空或 `llama.cpp`，才算「可运行」；检测不到时三种模式都只是空转，不会报错。
 - **端点可用时跳过**：对每一类模型先看已配置的端点——`externalEmbedBaseUrl` / `externalRerankBaseUrl`，为空时回退 `externalBaseUrl`。只有在端点**确实提供这一类能力**时才跳过本地启动，显式命名和兜底用同一个判据：llama.cpp 看 `/props` 的 `has_embeddings` / `has_reranking`，其他服务向真实端点发一个最小请求，2xx 才算可用；401/404/500 一律算不可用。因此只配了 chat 端点、或显式端点的 key 配错（返回 401）时都不会压住本地 GGUF，而是拉起本地引擎作为后备。跳过原因会写进 `/state`（`localEngineSkips`）并显示在面板对应模型行；端点不可达（连接失败或超时）或根本没配置时照常拉起本地引擎。探测结果按「kind + 地址 + 模型名 + 凭据」缓存：**成功结果在进程内长期有效**（能力不会自己变，也避免对云端按轮计费），失败仍每 5 秒重试（`ENDPOINT_PROBE_TTL_MS`）；缓存上限 64 条。探测本身是短超时（1.2 秒/路径，`ENDPOINT_PROBE_TIMEOUT_MS`），不会阻塞模型请求；面板「测试连接」用的是另一套 5 秒预算，和每轮探测无关。
-- **启动是异步的**：模型加载可能几秒到几十秒，`turn`/`always` 不会阻塞模型请求；加载完成前的检索/RAG 会退回确定性路径。
+- **启动是异步的**：模型加载可能几秒到几十秒，`turn`/`always` 不会阻塞模型请求；加载完成前的检索/RAG 会退回确定性路径。插件启动的引擎固定带 `--no-webui`，Embedding/Rerank 专用服务不开放内置 Chat UI。
 - **失败冷却**：一次启动失败（二进制缺失、GGUF 不兼容、OOM 等）会记一条警告，并在 60 秒内不重试同一个模型，避免每轮反复拉起。
 - **子代理不参与**：子代理的轮次不会触发启动或停止，避免它把父对话正在用的引擎关掉。
 - **退出**：常开/每轮模式启动的引擎仍然是插件自己的子进程，DSH 正常退出时由插件停掉。
 
-**重要：插件不在 Node 进程里做张量推理，也不下载权重。** 本地引擎管理的是 `llama-server` 子进程：Embedding 用 `--embeddings --pooling cls`，Rerank 用 `--reranking`；插件再通过已有的 OpenAI 兼容客户端调用它。请把 GGUF 放在模型文件夹里，不要把大型权重提交到仓库。
+**重要：插件不在 Node 进程里做张量推理，也不下载权重。** 本地引擎管理的是 `llama-server` 子进程：Embedding 用 `--embeddings --pooling ...`，Rerank 用 `--reranking --pooling rank`；插件再通过已有的 OpenAI 兼容客户端调用它。请把 GGUF 放在模型文件夹里，不要把大型权重提交到仓库。
+
+### llama.cpp 版本兼容
+
+截至 2026-11-30，llama.cpp 稳定版是 **v1.1.0**（2026-11-26），nightly 约 **b12843**；本机实测 build 为 **b12838 / 1.1.0-dev**。插件按“**能力探测 + 参数白名单**”兼容，不把 build 号写死：
+
+- 最新版仍接受 `--embedding`/`--embeddings` 与 `--rerank`/`--reranking` 两组别名；插件使用后者，旧 build 也能启动；
+- `--alias` 现在支持逗号分隔多个别名，短名 `-a` 已加入白名单；它只影响 API 里的模型名，不改变监听地址；
+- `llama-server` 的默认端口已改为 **9931**；插件启动时始终显式传 `--port`，面板预设也改为 9931；
+- `--mlock` / `--no-mmap` 已被 `--load-mode mlock` / `--load-mode none` 取代；加载旧 `model.json` 时会自动改写，不会把过时参数传给新 build（早于 v1.0 的 build 不认识 `--load-mode`，启动失败时会提示升级）；
+- `--numa` 现在需要 `distribute|isolate|numactl` 值；`--cache-type-k/v` 新增 `f8_e4m3`；`--reasoning-format` 新增 `deepseek-legacy`；这些取值已加入白名单；
+- v1.0 移除了 `--defrag-thold`，插件从未把它放进白名单；
+- 新版提供 `--models-dir` / `--models-preset` 的多模型 router 模式，插件仍按“一个模型一个进程”管理 Embedding/Rerank，避免 router 生命周期、端口和 VRAM 回收与插件冲突；
+- 面板会显示运行中引擎的 `build_info`（来自 `/props`），便于确认实际使用的 build；`/props` 在最新版默认只读，插件只发 GET，不依赖 POST `/props`；
+- **兼容策略**：白名单只覆盖调参参数；参数改名时优先自动改写旧名，未知/新参数先拒绝并给出 stderr 提示，不直接透传到 `llama-server`。升级 llama.cpp 后先启动一次，看面板的 build 和启动诊断，再决定是否补白名单。
 
 ## 关于 llama.cpp
 

@@ -1802,7 +1802,7 @@ window.__ModuleLoader__.load({
     { id: 'jina', label: 'Jina AI', baseUrl: 'https://api.jina.ai/v1', embedModel: 'jina-embeddings-v3', rerankModel: 'jina-reranker-v2-base-multilingual' },
     { id: 'ollama', label: 'Ollama 本地', baseUrl: 'http://127.0.0.1:11434/v1', embedModel: 'nomic-embed-text', rerankModel: '' },
     { id: 'lmstudio', label: 'LM Studio 本地', baseUrl: 'http://127.0.0.1:1234/v1', embedModel: '', rerankModel: '' },
-    { id: 'llamacpp', label: 'llama.cpp 本地', baseUrl: 'http://127.0.0.1:8080', embedModel: '', rerankModel: '' },
+    { id: 'llamacpp', label: 'llama.cpp 本地', baseUrl: 'http://127.0.0.1:9931', embedModel: '', rerankModel: '' },
   ];
 
   function Dashboard(props) {
@@ -4438,7 +4438,7 @@ window.__ModuleLoader__.load({
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } },
                   h('span', { style: { fontSize: '12.5px', fontWeight: 600 } }, model.label),
                   h('span', { style: { ...styles.hint, marginLeft: 'auto' } },
-                    running ? `${t.llamaRunning}：${engine.baseUrl}` : t.llamaNotRunning)),
+                    running ? `${t.llamaRunning}：${engine.baseUrl}${engine.buildInfo ? ` · ${engine.buildInfo}` : ''}` : t.llamaNotRunning)),
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', marginTop: '4px' } },
                   h('span', { style: styles.hint }, t.localModelCtx),
                   h('input', {
@@ -5254,6 +5254,8 @@ window.__ModuleLoader__.load({
                       : (data?.localEngines ?? []).find((engine) => engine.id === model.id)?.adopted
                         ? t.localModelAdopted
                         : t.localModelEngineRunning}：${(data?.localEngines ?? []).find((engine) => engine.id === model.id)?.baseUrl ?? ''}`
+                          + ((data?.localEngines ?? []).find((engine) => engine.id === model.id)?.buildInfo
+                            ? ` · ${(data?.localEngines ?? []).find((engine) => engine.id === model.id)?.buildInfo}` : '')
                     : (data?.localEngines ?? []).some((engine) => engine.id === model.id)
                       ? t.localModelEngineUnready
                       : (engineSkipFor(data, model.id)?.reason ?? t.localModelGguf))
@@ -5386,7 +5388,7 @@ window.__ModuleLoader__.load({
                 style: styles.input,
                 type: 'url',
                 value: formExternalBase,
-                placeholder: 'http://127.0.0.1:8080',
+                placeholder: 'http://127.0.0.1:9931',
                 onChange: (event) => setFormExternalBase(event.target.value),
               })),
             h('label', { style: styles.label },

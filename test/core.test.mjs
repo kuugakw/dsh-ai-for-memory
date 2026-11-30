@@ -4135,6 +4135,28 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
     const tunedArgs = buildServerArgs(tuned.model, 19001);
     assert.deepEqual(tunedArgs.slice(-8), ['-ngl', '99', '-fa', 'on', '--tensor-split', '3,1', '--pooling', 'mean']);
 
+    // Newer llama.cpp spells the short alias `-a`; old load flags were renamed
+    // to --load-mode. Canonicalize them so existing model.json keeps working.
+    fs.writeFileSync(path.join(embedDir, 'model.json'), JSON.stringify({
+      name: 'BGE-M3',
+      model: 'bge-m3',
+      pooling: 'cls',
+      extraArgs: ['-a', 'local-alias', '--mlock', '--no-mmap', '--numa', 'isolate', '--cache-type-k', 'f8_e4m3'],
+    }));
+    const modern = resolveModel({ modelsRoot: models, modelId: 'Embedding/bge-m3' });
+    assert.equal(modern.ok, true, modern.error);
+    const modernArgs = buildServerArgs(modern.model, 19001);
+    assert.ok(modernArgs.includes('-a'));
+    assert.ok(modernArgs.includes('local-alias'));
+    assert.ok(modernArgs.includes('--load-mode'));
+    assert.ok(modernArgs.includes('mlock'));
+    assert.ok(modernArgs.includes('none'));
+    assert.ok(modernArgs.includes('--numa'));
+    assert.ok(modernArgs.includes('isolate'));
+    assert.ok(modernArgs.includes('f8_e4m3'));
+    assert.ok(!modernArgs.includes('--mlock'));
+    assert.ok(!modernArgs.includes('--no-mmap'));
+
     // A negative numeric value is a value, not the next flag.
     fs.writeFileSync(path.join(embedDir, 'model.json'), JSON.stringify({
       name: 'BGE-M3', model: 'bge-m3', pooling: 'cls', extraArgs: ['--main-gpu', '-1'],
@@ -4148,8 +4170,6 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
       ['--port', '9999'],
       ['--port=9999'],
       ['-m', 'other.gguf'],
-      ['-a', 'renamed'],
-      ['-a=renamed'],
       ['--api-key=secret'],
       ['--evil-flag'],
       ['oops'],

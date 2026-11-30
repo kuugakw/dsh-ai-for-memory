@@ -14,6 +14,14 @@
 - 新增配置 `ragMode`；旧 `ragMount` 布尔继续兼容并映射到 `hybrid`/`local`，旧 profile 不丢设置。
 - 索引构建、`aim_memory action=index`、状态行、工具说明和面板提示都按模式给出对应要求；本地算法模式点建索引会明确提示不需要。
 
+### llama.cpp 1.1 兼容
+
+- 对照 2026-11-30 的 llama.cpp：稳定版 v1.1.0、nightly b12843；本机实测 build b12838。插件不按 build 号写死，继续用能力探测 + 参数白名单。
+- `extraArgs` 白名单更新到最新参数：`--load-mode`、`--lazy-mode`、`--numa distribute|isolate|numactl`、`--kv-offload/--no-kv-offload`、`--repack/--no-repack`、`--swa-full`、`--no-host`、`--fit`、`--threads-http`、`--timeout`、`--ui/--no-ui`；`--cache-type-k/v` 增加 `f8_e4m3`，`--split-mode` 增加 `tensor`，`--reasoning-format` 增加 `deepseek-legacy`，`-a`/`-ctk`/`-ctv`/`-kvo`/`-nkvo`/`-nr`/`-to` 短名加入白名单。
+- 旧参数自动改写：`--mlock` → `--load-mode mlock`，`--no-mmap` → `--load-mode none`；`--numa` 现在要求值；v1.0 移除的 `--defrag-thold` 继续不允许。
+- `/props` 的 `build_info` 会进入引擎状态并在面板显示；默认端口示例更新为最新版的 9931，插件启动仍显式传动态端口；本地引擎启动固定加 `--no-webui`，Embedding/Rerank 专用服务不再带内置 Chat UI。
+- 文档新增「llama.cpp 版本兼容」一节，说明 router 模式、`--props` 只读、升级后先看启动诊断的流程。
+
 ### 本地模型与 llama.cpp 路径
 
 - **额外模型目录**：设置 → 模型新增「额外模型目录」绝对路径输入，先扫描它再扫描 `$DSH_HOME/ai-for-memory/models/` 和插件自带目录；模型不在默认位置时也能被发现和启动。
