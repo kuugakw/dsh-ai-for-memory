@@ -2305,6 +2305,7 @@ test('RAG + local BM25 are fused with RRF and the deduped old doc remains visibl
       { topK: 5, store },
     );
     assert.equal(result.ok, true);
+    assert.equal(Array.isArray(result.hits), true);
     assert.match(result.text, /RRF 融合/);
     assert.match(result.text, /legacy-deploy/);
     assert.match(result.text, /BM25#/);

@@ -53,6 +53,7 @@
     "coverage": "node scripts/check-coverage.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "bench:recall": "node scripts/bench-recall.mjs",
+    "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
     "bench:scale": "node scripts/bench-scale.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "typecheck:strict": "node scripts/check-implicit-any.mjs"

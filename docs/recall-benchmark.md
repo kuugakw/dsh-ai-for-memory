@@ -36,6 +36,48 @@ Node 26、Windows；纯本地零依赖路径（BM25 + 128 维哈希向量 + RRF�
 
 未确认模型说法进入 top-3：**0%**（hybrid，provenance 查询）。
 
+## 真实 Embedding + Rerank：两个 Qwen 的实测
+
+2026-11-30 在同一份 41 条记忆 / 20 条查询上，用本地 llama.cpp 启动两个 Qwen 模型重跑：
+
+- Embedding：`Qwen3-Embedding-4B-Q4_K_M`（2560d，`--pooling last`）
+- Rerank：`Qwen3-Reranker-4B-Q4_K_M (1)`（`--reranking --pooling rank`）
+- 纯本地对照仍是 BM25 + 128 维哈希向量 + RRF。
+
+```bash
+node scripts/bench-recall-rag.mjs \
+  --embed-base=http://127.0.0.1:61430 \
+  --embed-model=Qwen3-Embedding-4B-Q4_K_M \
+  --rerank-base=http://127.0.0.1:61444 \
+  --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
+```
+
+| 模式 | R@1 | R@3 | R@5 | MRR | nDCG@10 | 平均耗时 |
+|---|---:|---:|---:|---:|---:|---:|
+| 本地 hybrid | 65.0% | 90.0% | 95.0% | 0.771 | 0.816 | 0.38 ms |
+| Qwen Embedding（裸余弦） | 50.0% | 95.0% | 95.0% | 0.700 | 0.776 | 19.79 ms |
+| Qwen Embedding + Rerank（裸排序） | **65.0%** | **100%** | **100%** | **0.800** | **0.851** | 491.64 ms |
+| 插件真实 RAG 路径（双 Qwen + BM25 + 先验） | **65.0%** | **95.0%** | **95.0%** | **0.788** | **0.841** | 512.02 ms |
+
+按 kind（插件真实 RAG 路径 vs 本地）：
+
+| 类型 | 本地 R@1 | RAG R@1 | 本地 R@3 | RAG R@3 |
+|---|---:|---:|---:|---:|
+| exact | 100% | 100% | 100% | 100% |
+| paraphrase | 50.0% | **66.7%** | 83.3% | **100%** |
+| trap | 0% | 0% | 100% | 100% |
+| provenance | **66.7%** | 33.3% | 66.7% | 66.7% |
+
+关键结论：
+
+- **两个 Qwen 有提升，但不是全面胜出**：真实 RAG 的 R@3 90→95、MRR 0.771→0.788、nDCG 0.816→0.841；**R@1 仍是 65%、R@5 仍是 95%**，没有把整体 top-1 拉上去。
+- **paraphrase 确实改善**：本地 R@1 50% → 真实 RAG 66.7%；如果只用「Embedding 召回 + Rerank 裸排序」，paraphrase 到 83.3%，但这是**未经 BM25 融合和先验保护**的排序，不能直接当默认行为。
+- **裸 Rerank 会把未确认说法顶到 top-3（100%）**；插件真实路径加上未确认/置信度先验后回到 **0%**，代价是 provenance 的 R@1 从 66.7% 掉到 33.3%。这说明先验不能省，也说明融合会稀释语义收益。
+- **`q-engine-prov` 仍然 miss**：查询「引擎默认监听哪里」与目标「只绑定 127.0.0.1」没有共享词，真实 RAG 里目标排到 10；这正是“语义召回还没解决”的证据，不是模型跑通了就自动解决。
+- **成本**：真实 RAG 约 512 ms/查询（4B 模型，CPU），本地 hybrid 约 0.38 ms；这是可选的精度/成本交换，不是默认零依赖路径。
+
+这不是“调通模型”的胜利，而是把边界量化了：真实模型能补 paraphrase，但不能替代 BM25 的精确匹配，也不能靠裸 rerank 处理 provenance。**剩余风险仍成立**，见 [剩余风险](residual-risks.md#5-语义召回仍有明显缺口paraphrase-r1-50)。
+
 ## 怎么读
 
 - **hybrid 在 R@5 上最好（95%）**，说明 RRF 融合对“关键词能对上、但单路排序不稳”的查询有用；vector 单独用明显更弱，因为它不是语义模型，只是按 token 哈希的余弦。

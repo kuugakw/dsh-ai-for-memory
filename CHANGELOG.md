@@ -4,9 +4,15 @@
 
 ## 未发布
 
+### 检索实验
+
+- 新增 `scripts/bench-recall-rag.mjs`（`npm run bench:recall:rag`）：用真实 Embedding/Rerank 服务重建 RAG 索引，输出裸 Embedding、裸 Rerank 与插件真实 `searchWithRag` 路径的 R@1/3/5、MRR、nDCG 和耗时。
+- 用 Qwen3-Embedding-4B + Qwen3-Reranker-4B 实测 41 条记忆 / 20 条查询：真实 RAG 的 R@3 90→95%、MRR 0.771→0.788、paraphrase R@1 50→66.7%，但整体 R@1 仍 65%、R@5 仍 95%；裸 Rerank 的 paraphrase R@1 到 83.3%，代价是未确认说法进 top-3 达到 100%（插件先验后回到 0%）。`q-engine-prov` 仍 miss。
+- `searchWithRag()` 返回值增加 `hits`（已脱敏/已排序的最终行），供基准和诊断使用；文本出口不变。
+
 ### 文档
 
-- 把**语义召回缺口**补进 [剩余风险](docs/residual-risks.md#5-语义召回仍有明显缺口paraphrase-r1-50)：默认零依赖 hybrid 的 paraphrase R@1 只有 50%（R@3 83.3%、R@5 100%），无共享 token 的查询会 miss；真实 Embedding 的改善尚未在本基准测量，不能算已解决。基准页与安全边界页同步指到该节。
+- 把**语义召回缺口**补进 [剩余风险](docs/residual-risks.md#5-语义召回仍有明显缺口paraphrase-r1-50)：默认零依赖 hybrid 的 paraphrase R@1 只有 50%（R@3 83.3%、R@5 100%），无共享 token 的查询会 miss；补上 Qwen3-Embedding-4B + Qwen3-Reranker-4B 的实测结果后，整体 R@1 仍没有提升，不能算已解决。基准页与安全边界页同步指到该节。
 
 ## 0.6.0（2026-11-30）
 
