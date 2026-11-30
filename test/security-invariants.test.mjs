@@ -386,6 +386,16 @@ test('panel config save covers root, directory, URL, RAG and editor branches', a
   assert.equal((await save(base(), { directoryName: 'a/b' })).statusCode, 400);
   assert.equal((await save(base(), { externalEmbedBaseUrl: 'not-a-url' })).statusCode, 400);
   assert.equal((await save(base(), { ragMount: true })).statusCode, 400);
+  assert.equal((await save(base(), {
+    ragMode: 'embedding',
+    externalEmbedBaseUrl: 'http://127.0.0.1:1',
+    externalEmbedModel: 'embed-only',
+  })).statusCode, 200, 'embedding-only RAG must not require a reranker');
+  assert.equal((await save(base(), {
+    ragMode: 'hybrid',
+    externalEmbedBaseUrl: 'http://127.0.0.1:1',
+    externalEmbedModel: 'embed-only',
+  })).statusCode, 400, 'hybrid mode still needs a reranker');
   const noEditor = base();
   delete noEditor.editor;
   assert.equal((await save(noEditor, {})).statusCode, 503);

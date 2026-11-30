@@ -70,6 +70,8 @@
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` / `always` / `turn` |
+| `ragMode` | `auto` | RAG 运行模式：`local` / `embedding` / `hybrid` / `auto` |
+| `ragMount` | `false` | 旧版布尔开关；由 `ragMode` 派生，保留兼容 |
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |

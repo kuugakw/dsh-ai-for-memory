@@ -512,8 +512,19 @@ window.__ModuleLoader__.load({
         retentionCleaning: '清理中…',
         retentionDone: '保留清理完成',
         retentionFailed: '保留清理失败',
-        ragTitle: 'RAG 挂载（知识库检索）',
-        ragNeedModels: '启用 RAG 需要同时填写 Embedding 模型和 Rerank 模型（在下方「外部模型」区设置）；缺一个都不能挂载。',
+        ragTitle: 'RAG 运行模式（知识库检索）',
+        ragMode: '模式',
+        ragModeAuto: '自动（检测到模型就用）',
+        ragModeLocal: '只用本地算法（BM25 + 哈希向量）',
+        ragModeEmbedding: 'Embedding 语义（不需要 Rerank）',
+        ragModeHybrid: 'Embedding + Rerank（最准）',
+        ragModeHintAuto: '自动：本地 Embedding + Rerank 都在运行时用双模型；只有 Embedding 运行时用单模型；都没有就回退本地算法。',
+        ragModeHintLocal: '本地算法：离线可用，不建 RAG 索引、不调外部模型；召回偏词面，同义改写较弱。',
+        ragModeHintEmbedding: 'Embedding 语义：只需要 Embedding 模型；更适合同义改写，精度低于双模型，但不需要 Rerank。',
+        ragModeHintHybrid: 'Embedding + Rerank：先语义召回再重排，精度最高；需要同时配置两个模型。',
+        ragNeedEmbedding: 'Embedding 语义模式需要填写 Embedding 模型（在下方「外部模型」区设置）。',
+        ragNeedHybrid: 'Embedding + Rerank 模式需要同时填写 Embedding 和 Rerank 模型。',
+        ragNeedModels: '当前模式缺少所需模型（在下方「外部模型」区设置）。',
         ragHintOn: '已挂载：aim_search 优先用外部嵌入 + 重排检索知识库，结果会标注「检索方式：RAG」；关掉即回到本地 BM25。',
         ragHintOff: '未挂载：aim_search 用本地 BM25 + 哈希向量（离线可用）；打开后改用外部嵌入检索，可随时摘下来。',
         ragBuild: '建立/更新 RAG 索引',
@@ -1121,8 +1132,19 @@ window.__ModuleLoader__.load({
         retentionCleaning: 'Cleaning…',
         retentionDone: 'Retention cleanup finished',
         retentionFailed: 'Retention cleanup failed',
-        ragTitle: 'RAG mount (knowledge search)',
-        ragNeedModels: 'RAG needs both an embedding model and a rerank model (set them in External model below). It cannot be mounted with only one.',
+        ragTitle: 'RAG mode (knowledge search)',
+        ragMode: 'Mode',
+        ragModeAuto: 'Auto (use models when available)',
+        ragModeLocal: 'Local algorithm only (BM25 + hash vectors)',
+        ragModeEmbedding: 'Embedding semantic (no Rerank)',
+        ragModeHybrid: 'Embedding + Rerank (most accurate)',
+        ragModeHintAuto: 'Auto: hybrid when both local models are running, embedding-only when only Embedding is running, otherwise local.',
+        ragModeHintLocal: 'Local: offline, no RAG index or external model; lexical recall, weaker on paraphrases.',
+        ragModeHintEmbedding: 'Embedding semantic: one Embedding model; better paraphrases, less precise than two-model RAG, no Rerank required.',
+        ragModeHintHybrid: 'Embedding + Rerank: semantic recall then rerank; best quality, requires both models.',
+        ragNeedEmbedding: 'Embedding semantic mode needs an Embedding model (set it under External model below).',
+        ragNeedHybrid: 'Embedding + Rerank mode needs both Embedding and Rerank models.',
+        ragNeedModels: 'The current mode is missing a required model (set it under External model below).',
         ragHintOn: 'Mounted: aim_search uses external embeddings + rerank over the knowledge layer and marks results as RAG. Turn it off to go back to local BM25.',
         ragHintOff: 'Not mounted: aim_search uses local BM25 + hashing vectors (offline). Turn it on to switch retrieval to the external embedding index; it can be unmounted at any time.',
         ragBuild: 'Build / refresh RAG index',
@@ -1895,7 +1917,7 @@ window.__ModuleLoader__.load({
       const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
-      const [formRagMount, setFormRagMount] = React.useState(false);
+      const [formRagMode, setFormRagMode] = React.useState('local');
       // MCP egress for other local tools. The token is write-only: state only
       // reports whether one is stored, never the value.
       const [formMcpEnabled, setFormMcpEnabled] = React.useState(false);
@@ -2031,7 +2053,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
           if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
           if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
-          if (typeof payload.ragMount === 'boolean') setFormRagMount(payload.ragMount);
+          if (typeof payload.ragModeConfigured === 'string') setFormRagMode(payload.ragModeConfigured);
+          else if (typeof payload.ragMode === 'string') setFormRagMode(payload.ragMode);
           if (typeof payload.mcpEnabled === 'boolean') setFormMcpEnabled(payload.mcpEnabled);
           if (typeof payload.capabilityExport === 'boolean') setFormCapabilityExport(payload.capabilityExport);
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
@@ -2266,8 +2289,17 @@ window.__ModuleLoader__.load({
           : (data?.sessionUnknown ? t.scopeHintUnknown : t.scopeHintSession);
       const hasNothingHere = ['staging', 'archive', 'snapshots', 'knowledge', 'decisions', 'contexts']
         .every((key) => (counts[key] ?? 0) === 0);
-      // RAG needs two models; check the form so the toggle reacts before saving.
-      const ragFormReady = formEmbedModel.trim() !== '' && formRerankModel.trim() !== '';
+      // Mode-specific readiness: embedding-only needs one model, hybrid needs
+      // both, local needs none. Auto may be satisfied by live local engines.
+      const hasLocalEmbed = Boolean(data?.localModelRouting?.embedding);
+      const hasLocalRerank = Boolean(data?.localModelRouting?.rerank);
+      const ragFormReady = formRagMode === 'local'
+        ? true
+        : formRagMode === 'embedding'
+          ? formEmbedModel.trim() !== '' || hasLocalEmbed
+          : formRagMode === 'hybrid'
+            ? (formEmbedModel.trim() !== '' || hasLocalEmbed) && (formRerankModel.trim() !== '' || hasLocalRerank)
+            : (formEmbedModel.trim() !== '' || hasLocalEmbed) && data?.ragModelsReady === true;
       const sharedNote = scope?.kind === 'session' && hasNothingHere && data?.shared?.hasData
         ? `${t.scopeShared}：过程记录 ${data.shared.counts?.staging ?? 0} 条，知识库 ${data.shared.counts?.knowledge ?? 0} 篇。`
         : '';
@@ -2333,7 +2365,8 @@ window.__ModuleLoader__.load({
           contextUsagePercent: Number(formUsage) || 70,
           defaultPublic: formDefaultPublic,
           topicalClear: formTopical,
-          ragMount: formRagMount,
+          ragMount: formRagMode !== 'local',
+          ragMode: formRagMode,
           mcpEnabled: formMcpEnabled,
           mcpToken: formMcpToken.trim(),
           capabilityExport: formCapabilityExport,
@@ -2396,6 +2429,7 @@ window.__ModuleLoader__.load({
           && payload.defaultPublic === body.defaultPublic
           && payload.topicalClear === body.topicalClear
           && payload.ragMount === body.ragMount
+          && payload.ragModeConfigured === body.ragMode
           && payload.mcpEnabled === body.mcpEnabled
           && payload.capabilityExport === body.capabilityExport
           && payload.capabilityForget === body.capabilityForget
@@ -4174,7 +4208,7 @@ window.__ModuleLoader__.load({
         [t.overviewGitignore, `${gitignoreText}${data?.gitignore?.entry ? `（${data.gitignore.entry}）` : ''}`],
         [t.overviewLimits, `${data?.maxContentChars ?? 30000} 字符｜快照 ${formatBytes(data?.maxSnapshotBytes ?? 262144)}｜top ${data?.defaultTopK ?? 5}`],
         [t.overviewBackend, data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'],
-        [t.overviewRag, formRagMount
+        [t.overviewRag, formRagMode !== 'local'
           ? (ragIndex?.built
             ? `${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs}`
               + ` · ${t.ragDeduped} ${ragIndex.deduped ?? 0}`
@@ -4565,7 +4599,7 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('contexts') }, `${t.tabContexts} · ${counts.contexts ?? 0}`),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('models') }, t.settingsModels),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('network') }, t.settingsNetwork),
-              formRagMount && ragFormReady
+              formRagMode !== 'local' && ragFormReady
                 ? h('button', {
                   type: 'button',
                   className: 'aim-btn',
@@ -5934,37 +5968,30 @@ window.__ModuleLoader__.load({
             : null,
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.ragTitle),
-            h('button', {
-              type: 'button',
-              role: 'switch',
-              'aria-checked': formRagMount,
-              className: 'aim-switch',
-              style: { ...styles.switchOption, ...(formRagMount ? styles.switchOptionOn : {}) },
-              onClick: () => {
-                if (!ragFormReady) {
-                  setNotice({ kind: 'err', text: t.ragNeedModels });
-                  return;
-                }
-                setFormRagMount(true);
-              },
-            }, t.switchOn),
-            h('button', {
-              type: 'button',
-              role: 'switch',
-              'aria-checked': !formRagMount,
-              className: 'aim-switch',
-              style: { ...styles.switchOption, ...(!formRagMount ? styles.switchOptionOn : {}) },
-              onClick: () => setFormRagMount(false),
-            }, t.switchOff)),
-          h('p', { style: styles.hint }, formRagMount
-            ? t.ragHintOn
-            : (ragFormReady ? t.ragHintOff : `${t.ragHintOff} ${t.ragNeedModels}`)),
+            h('select', {
+              style: { ...styles.input, width: 'auto', minWidth: '280px' },
+              value: formRagMode,
+              onChange: (event) => setFormRagMode(event.target.value),
+            },
+            h('option', { value: 'auto' }, t.ragModeAuto),
+            h('option', { value: 'local' }, t.ragModeLocal),
+            h('option', { value: 'embedding' }, t.ragModeEmbedding),
+            h('option', { value: 'hybrid' }, t.ragModeHybrid))),
+          h('p', { style: styles.hint },
+            formRagMode === 'local' ? t.ragModeHintLocal
+              : formRagMode === 'embedding' ? t.ragModeHintEmbedding
+                : formRagMode === 'hybrid' ? t.ragModeHintHybrid
+                  : t.ragModeHintAuto),
+          formRagMode !== 'local' && !ragFormReady
+            ? h('p', { style: { ...styles.hint, color: '#c2410c' } },
+              formRagMode === 'embedding' ? t.ragNeedEmbedding : t.ragNeedHybrid)
+            : null,
           h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
             h('button', {
               type: 'button',
               className: 'aim-btn',
               style: styles.button,
-              disabled: ragBusy || !ragFormReady,
+              disabled: ragBusy || formRagMode === 'local' || !ragFormReady,
               onClick: buildRag,
             }, ragBusy ? t.ragBuilding : t.ragBuild),
             h('span', { style: styles.hint }, ragIndex?.built

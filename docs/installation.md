@@ -112,7 +112,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - **Node.js 22.15+**：`node:sqlite` 与 zstd 内置模块从该版本起可用；
 - **DSH 0.2.x**（`engines.dsh` 为 `>=0.2.0-rc.1`，不设上限：0.3+ 也能安装，只是没有验证过；会话日志体检只按 v4 格式工作，格式变了会报「版本不支持」而不是改坏文件）；
 - **SQL 查询和 SQLite 镜像**需要运行时有 `node:sqlite`（Node 22.5+ 起内置）；
-- RAG 需要配置外部 Embedding 和 Rerank 服务，不需要 `node:sqlite`。
+- RAG 的三种模型模式：本地算法不需要外部服务；Embedding 语义只需要 Embedding；双模型模式需要 Embedding + Rerank；
 
 ### 3. 验证
 

@@ -4,6 +4,16 @@
 
 ## 未发布
 
+### RAG 运行模式
+
+- **面板新增模式选择栏**：`本地算法` / `Embedding 语义` / `Embedding + Rerank` / `自动`。不再只有“挂载/不挂载”二选一。
+- **Embedding 语义模式**只要求 Embedding 模型，不需要 Rerank；候选按余弦排序后与本地 BM25 做 RRF，结果标注 `rag_via=embedding`。
+- **双模型模式**保持原有先 Embedding 召回、再 Rerank；Rerank 缺失或返回退化分数时明确回退，不再拿随机顺序当重排。
+- **本地算法模式**不建 RAG 索引、不调外部模型，只用 BM25 + 哈希向量。
+- **自动模式**：本地 Embedding + Rerank 都在运行时用双模型，只有 Embedding 时用单模型，都没有时回退本地算法。
+- 新增配置 `ragMode`；旧 `ragMount` 布尔继续兼容并映射到 `hybrid`/`local`，旧 profile 不丢设置。
+- 索引构建、`aim_memory action=index`、状态行、工具说明和面板提示都按模式给出对应要求；本地算法模式点建索引会明确提示不需要。
+
 ### 本地模型与 llama.cpp 路径
 
 - **额外模型目录**：设置 → 模型新增「额外模型目录」绝对路径输入，先扫描它再扫描 `$DSH_HOME/ai-for-memory/models/` 和插件自带目录；模型不在默认位置时也能被发现和启动。
@@ -20,7 +30,7 @@
 
 - **本地 BM25/向量按块计分**：超过 600 字符的知识文档按 360 字符切块（80 字符重叠，优先段落/句子边界），取最匹配的块参与排序；返回仍是父文档一条命中，附带 `chunked`、`chunk_index`、`chunk_start`、`chunk_chars`，摘要从命中段开始，不再从文档开头截 240 字。
 - **RAG 逐块嵌入/重排**：长文档每个块单独嵌入、单独重排，结果按父文档去重；rerank 收到的是命中块而不是整篇长文，避免超出上下文或相关性被无关段落稀释。manifest 升到 v4，旧 v3 索引仍可读，下次重建自动升级。
-- 新增 `test/long-doc.test.mjs`（6 条，含整篇 BM25 会误判、切块后正确排序的对照、退化 rerank 回退）；`npm test` 307 项通过（5 skip）。
+- 新增 `test/long-doc.test.mjs`（6 条，含整篇 BM25 会误判、切块后正确排序的对照、退化 rerank 回退）；`npm test` 309 项通过（5 skip）。
 
 ### 本地模型实测修正
 

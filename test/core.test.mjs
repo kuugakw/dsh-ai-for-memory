@@ -30,7 +30,7 @@ import {
 } from '../lib/external-ops.js';
 import { evaluateDecision } from '../lib/decision.js';
 import {
-  buildRagIndex, cosine, embeddingIdentity, ragCandidates, ragManifestPath, ragModelStatus, ragStats, readRagIndex,
+  buildRagIndex, cosine, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex,
   rerankCandidates, sameEmbeddingSpace,
 } from '../lib/rag.js';
 import {
@@ -5789,6 +5789,60 @@ test('RAG requires both embedding and rerank models', () => {
     externalEmbedModel: 'bge-m3',
     externalRerankModel: 'reranker',
   }).ready, true);
+});
+
+test('embedding-only RAG fuses semantic candidates without calling rerank', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: 'alpha deployment target', category: 'project_facts' }, { confirm: true });
+    store.remember({ text: 'beta maintenance window', category: 'project_facts' }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://mock.local', model: 'mock-embed' });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map((input) => ({ embedding: String(input).includes('alpha') ? [1, 0] : [0, 1] })),
+        }), { status: 200 });
+      }
+      return new Response('no rerank in embedding-only mode', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    const config = normalizeConfig({
+      root,
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'http://mock.local',
+      externalEmbedModel: 'mock-embed',
+    });
+    globalThis.fetch = fake;
+    const result = await searchWithRag(
+      config,
+      [{ store, label: '本对话', key: 's1', scope: 'session' }],
+      'alpha',
+      { topK: 3, store },
+    );
+    assert.equal(result.ok, true, result.note);
+    assert.equal(result.rag_via, 'embedding');
+    assert.match(result.text, /Embedding 语义/);
+    assert.match(result.text, /RAG#1/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('RAG modes distinguish embedding-only from the two-model mode', () => {
+  const embeddingOnly = { externalEmbedModel: 'bge-m3' };
+  assert.equal(ragModeStatus(embeddingOnly, 'embedding').ready, true);
+  assert.equal(ragModeStatus(embeddingOnly, 'hybrid').ready, false);
+  assert.deepEqual(ragModeStatus(embeddingOnly, 'hybrid').missing, ['Rerank 模型（externalRerankModel）']);
+  assert.equal(ragModeStatus({}, 'local').ready, true);
+  assert.equal(ragModeStatus({}, 'local').missing.length, 0);
+  assert.equal(normalizeConfig({ ragMount: true }).ragMode, 'hybrid');
+  assert.equal(normalizeConfig({ ragMode: 'embedding' }).ragMount, true);
+  assert.equal(normalizeConfig({ ragMode: 'local' }).ragMount, false);
 });
 
 test('concurrent RAG builds serialize and a stale writer lock is ignored', async () => {

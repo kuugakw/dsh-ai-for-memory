@@ -16,7 +16,7 @@ DSH profile 的 `node_modules` 和 pnpm store 不在同一个盘：pnpm 无法�
 
 **RAG 打不开？**
 
-RAG 需要同时配置 Embedding 模型和 Rerank 模型。只有其中一个时，保存挂载会被拒绝。
+RAG 有四种模式：本地算法不需要模型；Embedding 语义只需要 Embedding；Embedding + Rerank 需要两个；自动按本机运行情况选择。只配一个模型时选「Embedding 语义」即可，不会要求 Rerank。
 
 **SQL 查询不可用？**
 
