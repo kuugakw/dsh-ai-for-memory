@@ -24,6 +24,7 @@ jobs:
           # The tag object (and its SSH signature) must be present for
           # `git verify-tag`; the default shallow checkout only has the commit.
           fetch-depth: 0
+          fetch-tags: true
 
       # A wrong tag would publish one version under another release name (or
       # fail mid-publish); catch it before npm sees anything.
@@ -39,6 +40,10 @@ jobs:
       # key is in the repo, so CI can verify without the private key.
       - name: Verify signed tag
         run: |
+          # `fetch-depth: 0` normally includes tags, but make the tag object
+          # explicit: a shallow/auto-follow fetch can leave only the commit.
+          git fetch --force --tags origin
+          git cat-file -t "$GITHUB_REF_NAME"
           git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"
           git verify-tag "$GITHUB_REF_NAME"
 
