@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import { MemoryStore } from '../lib/store.js';
+import { buildRagIndex, ragCandidates, readRagIndex, rerankCandidates } from '../lib/rag.js';
+import { normalizeExternal } from '../lib/external.js';
+import { search, snippetOf } from '../lib/retrieval.js';
+import { CHUNK_MIN_CHARS, CHUNK_TARGET_CHARS, isLongText, splitText } from '../lib/chunking.js';
+
+function tempRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-long-doc-'));
+}
+
+test('long-text chunking keeps offsets and overlap, short text stays one chunk', () => {
+  const short = '一句话结论。';
+  assert.deepEqual(splitText(short), [{ text: short, start: 0, end: short.length }]);
+  assert.equal(isLongText(short), false);
+
+  const text = `${'背景说明。'.repeat(100)}\n\n关键段落：ALPHA 配置。\n\n${'补充说明。'.repeat(100)}`;
+  assert.ok(text.length > CHUNK_MIN_CHARS);
+  const chunks = splitText(text);
+  assert.ok(chunks.length > 1);
+  assert.equal(chunks[0].start, 0);
+  assert.equal(chunks.at(-1).end, text.length);
+  for (let index = 0; index < chunks.length; index += 1) {
+    const chunk = chunks[index];
+    assert.equal(text.slice(chunk.start, chunk.end), chunk.text);
+    assert.ok(chunk.text.length <= CHUNK_TARGET_CHARS);
+    if (index > 0) assert.ok(chunk.start < chunks[index - 1].end, 'neighbouring chunks must overlap');
+  }
+});
+
+test('local retrieval scores a long document by its matching section', () => {
+  const padding = '无关背景说明。'.repeat(160);
+  const text = `${padding}\n\n关键段落：发布门禁 QX_MARKER 由 deploy 脚本检查。\n\n${padding}`;
+  const docs = [{ doc_id: 'long-local', category: 'project_facts', text }];
+  const hits = search(docs, 'QX_MARKER', { mode: 'bm25', topK: 1 });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].chunked, true);
+  assert.ok(hits[0].chunk_index > 0, 'the match is not in the first chunk');
+  assert.ok(hits[0].chunk_start > 0);
+  assert.equal(hits[0].text_chars, text.length);
+  assert.match(hits[0].text, /QX_MARKER/);
+  assert.ok(hits[0].text.length < text.length);
+
+  const short = search([{ doc_id: 'short', category: 'project_facts', text: '短文档 QX_MARKER' }], 'QX_MARKER');
+  assert.equal(short[0].chunked, false);
+  assert.equal(short[0].chunk_start, null);
+});
+
+test('a chunk anchor centers the snippet on the query inside the section', () => {
+  const text = `${'前文。'.repeat(200)}ALPHA_TARGET${'后文。'.repeat(200)}`;
+  const preview = snippetOf(text, 'ALPHA_TARGET', 120, text.indexOf('ALPHA_TARGET'), 360);
+  assert.match(preview, /ALPHA_TARGET/);
+  assert.ok(preview.length <= 122, 'one leading/trailing ellipsis plus maxChars');
+});
+
+test('RAG embeds long documents as chunks and returns the matched section', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.init();
+    const padding = '普通背景说明。'.repeat(70);
+    const text = `${padding}\n\n第二节：发布流程 alpha 入口是 release.yml。\n\n${padding}`;
+    store.remember({ text, category: 'project_facts' }, { confirm: true });
+
+    const endpoint = normalizeExternal({ baseUrl: 'http://long-doc.local', model: 'mock-embed' });
+    let rerankDocuments = null;
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map((input) => ({ embedding: String(input).includes('alpha') ? [1, 0] : [0, 1] })),
+        }), { status: 200 });
+      }
+      if (url.endsWith('/rerank')) {
+        const body = JSON.parse(init.body);
+        rerankDocuments = body.documents;
+        return new Response(JSON.stringify({
+          results: body.documents.map((_, index) => ({ index, relevance_score: 1 - index * 0.01 })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const built = await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    assert.equal(built.ok, true);
+    assert.ok(built.embedded_chunks > 1);
+    const entry = Object.values(readRagIndex(root).docs)[0];
+    assert.equal(entry.vector, null);
+    assert.ok(entry.chunks.length > 1);
+    assert.ok(entry.chunks.every((chunk) => Array.isArray(chunk.vector)));
+
+    const result = ragCandidates(store, [1, 0]);
+    assert.equal(result.ok, true);
+    assert.equal(result.candidates.length, 1);
+    assert.equal(result.candidates[0].score, 1);
+    assert.ok(result.candidates[0].matched_chunk.index > 0);
+    assert.match(result.candidates[0].matched_chunk.text, /alpha/);
+
+    const reranked = await rerankCandidates(endpoint, 'alpha', result.candidates, { fetchImpl: fake });
+    assert.equal(reranked.ok, true);
+    assert.equal(reranked.via, 'rerank');
+    assert.ok(Array.isArray(rerankDocuments));
+    assert.match(rerankDocuments[0], /alpha/);
+    assert.ok(rerankDocuments[0].length < text.length, 'rerank gets the section, not the whole page');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

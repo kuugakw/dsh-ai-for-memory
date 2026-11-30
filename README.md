@@ -189,9 +189,9 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 检索与知识库
 
-- **本地检索**：BM25 + 128 维哈希向量，用排名融合；倒排索引按文档原地增量更新、缓存全部 LRU；默认每条只返回摘要，`detail=full` 才取全文；
+- **本地检索**：BM25 + 128 维哈希向量，用排名融合；长文档按段落切块、用最匹配的块计分，摘要从命中段落开始；倒排索引按文档原地增量更新、缓存全部 LRU；默认每条只返回摘要，`detail=full` 才取全文；
 - **SQL 通道**：计数、分组、精确 id、最近 N 条等问题走只读 SQL；
-- **RAG**：配置 Embedding 和 Rerank 后，可把语义索引挂到检索上，再用 RRF 与 BM25 融合；
+- **RAG**：配置 Embedding 和 Rerank 后，可把语义索引挂到检索上，再用 RRF 与 BM25 融合；长文档按块嵌入和重排；
 - **知识库**：九类、来源、确认状态、冲突/更新闸门、完整 JSON 文档形状。
 
 详见 [检索与 RAG](docs/search.md) 和 [知识库](docs/knowledge.md)。
