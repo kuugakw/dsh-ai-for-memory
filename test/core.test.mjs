@@ -4071,6 +4071,12 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
     fs.mkdirSync(rerankDir, { recursive: true });
     fs.mkdirSync(routingDir, { recursive: true });
     fs.writeFileSync(path.join(embedDir, 'bge-m3-Q8_0.gguf'), '');
+    const qwenDir = path.join(models, 'Embedding', 'qwen3-embedding');
+    fs.mkdirSync(qwenDir, { recursive: true });
+    fs.writeFileSync(path.join(qwenDir, 'Qwen3-Embedding-4B-Q4_K_M.gguf'), '');
+    fs.writeFileSync(path.join(qwenDir, 'model.json'), JSON.stringify({
+      name: 'Qwen3 Embedding', model: 'Qwen3-Embedding-4B',
+    }));
     fs.writeFileSync(path.join(rerankDir, 'bge-reranker.gguf'), '');
     fs.writeFileSync(path.join(routingDir, 'router.gguf'), '');
     fs.writeFileSync(path.join(embedDir, 'model.json'), JSON.stringify({
@@ -4092,6 +4098,19 @@ test('local engine resolves GGUF files and builds llama.cpp arguments', () => {
     assert.ok(embedArgs.includes('--embeddings'));
     assert.deepEqual(embedArgs.slice(embedArgs.indexOf('--pooling'), embedArgs.indexOf('--pooling') + 2), ['--pooling', 'cls']);
     assert.ok(embedArgs.includes('--port'));
+
+    // Qwen3-Embedding requires last-token pooling; the old cls default made
+    // unrelated texts cosine ~0.99. An explicit model.json value still wins.
+    const qwen = resolveModel({ modelsRoot: models, modelId: 'Embedding/qwen3-embedding' });
+    assert.equal(qwen.ok, true, qwen.error);
+    const qwenArgs = buildServerArgs(qwen.model, 19001);
+    assert.deepEqual(qwenArgs.slice(qwenArgs.indexOf('--pooling'), qwenArgs.indexOf('--pooling') + 2), ['--pooling', 'last']);
+    fs.writeFileSync(path.join(qwenDir, 'model.json'), JSON.stringify({
+      name: 'Qwen3 Embedding', model: 'Qwen3-Embedding-4B', pooling: 'mean',
+    }));
+    const qwenExplicit = resolveModel({ modelsRoot: models, modelId: 'Embedding/qwen3-embedding' });
+    const qwenExplicitArgs = buildServerArgs(qwenExplicit.model, 19001);
+    assert.deepEqual(qwenExplicitArgs.slice(qwenExplicitArgs.indexOf('--pooling'), qwenExplicitArgs.indexOf('--pooling') + 2), ['--pooling', 'mean']);
 
     // extraArgs may tune the engine, but may not move it off loopback, change
     // the plugin-owned port/weights, or expose static files/API keys.

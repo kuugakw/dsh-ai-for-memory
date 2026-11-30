@@ -86,6 +86,29 @@ test('a chunk anchor centers the snippet on the query inside the section', () =>
   assert.ok(preview.length <= 122, 'one leading/trailing ellipsis plus maxChars');
 });
 
+test('degenerate rerank scores fall back to embedding order', async () => {
+  const endpoint = normalizeExternal({ baseUrl: 'http://long-doc.local', model: 'mock-rerank' });
+  const fake = async (url, init) => {
+    if (url.endsWith('/rerank')) {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({
+        results: body.documents.map((_, index) => ({ index, relevance_score: 1e-10 })),
+      }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  const candidates = [
+    { doc: { doc_id: 'first', text: 'first' }, score: 0.9 },
+    { doc: { doc_id: 'second', text: 'second' }, score: 0.8 },
+    { doc: { doc_id: 'third', text: 'third' }, score: 0.7 },
+  ];
+  const result = await rerankCandidates(endpoint, 'query', candidates, { fetchImpl: fake });
+  assert.equal(result.ok, true);
+  assert.equal(result.via, 'embedding');
+  assert.match(result.rerankError, /退化分数/);
+  assert.deepEqual(result.hits.map((hit) => hit.doc.doc_id), ['first', 'second', 'third']);
+});
+
 test('RAG embeds long documents as chunks and returns the matched section', async () => {
   const root = tempRoot();
   try {

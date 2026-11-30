@@ -20,7 +20,13 @@
 
 - **本地 BM25/向量按块计分**：超过 600 字符的知识文档按 360 字符切块（80 字符重叠，优先段落/句子边界），取最匹配的块参与排序；返回仍是父文档一条命中，附带 `chunked`、`chunk_index`、`chunk_start`、`chunk_chars`，摘要从命中段开始，不再从文档开头截 240 字。
 - **RAG 逐块嵌入/重排**：长文档每个块单独嵌入、单独重排，结果按父文档去重；rerank 收到的是命中块而不是整篇长文，避免超出上下文或相关性被无关段落稀释。manifest 升到 v4，旧 v3 索引仍可读，下次重建自动升级。
-- 新增 `test/long-doc.test.mjs`（5 条，含整篇 BM25 会误判、切块后正确排序的对照）；`npm test` 306 项通过（5 skip）。
+- 新增 `test/long-doc.test.mjs`（6 条，含整篇 BM25 会误判、切块后正确排序的对照、退化 rerank 回退）；`npm test` 307 项通过（5 skip）。
+
+### 本地模型实测修正
+
+- **Qwen3-Embedding 默认 `last` pooling**：用 `cls` 启动时不同文本余弦接近 0.99，检索会退化为随机；模型名同时含 `qwen3` 和 `embedding` 且 `model.json` 未显式设置 `pooling` 时，插件默认 `--pooling last`，显式值仍然优先。
+- **退化 rerank 不再参与排序**：`/v1/rerank` 返回全零/~1e-10 分数（例如把 `jina-reranker-v3.5` 当 cross-encoder 用）时，`rerankCandidates` 识别并回退 Embedding 顺序，自动检索提示里带原因；不会把随机顺序当重排结果。
+- **长文档实测**：1,671 字长文、关键事实在末尾，本地 BM25 与 RAG 都命中；RAG 返回 `matched_chunk.index=3`，摘要从该段开始。Qwen3-Embedding 使用 `last` 时，纯 Embedding 在 20 条基准上 paraphrase R@1 4/6（本地零依赖为 3/6）；`jina-reranker-v3.5` 的 llama-server rerank 不可用，需换 cross-encoder 或模型自带 listwise 脚本。
 
 ## 0.5.28（2026-11-29）
 

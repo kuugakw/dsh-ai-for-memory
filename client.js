@@ -320,6 +320,7 @@ window.__ModuleLoader__.load({
         llamaCtx: 'ctx-size',
         llamaPort: '端口（0=自动）',
         llamaPooling: 'pooling',
+        llamaPoolingHint: 'Embedding 常用 cls（BGE-M3）或 last（Qwen3-Embedding）；留空时 Qwen3-Embedding 自动用 last，其他默认 cls。',
         llamaTimeout: '启动超时（毫秒）',
         llamaBinary: 'llama-server 路径（留空=PATH）',
         llamaExtra: '额外参数（每行一个）',
@@ -928,6 +929,7 @@ window.__ModuleLoader__.load({
         llamaCtx: 'ctx-size',
         llamaPort: 'Port (0 = auto)',
         llamaPooling: 'pooling',
+        llamaPoolingHint: 'Embedding usually uses cls (BGE-M3) or last (Qwen3-Embedding). Empty selects last for Qwen3-Embedding, cls otherwise.',
         llamaTimeout: 'Startup timeout (ms)',
         llamaBinary: 'llama-server path (empty = PATH)',
         llamaExtra: 'Extra args (one per line)',
@@ -5693,6 +5695,7 @@ window.__ModuleLoader__.load({
                     style: { ...styles.input, minHeight: '62px', resize: 'vertical', fontFamily: 'ui-monospace, Consolas, monospace' },
                     value: llamaExtra, onChange: (event) => setLlamaExtra(event.target.value),
                   }))),
+              h('p', { style: { ...styles.hint, margin: '6px 0 0' } }, t.llamaPoolingHint),
               h('p', { style: { ...styles.hint, margin: '6px 0 0' } }, t.llamaModelPathHint),
               h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, t.llamaRestartHint))
               : null,

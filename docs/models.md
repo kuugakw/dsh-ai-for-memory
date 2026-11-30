@@ -75,11 +75,12 @@ Rerank 示例：
 - `engine` 目前支持 `llama.cpp`；有 `.gguf` 时默认即为它；
 - `binary` 可指定 PATH 上的 `llama-server`，或模型目录之外的绝对路径；文件名必须以 `llama-server` 开头，且不接受模型包自带的可执行文件（防止下载模型包变成代码执行）。没有填 `binary` 时，先看面板「设置 → 模型」的 `llama-server 路径`（可填可执行文件或 llama.cpp 的 build 目录），再看 `DSH_LLAMA_SERVER` / `LLAMA_SERVER` 环境变量，最后退回 PATH；
 - `modelPath` 相对于模型文件夹；省略时自动找文件夹里的 `.gguf`；面板「llama.cpp → 高级设置」可直接改，不用手写 `model.json`；
-- `pooling` 用于 Embedding，BGE-M3 建议 `cls`；`ctxSize` 默认 2048（可调，面板每个本地模型旁有 `ctx-size` 输入框；embedding 实际输入很短，过大的 ctx 会白占常驻 KV cache）；`port` 省略时自动选空闲端口；端口被抢占（`EADDRINUSE`）时自动换端口重试最多 3 次，显式 `port` 不重试；
+- `pooling` 用于 Embedding，BGE-M3 建议 `cls`；**Qwen3-Embedding 必须用 `last`**（用 `cls` 时不同文本的余弦会挤在 0.99 附近，看起来服务正常、检索却几乎随机；模型名含 `qwen3` 和 `embedding` 且未显式配置时，插件默认 `last`）；`ctxSize` 默认 2048（可调，面板每个本地模型旁有 `ctx-size` 输入框；embedding 实际输入很短，过大的 ctx 会白占常驻 KV cache）；`port` 省略时自动选空闲端口；端口被抢占（`EADDRINUSE`）时自动换端口重试最多 3 次，显式 `port` 不重试；
 - 面板里点「启动引擎并填入」会启动 `llama-server`，再填入地址和模型名，仍需点「保存设置」；
 - 找不到 llama.cpp / 模型时，不需要改环境变量：在「设置 → 模型」顶部填「额外模型目录」和「llama-server 路径」，点「保存路径」。模型自己的 `model.json` 里填了 `binary` 时以模型配置为准；
 - 生命周期默认是「常闭」：启动/停止都是显式操作，插件加载时只接管本 profile 锁记录里的 `llama-server`，不会自动启动；**插件关闭再打开（调试）或保存设置后的重载不会停掉它们**，只有 DSH 正常退出（关闭窗口 / 退出应用）时，插件才在进程退出前停掉自己启动的引擎；接管来的进程不按裸 PID 强杀，停止前按命令行身份重新确认。DSH 被强制结束（任务管理器、崩溃）时子进程可能残留，下次启动会先读**带本 profile owner 的锁**接管；锁文件也丢了时，只扫描**当前 DSH 进程直接 spawn** 的 `llama-server`，把模型路径在当前模型目录下的进程重新接管，不会认领用户手起或别的 profile 启动的进程。跨 DSH 重启且锁丢失的孤儿进程不会被自动认领，这是为了不把未知进程写进本实例的可停止列表；
 - 本地模型存在、但某一类引擎没开启时，打开面板会弹一次提醒「检测到 … 模型，但还没有开启模型」；常闭模式下它只提醒、不自动拉起，到「设置 → 模型」点「启动这个模型」即可，启动后提醒消失；
+- `jina-reranker-v3.5` 是 listwise reranker，需要模型自带的 `llama-embedding` + MLP 脚本，不能直接当 llama-server 的 `/v1/rerank` cross-encoder 用；用它时 `/v1/rerank` 会返回 ~1e-10 的退化分数，插件现在会检测到并回退 Embedding 顺序，不拿它排序。需要 llama-server 原生 rerank 时用 `bge-reranker-v2-m3` 等 cross-encoder；
 - 启动失败时插件保留 `llama-server` 的 stderr/stdout 尾部、实际启动命令和按日志识别的修复提示（GGUF 版本、`--reranking`、`--pooling`、OOM、路径问题等），面板的「启动失败诊断」会一直显示，不用去终端手敲参数；
 - 每次启动会把 `{owner, pid, port, model, modelPath, baseUrl, command, startedAt, fingerprint}` 写入 `models/.engine.lock/*.json`；一个模型一个文件（旧版单文件 `.engine.lock` 会在首次保存时自动迁移），并发启动 Embedding/Rerank 不会互相覆盖锁记录；`owner` 是当前 DSH profile 的摘要，两个 profile 共用一个 models 目录时不会互相接管/删锁；插件重新加载/DSH 重载后先探测该端口的 `/health`、`/props`（必要时 `/v1/models`），模型路径或名称对得上就接管进「模型」页，端口已被占用时不会再起第二份；PID 还活着但探测失败时，只有进程命令行仍指向同一模型和端口才保留为可停止状态，否则按过期锁清理且**绝不按旧 PID 杀进程**；停止同样先验证身份，再 SIGTERM，1.5 秒内未退出才 SIGKILL，确认目标消失后才删锁；
 - `model.json` 或 GGUF 的 `mtime+size` 变化后，已在运行的引擎会被标记为 stale，下一次启动返回 `stale: true` 并拒绝复用；先停止旧引擎，再启动新配置；
