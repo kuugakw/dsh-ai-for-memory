@@ -95,24 +95,36 @@ function seed(root, corpus) {
   }
 }
 
-function relevantRank(hits, relevant) {
-  const index = hits.findIndex((hit) => relevant.has(String(hit.doc_id).replace(/^scifact_/, '')));
-  return index === -1 ? Infinity : index + 1;
+function relevantId(hit) {
+  return String(hit.doc_id).replace(/^scifact_/, '');
+}
+
+function evaluateHits(hits, relevant) {
+  const top = hits.slice(0, TOP_K);
+  const topRelevant = top.filter((hit) => relevant.has(relevantId(hit)));
+  const first = top.findIndex((hit) => relevant.has(relevantId(hit)));
+  const dcg = top.reduce((sum, hit, index) => (
+    relevant.has(relevantId(hit)) ? sum + 1 / Math.log2(index + 2) : sum
+  ), 0);
+  const ideal = Array.from({ length: Math.min(TOP_K, relevant.size) }, (_, index) => (
+    1 / Math.log2(index + 2)
+  )).reduce((sum, value) => sum + value, 0);
+  return {
+    rank: first === -1 ? Infinity : first + 1,
+    recall1: relevant.size === 0 ? 0 : (relevant.has(relevantId(top[0] ?? {})) ? 1 : 0) / relevant.size,
+    recall10: relevant.size === 0 ? 0 : topRelevant.length / relevant.size,
+    ndcg10: ideal > 0 ? dcg / ideal : 0,
+  };
 }
 
 function metrics(rows) {
   const n = rows.length || 1;
-  const at = (k) => rows.filter((row) => row.rank <= k).length / n;
-  const ndcg = rows.reduce((sum, row) => {
-    const rank = row.rank;
-    return sum + (rank <= TOP_K ? 1 / Math.log2(rank + 1) : 0);
-  }, 0) / n;
   return {
     queries: rows.length,
-    recall1: at(1),
-    recall10: at(10),
+    recall1: rows.reduce((sum, row) => sum + row.recall1, 0) / n,
+    recall10: rows.reduce((sum, row) => sum + row.recall10, 0) / n,
     mrr: rows.reduce((sum, row) => sum + (row.rank <= TOP_K ? 1 / row.rank : 0), 0) / n,
-    ndcg10: ndcg,
+    ndcg10: rows.reduce((sum, row) => sum + row.ndcg10, 0) / n,
     avgMs: rows.reduce((sum, row) => sum + row.ms, 0) / n,
   };
 }
@@ -161,8 +173,8 @@ try {
     const hybridMs = performance.now() - hybridStarted;
     rows.push({
       query: queryId,
-      bm25Rank: relevantRank(bm25Hits, relevant),
-      hybridRank: relevantRank(hybridHits, relevant),
+      bm25: evaluateHits(bm25Hits, relevant),
+      hybrid: evaluateHits(hybridHits, relevant),
       bm25Ms,
       hybridMs,
     });
@@ -178,15 +190,15 @@ try {
       const reranked = await rerankCandidates(endpoint, query.text, candidates, { topK: 10 });
       if (!reranked.ok) throw new Error(`rerank failed: ${reranked.error}`);
       const rerankHits = reranked.hits.map((hit) => ({ doc_id: hit.doc.doc_id }));
-      rows[rows.length - 1].rerankRank = relevantRank(rerankHits, relevant);
+      rows[rows.length - 1].rerank = evaluateHits(rerankHits, relevant);
       rows[rows.length - 1].rerankMs = reranked.via === 'rerank' ? performance.now() - rerankStarted : bm25Ms;
     }
   }
 
-  const bm25 = metrics(rows.map((row) => ({ rank: row.bm25Rank, ms: row.bm25Ms })));
-  const hybrid = metrics(rows.map((row) => ({ rank: row.hybridRank, ms: row.hybridMs })));
-  const reranked = rows.some((row) => row.rerankRank !== undefined)
-    ? metrics(rows.map((row) => ({ rank: row.rerankRank ?? Infinity, ms: row.rerankMs ?? row.bm25Ms })))
+  const bm25 = metrics(rows.map((row) => ({ ...row.bm25, ms: row.bm25Ms })));
+  const hybrid = metrics(rows.map((row) => ({ ...row.hybrid, ms: row.hybridMs })));
+  const reranked = rows.some((row) => row.rerank !== undefined)
+    ? metrics(rows.map((row) => ({ ...(row.rerank ?? { rank: Infinity, recall1: 0, recall10: 0, ndcg10: 0 }), ms: row.rerankMs ?? row.bm25Ms })))
     : null;
   const result = { dataset: 'BEIR SciFact', dataDir: DATA_DIR, bm25, hybrid, rerank: reranked, rows };
 
