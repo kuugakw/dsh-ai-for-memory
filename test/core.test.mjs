@@ -44,6 +44,7 @@ import {
 } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
+import { queryVariants } from '../lib/query-understanding.js';
 import { BoundedCache, CATEGORIES, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, listJsonFiles, readJson, readJsonl, redactSecrets, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -2227,6 +2228,15 @@ test('polarity check flags opposite claims only for polar queries', () => {
     { doc_id: 'a', text: '今天天气很好' },
     { doc_id: 'b', text: '今天天气不好' },
   ], '今天天气好吗').length, 0);
+});
+
+test('query understanding keeps the original and adds a few inspectable variants', () => {
+  const variants = queryVariants('旧值被替换前会不会先问我');
+  assert.equal(variants[0], '旧值被替换前会不会先问我');
+  assert.ok(variants.includes('旧值被覆盖前会不会先问我'));
+  assert.ok(variants.length <= 3);
+  assert.equal(queryVariants('MCP 默认开启吗')[1], 'MCP 默认开启');
+  assert.deepEqual(queryVariants(''), []);
 });
 
 test('RRF fuses RAG and local ranks without dropping channel-unique documents', () => {

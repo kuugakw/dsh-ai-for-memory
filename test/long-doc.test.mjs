@@ -145,6 +145,8 @@ test('RAG embeds long documents as chunks and returns the matched section', asyn
     assert.equal(entry.vector, null);
     assert.ok(entry.chunks.length > 1);
     assert.ok(entry.chunks.every((chunk) => Array.isArray(chunk.vector)));
+    assert.ok(entry.chunks.every((chunk) => chunk.context.includes('分类=project_facts')));
+    assert.ok(entry.chunks.every((chunk) => chunk.embed_text.startsWith(`${chunk.context}\n`)));
 
     const result = ragCandidates(store, [1, 0]);
     assert.equal(result.ok, true);
