@@ -16,6 +16,7 @@
 - 用 Qwen3-Embedding-4B + Qwen3-Reranker-4B 实测 41 条记忆 / 20 条查询：真实 RAG 的 R@3 90→95%、MRR 0.771→0.788、paraphrase R@1 50→66.7%，但整体 R@1 仍 65%、R@5 仍 95%；裸 Rerank 的 paraphrase R@1 到 83.3%，代价是未确认说法进 top-3 达到 100%（插件先验后回到 0%）。`q-engine-prov` 仍 miss。
 - 加权实验：RAG 通道权重 2 把整体 R@1 拉到 70%、paraphrase 到 83.3%、MRR 0.830，但 provenance R@1 仍 33.3%；提高 local 权重会吐回 paraphrase，未确认惩罚 0/0.1 也救不回 `q-cross-prov`。默认融合保持 1:1，权重只作为 `searchWithRag()` 的实验参数和基准选项。
 - 后验路由实验（`--route-default`，未接入默认）：含「默认」的查询走本地、其余走 RAG 权重 2，同一批 20 条上 R@1 75%、MRR 0.850、nDCG 0.876；关键词规则有过拟合风险，必须先用独立查询集验证。
+- 新增 [BEIR SciFact 外部基准](docs/external-benchmark.md) 与 `scripts/bench-beir.mjs`：5,183 篇文档 / 300 条 test 查询上，BM25 R@1 50.7%、R@10 79.3%；本地 hybrid 只有 R@1 31.3%。前 100 条加 Qwen 重排后 BM25 R@1 56.0%→69.0%、R@10 85%→90%、nDCG 0.712→0.798。数据集不提交，按文档下载。
 - 补了第一波 12 条未参与调参的留出查询：本地 hybrid R@1 75%，真实 RAG / 权重 2 / 默认路由都只有 58.3%。
 - 又补第二波 12 条（专压 trap/provenance）：RAG 75% 反超本地 66.7%；24 条合计本地 70.8% 对 RAG 66.7%，两波方向相反，仍没有稳定赢家。
 - 逐条失败分析：trap 主要不是没召回，而是 `k_mcp_open` / `k_sqlite_only` / `k_snapshot_archive` 等**已验证但错误**的干扰项排在目标前；未确认惩罚对它们无效。语义模型在 `h2-shared-trap` 上能纠正本地误排，说明不是全负，但不能用全局权重/关键词路由定论。默认仍不接入 RAG 路由。
