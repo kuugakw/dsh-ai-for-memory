@@ -1,0 +1,26 @@
+/**
+ * Held-out recall queries: not used while tuning the 1:1 / weighted / routing
+ * arms. They reuse the same documents and labels, but deliberately introduce
+ * different wording and a mix of default-state and non-default questions.
+ *
+ * Run with:
+ *   node scripts/bench-recall-rag.mjs --heldout ...
+ *   npm run bench:recall:rag -- --heldout ...
+ */
+export const QUERIES = [
+  { id: 'h-port-exact', text: '8081 端口 绑定 127.0.0.1', target: 'k_port_fixed', kind: 'exact' },
+  { id: 'h-redact-exact', text: 'Authorization 头 脱敏', target: 'k_redact_tokens', kind: 'exact' },
+  { id: 'h-snapshot-exact', text: 'snapshot_id restore 快照', target: 'k_snapshot_state', kind: 'exact' },
+
+  { id: 'h-cleanup-para', text: '清掉的上下文还能找回来吗', target: 'k_cleanup_archive', kind: 'paraphrase' },
+  { id: 'h-conflict-para', text: '覆盖旧值之前保留了什么', target: 'k_conflict_confirm', kind: 'paraphrase' },
+  { id: 'h-export-para', text: '下载记忆需要什么权限', target: 'k_export_capability', kind: 'paraphrase' },
+  { id: 'h-rag-models-para', text: '语义检索要配几个模型', target: 'k_rag_models', kind: 'paraphrase' },
+
+  { id: 'h-mcp-trap', text: 'MCP 不带令牌也能用吗', target: 'k_mcp_auth', kind: 'trap' },
+  { id: 'h-sqlite-trap', text: 'SQLite 是主存储吗', target: 'k_sqlite_mirror', kind: 'trap' },
+
+  { id: 'h-port-prov', text: '端口默认是多少', target: 'k_port_fixed', kind: 'provenance', unverifiedTrap: true },
+  { id: 'h-mcp-prov', text: 'MCP 出口默认开着吗', target: 'k_mcp_auth', kind: 'provenance', unverifiedTrap: true },
+  { id: 'h-cross-prov', text: '对话默认对别人开放吗', target: 'k_cross_private', kind: 'provenance', unverifiedTrap: true },
+];

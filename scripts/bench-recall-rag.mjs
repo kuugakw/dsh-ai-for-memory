@@ -34,7 +34,8 @@ import {
 } from '../lib/rag.js';
 import { searchWithRag } from '../lib/tools.js';
 import { MemoryStore } from '../lib/store.js';
-import { DOCS, QUERIES } from './recall-dataset.mjs';
+import { DOCS, QUERIES as DEV_QUERIES } from './recall-dataset.mjs';
+import { QUERIES as HELDOUT_QUERIES } from './recall-heldout.mjs';
 
 const JSON_OUT = process.argv.includes('--json');
 const TOP_K = Number(argValue('topk', '10'));
@@ -58,6 +59,8 @@ const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
   .map((value) => Number(value))
   .filter((value) => Number.isFinite(value) && value > 0);
 const ROUTE_DEFAULT = process.argv.includes('--route-default');
+const HELDOUT = process.argv.includes('--heldout');
+const EVAL_QUERIES = HELDOUT ? HELDOUT_QUERIES : DEV_QUERIES;
 const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
@@ -121,7 +124,7 @@ try {
   const docs = store.documents();
   if (docs.length !== DOCS.length) throw new Error(`seeded ${docs.length}, expected ${DOCS.length}`);
   const known = new Set(DOCS.map((doc) => doc.doc_id));
-  for (const query of QUERIES) {
+  for (const query of EVAL_QUERIES) {
     if (!known.has(query.target)) throw new Error(`${query.id} targets missing doc ${query.target}`);
   }
 
@@ -172,7 +175,7 @@ try {
     externalTimeoutMs: 120000,
   });
 
-  for (const query of QUERIES) {
+  for (const query of EVAL_QUERIES) {
     const localStarted = performance.now();
     const localHits = store.search(query.text, { mode: 'hybrid', topK: 40 });
     perMode.local.push({
@@ -373,7 +376,7 @@ try {
 
   const result = {
     docs: docs.length,
-    queries: QUERIES.length,
+    queries: EVAL_QUERIES.length,
     topK: TOP_K,
     models: {
       embed: { baseUrl: EMBED_BASE, model: EMBED_MODEL, dim: stats.dim },
@@ -388,7 +391,7 @@ try {
   if (JSON_OUT) {
     console.log(JSON.stringify(result, null, 2));
   } else {
-    console.log(`recall benchmark (real models): ${docs.length} memories, ${QUERIES.length} queries, top${TOP_K}`);
+    console.log(`recall benchmark (real models): ${docs.length} memories, ${EVAL_QUERIES.length} queries, top${TOP_K}${HELDOUT ? ' (held-out)' : ''}`);
     console.log(`embedding: ${EMBED_MODEL} (${stats.dim}d) @ ${EMBED_BASE}`);
     if (HAS_RERANK) console.log(`rerank:    ${RERANK_MODEL} @ ${RERANK_BASE}`);
     console.log('');

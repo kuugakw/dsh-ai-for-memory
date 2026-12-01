@@ -10,6 +10,7 @@
 - 用 Qwen3-Embedding-4B + Qwen3-Reranker-4B 实测 41 条记忆 / 20 条查询：真实 RAG 的 R@3 90→95%、MRR 0.771→0.788、paraphrase R@1 50→66.7%，但整体 R@1 仍 65%、R@5 仍 95%；裸 Rerank 的 paraphrase R@1 到 83.3%，代价是未确认说法进 top-3 达到 100%（插件先验后回到 0%）。`q-engine-prov` 仍 miss。
 - 加权实验：RAG 通道权重 2 把整体 R@1 拉到 70%、paraphrase 到 83.3%、MRR 0.830，但 provenance R@1 仍 33.3%；提高 local 权重会吐回 paraphrase，未确认惩罚 0/0.1 也救不回 `q-cross-prov`。默认融合保持 1:1，权重只作为 `searchWithRag()` 的实验参数和基准选项。
 - 后验路由实验（`--route-default`，未接入默认）：含「默认」的查询走本地、其余走 RAG 权重 2，同一批 20 条上 R@1 75%、MRR 0.850、nDCG 0.876；关键词规则有过拟合风险，必须先用独立查询集验证。
+- 补了 12 条未参与调参的留出查询（`scripts/recall-heldout.mjs`）：本地 hybrid R@1 75%，真实 RAG / RAG 权重 2 / 默认路由都只有 58.3%；路由没有泛化，不接入默认。留出集上 trap 本地 100%、RAG 0%，provenance 本地/RAG 66.7%，semantic 模型仍是负收益。
 - `searchWithRag()` 返回值增加 `hits`（已脱敏/已排序的最终行），供基准和诊断使用；文本出口不变。
 
 ### 文档
