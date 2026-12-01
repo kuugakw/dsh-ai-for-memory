@@ -35,7 +35,7 @@ import {
 import { searchWithRag } from '../lib/tools.js';
 import { MemoryStore } from '../lib/store.js';
 import { DOCS, QUERIES as DEV_QUERIES } from './recall-dataset.mjs';
-import { QUERIES as HELDOUT_QUERIES } from './recall-heldout.mjs';
+import { QUERIES as HELDOUT_QUERIES, QUERIES_WAVE2 as HELDOUT2_QUERIES } from './recall-heldout.mjs';
 
 const JSON_OUT = process.argv.includes('--json');
 const TOP_K = Number(argValue('topk', '10'));
@@ -60,7 +60,16 @@ const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
   .filter((value) => Number.isFinite(value) && value > 0);
 const ROUTE_DEFAULT = process.argv.includes('--route-default');
 const HELDOUT = process.argv.includes('--heldout');
-const EVAL_QUERIES = HELDOUT ? HELDOUT_QUERIES : DEV_QUERIES;
+const HELDOUT2 = process.argv.includes('--heldout2');
+const HELDOUT_ALL = process.argv.includes('--heldout-all');
+const EVAL_QUERIES = HELDOUT_ALL
+  ? [...HELDOUT_QUERIES, ...HELDOUT2_QUERIES]
+  : HELDOUT2
+    ? HELDOUT2_QUERIES
+    : HELDOUT
+      ? HELDOUT_QUERIES
+      : DEV_QUERIES;
+const EVAL_LABEL = HELDOUT_ALL ? ' (held-out all)' : HELDOUT2 ? ' (held-out wave 2)' : HELDOUT ? ' (held-out)' : '';
 const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
@@ -90,6 +99,10 @@ function isUnverified(row) {
   if (row.unverified === true) return true;
   const doc = row.doc ?? row;
   return doc.provenance === 'model' && doc.verified !== true;
+}
+
+function topIds(rows) {
+  return rows.slice(0, 3).map((row) => row?.doc_id ?? row?.doc?.doc_id).filter(Boolean);
 }
 
 function summarize(results) {
@@ -183,6 +196,7 @@ try {
       kind: query.kind,
       mode: 'local',
       target: query.target,
+      top: topIds(localHits),
       rank: rankOf(localHits, query.target),
       ms: performance.now() - localStarted,
       ndcg: ndcgAt(localHits, query.target, TOP_K),
@@ -211,6 +225,7 @@ try {
       kind: query.kind,
       mode: 'embedding',
       target: query.target,
+      top: topIds(embeddingRows),
       rank: rankOf(embeddingRows, query.target),
       ms: embeddingMs,
       ndcg: ndcgAt(embeddingRows, query.target, TOP_K),
@@ -237,6 +252,7 @@ try {
         kind: query.kind,
         mode: 'rerank',
         target: query.target,
+        top: topIds(rerankRows),
         rank: rankOf(rerankRows, query.target),
         ms: rerankMs,
         ndcg: ndcgAt(rerankRows, query.target, TOP_K),
@@ -257,6 +273,7 @@ try {
         kind: query.kind,
         mode: 'rag',
         target: query.target,
+        top: topIds(ragHits),
         rank: rankOf(ragHits, query.target),
         ms: performance.now() - ragStarted,
         ndcg: ndcgAt(ragHits, query.target, TOP_K),
@@ -281,6 +298,7 @@ try {
             kind: query.kind,
             mode: `rw${weight}`,
             target: query.target,
+            top: topIds(variantHits),
             rank: rankOf(variantHits, query.target),
             ms: performance.now() - variantStarted,
             ndcg: ndcgAt(variantHits, query.target, TOP_K),
@@ -306,6 +324,7 @@ try {
             kind: query.kind,
             mode: `rw${weight}g${GATE}`,
             target: query.target,
+            top: topIds(variantHits),
             rank: rankOf(variantHits, query.target),
             ms: performance.now() - variantStarted,
             ndcg: ndcgAt(variantHits, query.target, TOP_K),
@@ -332,6 +351,7 @@ try {
               kind: query.kind,
               mode: `rw${weight}lw${localWeight}`,
               target: query.target,
+              top: topIds(variantHits),
               rank: rankOf(variantHits, query.target),
               ms: performance.now() - variantStarted,
               ndcg: ndcgAt(variantHits, query.target, TOP_K),
@@ -391,7 +411,7 @@ try {
   if (JSON_OUT) {
     console.log(JSON.stringify(result, null, 2));
   } else {
-    console.log(`recall benchmark (real models): ${docs.length} memories, ${EVAL_QUERIES.length} queries, top${TOP_K}${HELDOUT ? ' (held-out)' : ''}`);
+    console.log(`recall benchmark (real models): ${docs.length} memories, ${EVAL_QUERIES.length} queries, top${TOP_K}${EVAL_LABEL}`);
     console.log(`embedding: ${EMBED_MODEL} (${stats.dim}d) @ ${EMBED_BASE}`);
     if (HAS_RERANK) console.log(`rerank:    ${RERANK_MODEL} @ ${RERANK_BASE}`);
     console.log('');

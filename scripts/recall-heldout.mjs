@@ -24,3 +24,27 @@ export const QUERIES = [
   { id: 'h-mcp-prov', text: 'MCP 出口默认开着吗', target: 'k_mcp_auth', kind: 'provenance', unverifiedTrap: true },
   { id: 'h-cross-prov', text: '对话默认对别人开放吗', target: 'k_cross_private', kind: 'provenance', unverifiedTrap: true },
 ];
+
+/**
+ * Second held-out wave, written after the first wave was evaluated. It adds
+ * cases that stress the trap/provenance failures instead of reusing the same
+ * formulations. Do not tune the ranker against this list before recording the
+ * result; it is the only check that the first-wave conclusion was not luck.
+ */
+export const QUERIES_WAVE2 = [
+  { id: 'h2-sql-guard-exact', text: 'sqlite_master pragma 拒绝', target: 'k_sql_guard', kind: 'exact' },
+  { id: 'h2-restore-exact', text: 'restoreMaxChars 尾部 轮次', target: 'k_restore_tail', kind: 'exact' },
+  { id: 'h2-node-exact', text: 'Node 22.15 pnpm', target: 'k_tool_pnpm', kind: 'exact' },
+
+  { id: 'h2-snapshot-para', text: '快照和上下文存档是一回事吗', target: 'k_snapshot_state', kind: 'paraphrase' },
+  { id: 'h2-export-para', text: '导出会写到哪个目录', target: 'k_export_dir', kind: 'paraphrase' },
+  { id: 'h2-cleanup-para', text: '手动删记忆目录会怎样', target: 'k_cleanup_delete', kind: 'paraphrase' },
+
+  { id: 'h2-mcp-trap', text: 'MCP 本机请求不用令牌吧', target: 'k_mcp_auth', kind: 'trap' },
+  { id: 'h2-snapshot-trap', text: '快照能恢复任意一次归档吗', target: 'k_snapshot_state', kind: 'trap' },
+  { id: 'h2-shared-trap', text: '共享层要逐个开放吗', target: 'k_shared_layer', kind: 'trap' },
+
+  { id: 'h2-port-prov', text: '端口现在是多少', target: 'k_port_fixed', kind: 'provenance', unverifiedTrap: true },
+  { id: 'h2-sqlite-prov', text: '数据默认存在哪', target: 'k_sqlite_mirror', kind: 'provenance' },
+  { id: 'h2-mcp-prov', text: 'MCP 默认要不要 token', target: 'k_mcp_auth', kind: 'provenance', unverifiedTrap: true },
+];
