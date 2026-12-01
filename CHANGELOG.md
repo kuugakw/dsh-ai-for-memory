@@ -18,7 +18,8 @@
 - 后验路由实验（`--route-default`，未接入默认）：含「默认」的查询走本地、其余走 RAG 权重 2，同一批 20 条上 R@1 75%、MRR 0.850、nDCG 0.876；关键词规则有过拟合风险，必须先用独立查询集验证。
 - 新增 [BEIR SciFact 外部基准](docs/external-benchmark.md) 与 `scripts/bench-beir.mjs`：5,183 篇文档 / 300 条 test 查询上，BM25 R@1 48.8%、R@10 77.5%、nDCG 0.634；本地 hybrid 只有 R@1 30.0%、nDCG 0.502。前 100 条加 Qwen 重排后 BM25 R@1 53.6%→60.8%、R@10 82.3%→86.0%、nDCG 0.695→0.753。数据集不提交，按文档下载。
 - 新增 **C-MTEB DuRetrieval 中文基准**、`scripts/bench-cmteb.mjs` 与 parquet→JSONL 转换器：100,001 条中文段落 / 2,000 条查询（前 50 条实跑），BM25 R@1 15.6%、R@10 58.3%、nDCG 0.551；加 Qwen 重排后 R@1 21.6%、R@10 63.6%、MRR 0.644→0.742、nDCG 0.551→0.640。中文结果同样显示重排有收益，100k 段落 BM25 在 CPU 上约 8 秒/查询。
-- 新增 `scripts/bench-dense.mjs` 与 **真实 dense 中文结果**：10k 段落受控子集（全部正例 + 确定性负例）上，Qwen3-Embedding-4B dense R@1 36.8%、R@10 97.0%、nDCG 0.962，同子集 BM25 为 23.2% / 76.9% / 0.748；等权 hybrid 和 dense 后 rerank 都掉点（rerank R@1 30.8%）。子集负例较简单，绝对值偏乐观。
+- 新增 `scripts/bench-dense.mjs` 与 **真实 dense 中文结果**：全量 100,001 条 DuRetrieval 段落 / 200 条随机查询上，Qwen3-Embedding-4B dense R@1 26.8%、R@10 87.8%、nDCG 0.872，BM25 为 16.7% / 62.1% / 0.608；加权 hybrid 最好 23.1% R@1，仍低于纯 dense。前 50 条 rerank 候选源 dense 与 1:2 hybrid 都是 nDCG 0.896，但同切片基线未重算；10k 受控子集上 dense 后 rerank 会掉点。全量建索引约 73 分钟、峰值内存约 4.6GB。
+- 新增 `scripts/bench-dense.mjs` 的 10k 受控子集结果（全部正例 + 确定性负例）：dense R@1 36.8%、R@10 97.0%、nDCG 0.962，同子集 BM25 为 23.2% / 76.9% / 0.748；子集负例较简单，绝对值偏乐观。
 - **RAG 嵌入批次 16→4**：16 个长中文块在本地 2k context 的 Embedding 服务上会以 HTTP 400（request 10200 tokens > 2048）整批失败；4 个块（约 360 字符/块）能稳定索引，真机 40 篇中文文档建出 61 个块向量。
 - 补了第一波 12 条未参与调参的留出查询：本地 hybrid R@1 75%，真实 RAG / 权重 2 / 默认路由都只有 58.3%。
 - 又补第二波 12 条（专压 trap/provenance）：RAG 75% 反超本地 66.7%；24 条合计本地 70.8% 对 RAG 66.7%，两波方向相反，仍没有稳定赢家。

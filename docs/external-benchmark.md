@@ -138,9 +138,52 @@ node scripts/bench-dense.mjs --data-dir=<...>/aim-cmteb-duretrieval \
 - **rerank 在 dense 上反而掉点**：36.8% → 30.8%，nDCG 0.962 → 0.939；R@10 不变。一个合理解释是 Qwen reranker 更偏 lexical 证据，而 dense 已经按语义把正确段落排上来，重排把“字面不够像”的正例压下去了。这是观察，不是定论；需要看具体 query 和分数分布。
 - **延迟**：10k 段落 dense 打分约 77ms/查询；建索引 10k 条约 476 秒（CPU）；rerank 约 1 秒/查询。100k 全量 dense 的成本高得多。
 
+### 全量 100k / 200 条随机查询（已跑）
+
+2026-12-01 实测：**全部 100,001 条中文段落**，200 条随机 test 查询，Qwen3-Embedding-4B（2560 维），文档截断 384 字符，batch=4。
+
+| 模式 | R@1 | R@10 | MRR | nDCG@10 | 平均 ms |
+|---|---:|---:|---:|---:|---:|
+| 本地 BM25 | 16.7% | 62.1% | 0.742 | 0.608 | 3276 |
+| **Qwen3-Embedding-4B dense** | **26.8%** | **87.8%** | **0.932** | **0.872** | 457 |
+| BM25 + dense 1:1 RRF | 21.1% | 81.2% | 0.849 | 0.773 | 0.19 |
+| BM25 + dense 1:2 RRF | 22.3% | 84.9% | 0.880 | 0.811 | 0.19 |
+| BM25 + dense 1:3 RRF | 23.1% | 85.9% | 0.890 | 0.824 | 0.19 |
+
+建索引耗时 **4360.9 秒（约 73 分钟，CPU）**；索引阶段 100k 条向量常驻内存。
+
+前 50 条查询的 rerank 候选源对比（**只在这 50 条切片上比较；同切片基线未在同一进程重算**）：
+
+| 候选源 | R@1 | R@10 | MRR | nDCG@10 |
+|---|---:|---:|---:|---:|
+| dense top-20 | 23.7% | 91.6% | 0.937 | 0.896 |
+| 1:2 hybrid top-20 | 23.3% | 92.1% | 0.937 | 0.896 |
+
+命令：
+
+```bash
+node --max-old-space-size=4096 scripts/bench-dense.mjs \
+  --data-dir=<...>/aim-cmteb-duretrieval \
+  --embed-base=http://127.0.0.1:51809 \
+  --embed-model='Qwen3-Embedding-4B-Q4_K_M.gguf' \
+  --limit=200 --corpus-limit=0 --sample=1 \
+  --max-chars=384 --batch-size=4 \
+  --rerank-limit=50 --rerank-sources=dense,hybrid2 \
+  --rerank-base=http://127.0.0.1:51810 \
+  --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
+```
+
+怎么读：
+
+- **全量 dense 仍然明显强于 BM25**：R@1 16.7% → 26.8%，R@10 62.1% → 87.8%，nDCG 0.608 → 0.872；但比 10k 受控子集的 97% R@10 低很多，证明子集确实偏乐观。
+- **加权 hybrid 比等权好，但仍不如纯 dense**：1:3 RRF 到 23.1% R@1，dense 26.8%；1:1 只有 21.1%。dense 通道应当单独使用或给更高权重，不能沿用 1:1。
+- **rerank 的候选源差异很小**：dense 和 1:2 hybrid 在同一个 50 条切片上都是 nDCG 0.896，hybrid R@10 略高、R@1 略低。没有足够证据选型；需要 `rerankBaseline` 同切片基线（脚本已输出）再下结论。
+- **10k 受控子集上 dense 后 rerank 是掉点的**（36.8→30.8 R@1）；全量这里看不出提升，因为缺少同切片基线。因此当前建议是：**先保留 dense-only，把 rerank 作为候选级实验，不要默认叠加**。
+- **成本**：全量 100k 建索引 73 分钟、峰值内存约 4.6GB；BM25 约 3.3 秒/查询，dense 约 0.46 秒/查询。这不是在线延迟，是离线评测成本。
+
 ## 三、对项目的直接结论
 
 1. **BM25 不能丢**；两个权威集上它都是可靠的主召回。
 2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上明显拖后腿。要改善语义召回，应换成真实 Embedding，而不是继续调 RRF。
-3. **真实 dense 值得接入**：10k 中文受控子集上 dense R@1 36.8%、R@10 97.0%，明显高于同子集 BM25；但当前 reranker 在 dense 排序上反而掉点，等权 RRF 也会稀释 dense。不能沿用“BM25 + 重排”的调参假设。
-4. **下一步**：把全量 100k 中文段落建真实 dense 索引，中文查询扩到 200–500 条随机样本；分别评估 dense-only、dense-weighted hybrid、dense 后 rerank，并区分“召回失败”和“排序失败”。
+3. **真实 dense 值得接入，而且全量也成立**：100k 中文段落 / 200 条随机查询上 dense R@1 26.8%、R@10 87.8%、nDCG 0.872，明显高于 BM25 的 16.7% / 62.1% / 0.608。加权 hybrid 仍不如纯 dense，rerank 缺少同切片基线且 10k 子集上会掉点，当前不应默认叠加。
+4. **下一步**：把中文查询扩到完整 2,000 条，并保存 dense 索引/向量缓存，补 rerank 同切片基线；再决定 dense、加权 hybrid、rerank 三者的生产组合。当前 73 分钟建索引、4.6GB 峰值内存说明全量 dense 需要离线批处理，而不是每次请求重建。

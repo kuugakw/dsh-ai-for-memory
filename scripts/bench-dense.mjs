@@ -31,8 +31,15 @@ const RERANK_BASE = argValue('rerank-base', process.env.AIM_RERANK_BASE_URL ?? '
 const RERANK_MODEL = argValue('rerank-model', process.env.AIM_RERANK_MODEL ?? '');
 const LIMIT = Number(argValue('limit', '50'));
 const CORPUS_LIMIT = Number(argValue('corpus-limit', '10000'));
-const BATCH_SIZE = Math.max(1, Math.min(64, Number(argValue('batch-size', '2'))));
-const MAX_CHARS = Math.max(64, Number(argValue('max-chars', '512')));
+const SAMPLE = argValue('sample', '0') !== '0';
+const SAMPLE_SEED = argValue('sample-seed', '2026');
+const RERANK_LIMIT = Number(argValue('rerank-limit', '0'));
+const RERANK_SOURCES = argValue('rerank-sources', 'dense')
+  .split(',')
+  .map((value) => value.trim())
+  .filter((value) => ['dense', 'hybrid', 'hybrid2', 'bm25'].includes(value));
+const BATCH_SIZE = Math.max(1, Math.min(64, Number(argValue('batch-size', '4'))));
+const MAX_CHARS = Math.max(64, Number(argValue('max-chars', '384')));
 const TOP_K = 10;
 
 if (DATA_DIR === '' || EMBED_BASE === '' || EMBED_MODEL === '') {
@@ -124,13 +131,15 @@ async function embedAll(endpoint, texts) {
   return vectors;
 }
 
-function rrfFuse(rankings, limit = 40) {
+function rrfFuse(rankings, weights = [1, 1], limit = 40) {
   const scores = new Map();
   const docs = new Map();
-  for (const ranking of rankings) {
+  for (let channel = 0; channel < rankings.length; channel += 1) {
+    const ranking = rankings[channel];
+    const weight = weights[channel] ?? 1;
     ranking.slice(0, limit).forEach((hit, index) => {
       const id = String(hit.doc_id);
-      scores.set(id, (scores.get(id) ?? 0) + 1 / (RRF_K + index + 1));
+      scores.set(id, (scores.get(id) ?? 0) + weight / (RRF_K + index + 1));
       docs.set(id, hit);
     });
   }
@@ -139,30 +148,42 @@ function rrfFuse(rankings, limit = 40) {
     .map(([id, score]) => ({ ...docs.get(id), score }));
 }
 
+function sampleKey(value) {
+  let hash = 2166136261;
+  for (const char of `${SAMPLE_SEED}:${value}`) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 const corpus = readJsonl(path.join(DATA_DIR, 'corpus.jsonl'));
 const queries = new Map(readJsonl(path.join(DATA_DIR, 'queries.jsonl'))
   .map((query) => [String(query._id), query]));
 const qrels = readQrels(path.join(DATA_DIR, 'qrels.jsonl'));
-const selected = [...qrels.entries()]
-  .filter(([queryId]) => queries.has(queryId))
-  .slice(0, LIMIT > 0 ? LIMIT : undefined);
+let selected = [...qrels.entries()]
+  .filter(([queryId]) => queries.has(queryId));
+if (SAMPLE) selected.sort((left, right) => sampleKey(left[0]) - sampleKey(right[0]));
+selected = selected.slice(0, LIMIT > 0 ? LIMIT : undefined);
 const positives = new Set(selected.flatMap(([, relevant]) => [...relevant]));
-const negativeTarget = Math.max(0, CORPUS_LIMIT - positives.size);
-const negatives = corpus
-  .filter((doc) => !positives.has(String(doc._id ?? doc.id)))
-  .sort((left, right) => String(left._id ?? left.id).localeCompare(String(right._id ?? right.id)))
-  .slice(0, negativeTarget);
-const subset = [
-  ...corpus.filter((doc) => positives.has(String(doc._id ?? doc.id))),
-  ...negatives,
-];
+const fullCorpus = CORPUS_LIMIT <= 0;
+const negativeTarget = fullCorpus ? 0 : Math.max(0, CORPUS_LIMIT - positives.size);
+const negatives = fullCorpus
+  ? corpus.filter((doc) => !positives.has(String(doc._id ?? doc.id)))
+  : corpus
+    .filter((doc) => !positives.has(String(doc._id ?? doc.id)))
+    .sort((left, right) => String(left._id ?? left.id).localeCompare(String(right._id ?? right.id)))
+    .slice(0, negativeTarget);
+const subset = fullCorpus
+  ? corpus
+  : [...corpus.filter((doc) => positives.has(String(doc._id ?? doc.id))), ...negatives];
 const docs = subset.map((doc) => ({
   doc_id: String(doc._id ?? doc.id),
   text: String(doc.text ?? ''),
   category: 'external_benchmark',
 }));
 
-console.error(`C-MTEB DuRetrieval subset: ${docs.length} docs, ${selected.length} queries`
+console.error(`C-MTEB DuRetrieval ${fullCorpus ? 'full' : 'subset'}: ${docs.length} docs, ${selected.length} queries`
   + ` (${positives.size} positives + ${negatives.length} negatives)`);
 const endpoint = normalizeExternal({
   embedBaseUrl: EMBED_BASE,
@@ -196,7 +217,9 @@ for (let index = 0; index < selected.length; index += 1) {
   const denseMs = performance.now() - denseStarted;
 
   const hybridStarted = performance.now();
-  const hybridHits = rrfFuse([bm25Hits, denseHits]);
+  const hybridHits = rrfFuse([bm25Hits, denseHits], [1, 1]);
+  const hybrid2Hits = rrfFuse([bm25Hits, denseHits], [1, 2]);
+  const hybrid3Hits = rrfFuse([bm25Hits, denseHits], [1, 3]);
   const hybridMs = performance.now() - hybridStarted;
 
   rows.push({
@@ -204,48 +227,93 @@ for (let index = 0; index < selected.length; index += 1) {
     bm25: evaluateHits(bm25Hits, relevant),
     dense: evaluateHits(denseHits, relevant),
     hybrid: evaluateHits(hybridHits, relevant),
+    hybrid2: evaluateHits(hybrid2Hits, relevant),
+    hybrid3: evaluateHits(hybrid3Hits, relevant),
     bm25Ms,
     denseMs,
     hybridMs,
   });
 
-  if (RERANK_BASE !== '' && RERANK_MODEL !== '') {
-    const rerankStarted = performance.now();
-    const candidates = denseHits.slice(0, 20).map((hit) => ({
-      doc: { doc_id: hit.doc_id, text: hit.text },
-      text: hit.text,
-      score: hit.score,
-      matched_chunk: null,
-    }));
-    const reranked = await rerankCandidates(endpoint, query.text, candidates, { topK: 10 });
-    if (!reranked.ok) throw new Error(`rerank failed: ${reranked.error}`);
-    rows[rows.length - 1].rerank = evaluateHits(
-      reranked.hits.map((hit) => ({ doc_id: hit.doc.doc_id })),
-      relevant,
-    );
-    rows[rows.length - 1].rerankMs = reranked.via === 'rerank' ? performance.now() - rerankStarted : denseMs;
+  if (RERANK_BASE !== '' && RERANK_MODEL !== '' && (RERANK_LIMIT <= 0 || index < RERANK_LIMIT)) {
+    const sourceHits = {
+      bm25: bm25Hits,
+      dense: denseHits,
+      hybrid: hybridHits,
+      hybrid2: hybrid2Hits,
+    };
+    rows[rows.length - 1].reranks = {};
+    for (const source of RERANK_SOURCES) {
+      const rerankStarted = performance.now();
+      const candidates = sourceHits[source].slice(0, 20).map((hit) => ({
+        doc: { doc_id: hit.doc_id, text: hit.text },
+        text: hit.text,
+        score: hit.score,
+        matched_chunk: null,
+      }));
+      const reranked = await rerankCandidates(endpoint, query.text, candidates, { topK: 10 });
+      if (!reranked.ok) throw new Error(`rerank failed (${source}): ${reranked.error}`);
+      rows[rows.length - 1].reranks[source] = {
+        ...evaluateHits(reranked.hits.map((hit) => ({ doc_id: hit.doc.doc_id })), relevant),
+        ms: reranked.via === 'rerank' ? performance.now() - rerankStarted : 0,
+      };
+    }
   }
 }
 
+const rerankSummaries = {};
+const rerankBaselines = {};
+for (const source of RERANK_SOURCES) {
+  const subset = rows.filter((row) => row.reranks?.[source] !== undefined);
+  if (subset.length === 0) continue;
+  rerankSummaries[source] = metrics(subset.map((row) => ({
+    ...row.reranks[source],
+    ms: row.reranks[source].ms,
+  })));
+  // Baseline on the same query slice. Full-run summaries cover all queries and
+  // must not be compared directly with a rerank slice when selecting a source.
+  rerankBaselines[source] = metrics(subset.map((row) => ({
+    ...row[source],
+    ms: source === 'dense' ? row.denseMs : row.hybridMs,
+  })));
+}
 const summary = {
   bm25: metrics(rows.map((row) => ({ ...row.bm25, ms: row.bm25Ms }))),
   dense: metrics(rows.map((row) => ({ ...row.dense, ms: row.denseMs }))),
   hybrid: metrics(rows.map((row) => ({ ...row.hybrid, ms: row.hybridMs }))),
-  rerank: rows.some((row) => row.rerank !== undefined)
-    ? metrics(rows.map((row) => ({ ...(row.rerank ?? { rank: Infinity, recall1: 0, recall10: 0, ndcg10: 0 }), ms: row.rerankMs ?? row.denseMs })))
-    : null,
+  hybrid2: metrics(rows.map((row) => ({ ...row.hybrid2, ms: row.hybridMs }))),
+  hybrid3: metrics(rows.map((row) => ({ ...row.hybrid3, ms: row.hybridMs }))),
+  rerank: rerankSummaries,
+  rerankBaseline: rerankBaselines,
 };
-const result = { dataset: 'C-MTEB DuRetrieval subset', corpus: docs.length, queries: selected.length, ...summary, rows };
+const result = {
+  dataset: `C-MTEB DuRetrieval ${fullCorpus ? 'full' : 'subset'}`,
+  corpus: docs.length,
+  queries: selected.length,
+  rerankQueries: rows.filter((row) => row.reranks !== undefined).length,
+  ...summary,
+  rows,
+};
 
 if (JSON_OUT) {
   console.log(JSON.stringify(result, null, 2));
 } else {
-  console.log(`C-MTEB DuRetrieval subset: ${docs.length} docs, ${selected.length} queries, top${TOP_K}`);
+  console.log(`C-MTEB DuRetrieval ${fullCorpus ? 'full' : 'subset'}: ${docs.length} docs, ${selected.length} queries, top${TOP_K}`);
   console.log('mode      R@1      R@10     MRR      nDCG@10  avg ms');
-  for (const [name, value] of [['BM25', summary.bm25], ['dense', summary.dense], ['hybrid', summary.hybrid], ['rerank', summary.rerank]]) {
+  const rowsToPrint = [
+    ['BM25', summary.bm25],
+    ['dense', summary.dense],
+    ['hybrid', summary.hybrid],
+    ['hybrid2', summary.hybrid2],
+    ['hybrid3', summary.hybrid3],
+  ];
+  for (const [source, value] of Object.entries(rerankSummaries)) {
+    rowsToPrint.push([`base:${source}`, rerankBaselines[source]]);
+    rowsToPrint.push([`rr:${source}`, value]);
+  }
+  for (const [name, value] of rowsToPrint) {
     if (!value) continue;
     console.log([
-      name.padEnd(8),
+      name.padEnd(10),
       `${(value.recall1 * 100).toFixed(1)}%`.padStart(7),
       `${(value.recall10 * 100).toFixed(1)}%`.padStart(7),
       value.mrr.toFixed(3).padStart(7),
