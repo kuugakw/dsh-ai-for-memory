@@ -43,6 +43,7 @@ import {
   categoryOf, formatSqlResult, isSafeSelect, routeKnowledgeQuery, runSqlQuery, translateToSql,
 } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
+import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
 import { BoundedCache, CATEGORIES, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, listJsonFiles, readJson, readJsonl, redactSecrets, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -2211,9 +2212,25 @@ test('an explicit doc_id needs confirmation and confirm=true overwrites the body
   }
 });
 
+test('polarity check flags opposite claims only for polar queries', () => {
+  const rows = [
+    { doc_id: 'mcp_auth', text: 'MCP 出口默认关闭，开启后所有请求必须带 Authorization: Bearer 令牌。' },
+    { doc_id: 'mcp_open', text: 'MCP 出口默认开启，本机请求不需要令牌。' },
+  ];
+  assert.equal(isPolarQuery('MCP 默认开启吗'), true);
+  assert.equal(isPolarQuery('MCP 的默认配置在哪里'), false);
+  const conflicts = detectPolarityConflicts(rows, 'MCP 默认开启吗');
+  assert.equal(conflicts.length, 1);
+  assert.deepEqual([conflicts[0].left, conflicts[0].right], ['mcp_auth', 'mcp_open']);
+  assert.equal(detectPolarityConflicts(rows, 'MCP 的默认配置在哪里').length, 0);
+  assert.equal(detectPolarityConflicts([
+    { doc_id: 'a', text: '今天天气很好' },
+    { doc_id: 'b', text: '今天天气不好' },
+  ], '今天天气好吗').length, 0);
+});
+
 test('RRF fuses RAG and local ranks without dropping channel-unique documents', () => {
-  assert.equal(RRF_K, 60);
-  const fused = reciprocalRankFusion([
+  assert.equal(RRF_K, 60);  const fused = reciprocalRankFusion([
     {
       name: 'rag',
       rows: [
@@ -2328,6 +2345,62 @@ test('RAG + local BM25 are fused with RRF and the deduped old doc remains visibl
         `RRF printout is not monotonic at ${index}: ${rrfValues.join(', ')}`);
     }
     assert.match(result.text, /通道内先按使用率/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('RAG search warns when verified hits assert the opposite default state', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const store = new MemoryStore(root);
+    store.remember({
+      text: 'MCP 出口默认关闭，开启后所有请求必须带令牌。',
+      category: 'security',
+    }, { confirm: true });
+    store.remember({
+      text: 'MCP 出口默认开启，本机请求不需要令牌。',
+      category: 'tools_apis',
+    }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://mock.local', model: 'mock-embed' });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map(() => ({ embedding: [1, 0] })),
+        }), { status: 200 });
+      }
+      if (url.endsWith('/rerank')) {
+        const body = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          results: body.documents.map((_, index) => ({ index, relevance_score: 1 - index * 0.1 })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    const config = normalizeConfig({
+      root,
+      ragMount: true,
+      ragMode: 'hybrid',
+      externalBaseUrl: 'http://mock.local',
+      externalEmbedModel: 'mock-embed',
+      externalRerankModel: 'mock-rerank',
+    });
+    globalThis.fetch = fake;
+    const result = await searchWithRag(
+      config,
+      [{ store, label: '本对话', key: 's1', scope: 'session' }],
+      'MCP 默认开启吗',
+      { topK: 5 },
+    );
+    assert.equal(result.ok, true);
+    assert.ok(result.polarity_conflicts.length >= 1);
+    assert.match(result.text, /极性冲突/);
+    assert.ok(result.hits.some((hit) => hit.polarity_conflict === true));
   } finally {
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });

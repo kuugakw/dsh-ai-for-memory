@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 检索
+
+- 新增 yes/no 查询的**极性冲突提示**（`lib/polarity.js`）：`searchWithRag()` 检查 top-5 候选是否共享主题却断言相反状态（默认开启/关闭、需要/不需要令牌、唯一/非唯一等），返回 `polarity_conflicts`、给相关命中标 `polarity_conflict`，并在文本提示“top-1 不是事实裁决”。只告警、不改变排序；第一波留出集标出 4 条，但 `k_snapshot_archive` 这类无固定反义词的错误项仍标不出。
+
 ### 检索实验
 
 - 新增 `scripts/bench-recall-rag.mjs`（`npm run bench:recall:rag`）：用真实 Embedding/Rerank 服务重建 RAG 索引，输出裸 Embedding、裸 Rerank 与插件真实 `searchWithRag` 路径的 R@1/3/5、MRR、nDCG 和耗时。

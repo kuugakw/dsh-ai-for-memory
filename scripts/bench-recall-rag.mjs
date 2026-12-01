@@ -268,6 +268,7 @@ try {
       );
       const ragHits = Array.isArray(rag.hits) ? rag.hits : [];
       if (!rag.ok || ragHits.length === 0) throw new Error(`${query.id} searchWithRag failed: ${rag.note ?? 'empty'}`);
+      const ragConflicts = Array.isArray(rag.polarity_conflicts) ? rag.polarity_conflicts : [];
       perMode.rag.push({
         query: query.id,
         kind: query.kind,
@@ -278,6 +279,7 @@ try {
         ms: performance.now() - ragStarted,
         ndcg: ndcgAt(ragHits, query.target, TOP_K),
         unverifiedTop3: ragHits.slice(0, 3).some((hit) => hit.unverified === true),
+        polarityConflicts: ragConflicts.length,
       });
 
       if (WEIGHTS.length > 0) {
