@@ -55,6 +55,7 @@
     "bench:recall": "node scripts/bench-recall.mjs",
     "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
     "bench:beir": "node scripts/bench-beir.mjs",
+    "bench:cmteb": "node scripts/bench-cmteb.mjs",
     "bench:scale": "node scripts/bench-scale.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "typecheck:strict": "node scripts/check-implicit-any.mjs"

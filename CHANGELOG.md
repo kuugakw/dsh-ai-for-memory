@@ -17,6 +17,7 @@
 - 加权实验：RAG 通道权重 2 把整体 R@1 拉到 70%、paraphrase 到 83.3%、MRR 0.830，但 provenance R@1 仍 33.3%；提高 local 权重会吐回 paraphrase，未确认惩罚 0/0.1 也救不回 `q-cross-prov`。默认融合保持 1:1，权重只作为 `searchWithRag()` 的实验参数和基准选项。
 - 后验路由实验（`--route-default`，未接入默认）：含「默认」的查询走本地、其余走 RAG 权重 2，同一批 20 条上 R@1 75%、MRR 0.850、nDCG 0.876；关键词规则有过拟合风险，必须先用独立查询集验证。
 - 新增 [BEIR SciFact 外部基准](docs/external-benchmark.md) 与 `scripts/bench-beir.mjs`：5,183 篇文档 / 300 条 test 查询上，BM25 R@1 48.8%、R@10 77.5%、nDCG 0.634；本地 hybrid 只有 R@1 30.0%、nDCG 0.502。前 100 条加 Qwen 重排后 BM25 R@1 53.6%→60.8%、R@10 82.3%→86.0%、nDCG 0.695→0.753。数据集不提交，按文档下载。
+- 新增 **C-MTEB DuRetrieval 中文基准**、`scripts/bench-cmteb.mjs` 与 parquet→JSONL 转换器：100,001 条中文段落 / 2,000 条查询（前 50 条实跑），BM25 R@1 15.6%、R@10 58.3%、nDCG 0.551；加 Qwen 重排后 R@1 21.6%、R@10 63.6%、MRR 0.644→0.742、nDCG 0.551→0.640。中文结果同样显示重排有收益，100k 段落 BM25 在 CPU 上约 8 秒/查询。
 - 补了第一波 12 条未参与调参的留出查询：本地 hybrid R@1 75%，真实 RAG / 权重 2 / 默认路由都只有 58.3%。
 - 又补第二波 12 条（专压 trap/provenance）：RAG 75% 反超本地 66.7%；24 条合计本地 70.8% 对 RAG 66.7%，两波方向相反，仍没有稳定赢家。
 - 逐条失败分析：trap 主要不是没召回，而是 `k_mcp_open` / `k_sqlite_only` / `k_snapshot_archive` 等**已验证但错误**的干扰项排在目标前；未确认惩罚对它们无效。语义模型在 `h2-shared-trap` 上能纠正本地误排，说明不是全负，但不能用全局权重/关键词路由定论。默认仍不接入 RAG 路由。
