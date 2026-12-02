@@ -8978,6 +8978,27 @@ test('a corrupt owner record is treated as a crashed writer, not a foreign lock'
   }
 });
 
+test('redaction preserves code references while still scrubbing literal credentials', () => {
+  for (const sample of [
+    'const token = req.headers.authorization;',
+    'const token = req.headers.authorization',
+    'const apiKey = process.env.API_KEY;',
+    'const token = getToken();',
+    'const token = req.headers["authorization"];',
+    'const secret = config.secret;',
+    'const token = token2;',
+    'const api_key = token2;',
+    'const cookie = req.headers.cookie;',
+    'const token = "req.headers.authorization";',
+  ]) {
+    assert.equal(redactSecrets(sample), sample, `code reference was corrupted: ${sample}`);
+  }
+  // Literal assignments and header values keep the original protection.
+  assert.equal(redactSecrets('API_KEY=abc123456789').includes('abc123456789'), false);
+  assert.equal(redactSecrets('password=hunter2hunter2').includes('hunter2hunter2'), false);
+  assert.equal(redactSecrets('Authorization: Bearer abcdef123456789').includes('abcdef123456789'), false);
+});
+
 test('redactSecrets covers quoted JSON keys and quoted values', () => {
   const json = '{"api_key": "json-secret-123456"}';
   assert.equal(redactSecrets(json).includes('json-secret-123456'), false);
@@ -9061,6 +9082,12 @@ test('stored artifacts are private and secrets are redacted', () => {
     const staged = JSON.stringify(store.stagingRecords());
     assert.equal(staged.includes('hunter2hunter2'), false);
     assert.match(staged, /\[REDACTED\]/);
+
+    // Source code is corpus data too: retain property access/expressions even
+    // when the variable is named token/secret.
+    store.stage({ content: 'const token = req.headers.authorization;' });
+    const codeStaged = JSON.stringify(store.stagingRecords());
+    assert.ok(codeStaged.includes('req.headers.authorization'), 'code references must survive the write boundary');
 
     store.saveContext({
       label: 'x token=abc1234567890',
