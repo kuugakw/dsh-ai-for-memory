@@ -55,7 +55,7 @@ function loadClientModule() {
     URL,
     URLSearchParams,
     navigator: { language: 'zh-CN' },
-    window: {},
+    window: { location: { origin: `http://127.0.0.1:${57579}` } },
   };
   sandbox.globalThis = sandbox;
   sandbox.window.__ModuleLoader__ = { load(module) { captured = module; } };
@@ -108,6 +108,11 @@ test('the panel module registers a sidebar entry and the main panel', () => {
   assert.equal(main.spec.name, 'main');
   assert.equal(main.spec.key, PANEL_ID);
   assert.equal(typeof main.component, 'function');
+
+  // Initial render with the host React surface; effects are inert in this
+  // harness, so this catches top-level component crashes without a DOM.
+  assert.ok(sidebar.component({}));
+  assert.ok(main.component({}));
 });
 
 test('the panel fails with a clear error when the host provides no React', () => {
@@ -131,7 +136,7 @@ test('the English locale labels the panel "AI Memory"', () => {
     URL,
     URLSearchParams,
     navigator: sandboxNavigator,
-    window: {},
+    window: { location: { origin: 'http://127.0.0.1:57579' } },
   };
   sandbox.globalThis = sandbox;
   sandbox.window.__ModuleLoader__ = { load(m) { captured = m; } };

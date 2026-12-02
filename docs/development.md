@@ -56,20 +56,22 @@ npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，�
 npm ci          # 安装 lint 依赖（CI 使用同一条命令）
 npm test        # 单元测试（含面板冒烟测试）
 npm run lint    # ESLint flat config：只查正确性（未定义名、未用变量、重复键、ASI 陷阱等）
-npm run typecheck # tsc --noEmit：检查带 `// @ts-check` 的文件
+npm run typecheck # tsc --noEmit: index.js + lib/**/*.js（checkJs:true、strict:true，不是只查 @ts-check）
 npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
 ```
 
-类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 不在范围里——它是 DSH 面板的单文件 module-loader 脚本，不是 Node 模块。CI 只在 ubuntu + Node 22 上跑覆盖率与类型检查，避免六个矩阵任务重复付费。
+类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 不在范围里——它是 DSH 面板的单文件 module-loader 脚本，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；覆盖率仍只在 ubuntu + Node 22 上跑，避免六个矩阵任务重复付费。
 
-`test/client-smoke.test.mjs` 在 VM 里加载 `client.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`，断言面板注册了侧栏入口与主面板、双语标题正确——这是目前唯一覆盖面板代码的测试。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
+`test/client-smoke.test.mjs` 在 VM 里加载 `client.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`，并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
 当前测试覆盖六层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模与召回数据见 [规模压测](benchmarks.md) 和 [记忆召回基准](recall-benchmark.md)（`npm run bench:scale` / `npm run bench:recall`，发布前手动跑）。
 
-全套测试数以 `npm test` 输出为准（当前 293 项）；依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
+全套测试数以 `npm test` 输出为准；依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
 
-`strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制。`npm run typecheck:strict` **不是**再开一次 strict；它是 `noImplicitAny` 的零预算 ratchet（名字是历史遗留），只用来阻止隐式 any 增长。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
+`strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制。`npm run typecheck:strict` **不是**再开一次 strict；它是 `noImplicitAny` 的零预算 ratchet（名字是历史遗留），只用来阻止隐式 any 增长。`npm run check` 同时跑 `typecheck`（完整 tsc）和这个 ratchet，所以不会只靠 ratchet 代替类型检查。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
+
+当前 `tsconfig.json` 的严格项是：`strict: true`（含 `noImplicitAny`、`strictNullChecks`、`strictFunctionTypes`、`strictBindCallApply`、`strictPropertyInitialization`、`noImplicitThis`、`alwaysStrict`）、显式 `useUnknownInCatchVariables`、`noImplicitOverride`、`forceConsistentCasingInFileNames`。`skipLibCheck: true` 只跳过依赖 `.d.ts` 的检查，不放宽项目源码。**未开启** `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noPropertyAccessFromIndexSignature`：这些会强制大量索引/可选属性改写，属于后续独立迁移；当前没有静默假装它们已开。历史上 0.5.22 说的“五个零错误严格子项”是当时的增量，不是今天的完整列表。
 
 **质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test`，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 

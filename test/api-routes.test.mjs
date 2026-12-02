@@ -75,7 +75,7 @@ function call(routes, route, { method = 'POST', body = {}, query = '' } = {}) {
 
 function json(res) { return JSON.parse(res.body); }
 
-function setup() {
+function setup(overrides = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-routes-api-'));
   const registryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-routes-reg-'));
   const store = new MemoryStore(root).init();
@@ -105,6 +105,7 @@ function setup() {
     entry: {},
     editor: null,
     runMcpTool: async (name) => `tool:${name}`,
+    ...overrides,
   };
   return { root, registryDir, store, deps, routes: captureRoutes(deps), left, right };
 }
@@ -225,6 +226,93 @@ test('panel knowledge and retention routes use the real store', async () => {
       body: { root, scope: 'shared', left: 'missing', right: 'missing' },
     });
     assert.equal(res.statusCode, 404);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dangerous panel routes reject missing targets before side effects', async () => {
+  const { root, routes } = setup();
+  try {
+    let res = await call(routes, '/ai-for-memory/api/session-logs/repair', {
+      body: { session: 'missing-conversation' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(json(res).ok, false);
+
+    res = await call(routes, '/ai-for-memory/api/local-engine/start', { body: {} });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.match(json(res).error, /缺少模型/);
+
+    res = await call(routes, '/ai-for-memory/api/local-engine/stop', { body: {} });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).ok, true);
+
+    res = await call(routes, '/ai-for-memory/api/network/action', {
+      body: { root, action: 'nope' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(json(res).ok, false);
+
+    res = await call(routes, '/ai-for-memory/api/knowledge/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=shared&type=knowledge`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.match(String(res.headers['content-disposition'] ?? ''), /attachment/);
+
+    res = await call(routes, '/ai-for-memory/api/knowledge/export', {
+      method: 'GET',
+      query: '?root=%2Fnot-a-registered-root&scope=shared',
+    });
+    assert.equal(res.statusCode, 400, res.body);
+
+    res = await call(routes, '/ai-for-memory/api/network', {
+      body: { root, enabled: false, role: 'local' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    res = await call(routes, '/ai-for-memory/api/network/status', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    res = await call(routes, '/ai-for-memory/api/network/action', {
+      body: { root, action: 'status' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+
+    for (const [route, method] of [
+      ['/ai-for-memory/api/local-engine/start', 'GET'],
+      ['/ai-for-memory/api/local-engine/stop', 'GET'],
+      ['/ai-for-memory/api/knowledge/export', 'POST'],
+      ['/ai-for-memory/api/network', 'GET'],
+      ['/ai-for-memory/api/network/action', 'GET'],
+    ]) {
+      res = await call(routes, route, { method });
+      assert.equal(res.statusCode, 405, route);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('panel config save reaches the editor only after validation', async () => {
+  let edited = null;
+  const { root, routes } = setup({
+    entry: { id: 'routes-entry' },
+    editor: {
+      async edit(entry, merge) {
+        edited = { entry, merge: merge({}) };
+      },
+    },
+  });
+  try {
+    const res = await call(routes, '/ai-for-memory/api/config', { body: { root } });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).ok, true);
+    assert.ok(edited, 'a valid config must reach the editor');
+    assert.equal(edited.entry.id, 'routes-entry');
+    assert.equal(edited.merge.root, root);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

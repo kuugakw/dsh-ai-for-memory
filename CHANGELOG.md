@@ -18,6 +18,8 @@
 
 ### 工程
 
+- **危险面板路由补测**：新增 session-log repair 缺目标、local-engine start/stop 缺模型、network 保存/status/action、knowledge export 正常/非法 root、config 经 editor 保存等用例；`api.js` 行覆盖约 **75.7%** / 分支 **52.0%**，覆盖率地板从 65/50/72 提到 **74/51/80**。
+- **类型门禁说明修正**：`npm run typecheck` 是完整 `tsc`（`index.js`+`lib/**/*.js`，`strict: true`），`typecheck:strict` 只是 noImplicitAny ratchet；development.md 列出当前严格项、未开启选项和 0.5.22“五个子项”的历史含义。
 - **工具 schema 压缩**：六个工具的定义从 **13,312** 字符降到 **8,185** 字符（约 38%）。`aim_memory` 从 5,743 降到 3,546；工具 description 合计从 3,300+ 降到约 850，操作手册留在 `docs/tools.md`，schema 只保留触发条件、必填字段和关键约束。新增测试锁定总预算/单工具预算，防止描述再次膨胀。
 - **检查门禁补齐**：`npm run check` 现在执行 lint + `typecheck` + `typecheck:strict`（noImplicitAny 零预算 ratchet）+ 元数据一致性；`check-metadata` 同时校验 `package.json` 的 SemVer 三段式。CI/publish 的步骤名改为“Lint, type and metadata checks”。
 - **日志语义**：`lib/context-management.js` 与 `lib/migrate.js` 的 10 处 `console.log` 改为 `console.info`；ESLint 对 `lib/**/*.js` 和 `index.js` 禁止残留 `console.log`，避免调试输出混入宿主/MCP 流。
@@ -27,6 +29,7 @@
 
 ### 测试与文档
 
+- **面板冒烟补初始渲染**：client-smoke 用 React 桩调用侧栏和主面板组件，能抓到 `window.location` 这类顶层渲染崩溃；仍不运行 effects/DOM 交互，边界已在 development.md 写明。
 - **面板冒烟测试不再依赖 dev-only React**：`test/client-smoke.test.mjs` 改用自包含的 React 桩，从 `devDependencies` 移除 `react`；`client.js` 作为 DSH 客户端模块仍由宿主提供 React，缺失时改为抛出明确的“需要 DSH 宿主 React 运行时”错误。这样 `npm test` 在没执行 `npm ci`、或干净 tarball 里也不会把面板冒烟测试误报成红。
 
 ### 检索实验
