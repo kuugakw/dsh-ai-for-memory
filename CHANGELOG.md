@@ -11,6 +11,8 @@
 - **查询变体不再提权**：变体只在原文结果未填满窗口时补位，分数减半并排在原文之后；移除了监听↔绑定、确认↔询问等会改变语义的同义词对。
 - **RAG 缓存版本优化**：store 内部搜索传入 `trustedRevision`，索引/向量/分块缓存改用 `updated_at:revision`，不再每次对全篇正文做 FNV-1a；公开 `search()` 仍保留正文哈希，避免同 stamp/revision 的不同正文复用旧索引。
 - **`stopLocalEngine` 结果处理**：每轮空闲停止失败时保留 ownership 并告警，不再先删除跟踪集合、再宣布“已释放”。
+- **每轮冻结检索模式**：主会话 `turn/start` 把 `auto` 解析成具体模式并冻结，`turn/end` / `session/disposed` 清理；`searchWithRag()` 直接调用时也会懒冻结，并返回 `resolved_mode`。需要严格复现时仍可显式固定 local/embedding/hybrid。
+- **MCP 工具白名单**：新增 `mcpTools` 配置；空数组保持全部工具，非空时 `tools/list` 过滤、`tools/call` 拒绝未列出的工具。MCP 工具集按 root 缓存，不再每次 call 重建六个工具。
 - **`searchWithRag` 诊断字段改名**：`hits` 改为 `bench_hits`，明确它是去掉边界后的基准/诊断形状，避免被当成工具出口的规范结果复用。
 - **README 本地模型参数**：BGE-M3 用 `--pooling cls`，Qwen3-Embedding 用 `--pooling last`，Rerank 补 `--pooling rank`；明确 `qwen3 + embedding` 不要写 `cls`。
 

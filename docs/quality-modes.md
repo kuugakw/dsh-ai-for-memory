@@ -70,7 +70,7 @@
 - `retrievalMode: 'auto'` 是默认值。
 - 有本地 Embedding/Rerank 引擎时自动挂载；没有时回退本地。
 - 不会自动下载模型或启动未配置的引擎。
-- `searchWithRag()` 的 `resolved_mode` 字段记录本次实际解析结果；`auto` 在模型启动过程中仍可能逐次变化。需要严格可复现时用 `local` / `embedding` / `hybrid` 固定模式。
+- `searchWithRag()` 的 `resolved_mode` 字段记录本次实际解析结果；主会话在 `turn/start` 冻结具体模式、`turn/end` 清理，避免引擎异步启动导致同一轮第一次 local、第二次 hybrid。需要严格可复现时仍可显式固定 local/embedding/hybrid。
 - 想永远不碰模型：显式 `retrievalMode: 'local'`。
 
 ## 硬件建议
