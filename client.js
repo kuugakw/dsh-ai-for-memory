@@ -262,6 +262,8 @@ window.__ModuleLoader__.load({
         askFailed: '外部模型调用失败',
         knowledgeHint: '知识库只存结论：三层里提炼出的用户规则/错误修复/决策理由，加上模型写入的内容；每条都带分类与出处。模型通过 remember/learn/incident 写入的内容默认是未确认自述，点「确认这条」后才转为已确认。新内容与库中已有知识或我的认知冲突时，会先问你，确认后才写入。',
         exportButton: '导出',
+        exportSnapshot: '一键完整快照（JSON）',
+        exportSnapshotHint: '把当前范围的六层记忆下载为纯 JSON：staging / archive / knowledge / decisions / snapshots / contexts，不依赖插件版本，可直接阅读。',
         exportClose: '收起导出',
         closePanel: '关闭',
         exportKnowledge: '知识库（JSON / Markdown）',
@@ -900,6 +902,8 @@ window.__ModuleLoader__.load({
         askFailed: 'External model call failed',
         knowledgeHint: 'Knowledge stores conclusions only: user rules, error→fix pairs and decision reasons mined from the three layers, plus model-written content. Each document carries a category and a source. Content written through remember/learn/incident starts as an unverified model claim; click "Confirm this" to accept it. When a new fact conflicts with stored knowledge or with the model’s own understanding, you are asked first and it is stored only after you agree.',
         exportButton: 'Export',
+        exportSnapshot: 'One-click full snapshot (JSON)',
+        exportSnapshotHint: 'Download all six layers of the current scope as plain JSON: staging / archive / knowledge / decisions / snapshots / contexts. Readable without this plugin version.',
         exportClose: 'Close export',
         closePanel: 'Close',
         exportKnowledge: 'Knowledge base (JSON / Markdown)',
@@ -2781,6 +2785,16 @@ window.__ModuleLoader__.load({
           ? current.filter((item) => item !== type)
           : [...current, type]));
       };
+      const snapshotHref = () => {
+        const params = new URLSearchParams();
+        if (selectedRoot) params.set('root', selectedRoot);
+        params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
+        const session = data?.currentSessionId
+          || data?.selectedSession?.session_id
+          || (scope?.kind === 'session' ? scope?.key : '');
+        if (session) params.set('session', session);
+        return `${apiBase()}/ai-for-memory/api/memory/export?${params.toString()}`;
+      };
       const exportSelected = () => {
         if (exportTypes.length === 0) {
           setNotice({ kind: 'err', text: t.exportPick });
@@ -3687,7 +3701,13 @@ window.__ModuleLoader__.load({
               className: 'aim-btn',
               style: styles.button,
               onClick: () => setExportOpen((current) => !current),
-            }, exportOpen ? t.exportClose : t.exportButton)),
+            }, exportOpen ? t.exportClose : t.exportButton),
+            h('a', {
+              href: snapshotHref(),
+              title: t.exportSnapshotHint,
+              className: 'aim-btn',
+              style: { ...styles.button, textDecoration: 'none' },
+            }, t.exportSnapshot)),
           h('div', { style: styles.actions },
             h('select', {
               style: styles.input, value: knowledgeCategory,

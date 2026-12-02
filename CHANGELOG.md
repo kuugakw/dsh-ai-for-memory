@@ -6,6 +6,8 @@
 
 ### 变更
 
+- **面板一键完整 JSON 快照**：知识页新增按钮，直接下载当前范围的 `staging` / `archive` / `knowledge` / `decisions` / `snapshots` / `contexts` 原始 JSON/JSONL，外加 `schema.json` 与 `format_version`；不裁剪字段、不包含 SQLite/RAG 派生索引，缩进 JSON 可直接阅读。这是独立于插件版本的备份，不替代知识库 JSON 导出。
+
 - **分层边界收紧（三处）**：把「按形态分层」改成「按生命周期分层」。
   1. **staging → archive 变成 WAL + 物化视图**：`stage()` 在同一次调用里写分类归档（按 `kind` 路由），`archive()` 退化为幂等回填 / 改分类。不再存在「队列没人消费、分类视图落后」的窗口。`archivedCount()` 全局按 `dedup_id` 去重：一条记录可以带多个分类标签，但仍然只算一条。新增 `autoArchive: false` 保留旧的两步行为。`pendingKnowledge()` 同步修正为不重复计数（staging 与 archive 是同一批证据）。
   2. **决策类型进 schema**：`aim_decide` 写入 `origin: 'review'`，`turn/end` 写入 `origin: 'auto'` + `record_type: 'activity'`；`decisionRecords()` 默认只返回复盘，`{ includeAuto }` / `{ onlyAuto }` 显式取用。`decisionStats()` 增加 `byOrigin`，面板 `state` 增加 `decisionsAuto` 分栏与 `counts.decisionsAuto`。旧记录靠 `isAutoDecision()` 的 `kind` / id 前缀回退识别，行为不变。`promote` 不再把每轮活动日志当决策矿。

@@ -267,6 +267,29 @@ test('dangerous panel routes reject missing targets before side effects', async 
     });
     assert.equal(res.statusCode, 400, res.body);
 
+    res = await call(routes, '/ai-for-memory/api/memory/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=shared`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const snapshot = json(res);
+    assert.equal(snapshot.format, 'ai-for-memory-snapshot');
+    assert.equal(snapshot.format_version, 1);
+    assert.ok(Array.isArray(snapshot.layers.knowledge));
+    assert.ok(Array.isArray(snapshot.layers.staging));
+    assert.ok(Array.isArray(snapshot.layers.archive));
+    assert.ok(Array.isArray(snapshot.layers.decisions));
+    assert.ok(Array.isArray(snapshot.layers.snapshots));
+    assert.ok(Array.isArray(snapshot.layers.contexts));
+    assert.ok(snapshot.counts.knowledge > 0);
+    assert.ok(snapshot.counts.snapshots > 0);
+    assert.ok(snapshot.counts.contexts > 0);
+    assert.match(res.body, /\n {2}"format": "ai-for-memory-snapshot"/);
+    assert.match(String(res.headers['content-disposition'] ?? ''), /memory-snapshot-/);
+
+    res = await call(routes, '/ai-for-memory/api/memory/export', { method: 'POST' });
+    assert.equal(res.statusCode, 405, res.body);
+
     res = await call(routes, '/ai-for-memory/api/network', {
       body: { root, enabled: false, role: 'local' },
     });
