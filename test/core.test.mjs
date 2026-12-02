@@ -837,6 +837,28 @@ test('turn activity becomes one observed decision with tools, failures and files
   assert.match(deletion.decision, /tmp\/a\.txt/);
 });
 
+test('tool schemas stay within the per-turn context budget', () => {
+  const tools = createTools(normalizeConfig({}), {});
+  const sizes = tools.map((tool) => ({
+    name: tool.name,
+    chars: JSON.stringify({
+      name: tool.name,
+      description: tool.description,
+      parameters: compileParameterSchema(tool.parameters),
+    }).length,
+  }));
+  const total = sizes.reduce((sum, row) => sum + row.chars, 0);
+  // The schemas are injected every turn. Keep the manual in docs/tools.md and
+  // only retain trigger conditions/critical constraints here.
+  assert.ok(total < 8500, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  for (const row of sizes) {
+    assert.ok(row.chars < 3800, `${row.name} schema too large: ${row.chars} chars`);
+  }
+  for (const tool of tools) {
+    assert.ok(String(tool.description).length < 600, `${tool.name} description is becoming a manual again`);
+  }
+});
+
 test('tools are registered and executable against the session workspace', async () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;

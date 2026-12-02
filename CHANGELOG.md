@@ -6,6 +6,7 @@
 
 ### 工程
 
+- **工具 schema 压缩**：六个工具的定义从 **13,312** 字符降到 **8,185** 字符（约 38%）。`aim_memory` 从 5,743 降到 3,546；工具 description 合计从 3,300+ 降到约 850，操作手册留在 `docs/tools.md`，schema 只保留触发条件、必填字段和关键约束。新增测试锁定总预算/单工具预算，防止描述再次膨胀。
 - **检查门禁补齐**：`npm run check` 现在执行 lint + `typecheck` + `typecheck:strict`（noImplicitAny 零预算 ratchet）+ 元数据一致性；`check-metadata` 同时校验 `package.json` 的 SemVer 三段式。CI/publish 的步骤名改为“Lint, type and metadata checks”。
 - **日志语义**：`lib/context-management.js` 与 `lib/migrate.js` 的 10 处 `console.log` 改为 `console.info`；ESLint 对 `lib/**/*.js` 和 `index.js` 禁止残留 `console.log`，避免调试输出混入宿主/MCP 流。
 - **npm 包收敛**：`CHANGELOG.md` 从 `package.json#files` 移除，tarball 从 730.8 kB 降到 677.5 kB；`.npmignore` 补 `models/**/.engine.lock/**` 与 CHANGELOG 兜底。`test/`、`scripts/`、`docs/` 仍保留（`npm test` 与基准脚本可用）。
