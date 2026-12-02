@@ -735,7 +735,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `requestAnchor` | `true` | 检查点到且本步无新请求时注入上一轮请求锚点 |
 | `mcpEnabled` | `false` | 是否启用 MCP 出口（默认关闭，开启仍需 `capabilityMcp`） |
 | `mcpToken` | 空 | 可选自定义 Bearer 令牌；空=自动生成本机令牌 |
-| `retrievalMode` | `auto` | 全局检索方式：本地算法 / Embedding 语义 / Embedding + Rerank / 自动；`retrievalOverrides` 可按知识库、上下文清理单独覆盖 |
+| `retrievalMode` | `local` | 全局检索方式：`local`（轻量默认）/ `embedding`（真实语义，需索引）/ `hybrid`（+重排，最高成本）/ `auto`（显式开启才自动挂载）；`retrievalOverrides` 可按知识库、上下文清理单独覆盖 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置 |
 | `externalEmbedModel` | 空 | Embedding 模型 |
 | `externalRerankModel` | 空 | Rerank 模型 |

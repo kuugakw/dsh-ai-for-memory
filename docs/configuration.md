@@ -70,7 +70,7 @@
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` / `always` / `turn` |
-| `retrievalMode` | `auto` | 全局检索方式：`local` / `embedding` / `hybrid` / `auto` |
+| `retrievalMode` | `local` | 全局检索方式：`local`（轻量默认）/ `embedding`（真实语义，需索引）/ `hybrid`（+重排，最高成本）/ `auto`（有本地模型时自动挂载；显式 opt-in） |
 | `retrievalOverrides` | `{}` | 按功能覆盖：`knowledge`、`context`；空字符串=跟随全局 |
 | `ragMode` / `ragMount` | 派生 | 旧版字段；由 `retrievalMode` / `retrievalOverrides.knowledge` 派生，保留兼容 |
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |

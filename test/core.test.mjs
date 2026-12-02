@@ -5994,7 +5994,15 @@ test('context topic selection can use embeddings without an index', async () => 
   assert.deepEqual(selection.clear.map((turn) => turn.turn), [2]);
 });
 
-test('retrieval modes apply globally and per feature', () => {  const config = normalizeConfig({
+test('retrieval modes apply globally and per feature', () => {
+  const lightweight = normalizeConfig({});
+  assert.equal(lightweight.retrievalMode, 'local');
+  assert.equal(lightweight.ragMode, 'local');
+  assert.equal(lightweight.ragMount, false);
+  assert.equal(effectivePluginConfig(lightweight).ragMode, 'local');
+  // Auto is still available, but only as an explicit opt-in.
+  assert.equal(normalizeConfig({ retrievalMode: 'auto' }).retrievalMode, 'auto');
+  const config = normalizeConfig({
     retrievalMode: 'hybrid',
     retrievalOverrides: { knowledge: 'local', context: '' },
   });
