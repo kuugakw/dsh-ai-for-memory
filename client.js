@@ -10,6 +10,9 @@ window.__ModuleLoader__.load({
   id: 'dsh-ai-for-memory',
   factory(require) {
     const React = require('react');
+    if (React === null || typeof React !== 'object' || typeof React.createElement !== 'function') {
+      throw new Error('[ai-for-memory] 面板需要 DSH 宿主提供的 React 运行时（React 19）；当前 require(\'react\') 没有返回可用的模块。');
+    }
     const h = React.createElement;
 
     /** Why the lifecycle skipped auto-start for a runnable model, if known. */

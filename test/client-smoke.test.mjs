@@ -14,10 +14,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import * as React from 'react';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PANEL_ID = 'ai-for-memory';
+
+/**
+ * The panel gets React from the DSH client module loader at runtime. Keep this
+ * test self-contained instead of importing the dev-only package: a missing
+ * `node_modules/react` must not decide whether the panel smoke test runs. The
+ * stub only needs the surface used while registering the panel; components are
+ * not rendered here.
+ */
+const React = {
+  createElement(type, props, ...children) {
+    return { type, props: props ?? {}, children };
+  },
+  Fragment: Symbol.for('react.fragment'),
+  useState(value) {
+    return [typeof value === 'function' ? value() : value, () => {}];
+  },
+  useEffect() {},
+  useMemo(factory) {
+    return factory();
+  },
+  useCallback(callback) {
+    return callback;
+  },
+  useRef(value) {
+    return { current: value };
+  },
+};
 
 function loadClientModule() {
   const source = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
@@ -82,6 +108,14 @@ test('the panel module registers a sidebar entry and the main panel', () => {
   assert.equal(main.spec.name, 'main');
   assert.equal(main.spec.key, PANEL_ID);
   assert.equal(typeof main.component, 'function');
+});
+
+test('the panel fails with a clear error when the host provides no React', () => {
+  const module = loadClientModule();
+  assert.throws(
+    () => module.factory(() => ({})),
+    /面板需要 DSH 宿主提供的 React 运行时/,
+  );
 });
 
 test('the English locale labels the panel "AI Memory"', () => {

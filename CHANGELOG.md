@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 测试与文档
+
+- **面板冒烟测试不再依赖 dev-only React**：`test/client-smoke.test.mjs` 改用自包含的 React 桩，从 `devDependencies` 移除 `react`；`client.js` 作为 DSH 客户端模块仍由宿主提供 React，缺失时改为抛出明确的“需要 DSH 宿主 React 运行时”错误。这样 `npm test` 在没执行 `npm ci`、或干净 tarball 里也不会把面板冒烟测试误报成红。
+
 ### 检索实验
 
 - **margin 门控对照已补**：复用 100k DuRetrieval 的 1.024GB f32 缓存，在同一 200 条查询上比较「dense top-1/top-2 差小于阈值时才引入词法仲裁」与等权 RRF。门控确实比等权 RRF 好（0.02 阈值：R@1 25.9%、R@10 87.4%、nDCG 0.863 对 21.1% / 81.2% / 0.773），但仍输给纯 dense（26.8% / 87.8% / 0.872），阈值 0.02–0.06 都没翻盘。**不接入产品**；这是一个阈值参数，且只证明“少伤一点”，没有证明“更好”。文档已把等权 RRF 的取舍写成明确结论，不再只把数字并排放在 CHANGELOG。
