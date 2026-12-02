@@ -226,10 +226,48 @@ node --max-old-space-size=6144 scripts/bench-dense.mjs \
   --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
 ```
 
-## 三、对项目的直接结论
+## 三、Margin 门控 vs 等权 RRF（复用 1.024GB 缓存）
+
+在 100k 语料的同一批 200 条查询上，用 dense 的 top-1/top-2 余弦差作为门控信号：
+
+- margin < 阈值：改用词法通道仲裁（等权 RRF 或 dense 2:1 RRF）；
+- 否则完全使用 dense 排序。
+
+| 模式 | R@1 | R@10 | MRR | nDCG@10 |
+|---|---:|---:|---:|---:|
+| dense-only | **26.8%** | **87.8%** | **0.932** | **0.872** |
+| 等权 hybrid | 21.1% | 81.2% | 0.849 | 0.773 |
+| gate 0.02（等权仲裁） | 25.7% | 86.6% | 0.921 | 0.854 |
+| gate 0.02（dense 2:1） | 25.9% | 87.4% | 0.929 | 0.863 |
+| gate 0.03（dense 2:1） | 25.9% | 87.1% | 0.927 | 0.857 |
+| gate 0.05（dense 2:1） | 25.3% | 86.1% | 0.916 | 0.843 |
+
+200 条查询的 dense margin：p10 **0.0041**、p50 **0.0343**、p90 **0.0957**；阈值 0.03 时 92/200 条会切到词法仲裁。
+
+复跑：
+
+```bash
+node --max-old-space-size=6144 scripts/bench-dense.mjs \
+  --data-dir=<...>/aim-cmteb-duretrieval \
+  --embed-base=http://127.0.0.1:64837 \
+  --embed-model='Qwen3-Embedding-4B-Q4_K_M.gguf' \
+  --limit=200 --corpus-limit=0 --sample=1 \
+  --max-chars=384 --batch-size=4 \
+  --cache=<...>/aim-cmteb-dense-100k-384 \
+  --margin-thresholds=0.02,0.03,0.04,0.05,0.06
+```
+
+结论：
+
+- margin 门控**确实比等权 RRF 好**：25.9% / 87.4% / nDCG 0.863 对 21.1% / 81.2% / 0.773；
+- 但它**仍然输给纯 dense**：26.8% / 87.8% / nDCG 0.872；阈值从 0.02 调到 0.06 都没有翻盘；
+- 因此当前不把 margin 门控接入产品。它需要新增一个阈值参数，而在这份外部数据上只证明“少伤一点”，没有证明“更好”。等权 RRF 的问题不是缺一个门控，而是词法通道在 dense 已经排好时仍会添噪。
+
+## 四、对项目的直接结论
 
 1. **BM25 不能丢**；两个权威集上它都是可靠的主召回。
 2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上 hybrid 比纯 BM25 低 **18.8pp R@1**（30.0% vs 48.8%），nDCG 低 0.132。轻量路径默认因此改为 `mode=bm25`；`hybrid` 仍可显式选择，但要预期被高频共享 token 的噪声稀释。
 3. **真实 dense 是当前最优主召回**：100k 中文段落 / 2,000 条查询上 dense R@1 27.2%、R@10 89.1%、nDCG 0.881，高于 BM25 的 17.3% / 61.7% / 0.604。加权 hybrid 最好也只有 24.5% R@1。
 4. **rerank 不默认叠加**：dense 候选上同切片略掉点，hybrid 候选上提升但仍不如 dense-only。候选源选择优先于 reranker。
 5. **生产形态**：dense 索引离线构建并持久化缓存；在线 dense 召回 + BM25 精确兜底，不默认 RRF，不默认 rerank。当前 73 分钟建索引、4.6GB 峰值内存决定它不能放在请求路径里。
+6. **关于保留 hybrid/ RRF 的明确取舍**：我们已知等权 RRF 在外部基准上**劣于纯 dense，也劣于纯 BM25**（SciFact hybrid 30.0% R@1 vs BM25 48.8%；DuRetrieval 21.1% vs dense 27.2%）。默认路径已改为 BM25（无模型）/ dense（有真实 Embedding）；保留 `hybrid` 是为了短记忆文本上的兼容与可选实验，代价是长文档语料上的排序质量，不是因为它被外部数据证明更强。41 条记忆集上本地 hybrid 70.8% 略高于 RAG 66.7%，样本太小且两波方向相反，不足以推翻这条取舍。

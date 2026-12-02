@@ -39,6 +39,11 @@ const RERANK_SOURCES = argValue('rerank-sources', 'dense')
   .map((value) => value.trim())
   .filter((value) => ['dense', 'hybrid', 'hybrid2', 'bm25'].includes(value));
 const CACHE = argValue('cache', '');
+const MARGIN_THRESHOLDS = argValue('margin-thresholds', '0.01,0.02,0.03,0.05,0.1')
+  .split(',')
+  .map((value) => Number(value))
+  .filter((value) => Number.isFinite(value) && value > 0)
+  .sort((left, right) => left - right);
 const BATCH_SIZE = Math.max(1, Math.min(64, Number(argValue('batch-size', '4'))));
 const MAX_CHARS = Math.max(64, Number(argValue('max-chars', '384')));
 const TOP_K = 10;
@@ -267,12 +272,20 @@ for (let index = 0; index < selected.length; index += 1) {
     .sort((left, right) => right.score - left.score)
     .slice(0, 40);
   const denseMs = performance.now() - denseStarted;
+  const margin = denseHits.length > 1 ? denseHits[0].score - denseHits[1].score : Infinity;
 
   const hybridStarted = performance.now();
   const hybridHits = rrfFuse([bm25Hits, denseHits], [1, 1]);
   const hybrid2Hits = rrfFuse([bm25Hits, denseHits], [1, 2]);
   const hybrid3Hits = rrfFuse([bm25Hits, denseHits], [1, 3]);
   const hybridMs = performance.now() - hybridStarted;
+  const gated = {};
+  const gated2 = {};
+  for (const threshold of MARGIN_THRESHOLDS) {
+    const lowMargin = margin < threshold;
+    gated[threshold] = evaluateHits(lowMargin ? hybridHits : denseHits, relevant);
+    gated2[threshold] = evaluateHits(lowMargin ? hybrid2Hits : denseHits, relevant);
+  }
 
   rows.push({
     query: queryId,
@@ -281,6 +294,9 @@ for (let index = 0; index < selected.length; index += 1) {
     hybrid: evaluateHits(hybridHits, relevant),
     hybrid2: evaluateHits(hybrid2Hits, relevant),
     hybrid3: evaluateHits(hybrid3Hits, relevant),
+    gated,
+    gated2,
+    margin,
     bm25Ms,
     denseMs,
     hybridMs,
@@ -328,12 +344,20 @@ for (const source of RERANK_SOURCES) {
     ms: source === 'dense' ? row.denseMs : row.hybridMs,
   })));
 }
+const marginGated = {};
+const marginGated2 = {};
+for (const threshold of MARGIN_THRESHOLDS) {
+  marginGated[threshold] = metrics(rows.map((row) => ({ ...row.gated[threshold], ms: row.denseMs })));
+  marginGated2[threshold] = metrics(rows.map((row) => ({ ...row.gated2[threshold], ms: row.hybridMs })));
+}
 const summary = {
   bm25: metrics(rows.map((row) => ({ ...row.bm25, ms: row.bm25Ms }))),
   dense: metrics(rows.map((row) => ({ ...row.dense, ms: row.denseMs }))),
   hybrid: metrics(rows.map((row) => ({ ...row.hybrid, ms: row.hybridMs }))),
   hybrid2: metrics(rows.map((row) => ({ ...row.hybrid2, ms: row.hybridMs }))),
   hybrid3: metrics(rows.map((row) => ({ ...row.hybrid3, ms: row.hybridMs }))),
+  marginGated,
+  marginGated2,
   rerank: rerankSummaries,
   rerankBaseline: rerankBaselines,
 };
@@ -350,6 +374,14 @@ if (JSON_OUT) {
   console.log(JSON.stringify(result, null, 2));
 } else {
   console.log(`C-MTEB DuRetrieval ${fullCorpus ? 'full' : 'subset'}: ${docs.length} docs, ${selected.length} queries, top${TOP_K}`);
+  const margins = rows.map((row) => row.margin).filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (margins.length > 0) {
+    const at = (q) => margins[Math.min(margins.length - 1, Math.floor((margins.length - 1) * q))];
+    console.log(`dense margin p10=${at(0.1).toFixed(4)} p50=${at(0.5).toFixed(4)} p90=${at(0.9).toFixed(4)}`);
+    for (const threshold of MARGIN_THRESHOLDS) {
+      console.log(`  gate ${threshold}: ${rows.filter((row) => row.margin < threshold).length}/${rows.length} queries switch to lexical`);
+    }
+  }
   console.log('mode      R@1      R@10     MRR      nDCG@10  avg ms');
   const rowsToPrint = [
     ['BM25', summary.bm25],
@@ -358,6 +390,10 @@ if (JSON_OUT) {
     ['hybrid2', summary.hybrid2],
     ['hybrid3', summary.hybrid3],
   ];
+  for (const threshold of MARGIN_THRESHOLDS) {
+    rowsToPrint.push([`gate=${threshold}`, marginGated[threshold]]);
+    rowsToPrint.push([`gate2=${threshold}`, marginGated2[threshold]]);
+  }
   for (const [source, value] of Object.entries(rerankSummaries)) {
     rowsToPrint.push([`base:${source}`, rerankBaselines[source]]);
     rowsToPrint.push([`rr:${source}`, value]);
