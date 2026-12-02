@@ -98,6 +98,7 @@
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
+| `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
 | `capabilityExport` | `false` | 允许 `aim_memory action=export` 把记忆导出到 `exports/`；默认关闭，只有显式设为 `true` 才生效 |
 | `capabilityForget` | `false` | 允许 `aim_memory action=forget` 和面板删除知识；默认关闭 |
 | `capabilityRepair` | `false` | 允许 `aim_repair` 在 `apply=true` 时写回会话日志（`scan` 与预演不受限）；默认关闭 |

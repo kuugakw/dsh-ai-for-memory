@@ -84,6 +84,7 @@ import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, compileParameterSchema, Config, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, searchWithRag, workspaceOf, wrapMemoryData } from '../index.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
 import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
+import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 
 // Tests create `agm-test-*` workspaces and call tools against them; without an
 // isolated home they register those roots in the developer's real
@@ -3485,6 +3486,17 @@ test('MCP egress lists and routes root-scoped memory tools', async () => {
     assert.equal(listed.result.tools.find((tool) => tool.name === 'aim_search').annotations.readOnlyHint, true);
     assert.equal(listed.result.tools.find((tool) => tool.name === 'aim_remember').annotations.readOnlyHint, false);
 
+    const limited = await handleMcpMessage(
+      { jsonrpc: '2.0', id: 21, method: 'tools/list' },
+      { ...deps, allowedTools: ['aim_search'] },
+    );
+    assert.deepEqual(limited.result.tools.map((tool) => tool.name), ['aim_search']);
+    const denied = await handleMcpMessage({
+      jsonrpc: '2.0', id: 22, method: 'tools/call',
+      params: { name: 'aim_roots', arguments: {} },
+    }, { ...deps, allowedTools: ['aim_search'] });
+    assert.match(denied.error.message, /未授权工具/);
+
     const search = await handleMcpMessage({
       jsonrpc: '2.0', id: 3, method: 'tools/call',
       params: { name: 'aim_search', arguments: { query: '发布', root: roots[1].root } },
@@ -6010,6 +6022,13 @@ test('retrieval modes apply globally and per feature', () => {
   assert.equal(normalizeConfig({ retrievalMode: 'local' }).retrievalMode, 'local');
   // Auto is the default, but an explicit local mode remains the opt-out.
   assert.equal(normalizeConfig({ retrievalMode: 'auto' }).retrievalMode, 'auto');
+  // A turn freezes the concrete mode; auto itself is never frozen.
+  freezeRetrievalMode('turn-session', 'hybrid');
+  assert.equal(retrievalModeForSession('turn-session'), 'hybrid');
+  freezeRetrievalMode('turn-session', 'auto');
+  assert.equal(retrievalModeForSession('turn-session'), 'hybrid');
+  clearRetrievalMode('turn-session');
+  assert.equal(retrievalModeForSession('turn-session'), null);
   const config = normalizeConfig({
     retrievalMode: 'hybrid',
     retrievalOverrides: { knowledge: 'local', context: '' },

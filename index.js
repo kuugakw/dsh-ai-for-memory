@@ -120,17 +120,15 @@ export function apply(ctx, config) {
     const workspace = typeof target.workspace === 'string' && target.workspace !== ''
       ? target.workspace
       : root;
-    let tools = mcpToolCache.get(root);
-    if (!tools) {
-      tools = createTools({ ...resolved, root }, deps, runtime);
-      // MCP batches tools/list followed by several tools/call requests. Keep
-      // the assembled tool set per root instead of rebuilding six closures for
-      // every call; bound the cache so arbitrary roots cannot grow it forever.
-      if (mcpToolCache.size >= 32) {
-        const oldest = mcpToolCache.keys().next().value;
-        if (typeof oldest === 'string') mcpToolCache.delete(oldest);
-      }
-      mcpToolCache.set(root, tools);
+    if (Array.isArray(resolved.mcpTools) && resolved.mcpTools.length > 0
+      && !resolved.mcpTools.includes(toolName)) {
+      throw new Error(`MCP 未授权工具：${toolName}`);
+    }
+    const tools = mcpToolCache.get(root) ?? createTools({ ...resolved, root }, deps, runtime);
+    mcpToolCache.set(root, tools);
+    if (mcpToolCache.size > 32) {
+      const oldest = mcpToolCache.keys().next().value;
+      if (typeof oldest === 'string') mcpToolCache.delete(oldest);
     }
     const tool = tools.find((candidate) => candidate.name === toolName);
     if (!tool || typeof tool.execute !== 'function') throw new Error(`未知工具：${toolName}`);

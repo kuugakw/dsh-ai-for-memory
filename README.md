@@ -168,6 +168,8 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - Rerank：`--reranking --pooling rank`；
 - 启动后由既有 OpenAI 兼容客户端调用。
 
+参考资源：Qwen3-Embedding-4B Q4 模型约 **2.33GB**；100,001 条中文段落建索引约 **73 分钟**、进程峰值内存约 **4.6GB**、向量缓存约 **1.024GB**。这是 CPU/内存实测，未单独测独显 VRAM；低配机器建议保持本地 BM25，不要为了“默认自动”去下载这些权重。
+
 详细步骤见 [模型与本地推理引擎](docs/models.md)，面板说明见 [面板导览](docs/panel.md)。
 
 ### 感谢 llama.cpp
