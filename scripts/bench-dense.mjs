@@ -38,6 +38,7 @@ const RERANK_SOURCES = argValue('rerank-sources', 'dense')
   .split(',')
   .map((value) => value.trim())
   .filter((value) => ['dense', 'hybrid', 'hybrid2', 'bm25'].includes(value));
+const CACHE = argValue('cache', '');
 const BATCH_SIZE = Math.max(1, Math.min(64, Number(argValue('batch-size', '4'))));
 const MAX_CHARS = Math.max(64, Number(argValue('max-chars', '384')));
 const TOP_K = 10;
@@ -131,6 +132,50 @@ async function embedAll(endpoint, texts) {
   return vectors;
 }
 
+function loadVectorCache(count) {
+  if (CACHE === '') return null;
+  const metaFile = `${CACHE}.json`;
+  const vectorFile = `${CACHE}.f32`;
+  if (!fs.existsSync(metaFile) || !fs.existsSync(vectorFile)) return null;
+  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+  if (meta.count !== count || meta.maxChars !== MAX_CHARS || meta.model !== EMBED_MODEL) {
+    console.error('vector cache does not match this run; re-embedding');
+    return null;
+  }
+  const dim = meta.dim;
+  const buffer = fs.readFileSync(vectorFile);
+  if (!Number.isInteger(dim) || dim <= 0 || buffer.byteLength !== count * dim * 4) {
+    console.error('vector cache is truncated; re-embedding');
+    return null;
+  }
+  const all = new Float32Array(buffer.buffer, buffer.byteOffset, count * dim);
+  const vectors = Array.from({ length: count }, (_, index) => (
+    all.subarray(index * dim, (index + 1) * dim)
+  ));
+  console.error(`loaded ${count} vectors (${dim}d) from ${vectorFile}`);
+  return vectors;
+}
+
+function saveVectorCache(vectors) {
+  if (CACHE === '' || vectors.length === 0) return;
+  const dim = vectors[0].length;
+  const fd = fs.openSync(`${CACHE}.f32`, 'w');
+  try {
+    for (const vector of vectors) {
+      fs.writeSync(fd, Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.writeFileSync(`${CACHE}.json`, JSON.stringify({
+    count: vectors.length,
+    dim,
+    maxChars: MAX_CHARS,
+    model: EMBED_MODEL,
+  }));
+  console.error(`saved ${vectors.length} vectors to ${CACHE}.f32`);
+}
+
 function rrfFuse(rankings, weights = [1, 1], limit = 40) {
   const scores = new Map();
   const docs = new Map();
@@ -194,11 +239,18 @@ const endpoint = normalizeExternal({
 });
 
 const embedStarted = performance.now();
-console.error('embedding corpus...');
-const corpusVectors = await embedAll(endpoint, docs.map((doc) => doc.text.slice(0, MAX_CHARS)));
-console.error(`corpus embedded in ${((performance.now() - embedStarted) / 1000).toFixed(1)}s`);
+let corpusVectors = loadVectorCache(docs.length);
+if (!corpusVectors) {
+  console.error('embedding corpus...');
+  corpusVectors = await embedAll(endpoint, docs.map((doc) => doc.text.slice(0, MAX_CHARS)));
+  saveVectorCache(corpusVectors);
+}
+console.error(`corpus vectors ready in ${((performance.now() - embedStarted) / 1000).toFixed(1)}s`);
 const queryIds = selected.map(([queryId]) => queryId);
 const queryVectors = await embedAll(endpoint, queryIds.map((queryId) => queries.get(queryId).text.slice(0, MAX_CHARS)));
+if (queryVectors.length > 0 && queryVectors[0].length !== corpusVectors[0]?.length) {
+  throw new Error(`embedding dimension mismatch: query ${queryVectors[0].length} vs corpus ${corpusVectors[0]?.length}`);
+}
 
 const rows = [];
 for (let index = 0; index < selected.length; index += 1) {

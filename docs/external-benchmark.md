@@ -181,9 +181,55 @@ node --max-old-space-size=4096 scripts/bench-dense.mjs \
 - **10k 受控子集上 dense 后 rerank 是掉点的**（36.8→30.8 R@1）；全量这里看不出提升，因为缺少同切片基线。因此当前建议是：**先保留 dense-only，把 rerank 作为候选级实验，不要默认叠加**。
 - **成本**：全量 100k 建索引 73 分钟、峰值内存约 4.6GB；BM25 约 3.3 秒/查询，dense 约 0.46 秒/查询。这不是在线延迟，是离线评测成本。
 
+### 全量 100k / 2,000 条查询（最终）
+
+2026-12-02 实测：全部 100,001 条段落、**全部 2,000 条 test 查询**；Qwen3-Embedding-4B，文档截断 384 字符，batch=4；向量缓存 1.024GB。
+
+| 模式 | R@1 | R@10 | MRR | nDCG@10 | 平均 ms |
+|---|---:|---:|---:|---:|---:|
+| 本地 BM25 | 17.3% | 61.7% | 0.740 | 0.604 | 3224 |
+| **Qwen3-Embedding-4B dense** | **27.2%** | **89.1%** | **0.939** | **0.881** | 456 |
+| BM25 + dense 1:1 RRF | 22.1% | 82.6% | 0.871 | 0.786 | 0.17 |
+| BM25 + dense 1:2 RRF | 23.9% | 85.4% | 0.899 | 0.822 | 0.17 |
+| BM25 + dense 1:3 RRF | 24.5% | 86.6% | 0.908 | 0.837 | 0.17 |
+
+建索引 **4376.1 秒（约 73 分钟）**；缓存文件 `*.f32` **1,024,010,240 字节**。
+
+**同切片 rerank 对比**（200 条查询，脚本输出 `base:*` 与 `rr:*`）：
+
+| 候选源 | R@1 | R@10 | MRR | nDCG@10 |
+|---|---:|---:|---:|---:|
+| dense baseline | **30.6%** | 90.0% | **0.943** | **0.890** |
+| dense + rerank | 29.9% | **90.2%** | 0.931 | 0.886 |
+| 1:2 hybrid baseline | 26.0% | 87.1% | 0.886 | 0.825 |
+| 1:2 hybrid + rerank | 29.0% | **90.4%** | 0.921 | 0.876 |
+
+怎么读：
+
+- **dense-only 是总体最优**：2,000 条全量 R@1 27.2%、R@10 89.1%、nDCG 0.881，均高于 BM25 和所有加权 hybrid。
+- **rerank 不是稳定增益**：dense 候选上 R@1 30.6→29.9、nDCG 0.890→0.886，只有 R@10 +0.2；hybrid 候选上提升明显（26.0→29.0 R@1、nDCG 0.825→0.876），但仍低于 dense baseline 的 R@1/nDCG。
+- **候选源比 rerank 本身更重要**：dense baseline 30.6% R@1 已经高于 hybrid+rerank 的 29.0%；先保证 dense 召回，再谈重排。
+- **hybrid 权重仍然救不回来**：1:3 是加权 hybrid 最好，但 24.5% R@1 仍低于 dense 27.2%。当前不建议把 BM25 和 dense 默认 1:1/1:3 融合。
+
+复跑命令：
+
+```bash
+node --max-old-space-size=6144 scripts/bench-dense.mjs \
+  --data-dir=<...>/aim-cmteb-duretrieval \
+  --embed-base=http://127.0.0.1:64837 \
+  --embed-model='Qwen3-Embedding-4B-Q4_K_M.gguf' \
+  --limit=0 --corpus-limit=0 \
+  --max-chars=384 --batch-size=4 \
+  --cache=<...>/aim-cmteb-dense-100k-384 \
+  --rerank-limit=200 --rerank-sources=dense,hybrid2 \
+  --rerank-base=http://127.0.0.1:64838 \
+  --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)'
+```
+
 ## 三、对项目的直接结论
 
 1. **BM25 不能丢**；两个权威集上它都是可靠的主召回。
 2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上明显拖后腿。要改善语义召回，应换成真实 Embedding，而不是继续调 RRF。
-3. **真实 dense 值得接入，而且全量也成立**：100k 中文段落 / 200 条随机查询上 dense R@1 26.8%、R@10 87.8%、nDCG 0.872，明显高于 BM25 的 16.7% / 62.1% / 0.608。加权 hybrid 仍不如纯 dense，rerank 缺少同切片基线且 10k 子集上会掉点，当前不应默认叠加。
-4. **下一步**：把中文查询扩到完整 2,000 条，并保存 dense 索引/向量缓存，补 rerank 同切片基线；再决定 dense、加权 hybrid、rerank 三者的生产组合。当前 73 分钟建索引、4.6GB 峰值内存说明全量 dense 需要离线批处理，而不是每次请求重建。
+3. **真实 dense 是当前最优主召回**：100k 中文段落 / 2,000 条查询上 dense R@1 27.2%、R@10 89.1%、nDCG 0.881，高于 BM25 的 17.3% / 61.7% / 0.604。加权 hybrid 最好也只有 24.5% R@1。
+4. **rerank 不默认叠加**：dense 候选上同切片略掉点，hybrid 候选上提升但仍不如 dense-only。候选源选择优先于 reranker。
+5. **生产形态**：dense 索引离线构建并持久化缓存；在线 dense 召回 + BM25 精确兜底，不默认 RRF，不默认 rerank。当前 73 分钟建索引、4.6GB 峰值内存决定它不能放在请求路径里。
