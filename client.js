@@ -615,6 +615,9 @@ window.__ModuleLoader__.load({
         storageHint: '固定目录：所有项目共用这个文件夹（绝对路径）；留空则每个项目各自保存在工作区下的目录里。保存后插件会自动重载。',
         mcpTitle: 'MCP 出口',
         mcpHint: '把记忆开放给其他 MCP 工具：同一台机器上的客户端连这个地址即可，默认只监听回环地址。工具：aim_roots / aim_search / aim_remember / aim_status / aim_context_list / aim_context_restore。',
+        mcpToolsLabel: 'MCP 工具白名单',
+        mcpToolsHint: '不选=全部；只勾选需要的工具后，tools/list 与 tools/call 都会拒绝未勾选项。',
+        mcpToolsAll: '全部工具',
         mcpEnabledLabel: '启用 MCP 出口',
         capabilityTitle: '破坏性能力',
         capabilityHint: '删除知识、导出记忆、修复会话日志和 MCP 出口默认关闭；打开后对应工具与面板按钮才可用。',
@@ -1250,6 +1253,9 @@ window.__ModuleLoader__.load({
         storageHint: 'Fixed directory: every project shares this folder (absolute path). Leave empty to keep one memory directory inside each workspace. The plugin reloads after saving.',
         mcpTitle: 'MCP egress',
         mcpHint: 'Expose memory to other MCP tools: a client on this machine can connect to this URL; the listener stays loopback-only. Tools: aim_roots / aim_search / aim_remember / aim_status / aim_context_list / aim_context_restore.',
+        mcpToolsLabel: 'MCP tool allowlist',
+        mcpToolsHint: 'Nothing selected means all tools. A subset filters tools/list and rejects unselected tools/call requests.',
+        mcpToolsAll: 'All tools',
         mcpEnabledLabel: 'Enable MCP egress',
         capabilityTitle: 'Destructive capabilities',
         capabilityHint: 'Deleting knowledge, exporting memory, repairing session logs and MCP egress are off by default; enable only what the workflow needs.',
@@ -1956,6 +1962,7 @@ window.__ModuleLoader__.load({
       const [formCapabilityForget, setFormCapabilityForget] = React.useState(false);
       const [formCapabilityRepair, setFormCapabilityRepair] = React.useState(false);
       const [formCapabilityMcp, setFormCapabilityMcp] = React.useState(false);
+      const [formMcpTools, setFormMcpTools] = React.useState([]);
       const [formMcpToken, setFormMcpToken] = React.useState('');
       const [mcpHasToken, setMcpHasToken] = React.useState(false);
       const [mcpTokenFile, setMcpTokenFile] = React.useState('');
@@ -2093,6 +2100,7 @@ window.__ModuleLoader__.load({
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
           if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
           if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
+          setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
           setFormMcpToken('');
@@ -2407,6 +2415,7 @@ window.__ModuleLoader__.load({
           capabilityForget: formCapabilityForget,
           capabilityRepair: formCapabilityRepair,
           capabilityMcp: formCapabilityMcp,
+          mcpTools: formMcpTools,
           knowledgeBackend: formStorage,
           similarityThreshold: Number(formThreshold) || 0.05,
           keepRecentTurns: Number(formKeepRecent) || 2,
@@ -6232,6 +6241,39 @@ window.__ModuleLoader__.load({
               onClick: () => setFormMcpEnabled(false),
             }, t.switchOff)),
           h('p', { style: styles.hint }, t.mcpHint),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.mcpToolsLabel),
+            h('button', {
+              type: 'button',
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formMcpTools.length === 0 ? styles.switchOptionOn : {}) },
+              'aria-pressed': formMcpTools.length === 0,
+              onClick: () => setFormMcpTools([]),
+            }, t.mcpToolsAll)),
+          h('p', { style: styles.hint }, t.mcpToolsHint),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } },
+            ...['aim_roots', 'aim_search', 'aim_remember', 'aim_status', 'aim_context_list', 'aim_context_restore']
+              .map((name) => {
+                const active = formMcpTools.length === 0 || formMcpTools.includes(name);
+                return h('button', {
+                  key: name,
+                  type: 'button',
+                  className: 'aim-btn',
+                  'aria-pressed': active,
+                  style: {
+                    ...styles.button,
+                    opacity: active ? 1 : 0.55,
+                  },
+                  onClick: () => setFormMcpTools((current) => {
+                    if (current.length === 0) return [name];
+                    if (current.includes(name)) {
+                      const next = current.filter((value) => value !== name);
+                      return next.length === 0 ? [] : next;
+                    }
+                    return [...current, name];
+                  }),
+                }, name);
+              })),
           h('label', { style: styles.label },
             t.mcpUrlLabel,
             h('input', {
