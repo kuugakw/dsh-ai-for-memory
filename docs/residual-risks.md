@@ -65,6 +65,14 @@
 
 **残余风险**：私钥目前是**无口令**的本机文件；拿到这台机器或该文件的人可以签任意 tag、伪造“维护者签名”。它解决的是“发布 tag 有没有密码学签名、是否由 `allowed_signers` 里的 key 签的”，不是“私钥绝不会泄露”。后续应迁到硬件密钥或受口令保护的签名流程；若私钥丢失/泄露，换新 key 并更新 `allowed_signers`，不要重签已发布 tag。
 
+## 7. 活动风险分级是启发式（不是安全门禁）
+
+**现状**：`summarizeTurnActivity()` 用命令位置识别删除/移动/终止操作，并展开常见包装：`sudo` / `env` / `command` / `nohup` / `time` / `eval` / `nice` / `timeout` / `busybox` / `setsid` / `runuser`、shell `-c`、`xargs`（含 `-n 1`、`-I {}` 这类带值选项）、`find -exec` / `-delete`，以及 `$()` / 反引号命令替换。`git log --format`、`grep "rm"` 这类参数不会命中。
+
+**残余风险**：插件拿到的是**原始命令字符串**，不是 shell 展开后的 argv。`myrm` 这类 alias/function、未知包装器（如 `chroot`、`watch`、`su` 的某些形式）和动态生成命令仍可能漏报；这不是执行沙箱，也不能替代 `aim_decide` 或人工确认。测试覆盖见 `test/core.test.mjs` 的 `shell risk uses command position...`。
+
+**为什么没做**：解析 shell alias/function 需要在目标机器上执行/读取 shell 配置，既不跨平台也不可靠；把未知命令一律标 high 会把普通只读命令淹没，反而让审计失去区分度。
+
 ## 变更规则
 
 新增功能如果触及以上任一边界（引擎参数、SQL 白名单、脱敏规则、规模目标、检索/语义召回、发布流程），需要在本文件更新“现状/残余风险/为什么没做”，并在对应测试里加一条失败用例；不要只在 CHANGELOG 写“加固”。

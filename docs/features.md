@@ -36,23 +36,31 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 
 | 层 | 可以理解成 | 典型用途 |
 |---|---|---|
-| `staging` 过程记录 | 工作日志 | 刚发生了什么，先一行一条记下来 |
-| `archive` 分类归档 | 整理后的档案 | 把过程记录按错误、决策、界面事实等归类 |
+| `staging` 过程记录 | 原始工作日志 | 刚发生了什么，一行一条追加；只追加，不改写 |
+| `archive` 分类归档 | 派生视图 | 同一批记录的按类标签，`stage` 时同步写入，不是第二步整理 |
 | `snapshots` 快照 | 状态存档 | 保存任意状态对象，之后原样恢复 |
 | `knowledge` 知识库 | 项目事实卡片 | 一条一句结论，可检索、可提炼、可导出 |
-| `decisions` 决策 | 决策复盘 | 高风险操作的正反理由、可逆性与结论 |
+| `decisions` 决策 | 决策复盘 + 活动日志 | `origin=review` 是复盘，`origin=auto` 是每轮活动；默认视图只看复盘 |
 | `contexts` 上下文 | 对话存档 | 清理前保存完整轮次，之后可以恢复 |
+
+`staging` 与 `archive` 的关系是 **WAL 与物化视图**，不是「先写后整理」：
+
+- 每条记录写入时，`archive` 的分类文件在同一次调用里追加一条同 `dedup_id` 的条目；
+  分类错了就重新归档（`archive` 幂等），原始记录仍在 `staging`。
+- `archive` 可以带 `category` 覆盖：覆盖是**追加一个标签**，不是搬走原条目；
+  全局计数按 `dedup_id` 去重，所以一条记录不会因为两个标签被算两次。
+- 因此不存在「队列没人消费」：分类视图不会落后于原始日志。
 
 数据流大致是：
 
 ```text
-过程记录 ──归档──► 分类归档
-   │                  │
-   └──────提炼───────► 知识库 ──► 可选 SQL / RAG 视图
-                         ▲
-上下文、决策 ───提炼────┘
+过程记录 ──同一次写入──► 分类归档（派生视图）
+   │                        │
+   └────────提炼───────────► 知识库 ──► 可选 SQL / RAG 视图
+                             ▲
+上下文、决策(review) ──提炼──┘
 
-快照、上下文：独立保存，按需恢复
+快照、上下文：独立保存，按需恢复（aim_memory action=restorepoints 统一列出）
 ```
 
 ---
@@ -116,10 +124,11 @@ sessions/s_<hash>/
 
 | action | 作用 |
 |---|---|
-| `stage` | 写一条过程记录 |
-| `archive` | 按 kind 归档；可强制分类 |
+| `stage` | 写一条过程记录，同步物化到归档分类 |
+| `archive` | 幂等回填 / 重新分类；可强制分类 |
 | `snapshot` | 保存 state 快照 |
 | `restore` | 按 `snapshot_id` 恢复快照 |
+| `restorepoints` | 统一列出快照 + 上下文归档（时间倒序） |
 | `list` | 列出快照 |
 | `remember` | 写一条知识 |
 | `learn` | 批量写知识 |
@@ -195,11 +204,23 @@ verified: false
 - `decision`：第 N 轮、工具调用次数与名称分布、修改了哪些本地文件、失败次数；
 - `reason`：完整工具/文件清单与风险推断说明；
 - `tools` / `files`：结构化的工具计数（含失败数）和读取/修改文件列表；
-- `risk_level`：按工具类型和 shell 命令位置推断（`rm`、`git rm` / `git mv`、`Remove-Item` 等删除/移动/终止操作 = high，写文件 = medium，只读 = low）。参数里的 `format`、`rm`、`kill` 不会命中；
+- `risk_level`：按工具类型和 shell 命令位置推断（`rm`、`git rm` / `git mv`、`Remove-Item` 等删除/移动/终止操作 = high，写文件 = medium，只读 = low）。参数里的 `format`、`rm`、`kill` 不会命中；会展开 `sudo`/`env`/`nice`/`timeout`/`busybox`、shell `-c`、`xargs`、`find -exec` 和 `$()`/反引号替换。**不解析 shell alias/function 或未知包装器**，可能漏报；活动风险是审计提示，不是安全门禁；
 
 它是“做了什么”的执行审计，不占用正反合审查，也不会被 `promote` 提炼进知识库；同一轮重复落库会按 `session + turn` 覆盖同一条。`autoDecisionLog: false` 可关闭。
 
-面板「决策」页按两类分栏展示：**常规**（`outcome: observed` 的自动执行记录）与**风险**（`aim_decide` 的正反合审查）。两类共用同一个 `decisions` 层和保留策略，只是职责分开。
+两类记录靠**显式字段**区分，不靠文件名前缀：
+
+```json
+{ "origin": "review", "record_type": "review" }   // aim_decide 写入
+{ "origin": "auto",   "record_type": "activity" }  // turn/end 写入
+```
+
+- `store.decisionRecords()` 默认只返回 `review`；`{ includeAuto: true }` 看全部，`{ onlyAuto: true }` 只看活动。
+- `decisionStats()` 返回 `byOrigin: { review, auto }`；`status.decisions.byOrigin` 同形。
+- 旧记录没有 `origin` 时按 `kind: 'turn-activity'` 或 `decision_auto_` id 前缀识别（`isAutoDecision()`），行为不变。
+- 保留策略仍是两套：`decisionRetentionDays` 只管复盘，`autoDecisionRetentionDays` 只管活动日志。
+
+面板「决策」页按两类分栏展示：**常规**（`origin: auto` 的自动执行记录）与**风险**（`origin: review` 的正反合审查）。两类共用 `decisions/` 目录，但类型在数据里，不在路径里。
 
 ### 4.5 `aim_ask`
 

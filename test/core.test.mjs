@@ -226,13 +226,19 @@ test('staging records get unique ids and archive idempotently', () => {
     assert.equal(second.category, 'errors_fixes');
     assert.equal(store.stagingRecords().length, 2);
 
+    // The categorized view is materialised with the raw record, so the archive
+    // never lags behind the working log.
+    assert.equal(first.archived, true);
+    assert.equal(second.archived, true);
+    assert.equal(store.archivedCount('action_logs'), 1);
+    assert.equal(store.archivedCount('errors_fixes'), 1);
+
+    // archive() is the idempotent backfill: nothing left to write.
     const stats = store.archive();
     assert.deepEqual(
       { archived: stats.archived, skipped: stats.skipped, failed: stats.failed },
-      { archived: 2, skipped: 0, failed: 0 },
+      { archived: 0, skipped: 2, failed: 0 },
     );
-    assert.equal(store.archivedCount('action_logs'), 1);
-    assert.equal(store.archivedCount('errors_fixes'), 1);
 
     const again = store.archive();
     assert.equal(again.archived, 0);
@@ -729,6 +735,11 @@ test('shell risk uses command position and ignores arguments', () => {
     'echo rm',
     'ls -l / git status',
     'git log --format="%H" --decorate',
+    'xargs echo rm',
+    'nice -n 5 echo rm',
+    'timeout 10 echo rm',
+    'echo "$(date)"',
+    'myrm -rf tmp',
   ]) {
     assert.equal(isDestructiveShellCommand(command), false, command);
   }
@@ -744,6 +755,17 @@ test('shell risk uses command position and ignores arguments', () => {
     'ls -l && rm -rf tmp',
     "bash -c 'rm -rf tmp'",
     'echo rm | xargs rm',
+    'sudo rm -rf /tmp/x',
+    'sudo -u root rm -rf /tmp/x',
+    'env LD_PRELOAD=/x rm -rf /tmp/x',
+    'xargs -n 1 rm',
+    'xargs -I {} rm {}',
+    'find . -exec rm {} \\;',
+    'nice -n 5 rm -rf /tmp/x',
+    'timeout 10 rm -rf /tmp/x',
+    'sudo -E busybox rm -rf /tmp/x',
+    'echo "$(rm -rf /tmp/x)"',
+    'echo "`rm -rf /tmp/x`"',
   ]) {
     assert.equal(isDestructiveShellCommand(command), true, command);
   }
@@ -892,7 +914,7 @@ test('tools are registered and executable against the session workspace', async 
     assert.match(status, /记忆根目录/);
 
     const archived = await memory.execute({ action: 'archive' }, exec);
-    assert.match(archived, /archived=1/);
+    assert.match(archived, /skipped=1/, 'stage already materialised the archive view');
 
     const snapshot = await memory.execute({
       action: 'snapshot', name: 'before-delete', state: { files: ['a.txt'] },
@@ -931,7 +953,8 @@ test('ui state exposes every memory layer', () => {
     store.stage({ content: '点击设置', kind: 'action' });
     store.stage({ content: '保存超时', kind: 'error', risk: 'medium' });
     const stats = store.archive();
-    assert.equal(stats.archived, 2);
+    assert.equal(stats.archived, 0);
+    assert.equal(stats.skipped, 2);
     const snap = store.snapshot({ name: 'before-cleanup', state: { step: 1 } });
     store.remember({ doc_id: 'err_1', text: '超时重试三次', category: 'errors_fixes' });
     store.remember({
@@ -4065,9 +4088,24 @@ test('cache views invalidate across store instances and retention is archive-saf
     assert.throws(() => { visible.text = 'MUTATED'; }, TypeError);
     assert.notEqual(first.documents()[0].text, 'MUTATED');
 
-    // A staging hour file older than the cutoff stays until it is archived.
-    first.stage({ content: '一条等待归档的旧记录', kind: 'action' });
+    // A staging hour file older than the cutoff stays until every record in it
+    // is archived. Simulate a legacy raw line that predates auto-archiving (it
+    // has no categorized copy), so the "never lose unarchived evidence" guard
+    // is what the assertion exercises.
+    first.stage({ content: '已经归档的旧记录', kind: 'action' });
     const stagingFile = listJsonlFiles(first.stagingDir)[0];
+    const legacy = {
+      dedup_id: 'legacy_raw_line',
+      source_file: first.relative(stagingFile),
+      entry_index: 99,
+      timestamp: new Date().toISOString(),
+      kind: 'action',
+      content: '一条等待归档的旧记录',
+      source: '',
+      risk: 'low',
+      verify: 'pending',
+    };
+    fs.appendFileSync(stagingFile, `${JSON.stringify(legacy)}\n`, 'utf8');
     const old = new Date(Date.now() - 31 * 86400000);
     fs.utimesSync(stagingFile, old, old);
     assert.equal(first.pruneStaging(30), 0);
@@ -4076,7 +4114,7 @@ test('cache views invalidate across store instances and retention is archive-saf
     assert.equal(fs.existsSync(stagingFile), true);
     assert.equal(first.pruneStaging(30), 1);
     assert.equal(fs.existsSync(stagingFile), false);
-    assert.equal(first.archivedCount(), 1);
+    assert.equal(first.archivedCount(), 2);
 
     // Context/decision retention is explicit; contexts are restorable data.
     const saved = first.saveContext({
@@ -5476,14 +5514,18 @@ test('archive honours model-chosen categories and ignores unknown ones', () => {
   const first = store.stage({ kind: 'action', content: '第一条记录' });
   const second = store.stage({ kind: 'action', content: '第二条记录' });
   const stats = store.archive({ categories: { [first.dedup_id]: 'ui_maps', [second.dedup_id]: 'not_a_category' } });
-  assert.equal(stats.archived, 2);
+  // The kind-based copy already exists (materialised at stage time); only the
+  // recategorised record is appended, the fallback one is skipped as a dup.
+  assert.equal(stats.archived, 1);
+  assert.equal(stats.skipped, 1);
   const uiMaps = store.archiveEntries('ui_maps', 20);
   assert.equal(uiMaps.length, 1);
   assert.equal(uiMaps[0].content, '第一条记录');
   // the unknown override falls back to the kind-based route
   const actions = store.archiveEntries('action_logs', 20);
-  assert.equal(actions.length, 1);
-  assert.equal(actions[0].content, '第二条记录');
+  assert.ok(actions.some((row) => row.content === '第二条记录'));
+  // A record can carry two category tags; the global count still counts it once.
+  assert.equal(store.archivedCount(), 2);
 });
 
 test('probe deep reports embedding and rerank capabilities', async () => {
@@ -8303,9 +8345,12 @@ test('turn/end records the tools the turn used in the decision layer', async () 
     const onEvent = handlers.get('session/event');
     onEvent(session, { type: 'turn/end', data: { turn: 1 } });
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
-    const rows = store.decisionRecords(10);
+    // The activity log is typed, not mixed into the review view.
+    assert.equal(store.decisionRecords(10).length, 0);
+    const rows = store.decisionRecords(10, { onlyAuto: true });
     assert.equal(rows.length, 1);
     assert.equal(rows[0].kind, 'turn-activity');
+    assert.equal(rows[0].origin, 'auto');
     assert.equal(rows[0].outcome, 'observed');
     assert.match(rows[0].decision, /edit×1/);
     assert.match(rows[0].decision, /src\/app\.ts/);
@@ -8315,7 +8360,7 @@ test('turn/end records the tools the turn used in the decision layer', async () 
 
     // Replaying the same turn must overwrite, not duplicate.
     onEvent(session, { type: 'turn/end', data: { turn: 1 } });
-    assert.equal(store.decisionRecords(10).length, 1);
+    assert.equal(store.decisionRecords(10, { onlyAuto: true }).length, 1);
 
     // Activity records are audit only: promote must not mine them.
     const promoted = store.promoteKnowledge({ dryRun: true });

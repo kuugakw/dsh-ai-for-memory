@@ -4,9 +4,16 @@
 
 ## 未发布
 
+### 变更
+
+- **分层边界收紧（三处）**：把「按形态分层」改成「按生命周期分层」。
+  1. **staging → archive 变成 WAL + 物化视图**：`stage()` 在同一次调用里写分类归档（按 `kind` 路由），`archive()` 退化为幂等回填 / 改分类。不再存在「队列没人消费、分类视图落后」的窗口。`archivedCount()` 全局按 `dedup_id` 去重：一条记录可以带多个分类标签，但仍然只算一条。新增 `autoArchive: false` 保留旧的两步行为。`pendingKnowledge()` 同步修正为不重复计数（staging 与 archive 是同一批证据）。
+  2. **决策类型进 schema**：`aim_decide` 写入 `origin: 'review'`，`turn/end` 写入 `origin: 'auto'` + `record_type: 'activity'`；`decisionRecords()` 默认只返回复盘，`{ includeAuto }` / `{ onlyAuto }` 显式取用。`decisionStats()` 增加 `byOrigin`，面板 `state` 增加 `decisionsAuto` 分栏与 `counts.decisionsAuto`。旧记录靠 `isAutoDecision()` 的 `kind` / id 前缀回退识别，行为不变。`promote` 不再把每轮活动日志当决策矿。
+  3. **恢复点统一入口**：新增 `aim_memory action=restorepoints`，把快照（结构化 state）和上下文归档（对话轮次）按时间倒序放在一张表里，`kind` 只作为载荷类型；恢复仍走各自的 `restore`。`store.restorePoints()` 是底层实现。
+
 ### 修复
 
-- **文档一致性**：修正 `docs/tools.md` 把 `mode` 默认写成 hybrid、`docs/recall-benchmark.md` 把“默认仍是 1:1”写成产品默认、以及 README/external-benchmark/residual-risks/features 把“有真实 Embedding 时默认 dense-only”当成已接线的问题。现在统一为：**无模型默认 BM25；启用真实模型的 RAG 路径仍是 1:1 RRF；dense-only 是外部基准结论和待验证代码变更，不是线上默认。**
+- **活动风险识别补包装与替换**：`sudo` / `env` / `nice` / `timeout` / `busybox`、`xargs -n 1` / `-I {}`、`find -exec` 和 `$()`/反引号命令替换现在会继续识别内部命令；`git log --format`、`grep "rm"`、`xargs echo rm` 仍保持 low。README/features 明确说明不解析 shell alias/function 和未知包装器，活动风险是审计提示而非安全门禁，并补了对应回归用例。
 - **脱敏不再改坏代码行**：`token = req.headers.authorization`、`apiKey = process.env.API_KEY`、`getToken()`、`headers["authorization"]` 这类属性链、函数调用、数组索引和代码上下文中的裸标识符原样保留；只有字面量/已知前缀/带数字的凭证仍替换。写入边界、迁移和深 JSON 共用同一规则。代价是极少数无数字、无前缀的纯字母字面量可能漏过，已在剩余风险中写明。
 
 ### 工程
