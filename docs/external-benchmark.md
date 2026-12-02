@@ -229,7 +229,7 @@ node --max-old-space-size=6144 scripts/bench-dense.mjs \
 ## 三、对项目的直接结论
 
 1. **BM25 不能丢**；两个权威集上它都是可靠的主召回。
-2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上明显拖后腿。要改善语义召回，应换成真实 Embedding，而不是继续调 RRF。
+2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上 hybrid 比纯 BM25 低 **18.8pp R@1**（30.0% vs 48.8%），nDCG 低 0.132。轻量路径默认因此改为 `mode=bm25`；`hybrid` 仍可显式选择，但要预期被高频共享 token 的噪声稀释。
 3. **真实 dense 是当前最优主召回**：100k 中文段落 / 2,000 条查询上 dense R@1 27.2%、R@10 89.1%、nDCG 0.881，高于 BM25 的 17.3% / 61.7% / 0.604。加权 hybrid 最好也只有 24.5% R@1。
 4. **rerank 不默认叠加**：dense 候选上同切片略掉点，hybrid 候选上提升但仍不如 dense-only。候选源选择优先于 reranker。
 5. **生产形态**：dense 索引离线构建并持久化缓存；在线 dense 召回 + BM25 精确兜底，不默认 RRF，不默认 rerank。当前 73 分钟建索引、4.6GB 峰值内存决定它不能放在请求路径里。

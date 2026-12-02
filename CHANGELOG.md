@@ -2,6 +2,22 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 修复
+
+- **极性检测不再炸 tagged 行**：`polarity.js` 读取 RRF 输出时改用 `taggedText()`；本地通道独有的 `tagMemory` 正文在中文极性问句下不再触发 `toString` 异常，并补了带标签行的回归测试。
+- **默认本地检索改为 BM25**：`aim_search` 的 `mode` 默认从 `hybrid` 改为 `bm25`。BEIR SciFact 上插件 hybrid 比纯 BM25 低 **18.8pp R@1**（30.0% vs 48.8%），128 维哈希通道不再作为轻量默认；`hybrid` / `vector` 仍可显式选择。
+- **查询变体不再提权**：变体只在原文结果未填满窗口时补位，分数减半并排在原文之后；移除了监听↔绑定、确认↔询问等会改变语义的同义词对。
+- **RAG 缓存版本优化**：store 内部搜索传入 `trustedRevision`，索引/向量/分块缓存改用 `updated_at:revision`，不再每次对全篇正文做 FNV-1a；公开 `search()` 仍保留正文哈希，避免同 stamp/revision 的不同正文复用旧索引。
+- **`stopLocalEngine` 结果处理**：每轮空闲停止失败时保留 ownership 并告警，不再先删除跟踪集合、再宣布“已释放”。
+- **`searchWithRag` 诊断字段改名**：`hits` 改为 `bench_hits`，明确它是去掉边界后的基准/诊断形状，避免被当成工具出口的规范结果复用。
+- **README 本地模型参数**：BGE-M3 用 `--pooling cls`，Qwen3-Embedding 用 `--pooling last`，Rerank 补 `--pooling rank`；明确 `qwen3 + embedding` 不要写 `cls`。
+
+### 检索
+
+- 未发布修复不影响已发布的 `v0.6.1` tag；这些改动进入下一个小版本。
+
 ## 0.6.1（2026-12-02）
 
 检索策略补丁：默认检索保持 `auto`，没有模型时落到轻量本地；真实 dense 中文基准、长文上下文块、确定性查询变体、极性冲突提示和本地 Embedding 批次修复进入本版。

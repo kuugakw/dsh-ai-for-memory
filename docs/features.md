@@ -147,7 +147,7 @@ verified: false
 - `scope=session|shared|all` 可收窄；
 - `category` 可按分类过滤；
 - `route=auto|sql|vector|hybrid` 选择检索通道；
-- `mode=bm25|vector|hybrid` 选择本地检索方式；
+- `mode=bm25|vector|hybrid` 选择本地检索方式；默认 `bm25`，`hybrid`（BM25 + 128 维哈希向量 + RRF）是可选实验；
 - `top_k` 控制返回条数；
 - `detail=summary` 默认只返回查询附近的摘要和全文长度；
 - `detail=full` 才返回完整正文；
@@ -759,7 +759,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 
 ## 15. 已知边界
 
-- 默认检索是 BM25 + 128 维哈希向量，不等同于真正的语义模型；RAG 才是语义增强；
+- 默认本地检索是 BM25；128 维哈希向量是可选 `mode=hybrid|vector`，不等同于真正的语义模型；RAG 才是语义增强；
 - RAG 的语义去重是 O(n²) 比较；已经用单位向量点积、精确文本短路和事件循环让出降低影响，但超大知识库仍建议控制 `maxDocs`；
 - 本地 llama.cpp 引擎依赖用户自己放置的 GGUF 和可用的 `llama-server`；
 - 会话日志修复依赖 Node 22.15+ 的 zstd；插件最低版本即包含该能力；

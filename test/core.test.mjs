@@ -57,7 +57,7 @@ import {
 } from '../lib/git-sync.js';
 import { collectTurnDigest } from '../lib/auto.js';
 import { buildContextSnapshot, collectTurns, formatContextMarkdown, formatRestoreContext, snapshotOfTurns } from '../lib/context.js';
-import { taggedText } from '../lib/egress.js';
+import { tagMemory, taggedText } from '../lib/egress.js';
 import { handleMcpMessage, MCP_MAX_BATCH, MCP_PATH, mcpToolNames } from '../lib/mcp.js';
 import { packageVersion } from '../lib/version.js';
 import { ensureMcpToken, mcpTokenPath } from '../lib/mcp-token.js';
@@ -2231,12 +2231,21 @@ test('polarity check flags opposite claims only for polar queries', () => {
 });
 
 test('query understanding keeps the original and adds a few inspectable variants', () => {
-  const variants = queryVariants('旧值被替换前会不会先问我');
-  assert.equal(variants[0], '旧值被替换前会不会先问我');
-  assert.ok(variants.includes('旧值被覆盖前会不会先问我'));
+  const variants = queryVariants('MCP 令牌');
+  assert.equal(variants[0], 'MCP 令牌');
+  assert.ok(variants.includes('MCP token'));
   assert.ok(variants.length <= 3);
   assert.equal(queryVariants('MCP 默认开启吗')[1], 'MCP 默认开启');
   assert.deepEqual(queryVariants(''), []);
+});
+
+test('polarity detection accepts tagged store rows without stringifying them', () => {
+  const rows = [
+    { doc_id: 'a', text: tagMemory('knowledge/search/text', 'MCP 默认开启需要令牌。') },
+    { doc_id: 'b', text: tagMemory('knowledge/search/text', 'MCP 默认关闭不需要令牌。') },
+  ];
+  assert.doesNotThrow(() => detectPolarityConflicts(rows, 'MCP 默认开启吗'));
+  assert.equal(Array.isArray(detectPolarityConflicts(rows, 'MCP 默认开启吗')), true);
 });
 
 test('RRF fuses RAG and local ranks without dropping channel-unique documents', () => {
@@ -2340,7 +2349,7 @@ test('RAG + local BM25 are fused with RRF and the deduped old doc remains visibl
       { topK: 5, store },
     );
     assert.equal(result.ok, true);
-    assert.equal(Array.isArray(result.hits), true);
+    assert.equal(Array.isArray(result.bench_hits), true);
     assert.match(result.text, /RRF 融合/);
     assert.match(result.text, /legacy-deploy/);
     assert.match(result.text, /BM25#/);
@@ -2410,7 +2419,7 @@ test('RAG search warns when verified hits assert the opposite default state', as
     assert.equal(result.ok, true);
     assert.ok(result.polarity_conflicts.length >= 1);
     assert.match(result.text, /极性冲突/);
-    assert.ok(result.hits.some((hit) => hit.polarity_conflict === true));
+    assert.ok(result.bench_hits.some((hit) => hit.polarity_conflict === true));
   } finally {
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });

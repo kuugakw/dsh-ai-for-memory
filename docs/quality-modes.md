@@ -10,7 +10,7 @@
 - 不会因为“默认自动”就下载模型或建索引；这些资源本来就要用户自己配置
 - 如果想强制锁定轻量路径：`retrievalMode: 'local'`
 
-`aim_search` 默认的本地 `mode=hybrid` 也只是 BM25 + 本地哈希，不是真实语义模型。
+`aim_search` 默认的本地 `mode=bm25` 只走关键词；`mode=hybrid` 才会加入 128 维本地哈希向量，它不是真实语义模型。
 
 低配用户通常不会下载 4B 模型，所以默认自动实际落到本地；配置了模型的人已经知道自己在做什么，让自动利用现成模型是合理的。
 
@@ -70,6 +70,7 @@
 - `retrievalMode: 'auto'` 是默认值。
 - 有本地 Embedding/Rerank 引擎时自动挂载；没有时回退本地。
 - 不会自动下载模型或启动未配置的引擎。
+- `searchWithRag()` 的 `resolved_mode` 字段记录本次实际解析结果；`auto` 在模型启动过程中仍可能逐次变化。需要严格可复现时用 `local` / `embedding` / `hybrid` 固定模式。
 - 想永远不碰模型：显式 `retrievalMode: 'local'`。
 
 ## 硬件建议

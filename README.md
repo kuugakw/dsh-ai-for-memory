@@ -39,7 +39,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **项目记忆**：过程记录、归档、快照、知识库、决策和上下文六层；
 - **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话 + 共享层”；新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；
-- **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（BGE-M3 / BGE Reranker v2 m3，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
+- **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
 
 默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮或占用达到 70% 时触发，清出前一律先存档，`aim_context restore` 可随时调回，不想要就在面板切「手动」。
 
@@ -161,10 +161,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 侧栏「AI 记忆」打开面板，包含总览、六层记忆页、插件设置和模型页。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
 
-本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 BGE-M3 和 BGE Reranker v2 m3 的 GGUF。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
+本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 Qwen3-Embedding / Qwen3-Reranker 或 BGE-M3 / BGE Reranker v2 m3 的 GGUF。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
 
-- Embedding：`--embeddings --pooling cls`；
-- Rerank：`--reranking`；
+- BGE-M3 Embedding：`--embeddings --pooling cls`；
+- Qwen3-Embedding：`--embeddings --pooling last`（模型名含 `qwen3` + `embedding` 且未显式配置时，插件默认就是 `last`；不要写 `cls`）；
+- Rerank：`--reranking --pooling rank`；
 - 启动后由既有 OpenAI 兼容客户端调用。
 
 详细步骤见 [模型与本地推理引擎](docs/models.md)，面板说明见 [面板导览](docs/panel.md)。
@@ -259,7 +260,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - 总览补齐六层卡片，并显示 tokenMeter 的**实时上下文占用**（阈值单独保留）；
 - **MCP 出口**：本机 MCP 客户端可列出记忆根并调用现有 `aim_*` 工具；
 - 上下文占用达到阈值时的**全量硬重置**与任务续接；
-- 本地 **llama.cpp 推理引擎**：自动发现 GGUF、由用户在面板显式启动/停止 `llama-server`，支持 BGE-M3 与 BGE Reranker v2 m3；启动失败时面板显示 stderr 尾部、实际命令和针对性修复提示；启动前会把 PID/端口/所属 profile 写入用户模型目录的 `.engine.lock/<模型>.json`（一个模型一个文件，并发启动不会覆盖彼此的锁记录），插件重启后只接管本 profile 的锁，其他 profile 共用 models 目录时不会互相认领；停止前会核对命令行里的模型路径/端口，PID 被系统回收时只清理过期锁、不杀无关进程；面板「llama.cpp → 高级设置（model.json）」可直接改类型、权重路径、ctx-size、端口、pooling、超时、binary 和 `extraArgs`，不用手写配置文件；锁文件丢失时只扫描**当前 DSH 进程直接 spawn** 的 `llama-server` 重新接管，用户手起或别的 profile 启动的进程不会为贪图恢复而认领；停止会确认 PID 退出，探测失败也不会再删锁留下孤儿进程；**插件关闭/重载不会停掉模型**，只有 DSH 正常退出时才停自己启动的子进程；模型存在但没开启时，打开面板会弹一次提醒；
+- 本地 **llama.cpp 推理引擎**：自动发现 GGUF、由用户在面板显式启动/停止 `llama-server`，支持 Qwen3 / BGE-M3 与 BGE Reranker v2 m3；启动失败时面板显示 stderr 尾部、实际命令和针对性修复提示；启动前会把 PID/端口/所属 profile 写入用户模型目录的 `.engine.lock/<模型>.json`（一个模型一个文件，并发启动不会覆盖彼此的锁记录），插件重启后只接管本 profile 的锁，其他 profile 共用 models 目录时不会互相认领；停止前会核对命令行里的模型路径/端口，PID 被系统回收时只清理过期锁、不杀无关进程；面板「llama.cpp → 高级设置（model.json）」可直接改类型、权重路径、ctx-size、端口、pooling、超时、binary 和 `extraArgs`，不用手写配置文件；锁文件丢失时只扫描**当前 DSH 进程直接 spawn** 的 `llama-server` 重新接管，用户手起或别的 profile 启动的进程不会为贪图恢复而认领；停止会确认 PID 退出，探测失败也不会再删锁留下孤儿进程；**插件关闭/重载不会停掉模型**，只有 DSH 正常退出时才停自己启动的子进程；模型存在但没开启时，打开面板会弹一次提醒；
 - 设置保存后**自动重载并刷新**，不需要手动重载；
 - 工作区分桶在 Windows / POSIX 上的跨平台解码修复；
 - 外部模型地址默认留空、探活超时 5 秒，未配置时不再连接本地 8080；

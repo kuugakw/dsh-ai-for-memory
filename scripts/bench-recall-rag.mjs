@@ -266,7 +266,7 @@ try {
         query.text,
         { topK: TOP_K },
       );
-      const ragHits = Array.isArray(rag.hits) ? rag.hits : [];
+      const ragHits = Array.isArray(rag.bench_hits) ? rag.bench_hits : [];
       if (!rag.ok || ragHits.length === 0) throw new Error(`${query.id} searchWithRag failed: ${rag.note ?? 'empty'}`);
       const ragConflicts = Array.isArray(rag.polarity_conflicts) ? rag.polarity_conflicts : [];
       perMode.rag.push({
@@ -291,7 +291,7 @@ try {
             query.text,
             { topK: TOP_K, ragWeight: weight },
           );
-          const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+          const variantHits = Array.isArray(variant.bench_hits) ? variant.bench_hits : [];
           if (!variant.ok || variantHits.length === 0) {
             throw new Error(`${query.id} weighted RAG failed: ${variant.note ?? 'empty'}`);
           }
@@ -317,7 +317,7 @@ try {
             query.text,
             { topK: TOP_K, ragWeight: weight, unverifiedPenalty: GATE },
           );
-          const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+          const variantHits = Array.isArray(variant.bench_hits) ? variant.bench_hits : [];
           if (!variant.ok || variantHits.length === 0) {
             throw new Error(`${query.id} gated RAG failed: ${variant.note ?? 'empty'}`);
           }
@@ -344,7 +344,7 @@ try {
               query.text,
               { topK: TOP_K, ragWeight: weight, localWeight },
             );
-            const variantHits = Array.isArray(variant.hits) ? variant.hits : [];
+            const variantHits = Array.isArray(variant.bench_hits) ? variant.bench_hits : [];
             if (!variant.ok || variantHits.length === 0) {
               throw new Error(`${query.id} weighted-local RAG failed: ${variant.note ?? 'empty'}`);
             }

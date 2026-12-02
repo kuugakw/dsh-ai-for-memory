@@ -100,6 +100,9 @@ export function apply(ctx, config) {
     console.error('[ai-for-memory] MCP 出口未启用：capabilityMcp 未授权（在配置里设 capabilityMcp: true 后才生效）。');
   }
 
+  /** @type {Map<string, any[]>} */
+  const mcpToolCache = new Map();
+
   /**
    * Run one existing memory tool for an MCP caller. The caller supplies a
    * registered root; the synthetic session is only a carrier for the root and
@@ -117,7 +120,18 @@ export function apply(ctx, config) {
     const workspace = typeof target.workspace === 'string' && target.workspace !== ''
       ? target.workspace
       : root;
-    const tools = createTools({ ...resolved, root }, deps, runtime);
+    let tools = mcpToolCache.get(root);
+    if (!tools) {
+      tools = createTools({ ...resolved, root }, deps, runtime);
+      // MCP batches tools/list followed by several tools/call requests. Keep
+      // the assembled tool set per root instead of rebuilding six closures for
+      // every call; bound the cache so arbitrary roots cannot grow it forever.
+      if (mcpToolCache.size >= 32) {
+        const oldest = mcpToolCache.keys().next().value;
+        if (typeof oldest === 'string') mcpToolCache.delete(oldest);
+      }
+      mcpToolCache.set(root, tools);
+    }
     const tool = tools.find((candidate) => candidate.name === toolName);
     if (!tool || typeof tool.execute !== 'function') throw new Error(`未知工具：${toolName}`);
     let liveAgent = target.agent;
