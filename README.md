@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.6.2-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.6.2-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.6.3-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.3-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.6.2 是 0.6 检索线的稳定性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、六个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版修复 tagged 行异常、默认本地 BM25、查询变体提权/哈希成本、每轮模式冻结、MCP 工具白名单和引擎停止结果处理；从 0.6.0 起发布 tag 使用签名并在 CI 校验。
+> **0.6.3 是分层边界与备份补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、六个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把 staging 与 archive 变成同步的 WAL + 物化视图、给决策加显式 review/auto 来源、新增恢复点统一视图，并加入面板一键完整 JSON 快照；从 0.6.0 起发布 tag 使用签名并在 CI 校验。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.6.2）。插件索引这类新渠道从当前版本（0.6.2）起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.6.3）。插件索引这类新渠道从当前版本（0.6.3）起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -127,7 +127,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.6.2
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.6.3
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -213,10 +213,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.6.2**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.6.3**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新：
 
+- **0.6.3**：分层边界与备份补丁——`stage()` 同步物化分类归档，`archive()` 退化为幂等回填/重分类；决策记录新增显式 `origin=review|auto`，默认视图只看复盘；新增 `aim_memory action=restorepoints` 统一快照/上下文时间线；面板知识页新增「一键完整快照（JSON）」，导出当前范围六层原始 JSON；同时补齐危险面板路由测试、活动风险的包装命令识别和完整 JSON 导出；
 - **0.6.2**：检索稳定性补丁——`polarity.js` 不再把 tagged 行当字符串；本地默认 `mode=bm25`；查询变体只补位、不把同义词提权；store 内部索引用 trusted revision，公开 `search()` 仍哈希正文；每轮冻结 `auto` 解析结果；MCP 新增 `mcpTools` 白名单（面板可勾选）并按 root 缓存工具；修正 README 的 Qwen3/BGE pooling 参数；
 - **0.6.1**：检索评估与轻量默认补丁——默认检索保持 `auto`（没有模型时自动落到本地，不下载模型/不建索引）；新增真实 dense 中文基准（C-MTEB DuRetrieval 100k 段落 / 2,000 查询，dense R@1 27.2%、R@10 89.1%，BM25 17.3% / 61.7%）；长文 RAG chunk 增加分类/标签/来源上下文头；查询理解只加确定性变体；yes/no 查询增加极性冲突提示；本地 Embedding 批次 16→4，避免长中文块在 2k context 服务上 HTTP 400；
 - **0.6.0**：检索策略版——RAG 改为全局“检索方式”，默认覆盖知识库检索和上下文清理，也可按功能单独选择；上下文清理支持 Embedding 话题相似度（不建索引、不需要 Rerank），失败回退本地；RAG 新增全量重建和 `aim_memory action=index full=true`，模型/服务原地升级后可忽略旧向量重新嵌入；归档/提炼/清理明确拆为“处理方式”，不再混进检索排序；发布 tag 从本版起签名并在 publish workflow 中强制校验；
