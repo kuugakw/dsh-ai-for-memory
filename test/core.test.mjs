@@ -5995,12 +5995,11 @@ test('context topic selection can use embeddings without an index', async () => 
 });
 
 test('retrieval modes apply globally and per feature', () => {
-  const lightweight = normalizeConfig({});
-  assert.equal(lightweight.retrievalMode, 'local');
-  assert.equal(lightweight.ragMode, 'local');
-  assert.equal(lightweight.ragMount, false);
-  assert.equal(effectivePluginConfig(lightweight).ragMode, 'local');
-  // Auto is still available, but only as an explicit opt-in.
+  const defaults = normalizeConfig({});
+  assert.equal(defaults.retrievalMode, 'auto');
+  assert.equal(defaults.ragMode, 'auto');
+  assert.equal(normalizeConfig({ retrievalMode: 'local' }).retrievalMode, 'local');
+  // Auto is the default, but an explicit local mode remains the opt-out.
   assert.equal(normalizeConfig({ retrievalMode: 'auto' }).retrievalMode, 'auto');
   const config = normalizeConfig({
     retrievalMode: 'hybrid',

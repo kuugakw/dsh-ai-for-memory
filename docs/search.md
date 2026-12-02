@@ -1,6 +1,6 @@
 # 检索与 RAG
 
-> 返回 [主 README](../README.md)。默认是**轻量本地检索**；需要更高效果时看 [轻量默认与高质量额外选项](quality-modes.md)，Embedding / Rerank 都是显式可选。
+> 返回 [主 README](../README.md)。默认是**自动**：没有本地模型时就是轻量本地检索；有现成模型时自动利用。需要控制质量/成本看 [默认自动与高质量额外选项](quality-modes.md)，Embedding / Rerank 都按需配置。
 
 ## 检索是怎么工作的
 
