@@ -20,6 +20,8 @@ models/
 
 用户目录中的同名模型优先于插件自带的 `models/`。
 
+`Routing/` 是预留分类，不是当前检索链路的一部分：扫描器和面板会识别它，但插件不会自动启动 Routing 模型，也不会把它用于检索、压缩或提炼。它的 `model.json` 只用于将来接入路由模型时复用目录结构，详见 [Routing/README.md](Routing/README.md)。
+
 ## model.json
 
 ### 直接连接已启动的服务

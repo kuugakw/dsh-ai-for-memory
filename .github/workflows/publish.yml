@@ -58,7 +58,7 @@ jobs:
       - name: Install dev dependencies
         run: npm ci
 
-      - name: Lint and metadata checks
+      - name: Lint, type and metadata checks
         run: npm run check
 
       - name: Test

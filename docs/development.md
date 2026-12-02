@@ -23,20 +23,20 @@ Release 标题**只写版本号**（如 `0.1.1`），不写「第 N 个正式版
 **什么时候改版本号：**
 
 - 本地开发、修 bug、未发布的改动：不改版本号；
-- 只有准备发布到 GitHub 时才改：更新 `package.json` 的 `version`、README 徽章和发布标签/GitHub Release；
+- 只有准备发布到 GitHub 时才改：更新 `package.json` 的 `version`（必须是 SemVer 三段式）、README 徽章和发布标签/GitHub Release；`check-metadata` 会同时校验 SemVer 格式、package-lock、README/docs/CHANGELOG 引用；
 - 普通开发提交（包括只推送到分支、还没有正式发布的提交）不算发布；
 - 判断标准：仓库里的 `version` 始终指向最近一次已发布版本。
 
 发布顺序：
 
-1. 本地跑全部门禁：`npm ci && npm test && npm run check && npm run typecheck && npm run coverage`；
+1. 本地跑全部门禁：`npm ci && npm test && npm run check && npm run coverage`；
 2. 按重大/功能/修复位更新 `package.json`，并同步 README 的两个徽章、安装命令与“当前版本”行，`docs/features.md` 的对应版本，`docs/installation.md` 的安装命令，以及 `CHANGELOG.md` 的当前版本小节；再跑 `npm install --package-lock-only` 让 lockfile 根版本跟上（元数据检查会校验它）；
 3. 再跑一次 `npm run check`，提交发布改动，用 `git tag -s` 打签名 `v*` tag（0.6.0 起强制）；
 4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后在 tagged commit 上重建索引并部署 Pages（失败不会部署旧索引），本地再把生成的 `market/index.json` 提交一次。
 
 ### npm 发布
 
-npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，并限制 `files` 只打包入口、lib、文档、locale、示例模型 README 和许可证，`models/.engine.lock` 不会被发布。
+npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，并限制 `files` 只打包入口、lib、scripts、docs、test、locale、示例模型 README 和许可证；`models/.engine.lock` 与仓库历史 `CHANGELOG.md` 不会进入 tarball（后者留在 GitHub）。
 
 首版 `0.5.1` 已手动发布。包现已配置 GitHub Actions Trusted Publisher：仓库 `kuugakw/dsh-ai-for-memory`，workflow 文件名 `publish.yml`，允许 `npm publish`。后续发布只需要推送 `v*` tag，`.github/workflows/publish.yml` 会跑测试并通过 OIDC 发布，自动生成 npm provenance；需要 npm CLI 11.5.1+、Node 22.14+、公开仓库和匹配的 `repository`。workflow 需要 `id-token: write`，不需要 `NODE_AUTH_TOKEN`。
 
@@ -57,7 +57,7 @@ npm ci          # 安装 lint 依赖（CI 使用同一条命令）
 npm test        # 单元测试（含面板冒烟测试）
 npm run lint    # ESLint flat config：只查正确性（未定义名、未用变量、重复键、ASI 陷阱等）
 npm run typecheck # tsc --noEmit：检查带 `// @ts-check` 的文件
-npm run check   # lint + 元数据一致性（README/docs/CHANGELOG/package.json/market 索引）
+npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据一致性（README/docs/CHANGELOG/package.json/market 索引）
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
 ```
 
@@ -69,7 +69,7 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 全套测试数以 `npm test` 输出为准（当前 293 项）；依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
 
-`strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制，`npm run typecheck:strict` 另用零预算守卫（0，只允许保持）。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
+`strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制。`npm run typecheck:strict` **不是**再开一次 strict；它是 `noImplicitAny` 的零预算 ratchet（名字是历史遗留），只用来阻止隐式 any 增长。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
 
 **质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test`，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 

@@ -4,6 +4,14 @@
 
 ## 未发布
 
+### 工程
+
+- **检查门禁补齐**：`npm run check` 现在执行 lint + `typecheck` + `typecheck:strict`（noImplicitAny 零预算 ratchet）+ 元数据一致性；`check-metadata` 同时校验 `package.json` 的 SemVer 三段式。CI/publish 的步骤名改为“Lint, type and metadata checks”。
+- **日志语义**：`lib/context-management.js` 与 `lib/migrate.js` 的 10 处 `console.log` 改为 `console.info`；ESLint 对 `lib/**/*.js` 和 `index.js` 禁止残留 `console.log`，避免调试输出混入宿主/MCP 流。
+- **npm 包收敛**：`CHANGELOG.md` 从 `package.json#files` 移除，tarball 从 730.8 kB 降到 677.5 kB；`.npmignore` 补 `models/**/.engine.lock/**` 与 CHANGELOG 兜底。`test/`、`scripts/`、`docs/` 仍保留（`npm test` 与基准脚本可用）。
+- **Routing 文档**：README 与 `models/README.md` 明确 `models/Routing/` 是预留分类，扫描器和面板会显示，但当前检索/压缩/提炼不消费它，也不会启动推理。
+- **strict 说明**：`tsconfig.json` 已经开启 `strict`；`typecheck:strict` 只是历史命名的 `noImplicitAny` ratchet，不是第二套 strict 开关，文档已写明。
+
 ### 测试与文档
 
 - **面板冒烟测试不再依赖 dev-only React**：`test/client-smoke.test.mjs` 改用自包含的 React 桩，从 `devDependencies` 移除 `react`；`client.js` 作为 DSH 客户端模块仍由宿主提供 React，缺失时改为抛出明确的“需要 DSH 宿主 React 运行时”错误。这样 `npm test` 在没执行 `npm ci`、或干净 tarball 里也不会把面板冒烟测试误报成红。

@@ -22,7 +22,6 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "CHANGELOG.md",
     "docs",
     "LICENSE",
     "test"
@@ -48,7 +47,7 @@
     "test": "node --test test/core.test.mjs test/security-invariants.test.mjs test/session-doctor.test.mjs test/conversation-access.test.mjs test/client-smoke.test.mjs test/schema.test.mjs test/adversarial.test.mjs test/api-routes.test.mjs test/audit-regressions.test.mjs test/long-doc.test.mjs",
     "prepublishOnly": "npm test",
     "market:build": "node scripts/market/build-index.mjs",
-    "check": "npm run lint && node scripts/check-metadata.mjs",
+    "check": "npm run lint && npm run typecheck && npm run typecheck:strict && node scripts/check-metadata.mjs",
     "lint": "eslint .",
     "coverage": "node scripts/check-coverage.mjs",
     "typecheck": "tsc -p tsconfig.json",

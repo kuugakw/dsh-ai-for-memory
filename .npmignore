@@ -1,3 +1,8 @@
+# `package.json#files` is the primary package whitelist. These guards are
+# defense in depth for `npm pack` runs that bypass it.
 # Runtime engine journals contain local PIDs/ports and must never ship.
 models/.engine.lock
 models/**/.engine.lock
+models/**/.engine.lock/**
+# Repository history is not runtime; npm/README link to GitHub instead.
+CHANGELOG.md

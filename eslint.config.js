@@ -40,6 +40,14 @@ export default [
     },
   },
   {
+    files: ['lib/**/*.js', 'index.js'],
+    rules: {
+      // Library/runtime diagnostics stay on info/warn/error; console.log is
+      // debug output and must not leak into a host or MCP stream.
+      'no-console': ['error', { allow: ['info', 'warn', 'error'] }],
+    },
+  },
+  {
     files: ['client.js'],
     languageOptions: {
       ecmaVersion: 2024,

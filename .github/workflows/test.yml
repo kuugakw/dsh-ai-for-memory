@@ -28,10 +28,11 @@ jobs:
         run: npm ci
       - name: Run tests
         run: npm test
-      - name: Lint and metadata checks
+      - name: Lint, type and metadata checks
         # The checked-in plugin index must agree with package.json, and the
         # README/docs version references must move with the manifest; a release
-        # that forgets either would otherwise ship stale metadata.
+        # that forgets either would otherwise ship stale metadata. `npm run
+        # check` also runs the full tsc gate and the noImplicitAny ratchet.
         run: npm run check
       - name: Coverage gate
         # One job only: the thresholds are about the whole suite; running it once keeps the

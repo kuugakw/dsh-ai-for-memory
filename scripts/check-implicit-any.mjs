@@ -2,9 +2,10 @@
 /**
  * noImplicitAny debt ratchet.
  *
- * `tsconfig.json` enables `noImplicitAny`; this script is the independent
- * zero-budget guard for the same flag. It fails when any implicit any appears.
- * Reduce the budget as modules are annotated; never raise it to make a change pass.
+ * `tsconfig.json` enables `strict` (and therefore `noImplicitAny`); this script
+ * is the independent zero-budget guard for implicit-any regressions. The npm
+ * script is still called `typecheck:strict` for backwards compatibility, but it
+ * does not turn strict on — `npm run typecheck` already does that.
  *
  *   npm run typecheck:strict
  */

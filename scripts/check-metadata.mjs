@@ -21,6 +21,9 @@ const plugin = index.plugins?.[0];
 const problems = [];
 const warnings = [];
 const version = manifest.version;
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
+  problems.push(`package.json version 不是合法 SemVer：${version}`);
+}
 
 const readText = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
@@ -68,7 +71,7 @@ for (const key of patchKeys) {
 }
 
 // The npm tarball must contain every runtime file the entry points import.
-const requiredFiles = ['index.js', 'client.js', 'lib', 'scripts', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE'];
+const requiredFiles = ['index.js', 'client.js', 'lib', 'scripts', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'docs', 'README.md', 'LICENSE'];
 for (const entry of requiredFiles) {
   if (!(manifest.files ?? []).includes(entry)) problems.push(`package.json files 缺少 ${entry}`);
 }

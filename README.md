@@ -161,7 +161,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 侧栏「AI 记忆」打开面板，包含总览、六层记忆页、插件设置和模型页。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
 
-本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 Qwen3-Embedding / Qwen3-Reranker 或 BGE-M3 / BGE Reranker v2 m3 的 GGUF。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
+本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 Qwen3-Embedding / Qwen3-Reranker 或 BGE-M3 / BGE Reranker v2 m3 的 GGUF；`models/Routing/` 是预留分类，扫描器和面板会显示，但当前版本的检索、压缩、提炼都不消费 Routing 模型，也不会为它启动推理，详见 [models/Routing/README.md](models/Routing/README.md)。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
 
 - BGE-M3 Embedding：`--embeddings --pooling cls`；
 - Qwen3-Embedding：`--embeddings --pooling last`（模型名含 `qwen3` + `embedding` 且未显式配置时，插件默认就是 `last`；不要写 `cls`）；
@@ -285,7 +285,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 npm ci          # 安装 lint 依赖
 npm test        # 单元测试
 npm run lint    # ESLint（只查正确性，不做格式审查）
-npm run check   # lint + 版本引用/索引一致性
+npm run check   # lint + typecheck + noImplicitAny ratchet + 版本引用/索引一致性
 ```
 
 代码结构、质量门禁和发布流程见 [开发与测试](docs/development.md)。
