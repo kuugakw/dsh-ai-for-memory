@@ -12,10 +12,11 @@
 
 | action | 主要参数 | 作用 |
 |---|---|---|
-| `stage` | `content`；可选 `kind`、`source`、`risk`、`verify` | 追加一条过程记录 |
-| `archive` | 可选 `category` | 把过程记录归档；可强制分类 |
+| `stage` | `content`；可选 `kind`、`source`、`risk`、`verify` | 追加一条过程记录，并同步写入归档分类（status 显示「已同步归档」） |
+| `archive` | 可选 `category` | 幂等回填 / 重新分类；已归档的记录只会补缺失的标签 |
 | `snapshot` | `name`；可选 `state` | 保存状态快照 |
 | `restore` | `snapshot_id` | 恢复快照；接受 id、名称或唯一前缀 |
+| `restorepoints` | 可选 `limit` | 统一列出快照 + 上下文归档，按时间倒序；恢复仍走各自的 restore |
 | `list` | — | 列出快照 |
 | `remember` | `text`；可选分类、标签、URL、置信度 | 写入一条知识 |
 | `learn` | `items` | 批量写入知识，最多 100 条 |
