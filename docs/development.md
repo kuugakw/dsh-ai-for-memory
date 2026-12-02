@@ -57,7 +57,7 @@ npm ci          # 安装 lint 依赖（CI 使用同一条命令）
 npm test        # 单元测试（含面板冒烟测试）
 npm run lint    # ESLint flat config：只查正确性（未定义名、未用变量、重复键、ASI 陷阱等）
 npm run typecheck # tsc --noEmit：检查带 `// @ts-check` 的文件
-npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据一致性（README/docs/CHANGELOG/package.json/market 索引）
+npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
 ```
 

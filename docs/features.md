@@ -404,7 +404,7 @@ RAG 索引建立在知识库上：
 - 四种检索方式：本地算法（BM25 + 哈希向量）、Embedding 语义（单模型）、Embedding + Rerank（双模型）、自动（按本机模型选择）；全局默认，知识库/上下文清理可单独覆盖；
 - 分片存储，只在内容变化时重写对应分片；
 - 支持 Embedding + Rerank；
-- 默认通过 RRF 与本地 BM25 融合；
+- 启用 RAG 时（真实 Embedding/Rerank 模型）默认用 RRF 与本地 BM25 融合；无模型默认 BM25，不走 RRF。外部基准显示 dense-only 更好，但把 RAG 改成 dense-only 尚未接线，不能把基准结论当成线上默认；
 - 索引按 embedding 空间记录模型与地址，避免混用不同模型/维度的向量；
 - 本地 Embedding 使用稳定的 `local:<model>` 身份，llama-server 重启换临时端口不会让索引失效；
 - 超过 600 字符的长文档按 360 字符切块（相邻块重叠 80 字符，优先段落/句子边界），每个块单独嵌入；

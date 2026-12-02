@@ -134,7 +134,7 @@ node scripts/bench-dense.mjs --data-dir=<...>/aim-cmteb-duretrieval \
 
 - **真实 dense 明显强于同子集 BM25**：R@1 23.2% → 36.8%，R@10 76.9% → 97.0%，nDCG 0.748 → 0.962。中文语义匹配在这个子集上确实有大幅收益。
 - **这个数字偏乐观**：子集保留全部正例、负例按 id 排序取确定性样本，没有全量 100k 的困难负例；97% R@10 不能当作完整 DuRetrieval 的结果。
-- **等权 hybrid 反而稀释 dense**：RRF 后 R@1 26.8%，低于 dense 36.8%。BM25 的精确排名和 dense 的语义排名等权融合，在 dense 明显更强时会拉低 top-1；需要按数据集调权重，不能默认 1:1。
+- **等权 hybrid 反而稀释 dense**：RRF 后 R@1 26.8%，低于 dense 36.8%。BM25 的精确排名和 dense 的语义排名等权融合，在 dense 明显更强时会拉低 top-1；这是基准结论，`RAG` 当前实现的 1:1 仍是待替换的兼容默认（见结论 #6），不是“被证明应保留”的质量默认。
 - **rerank 在 dense 上反而掉点**：36.8% → 30.8%，nDCG 0.962 → 0.939；R@10 不变。一个合理解释是 Qwen reranker 更偏 lexical 证据，而 dense 已经按语义把正确段落排上来，重排把“字面不够像”的正例压下去了。这是观察，不是定论；需要看具体 query 和分数分布。
 - **延迟**：10k 段落 dense 打分约 77ms/查询；建索引 10k 条约 476 秒（CPU）；rerank 约 1 秒/查询。100k 全量 dense 的成本高得多。
 
@@ -176,9 +176,9 @@ node --max-old-space-size=4096 scripts/bench-dense.mjs \
 怎么读：
 
 - **全量 dense 仍然明显强于 BM25**：R@1 16.7% → 26.8%，R@10 62.1% → 87.8%，nDCG 0.608 → 0.872；但比 10k 受控子集的 97% R@10 低很多，证明子集确实偏乐观。
-- **加权 hybrid 比等权好，但仍不如纯 dense**：1:3 RRF 到 23.1% R@1，dense 26.8%；1:1 只有 21.1%。dense 通道应当单独使用或给更高权重，不能沿用 1:1。
+- **加权 hybrid 比等权好，但仍不如纯 dense**：1:3 RRF 到 23.1% R@1，dense 26.8%；1:1 只有 21.1%。基准建议 dense 单独使用或给更高权重；线上 RAG 目前仍是 1:1 兼容默认，迁移是待办，不是“已采用 benchmark 最优”。
 - **rerank 的候选源差异很小**：dense 和 1:2 hybrid 在同一个 50 条切片上都是 nDCG 0.896，hybrid R@10 略高、R@1 略低。没有足够证据选型；需要 `rerankBaseline` 同切片基线（脚本已输出）再下结论。
-- **10k 受控子集上 dense 后 rerank 是掉点的**（36.8→30.8 R@1）；全量这里看不出提升，因为缺少同切片基线。因此当前建议是：**先保留 dense-only，把 rerank 作为候选级实验，不要默认叠加**。
+- **10k 受控子集上 dense 后 rerank 是掉点的**（36.8→30.8 R@1）；全量这里看不出提升，因为缺少同切片基线。因此**基准建议**是：先保留 dense-only，把 rerank 作为候选级实验，不要默认叠加；线上 RAG 仍按当前 1:1 路径运行，不能把这条建议当成已接线。
 - **成本**：全量 100k 建索引 73 分钟、峰值内存约 4.6GB；BM25 约 3.3 秒/查询，dense 约 0.46 秒/查询。这不是在线延迟，是离线评测成本。
 
 ### 全量 100k / 2,000 条查询（最终）
@@ -209,7 +209,7 @@ node --max-old-space-size=4096 scripts/bench-dense.mjs \
 - **dense-only 是总体最优**：2,000 条全量 R@1 27.2%、R@10 89.1%、nDCG 0.881，均高于 BM25 和所有加权 hybrid。
 - **rerank 不是稳定增益**：dense 候选上 R@1 30.6→29.9、nDCG 0.890→0.886，只有 R@10 +0.2；hybrid 候选上提升明显（26.0→29.0 R@1、nDCG 0.825→0.876），但仍低于 dense baseline 的 R@1/nDCG。
 - **候选源比 rerank 本身更重要**：dense baseline 30.6% R@1 已经高于 hybrid+rerank 的 29.0%；先保证 dense 召回，再谈重排。
-- **hybrid 权重仍然救不回来**：1:3 是加权 hybrid 最好，但 24.5% R@1 仍低于 dense 27.2%。当前不建议把 BM25 和 dense 默认 1:1/1:3 融合。
+- **hybrid 权重仍然救不回来**：1:3 是加权 hybrid 最好，但 24.5% R@1 仍低于 dense 27.2%。**基准结论**是不建议把 BM25 和 dense 默认 1:1/1:3 融合；线上实现目前仍是 RAG 1:1，不能把“不建议”误读成“已切换”。
 
 复跑命令：
 
@@ -269,5 +269,5 @@ node --max-old-space-size=6144 scripts/bench-dense.mjs \
 2. **当前哈希向量不适合作为通用 hybrid 的第二路**；在 SciFact 上 hybrid 比纯 BM25 低 **18.8pp R@1**（30.0% vs 48.8%），nDCG 低 0.132。轻量路径默认因此改为 `mode=bm25`；`hybrid` 仍可显式选择，但要预期被高频共享 token 的噪声稀释。
 3. **真实 dense 是当前最优主召回**：100k 中文段落 / 2,000 条查询上 dense R@1 27.2%、R@10 89.1%、nDCG 0.881，高于 BM25 的 17.3% / 61.7% / 0.604。加权 hybrid 最好也只有 24.5% R@1。
 4. **rerank 不默认叠加**：dense 候选上同切片略掉点，hybrid 候选上提升但仍不如 dense-only。候选源选择优先于 reranker。
-5. **生产形态**：dense 索引离线构建并持久化缓存；在线 dense 召回 + BM25 精确兜底，不默认 RRF，不默认 rerank。当前 73 分钟建索引、4.6GB 峰值内存决定它不能放在请求路径里。
-6. **关于保留 hybrid/ RRF 的明确取舍**：我们已知等权 RRF 在外部基准上**劣于纯 dense，也劣于纯 BM25**（SciFact hybrid 30.0% R@1 vs BM25 48.8%；DuRetrieval 21.1% vs dense 27.2%）。默认路径已改为 BM25（无模型）/ dense（有真实 Embedding）；保留 `hybrid` 是为了短记忆文本上的兼容与可选实验，代价是长文档语料上的排序质量，不是因为它被外部数据证明更强。41 条记忆集上本地 hybrid 70.8% 略高于 RAG 66.7%，样本太小且两波方向相反，不足以推翻这条取舍。
+5. **生产形态**：dense 索引离线构建并持久化缓存；无模型时在线默认 BM25。启用真实模型时当前 RAG 路径仍是 **dense 召回 + 本地 BM25 的 1:1 RRF**，不是 dense-only；这是已知取舍，不能把基准里的 dense-only 冠军当成线上默认。当前 73 分钟建索引、4.6GB 峰值内存决定它不能放在请求路径里。
+6. **关于保留 hybrid/ RRF 的明确取舍**：我们已知等权 RRF 在外部基准上**劣于纯 dense，也劣于纯 BM25**（SciFact hybrid 30.0% R@1 vs BM25 48.8%；DuRetrieval 21.1% vs dense 27.2%）。产品默认改为：无模型用 BM25；有真实 Embedding 时仍进入 RAG 的 1:1 RRF（不是 dense-only）；`hybrid` 保留是为了短记忆文本上的兼容与可选实验，代价是长文档语料上的排序质量，不是因为它被外部数据证明更强。41 条记忆集上本地 hybrid 70.8% 略高于 RAG 66.7%，样本太小且两波方向相反，不足以推翻这条取舍；把 RAG 改成 dense-only 是下一步待验证的代码变更，不应先写成“已默认”。

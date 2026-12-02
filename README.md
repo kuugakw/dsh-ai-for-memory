@@ -41,7 +41,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
 
-默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮或占用达到 70% 时触发，清出前一律先存档，`aim_context restore` 可随时调回，不想要就在面板切「手动」。
+默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，但当前 RAG 路径仍是 **1:1 RRF**，不是 dense-only，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮或占用达到 70% 时触发，清出前一律先存档，`aim_context restore` 可随时调回，不想要就在面板切「手动」。
 
 ---
 
@@ -285,7 +285,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 npm ci          # 安装 lint 依赖
 npm test        # 单元测试
 npm run lint    # ESLint（只查正确性，不做格式审查）
-npm run check   # lint + typecheck + noImplicitAny ratchet + 版本引用/索引一致性
+npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 ```
 
 代码结构、质量门禁和发布流程见 [开发与测试](docs/development.md)。

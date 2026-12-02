@@ -6,6 +6,7 @@
 
 ### 修复
 
+- **文档一致性**：修正 `docs/tools.md` 把 `mode` 默认写成 hybrid、`docs/recall-benchmark.md` 把“默认仍是 1:1”写成产品默认、以及 README/external-benchmark/residual-risks/features 把“有真实 Embedding 时默认 dense-only”当成已接线的问题。现在统一为：**无模型默认 BM25；启用真实模型的 RAG 路径仍是 1:1 RRF；dense-only 是外部基准结论和待验证代码变更，不是线上默认。**
 - **脱敏不再改坏代码行**：`token = req.headers.authorization`、`apiKey = process.env.API_KEY`、`getToken()`、`headers["authorization"]` 这类属性链、函数调用、数组索引和代码上下文中的裸标识符原样保留；只有字面量/已知前缀/带数字的凭证仍替换。写入边界、迁移和深 JSON 共用同一规则。代价是极少数无数字、无前缀的纯字母字面量可能漏过，已在剩余风险中写明。
 
 ### 工程

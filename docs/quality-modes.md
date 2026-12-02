@@ -63,7 +63,7 @@
 
 - 对 **dense 候选**重排没有提升，R@1 和 nDCG 都略降；
 - 对 **hybrid 候选**重排提升明显，但仍不如 dense baseline 的 R@1/nDCG；
-- 因此 **Rerank 不作为默认**，只有在明确使用 hybrid 且更看重 R@10 时才值得试。
+- 因此 **Rerank 不作为硬默认**：`auto` 只有在 Embedding 和 Rerank 两个引擎都就绪时才解析到 `hybrid`，否则只用 Embedding 或本地；只有明确使用 hybrid 且更看重 R@10 时才值得接受这个成本。
 
 ## 自动模式怎么工作
 

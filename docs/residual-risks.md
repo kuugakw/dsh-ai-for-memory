@@ -45,7 +45,7 @@
 
 2026-11-30 又用两个 Qwen 模型实测了一遍：Qwen3-Embedding-4B + Qwen3-Reranker-4B。插件真实 RAG 路径把 paraphrase R@1 从 50% 提到 **66.7%**、R@3 到 100%，整体 R@3 90→95、MRR 0.771→0.788；但**整体 R@1 仍是 65%、R@5 仍是 95%，没有把 top-1 拉上去**。裸 Rerank 能把 paraphrase R@1 推到 83.3%，却让未确认说法进入 top-3 的比例变成 **100%**；加回先验后降到 0%，provenance R@1 又降到 33.3%。`q-engine-prov` 仍 miss（RAG 排名 10）。详细表见 [真实模型实测](recall-benchmark.md#真实-embedding--rerank两个-qwen-的实测)。
 
-加权 RRF 又试了一轮：把 RAG 通道权重调到 2，整体 R@1 能到 **70%**、paraphrase 到 83.3%、MRR 0.830、nDCG 0.872；但 provenance R@1 仍是 **33.3%**，`q-cross-prov` 从本地第 1 掉到第 2。提高 local 权重会把 paraphrase 收益吐回去，把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1——竞争项是语义相似、文本错误的已验证项，不是未确认项。**没有找到同时保住 provenance 和 paraphrase 收益的配置，所以默认不是 1:1 融合，而是 BM25（无模型）/ dense（有真实 Embedding）。**
+加权 RRF 又试了一轮：把 RAG 通道权重调到 2，整体 R@1 能到 **70%**、paraphrase 到 83.3%、MRR 0.830、nDCG 0.872；但 provenance R@1 仍是 **33.3%**，`q-cross-prov` 从本地第 1 掉到第 2。提高 local 权重会把 paraphrase 收益吐回去，把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1——竞争项是语义相似、文本错误的已验证项，不是未确认项。**没有找到同时保住 provenance 和 paraphrase 收益的配置**；产品无模型默认是 BM25，但启用真实模型的 RAG 路径目前仍以 1:1 RRF 为基线，不是 dense-only。
 
 按查询类型后验路由（含「默认」→本地，其余→RAG 权重 2）在第一波 12 条上只有 **R@1 58.3%**，本地 hybrid 是 **75%**；第二波 12 条上 RAG 反而 75% 对本地 66.7%，24 条合计本地 70.8% 对 RAG 66.7%。两波方向相反，**没有稳定赢家，路由/加权不接入默认行为**。逐条失败分析显示，trap 主要不是“没召回”，而是 `k_mcp_open`、`k_sqlite_only`、`k_snapshot_archive` 这类**已验证但文本错误的干扰项**排在目标前；未确认惩罚只能压未确认项，救不了它们。见 [基准页的留出验证与失败分析](recall-benchmark.md#留出集验证两波方向不一致)。
 
@@ -53,9 +53,9 @@
 
 **残余风险**：查询与目标没有共享 token 时，BM25 和哈希向量都补不上同义改写；真实 Embedding 能补一部分 paraphrase，但会把“听起来像”的未确认说法排到前面，必须靠先验压回去。用户会把“没召回”理解成“记忆里没有”；反过来，R@1 的低分不代表目标不在候选里——paraphrase 的 R@5 是 100%，但 top-1 不能当作语义等价的证明。真实 dense 约 456 ms/查询（4B 模型 CPU），本地 BM25 更快，不能默认强开。margin 门控（dense top-1/top-2 差小于阈值时才引入词法仲裁）在 200 条 DuRetrieval 上也试过：最好的 0.02 阈值只有 25.9% R@1 / nDCG 0.863，仍输给 dense-only 的 26.8% / 0.872；多一个阈值只证明“少伤一点”，没有证明更好，因此不接入默认。
 
-**为什么没做**：默认路径刻意保留零依赖；真实 Embedding 需要外部模型、网络/本地算力、隐私和部署成本。现在已经测过一版双 Qwen，结论是“有局部收益、整体 R@1 不变、provenance 有退化风险”，所以不能把它写成已解决，也没有直接替换默认检索；默认无模型仍是 BM25，有真实 Embedding 时 dense-only。上下文清理的 Embedding 是另一条路径，不能算进同一个结论。
+**为什么没做**：默认路径刻意保留零依赖；真实 Embedding 需要外部模型、网络/本地算力、隐私和部署成本。现在已经测过一版双 Qwen，结论是“有局部收益、整体 R@1 不变、provenance 有退化风险”，所以不能把它写成已解决，也没有直接替换默认检索；默认无模型仍是 BM25。启用真实模型时当前 RAG 路径**仍是 1:1 RRF**，外部基准推荐的 dense-only 尚未接线，这是待验证的代码变更。上下文清理的 Embedding 是另一条路径，不能算进同一个结论。
 
-**明确取舍**：我们已知等权 RRF 在外部基准上劣于纯 BM25（SciFact）和纯 dense（DuRetrieval）；保留 `hybrid` 只作为短记忆文本上的兼容/实验选项，不是质量默认。它的代价是长文档语料上的排序质量下降。这个取舍写在这里，避免只看 CHANGELOG 里的并列数字误以为默认路径更强。
+**明确取舍**：我们已知等权 RRF 在外部基准上劣于纯 BM25（SciFact）和纯 dense（DuRetrieval）；保留 `hybrid`/RAG 的 RRF 只作为短记忆文本上的兼容/实验选项，不是质量默认。它的代价是长文档语料上的排序质量下降。这个取舍写在这里，避免只看 CHANGELOG 里的并列数字误以为默认路径更强；在 RAG 改成 dense-only 之前，文档不能说“有真实 Embedding 时默认 dense”。
 
 **怎么改进**：接入更强 Embedding 后重跑本基准并覆盖表格；对 R@5 候选加 rerank/证据核对；为 provenance 敏感的查询保留 BM25/先验闸门，或按查询类型选择融合权重；继续补无字面重叠的 `q-engine-prov` 这类用例。任何检索改动都必须同时看 paraphrase 与 trap，不能只追 R@1。
 
