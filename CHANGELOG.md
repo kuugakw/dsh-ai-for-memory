@@ -25,6 +25,9 @@
 - **MCP/面板工具调用入口**：MCP 与面板复用 `toRegistrableTool` 包装，参数 schema 校验和 `MemoryScopes.close()` 不再因绕过 DSH 工具分发而失效。
 - **同步旧配置判定**：旧 `.sync/config.json` 改为按“当前仓库是否跟踪”判断；嵌套在父 worktree 的本地配置可迁移，远端提交带来的跟踪文件会忽略并提示重新保存。
 - **会话医生 workspace 写入**：改名后改用独占 `link` 写回，DSH 在窗口内重新写入时保留其文件并告警；临时文件显式 0600。
+- **面板能力开关**：`/knowledge/forget`、`/session-logs/repair`（`apply=true`）、`/knowledge/export`、`/memory/export` 现在调用 `capabilityDenied()`，与工具层同一授权；预演/扫描仍不受限。
+- **会话修复回滚**：写回复验失败时，`backup:false` 也会用内存中的原始字节回滚（仅在文件仍等于本次写入时），消息按实际结果说明是否还原。
+- **会话修复截断**：truncate 计划在截断前缀上先应用 identity 修补并校验消息身份，混合「结构断点 + 缺 id」不再出现永远修不好或先报可修复再回滚。
 - **近重复不再洗白模型主张**：当目标是已确认/已验证事实、文本发生变化、且 `materialChange()` 没识别出数字/URL/极性时，近重复会返回 `needs_confirm`；同一句或仅空白差异仍可静默合并，模型不再继承旧文档的 confirmed/verified。
 - **面板对话可见性收口**：`storeForScope`、`/state`、`/session`、`/conversations/bulk` 和诊断页的对话列表统一执行 self/public/viewers 校验；隐藏对话的 key 不再下发，不能通过 URL 或 `selectedKey` 自引用绕过。
 - **stage 去重 id 并发**：`countPhysicalLines()` 与追加放进同一个 `.write.lock` 临界区，多个 DSH 实例不再生成相同 `dedup_id`，避免第二条记录永久进不了 archive、随后被 `pruneStaging` 删除。

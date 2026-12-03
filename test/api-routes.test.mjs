@@ -99,7 +99,13 @@ function setup(overrides = {}) {
   const right = store.snapshot({ name: 'right', state: { step: 2 } });
   store.saveContext({ label: 'ctx', turnFrom: 1, turnTo: 2, text: '上下文存档' });
   const deps = {
-    config: normalizeConfig({ root, mcpEnabled: false }),
+    config: normalizeConfig({
+      root,
+      mcpEnabled: false,
+      capabilityExport: true,
+      capabilityForget: true,
+      capabilityRepair: true,
+    }),
     registryDir,
     runtime: {},
     entry: {},
@@ -346,6 +352,48 @@ test('export routes reject conversations the current session cannot see', async 
       });
       assert.equal(res.statusCode, 404, `${route} missing: ${res.body}`);
     }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('panel destructive and export routes require their capability grant', async () => {
+  const { root, routes, deps } = setup();
+  try {
+    deps.config.capabilityExport = false;
+    deps.config.capabilityForget = false;
+    deps.config.capabilityRepair = false;
+
+    for (const [route, options] of [
+      ['/ai-for-memory/api/knowledge/export', {
+        method: 'GET', query: `?root=${encodeURIComponent(root)}&scope=shared`,
+      }],
+      ['/ai-for-memory/api/memory/export', {
+        method: 'GET', query: `?root=${encodeURIComponent(root)}&scope=shared`,
+      }],
+      ['/ai-for-memory/api/knowledge/forget', {
+        body: { root, doc_id: 'k_fact', scope: 'session' },
+      }],
+      ['/ai-for-memory/api/session-logs/repair', {
+        body: { session: 'some-session', apply: true },
+      }],
+    ]) {
+      const res = await call(routes, route, options);
+      assert.equal(res.statusCode, 403, `${route}: ${res.body}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('knowledge/forget deletes only with the capability granted', async () => {
+  const { root, routes } = setup();
+  try {
+    let res = await call(routes, '/ai-for-memory/api/knowledge/forget', {
+      body: { root, doc_id: 'k_fact', scope: 'shared' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).deleted, true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
