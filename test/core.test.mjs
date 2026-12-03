@@ -52,6 +52,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, probeCloudApi, removeCloudProvider, saveCloudProvider } from '../lib/cloud-api.js';
+import { createCloudLimiter, readCloudLimits, saveCloudLimit } from '../lib/cloud-rate-limit.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -4564,7 +4565,7 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
     async unset(ref) { keys.delete(ref); },
     async describe(ref) { return { configured: keys.has(ref), masked: keys.has(ref) ? 'sk-…' : '' }; },
   };
-  const services = { editor, credentials };
+  const services = { editor, credentials, registryDir: tempRoot() };
 
   const saved = await saveCloudProvider(services, {
     provider: 'acme-gateway',
@@ -4573,6 +4574,8 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
     api: 'openai-completions',
     models: ['chat-a', 'chat-b'],
     api_key: 'sk-secret',
+    rpm: 50,
+    tpm: 2000000,
   });
   assert.equal(saved.provider, 'acme-gateway');
   assert.equal(keys.get(saved.credential_ref), 'sk-secret');
@@ -4582,6 +4585,9 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   assert.equal(listed.available, true);
   assert.equal(listed.providers[0].has_key, true);
   assert.equal(listed.providers[0].models.length, 2);
+  assert.equal(listed.providers[0].rpm, 50);
+  assert.equal(listed.providers[0].tpm, 2000000);
+  assert.equal(readCloudLimits(services.registryDir).providers['acme-gateway'].rpm, 50);
 
   // A second save without a key must keep the existing credential.
   await saveCloudProvider(services, {
@@ -4608,6 +4614,20 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   }));
   assert.equal(probe.ok, true);
   assert.deepEqual(probe.models, ['chat-a', 'chat-b']);
+
+  // A fake clock proves the shared RPM window without sleeping for a minute.
+  let clock = 0;
+  const limiter = createCloudLimiter(services.registryDir, {
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+  });
+  await saveCloudLimit(services.registryDir, 'acme-gateway', { rpm: 2, tpm: '2M' });
+  assert.equal(readCloudLimits(services.registryDir).providers['acme-gateway'].tpm, 2_000_000);
+  await limiter.acquire('acme-gateway', 1);
+  await limiter.acquire('acme-gateway', 1);
+  await limiter.acquire('acme-gateway', 1);
+  assert.ok(clock >= 60_000, `third request should wait for the minute window, clock=${clock}`);
+  fs.rmSync(services.registryDir, { recursive: true, force: true });
 });
 
 test('extra model root and global llama-server path fill discovery gaps', () => {

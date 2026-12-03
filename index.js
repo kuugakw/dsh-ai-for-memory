@@ -22,6 +22,7 @@ import { defaultRegistryDir, listRootRows } from './lib/registry.js';
 import { runSecurityCheck } from './lib/security-check.js';
 import { wrapMemoryData } from './lib/egress.js';
 import { installApi } from './lib/api.js';
+import { installCloudRateLimit } from './lib/cloud-rate-limit.js';
 
 // The boundary implementation lives in lib/egress.js; re-exported for the
 // existing callers and tests that import it from the plugin entry point.
@@ -73,6 +74,7 @@ export function apply(ctx, config) {
     }
   };
   const deps = { workingDirectory, registryDir, getService };
+  installCloudRateLimit(ctx, registryDir);
   const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
 
   // Startup self-check, only when the memory root is fixed in the config: a

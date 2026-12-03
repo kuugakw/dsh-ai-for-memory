@@ -167,9 +167,11 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `list` | — | 列出当前 DSH 云端 provider、模型数量、Key 是否已保存 |
-| `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
-| `remove` | `provider` | 从 DSH 配置删除 provider，并删除对应 Key |
+| `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key`、`rpm`、`tpm` | 新建或更新 provider；`models` 至少一个 |
+| `remove` | `provider` | 从 DSH 配置删除 provider，并删除对应 Key 与限额 |
 | `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点 |
+
+`rpm` / `tpm` 是 provider 路由级的共享限额：该路由的所有 API Key 合并计算，按 60 秒滑动窗口等待；`0` 表示不限。它们由插件在 `llm/stream` 入口等待，不会把限额写进 DSH 的 provider schema。一个路由服务多个模型时整条路由共用额度；需要 50/200 两档时，建议给两类模型分别建路由。
 
 `save` / `remove` 需要 `capabilityApi`；`list` / `test` 不需要。插件面板的「设置 → API（云端模型）」提供同一个入口，不和本地模型目录混在一起。
 

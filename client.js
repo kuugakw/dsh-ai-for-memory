@@ -169,6 +169,9 @@ window.__ModuleLoader__.load({
         apiModels: '模型 ID（逗号或换行分隔）',
         apiModelsHint: '至少一个；会按这里写入 DSH 模型目录。',
         apiKey: 'API Key（留空保留已有）',
+        apiRpm: 'RPM 限额（次/分钟，0=不限）',
+        apiTpm: 'TPM 限额（Token/分钟，0=不限）',
+        apiLimitHint: '按 provider 路由共享，所有 API Key 合并计算；留 0 表示不限制。多个模型共用一条路由时按整条路由计算。',
         apiKeySaved: '已保存 Key',
         apiKeyMissing: '未保存 Key',
         apiSave: '保存到 DSH',
@@ -835,6 +838,9 @@ window.__ModuleLoader__.load({
         apiModels: 'Model IDs (comma or newline separated)',
         apiModelsHint: 'At least one; these become the DSH model directory for this route.',
         apiKey: 'API key (leave empty to keep the saved one)',
+        apiRpm: 'RPM limit (requests/min, 0=off)',
+        apiTpm: 'TPM limit (tokens/min, 0=off)',
+        apiLimitHint: 'Shared by this provider route and merged across all API keys; 0 disables a limit. When one route serves several models, the whole route shares the budget.',
         apiKeySaved: 'Key saved',
         apiKeyMissing: 'No key saved',
         apiSave: 'Save to DSH',
@@ -2029,7 +2035,7 @@ window.__ModuleLoader__.load({
       const [cloudNotice, setCloudNotice] = React.useState(null);
       const [cloudBusy, setCloudBusy] = React.useState(false);
       const [cloudDraft, setCloudDraft] = React.useState({
-        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
+        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '', rpm: '', tpm: '',
       });
       const [mcpTokenFile, setMcpTokenFile] = React.useState('');
       const [ragIndex, setRagIndex] = React.useState({
@@ -2489,10 +2495,12 @@ window.__ModuleLoader__.load({
               api: cloudDraft.api,
               models,
               api_key: cloudDraft.api_key,
+              rpm: cloudDraft.rpm,
+              tpm: cloudDraft.tpm,
             },
           });
           setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
-          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
+          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '', rpm: '', tpm: '' });
           await loadCloudProviders();
         } catch (error) {
           setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
@@ -5949,6 +5957,7 @@ window.__ModuleLoader__.load({
                 ),
                 h('div', { style: styles.hint }, `${row.api} · ${row.base_url}`),
                 h('div', { style: styles.hint }, `模型：${(row.models ?? []).join(', ') || '—'}`),
+                h('div', { style: styles.hint }, `RPM：${row.rpm || '不限'} · TPM：${row.tpm || '不限'}`),
                 h('button', {
                   type: 'button',
                   className: 'aim-btn',
@@ -6000,8 +6009,25 @@ window.__ModuleLoader__.load({
                   value: cloudDraft.api_key,
                   onChange: (event) => setCloudDraft({ ...cloudDraft, api_key: event.target.value }),
                 })),
+              h('label', { style: styles.label }, t.apiRpm,
+                h('input', {
+                  style: styles.input,
+                  type: 'number',
+                  min: 0,
+                  value: cloudDraft.rpm,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, rpm: event.target.value }),
+                })),
+              h('label', { style: styles.label }, t.apiTpm,
+                h('input', {
+                  style: styles.input,
+                  type: 'text',
+                  inputMode: 'numeric',
+                  placeholder: '2000000 / 2M',
+                  value: cloudDraft.tpm,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, tpm: event.target.value }),
+                })),
             ),
-            h('p', { style: styles.hint }, `${t.apiProviderHint} ${t.apiBaseHint} ${t.apiModelsHint}`),
+            h('p', { style: styles.hint }, `${t.apiProviderHint} ${t.apiBaseHint} ${t.apiModelsHint} ${t.apiLimitHint}`),
             h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' } },
               h('button', {
                 type: 'button', className: 'aim-btn', style: styles.primary,

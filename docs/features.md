@@ -281,7 +281,7 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 ### 4.7 `aim_api`
 
-管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `test` 可直接用，`save` / `remove` 需要 `capabilityApi`。插件面板的「设置 → API（云端模型）」是同一功能的界面。
+管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `test` 可直接用，`save` / `remove` 需要 `capabilityApi`。provider 可设 `rpm` / `tpm`：插件在 `llm/stream` 入口按 60 秒滑动窗口等待，同一路由的所有 API Key 合并计算；50 RPM 的生成模型和 200 RPM 的决策模型建议各建一条路由。插件面板的「设置 → API（云端模型）」是同一功能的界面。
 
 ## 5. 上下文清理与恢复
 
