@@ -75,7 +75,12 @@ export function apply(ctx, config) {
   };
   const deps = { workingDirectory, registryDir, getService };
   installCloudRateLimit(ctx, registryDir);
-  const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+  const runtime = {
+    counters: new Map(),
+    pending: new Map(),
+    activity: new Map(),
+    modelSwitchHandoffs: new Set(),
+  };
 
   // Startup self-check, only when the memory root is fixed in the config: a
   // failing check is reported once and never blocks the plugin. The panel can

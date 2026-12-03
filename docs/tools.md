@@ -171,7 +171,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
 | `remove` | `provider` | 从 DSH 配置删除 provider，并删除其所有模型限额与 Key |
 | `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`rpd`、`tpm`、`tpd`、`itpm`、`otpm`、`concurrency`、`qps` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
-| `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步 |
+| `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步；下一条用户输入前强制执行一次上下文交接 |
 | `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点 |
 
 `limits` 覆盖厂商常见口径：RPM/QPS（秒级与分钟级请求）、RPD（每日请求）、TPM/TPD（输入+输出合计）、ITPM/OTPM（输入/输出分开）、`concurrency`（同时在飞）。全部默认关闭；只有 `enabled=true` 的精确 `provider/model` 才会在 `llm/stream` 入口等待，未配置的模型完全不受影响。`0` 表示该项不限。

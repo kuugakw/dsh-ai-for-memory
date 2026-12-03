@@ -4746,6 +4746,23 @@ test('DSH model list defaults every per-model limit to off and syncs selection',
     assert.equal(after.models.find((row) => row.model === 'chat-a').enabled, false);
     await selectDshModel(services, { provider: 'acme', model: 'chat-b' });
     assert.equal(selected.model, 'chat-b');
+
+    // A live session switch must request exactly one next-input handoff.
+    const runtime = { modelSwitchHandoffs: new Set() };
+    let live = { provider: 'acme', model: 'chat-a' };
+    const agent = {
+      session: { id: 'session-live' },
+      model: {
+        select: async (next) => { live = next; },
+        current: () => live,
+      },
+    };
+    const result = await selectDshModel({ agent, runtime, sessionId: 'session-live' }, {
+      provider: 'acme', model: 'chat-b',
+    });
+    assert.equal(result.handoff, true);
+    assert.equal(runtime.modelSwitchHandoffs.has('session-live'), true);
+    assert.equal(live.model, 'chat-b');
   } finally {
     fs.rmSync(registryDir, { recursive: true, force: true });
   }

@@ -281,7 +281,7 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 ### 4.7 `aim_api`
 
-管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` / `test` 可直接用，`save` / `remove` / `limits` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。面板「设置 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
+管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` / `test` 可直接用，`save` / `remove` / `limits` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。切换模型时走当前会话的 `agent.model.select()`，不写部署默认值；下一条用户输入前强制走一次与 50% 上下文相同的硬重置 + 任务简报重载，把当前任务交给新模型，即使压力条件未满足也执行。面板「设置 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
 
 ## 5. 上下文清理与恢复
 

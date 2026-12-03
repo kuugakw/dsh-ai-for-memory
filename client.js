@@ -191,6 +191,7 @@ window.__ModuleLoader__.load({
         apiSaveLimit: '保存限额',
         apiLimitSaved: '模型限额已保存；未开启的模型不受影响。',
         apiSelectFailed: '切换 DSH 模型失败',
+        apiHandoff: '已切换；下一条输入会先执行一次上下文交接，把当前任务摘要注入新模型。',
         apiKeySaved: '已保存 Key',
         apiKeyMissing: '未保存 Key',
         apiSave: '保存到 DSH',
@@ -879,6 +880,7 @@ window.__ModuleLoader__.load({
         apiSaveLimit: 'Save limit',
         apiLimitSaved: 'Model limit saved; models left disabled are unaffected.',
         apiSelectFailed: 'Could not switch the DSH model',
+        apiHandoff: 'Switched; the next input will run one context handoff and inject the current task brief into the new model.',
         apiKeySaved: 'Key saved',
         apiKeyMissing: 'No key saved',
         apiSave: 'Save to DSH',
@@ -2541,7 +2543,7 @@ window.__ModuleLoader__.load({
             body: { action: 'select', provider, model },
           });
           setCloudCurrent(result?.current ?? { provider, model });
-          setCloudNotice({ kind: 'ok', text: `${t.apiCurrent}：${provider}/${model}` });
+          setCloudNotice({ kind: 'ok', text: result?.handoff === true ? t.apiHandoff : `${t.apiCurrent}：${provider}/${model}` });
         } catch (error) {
           setCloudNotice({ kind: 'err', text: `${t.apiSelectFailed}: ${String(error?.message ?? error)}` });
         } finally {

@@ -7,6 +7,7 @@
 ### 新增
 
 - **DSH 云端模型 API 与 `aim_api`**：新增面板「设置 → API（云端模型）」和 `aim_api` 工具，专门管理接入 DSH 本体的云端模型提供商。通过 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，API Key 存进 DSH 凭据库，保存后模型出现在 DSH 模型选择器；支持 list/save/remove/test，写入需要新的 `capabilityApi`。这不会和插件自己的本地/检索模型混在一起。
+- **切换模型的上下文交接**：模型切换走当前会话 `agent.model.select()`，不写 profile；下一条用户输入前强制执行一次与上下文压力路径相同的硬重置 + 任务简报重载，即使压力未到阈值也执行，避免新模型服务端没有旧上下文。
 - **逐模型 RPM/TPM**：云端模型限额改为按精确 `provider/model` 设置，默认全部关闭；只有明确开启的模型才在 `llm/stream` 入口按滑动窗口等待，其他模型和未开启模型完全不受影响。面板改为先选模型再配置，支持 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS；模型选择器与 DSH 本体模型栏双向同步。
 
 ## 0.6.4（2026-12-03）
