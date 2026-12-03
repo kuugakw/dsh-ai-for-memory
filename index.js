@@ -228,6 +228,8 @@ export function apply(ctx, config) {
       runtime,
       getService,
       credentials: getService('credentials'),
+      llm: getService('llm'),
+      agentDefaultModel: getService('agentDefaultModel'),
       runMcpTool,
       listMcpRoots,
       version: packageVersion(),

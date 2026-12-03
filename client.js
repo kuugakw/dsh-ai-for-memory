@@ -171,7 +171,19 @@ window.__ModuleLoader__.load({
         apiKey: 'API Key（留空保留已有）',
         apiRpm: 'RPM 限额（次/分钟，0=不限）',
         apiTpm: 'TPM 限额（Token/分钟，0=不限）',
-        apiLimitHint: '按 provider 路由共享，所有 API Key 合并计算；留 0 表示不限制。多个模型共用一条路由时按整条路由计算。',
+        apiLimitHint: '逐模型设置，默认关闭；只有开启的模型会被等待，其他模型完全不受影响。',
+        apiCurrent: '当前 DSH 模型',
+        apiCurrentHint: '与 DSH 本体模型栏双向同步：这里切换会写入 DSH，本体切换后这里也会更新。',
+        apiModelLimits: '逐模型 RPM / TPM 限额',
+        apiModelLimitsHint: '默认全部关闭。开启后按 provider + 模型精确匹配；同一模型的 API Key 合并计算。',
+        apiNoModels: '还没有可配置的 DSH 模型。先保存上面的 provider，再到 DSH 模型栏选择它。',
+        apiEnable: '开启限额',
+        apiDisable: '关闭限额',
+        apiLimitOn: '限额开启',
+        apiLimitOff: '默认关闭',
+        apiSaveLimit: '保存限额',
+        apiLimitSaved: '模型限额已保存；未开启的模型不受影响。',
+        apiSelectFailed: '切换 DSH 模型失败',
         apiKeySaved: '已保存 Key',
         apiKeyMissing: '未保存 Key',
         apiSave: '保存到 DSH',
@@ -840,7 +852,19 @@ window.__ModuleLoader__.load({
         apiKey: 'API key (leave empty to keep the saved one)',
         apiRpm: 'RPM limit (requests/min, 0=off)',
         apiTpm: 'TPM limit (tokens/min, 0=off)',
-        apiLimitHint: 'Shared by this provider route and merged across all API keys; 0 disables a limit. When one route serves several models, the whole route shares the budget.',
+        apiLimitHint: 'Per exact model, off by default; only enabled models wait, every other model is untouched.',
+        apiCurrent: 'Current DSH model',
+        apiCurrentHint: 'Two-way with DSH\'s model bar: switching here writes DSH, and a DSH switch updates this page.',
+        apiModelLimits: 'Per-model RPM / TPM limits',
+        apiModelLimitsHint: 'All off by default. When enabled, matching is exact provider + model; keys for the same model share the window.',
+        apiNoModels: 'No configurable DSH model yet. Save a provider above, then select it in DSH\'s model bar.',
+        apiEnable: 'Enable limit',
+        apiDisable: 'Disable limit',
+        apiLimitOn: 'Limit on',
+        apiLimitOff: 'Off by default',
+        apiSaveLimit: 'Save limit',
+        apiLimitSaved: 'Model limit saved; models left disabled are unaffected.',
+        apiSelectFailed: 'Could not switch the DSH model',
         apiKeySaved: 'Key saved',
         apiKeyMissing: 'No key saved',
         apiSave: 'Save to DSH',
@@ -2032,10 +2056,12 @@ window.__ModuleLoader__.load({
       const [formMcpToken, setFormMcpToken] = React.useState('');
       const [mcpHasToken, setMcpHasToken] = React.useState(false);
       const [cloudProviders, setCloudProviders] = React.useState([]);
+      const [cloudModels, setCloudModels] = React.useState([]);
+      const [cloudCurrent, setCloudCurrent] = React.useState(null);
       const [cloudNotice, setCloudNotice] = React.useState(null);
       const [cloudBusy, setCloudBusy] = React.useState(false);
       const [cloudDraft, setCloudDraft] = React.useState({
-        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '', rpm: '', tpm: '',
+        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
       });
       const [mcpTokenFile, setMcpTokenFile] = React.useState('');
       const [ragIndex, setRagIndex] = React.useState({
@@ -2462,23 +2488,71 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const loadCloudProviders = React.useCallback(async () => {
-        setCloudBusy(true);
+      const loadCloudProviders = React.useCallback(async (silent = false) => {
+        if (!silent) setCloudBusy(true);
         try {
           const payload = await callApi('/cloud-providers');
           setCloudProviders(Array.isArray(payload?.providers) ? payload.providers : []);
+          if (!silent) setCloudModels(Array.isArray(payload?.dsh_models) ? payload.dsh_models : []);
+          setCloudCurrent(payload?.current ?? null);
           if (payload?.available === false) {
             setCloudNotice({ kind: 'err', text: String(payload.error ?? t.apiNoEditor) });
           }
         } catch (error) {
           setCloudNotice({ kind: 'err', text: `${t.apiLoadFailed}: ${String(error?.message ?? error)}` });
         } finally {
-          setCloudBusy(false);
+          if (!silent) setCloudBusy(false);
         }
       }, []);
       React.useEffect(() => {
-        if (settingsSection === 'api') void loadCloudProviders();
+        if (settingsSection !== 'api') return undefined;
+        void loadCloudProviders();
+        const timer = setInterval(() => { void loadCloudProviders(true); }, 5000);
+        return () => clearInterval(timer);
       }, [settingsSection, loadCloudProviders]);
+
+      const selectCloudModel = async (provider, model) => {
+        setCloudBusy(true);
+        setCloudNotice(null);
+        try {
+          const result = await callApi('/cloud-providers', {
+            method: 'POST',
+            body: { action: 'select', provider, model },
+          });
+          setCloudCurrent(result?.current ?? { provider, model });
+          setCloudNotice({ kind: 'ok', text: `${t.apiCurrent}：${provider}/${model}` });
+          await loadCloudProviders(true);
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: `${t.apiSelectFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setCloudBusy(false);
+        }
+      };
+      const saveCloudLimit = async (row, patch) => {
+        setCloudBusy(true);
+        setCloudNotice(null);
+        try {
+          await callApi('/cloud-providers', {
+            method: 'POST',
+            body: {
+              action: 'limits',
+              provider: row.provider,
+              model: row.model,
+              enabled: patch.enabled ?? row.enabled,
+              rpm: patch.rpm ?? row.rpm,
+              tpm: patch.tpm ?? row.tpm,
+            },
+          });
+          setCloudModels((rows) => rows.map((item) => (
+            item.provider === row.provider && item.model === row.model ? { ...item, ...patch } : item
+          )));
+          setCloudNotice({ kind: 'ok', text: t.apiLimitSaved });
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setCloudBusy(false);
+        }
+      };
 
       const saveCloudProvider = async () => {
         setCloudBusy(true);
@@ -2495,12 +2569,10 @@ window.__ModuleLoader__.load({
               api: cloudDraft.api,
               models,
               api_key: cloudDraft.api_key,
-              rpm: cloudDraft.rpm,
-              tpm: cloudDraft.tpm,
             },
           });
           setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
-          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '', rpm: '', tpm: '' });
+          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
           await loadCloudProviders();
         } catch (error) {
           setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
@@ -5957,7 +6029,6 @@ window.__ModuleLoader__.load({
                 ),
                 h('div', { style: styles.hint }, `${row.api} · ${row.base_url}`),
                 h('div', { style: styles.hint }, `模型：${(row.models ?? []).join(', ') || '—'}`),
-                h('div', { style: styles.hint }, `RPM：${row.rpm || '不限'} · TPM：${row.tpm || '不限'}`),
                 h('button', {
                   type: 'button',
                   className: 'aim-btn',
@@ -5965,6 +6036,71 @@ window.__ModuleLoader__.load({
                   disabled: cloudBusy,
                   onClick: () => removeCloudProvider(row.provider),
                 }, t.apiDelete)))),
+            h('div', { style: { margin: '12px 0', paddingTop: '10px', borderTop: `1px solid ${colors.border}` } },
+              h('h4', { style: { margin: '0 0 6px', fontSize: '13px' } }, t.apiCurrent),
+              h('select', {
+                style: styles.input,
+                value: cloudCurrent ? JSON.stringify([cloudCurrent.provider, cloudCurrent.model]) : '',
+                disabled: cloudBusy || cloudModels.length === 0,
+                onChange: (event) => {
+                  try {
+                    const [provider, model] = JSON.parse(event.target.value);
+                    if (provider && model) void selectCloudModel(provider, model);
+                  } catch { /* the empty option */ }
+                },
+              },
+              h('option', { value: '' }, t.apiCurrentHint),
+              cloudModels.map((row) => h('option', {
+                key: `${row.provider}\u0000${row.model}`,
+                value: JSON.stringify([row.provider, row.model]),
+              }, `${row.provider} / ${row.model}${row.enabled ? ` · ${t.apiLimitOn}` : ''}`))),
+              h('p', { style: styles.hint }, t.apiCurrentHint)),
+            h('div', { style: { margin: '12px 0', paddingTop: '10px', borderTop: `1px solid ${colors.border}` } },
+              h('h4', { style: { margin: '0 0 6px', fontSize: '13px' } }, t.apiModelLimits),
+              h('p', { style: styles.hint }, t.apiModelLimitsHint),
+              (() => {
+                const rows = cloudModels.filter((row) => cloudProviders.some((provider) => provider.provider === row.provider));
+                if (rows.length === 0) return h('p', { style: styles.hint }, t.apiNoModels);
+                return h('div', { style: { display: 'grid', gap: '8px' } },
+                  ...rows.map((row) => h('div', {
+                    key: `${row.provider}\u0000${row.model}`,
+                    style: { border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '8px 10px' },
+                  },
+                  h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                    h('strong', null, `${row.provider} / ${row.model}`),
+                    h('span', { style: styles.hint }, row.enabled ? t.apiLimitOn : t.apiLimitOff)),
+                  h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
+                    h('label', { style: { ...styles.label, flex: '1 1 130px' } }, t.apiRpm,
+                      h('input', {
+                        style: styles.input, type: 'number', min: 0, value: row.rpm,
+                        onChange: (event) => {
+                          const rpm = Number(event.target.value) || 0;
+                          setCloudModels((items) => items.map((item) => (
+                            item.provider === row.provider && item.model === row.model ? { ...item, rpm } : item
+                          )));
+                        },
+                      })),
+                    h('label', { style: { ...styles.label, flex: '1 1 160px' } }, t.apiTpm,
+                      h('input', {
+                        style: styles.input, type: 'text', inputMode: 'numeric', placeholder: '2000000 / 2M', value: row.tpm,
+                        onChange: (event) => {
+                          const tpm = event.target.value;
+                          setCloudModels((items) => items.map((item) => (
+                            item.provider === row.provider && item.model === row.model ? { ...item, tpm } : item
+                          )));
+                        },
+                      }))),
+                  h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
+                    h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button, disabled: cloudBusy,
+                      onClick: () => saveCloudLimit(row, { rpm: row.rpm, tpm: row.tpm, enabled: row.enabled }),
+                    }, t.apiSaveLimit),
+                    h('button', {
+                      type: 'button', className: 'aim-btn',
+                      style: { ...styles.button, ...(row.enabled ? {} : styles.primary) }, disabled: cloudBusy,
+                      onClick: () => saveCloudLimit(row, { rpm: row.rpm, tpm: row.tpm, enabled: !row.enabled }),
+                    }, row.enabled ? t.apiDisable : t.apiEnable)))));
+              })()),
             h('div', { style: styles.grid2 },
               h('label', { style: styles.label }, t.apiProvider,
                 h('input', {
@@ -6009,25 +6145,8 @@ window.__ModuleLoader__.load({
                   value: cloudDraft.api_key,
                   onChange: (event) => setCloudDraft({ ...cloudDraft, api_key: event.target.value }),
                 })),
-              h('label', { style: styles.label }, t.apiRpm,
-                h('input', {
-                  style: styles.input,
-                  type: 'number',
-                  min: 0,
-                  value: cloudDraft.rpm,
-                  onChange: (event) => setCloudDraft({ ...cloudDraft, rpm: event.target.value }),
-                })),
-              h('label', { style: styles.label }, t.apiTpm,
-                h('input', {
-                  style: styles.input,
-                  type: 'text',
-                  inputMode: 'numeric',
-                  placeholder: '2000000 / 2M',
-                  value: cloudDraft.tpm,
-                  onChange: (event) => setCloudDraft({ ...cloudDraft, tpm: event.target.value }),
-                })),
             ),
-            h('p', { style: styles.hint }, `${t.apiProviderHint} ${t.apiBaseHint} ${t.apiModelsHint} ${t.apiLimitHint}`),
+            h('p', { style: styles.hint }, `${t.apiProviderHint} ${t.apiBaseHint} ${t.apiModelsHint}`),
             h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' } },
               h('button', {
                 type: 'button', className: 'aim-btn', style: styles.primary,

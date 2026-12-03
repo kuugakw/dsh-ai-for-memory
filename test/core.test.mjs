@@ -51,8 +51,8 @@ import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
-import { listCloudProviders, probeCloudApi, removeCloudProvider, saveCloudProvider } from '../lib/cloud-api.js';
-import { createCloudLimiter, readCloudLimits, saveCloudLimit } from '../lib/cloud-rate-limit.js';
+import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
+import { createCloudLimiter, readCloudLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -4574,8 +4574,6 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
     api: 'openai-completions',
     models: ['chat-a', 'chat-b'],
     api_key: 'sk-secret',
-    rpm: 50,
-    tpm: 2000000,
   });
   assert.equal(saved.provider, 'acme-gateway');
   assert.equal(keys.get(saved.credential_ref), 'sk-secret');
@@ -4585,9 +4583,6 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   assert.equal(listed.available, true);
   assert.equal(listed.providers[0].has_key, true);
   assert.equal(listed.providers[0].models.length, 2);
-  assert.equal(listed.providers[0].rpm, 50);
-  assert.equal(listed.providers[0].tpm, 2000000);
-  assert.equal(readCloudLimits(services.registryDir).providers['acme-gateway'].rpm, 50);
 
   // A second save without a key must keep the existing credential.
   await saveCloudProvider(services, {
@@ -4615,19 +4610,55 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   assert.equal(probe.ok, true);
   assert.deepEqual(probe.models, ['chat-a', 'chat-b']);
 
-  // A fake clock proves the shared RPM window without sleeping for a minute.
+  // A fake clock proves the exact-model RPM window without sleeping a minute.
   let clock = 0;
   const limiter = createCloudLimiter(services.registryDir, {
     now: () => clock,
     sleep: async (ms) => { clock += ms; },
   });
-  await saveCloudLimit(services.registryDir, 'acme-gateway', { rpm: 2, tpm: '2M' });
-  assert.equal(readCloudLimits(services.registryDir).providers['acme-gateway'].tpm, 2_000_000);
-  await limiter.acquire('acme-gateway', 1);
-  await limiter.acquire('acme-gateway', 1);
-  await limiter.acquire('acme-gateway', 1);
+  saveModelLimit(services.registryDir, 'acme-gateway', 'chat-a', { enabled: true, rpm: 2, tpm: '2M' });
+  assert.equal(readCloudLimits(services.registryDir).models[0].tpm, 2_000_000);
+  assert.equal(readCloudLimits(services.registryDir).models[0].enabled, true);
+  await limiter.acquire('acme-gateway', 'chat-a', 1);
+  await limiter.acquire('acme-gateway', 'chat-a', 1);
+  await limiter.acquire('acme-gateway', 'chat-a', 1);
   assert.ok(clock >= 60_000, `third request should wait for the minute window, clock=${clock}`);
+  // A different model is untouched even though the provider has a limit.
+  await limiter.acquire('acme-gateway', 'chat-b', 1);
+  assert.ok(clock >= 60_000);
   fs.rmSync(services.registryDir, { recursive: true, force: true });
+});
+
+test('DSH model list defaults every per-model limit to off and syncs selection', async () => {
+  const registryDir = tempRoot();
+  try {
+    const selected = { provider: 'acme', model: 'chat-a' };
+    const services = {
+      registryDir,
+      llm: {
+        listProviders: () => [{ id: 'acme' }],
+        listModels: async () => [{ id: 'chat-a', name: 'Chat A' }, { id: 'chat-b', name: 'Chat B' }],
+      },
+      agentDefaultModel: {
+        currentSelection: () => selected,
+        saveSelection: async (next) => { Object.assign(selected, next); },
+      },
+    };
+    const before = await listDshModels(services);
+    assert.equal(before.current.model, 'chat-a');
+    assert.deepEqual(before.models.map((row) => row.enabled), [false, false]);
+    saveModelLimit(registryDir, 'acme', 'chat-b', { enabled: true, rpm: 50, tpm: '2M' });
+    const after = await listDshModels(services);
+    const chatB = after.models.find((row) => row.model === 'chat-b');
+    assert.equal(chatB.enabled, true);
+    assert.equal(chatB.rpm, 50);
+    assert.equal(chatB.tpm, 2_000_000);
+    assert.equal(after.models.find((row) => row.model === 'chat-a').enabled, false);
+    await selectDshModel(services, { provider: 'acme', model: 'chat-b' });
+    assert.equal(selected.model, 'chat-b');
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
 });
 
 test('extra model root and global llama-server path fill discovery gaps', () => {

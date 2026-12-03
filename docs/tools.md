@@ -167,13 +167,14 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `list` | — | 列出当前 DSH 云端 provider、模型数量、Key 是否已保存 |
-| `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key`、`rpm`、`tpm` | 新建或更新 provider；`models` 至少一个 |
-| `remove` | `provider` | 从 DSH 配置删除 provider，并删除对应 Key 与限额 |
+| `models` | — | 列出 DSH 本体模型、当前选择和逐模型限额 |
+| `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
+| `remove` | `provider` | 从 DSH 配置删除 provider，并删除其所有模型限额与 Key |
+| `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`tpm` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
+| `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步 |
 | `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点 |
 
-`rpm` / `tpm` 是 provider 路由级的共享限额：该路由的所有 API Key 合并计算，按 60 秒滑动窗口等待；`0` 表示不限。它们由插件在 `llm/stream` 入口等待，不会把限额写进 DSH 的 provider schema。一个路由服务多个模型时整条路由共用额度；需要 50/200 两档时，建议给两类模型分别建路由。
-
-`save` / `remove` 需要 `capabilityApi`；`list` / `test` 不需要。插件面板的「设置 → API（云端模型）」提供同一个入口，不和本地模型目录混在一起。
+`limits` 默认关闭；只有 `enabled=true` 的精确 `provider/model` 才会在 `llm/stream` 入口等待。`rpm`/`tpm` 按该模型共享，`0` 表示不限；未配置的模型完全不受影响。50 RPM 的生成模型和 200 RPM 的决策模型分别给两个模型行开启即可。
 
 ### `aim_repair`：会话日志体检与修复
 
