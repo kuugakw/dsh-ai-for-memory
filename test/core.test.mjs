@@ -2276,6 +2276,16 @@ test('polarity check flags opposite claims only for polar queries', () => {
   ], '今天天气好吗').length, 0);
 });
 
+test('polarity check flags one-shared-token binding claims', () => {
+  const rows = [
+    { doc_id: 'bind_no', text: '不能绑定 0.0.0.0' },
+    { doc_id: 'bind_yes', text: '可以绑定 0.0.0.0' },
+  ];
+  const conflicts = detectPolarityConflicts(rows, '能不能绑定 0.0.0.0');
+  assert.equal(conflicts.length, 1);
+  assert.ok(conflicts[0].shared.includes('绑定'));
+});
+
 test('query understanding keeps the original and adds a few inspectable variants', () => {
   const variants = queryVariants('MCP 令牌');
   assert.equal(variants[0], 'MCP 令牌');
