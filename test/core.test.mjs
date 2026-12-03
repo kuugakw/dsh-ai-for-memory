@@ -4704,6 +4704,27 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   fs.rmSync(services.registryDir, { recursive: true, force: true });
 });
 
+test('a single request larger than the token cap skips the limit instead of sleeping forever', async () => {
+  let clock = 0;
+  let sleeps = 0;
+  const limiter = createCloudLimiter('', {
+    now: () => clock,
+    sleep: async (ms) => { sleeps += 1; clock += ms; },
+  });
+  const row = {
+    provider: 'acme', model: 'chat-a', enabled: true,
+    rpm: 0, rpd: 0, tpm: 100, tpd: 0, itpm: 0, otpm: 0, concurrency: 0, qps: 0,
+  };
+  const reservation = await limiter.reserve(row, 120, 10);
+  assert.equal(reservation, null);
+  assert.equal(sleeps, 0, 'an impossible request must not enter the wait loop');
+
+  // A request that fits still gets a reservation and accounting.
+  const fits = await limiter.reserve(row, 40, 10);
+  assert.notEqual(fits, null);
+  fits?.settle(40, 10);
+});
+
 test('legacy v2 cloud limits are disabled on upgrade', () => {
   const registryDir = tempRoot();
   try {
