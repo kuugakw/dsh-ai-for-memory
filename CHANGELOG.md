@@ -584,6 +584,29 @@
 - **tag 触发的 GitHub Actions 发布**：新增 `.github/workflows/publish.yml`，推送 `v*` tag 后跑测试，并通过 npm Trusted Publisher OIDC 执行 `npm publish --provenance --access public`；发布使用 `id-token: write`，不需要 `NODE_AUTH_TOKEN`，`publishConfig.provenance` 也已开启。
 - **包元数据补齐**：`engines.dsh` 与 `dsh.compatibility.dsh` 声明兼容 `>=0.2.0-rc.1 <0.3.0`；keywords 增加 `context`、`compaction`、`repair`。
 
+### 0.5 系列功能摘要（从 README 迁移）
+
+- **知识冲突日志**：被冲突闸门拦下的写入记入 `knowledge/conflicts.jsonl`（只做审计，不是队列，不参与检索）；`aim_memory status` 报未确认数，面板知识库页显示最近冲突，确认覆盖后自动标记为已确认。
+- **自动活动记录保留**：`autoDecisionRetentionDays`（默认 90 天），只清理 `decision_auto_*` 每轮自动记录，`aim_decide` 审查记录仍默认永不自动删除。
+- **稳定性**：用户数据写入 fsync；RAG 索引缓存按 manifest 内容识别代际，避免跨实例读到旧索引。
+- **本地引擎运行方式**：设置页可选常闭 / 常开 / 每轮开关；自动拉起前先探测已配置的 Embedding/Rerank 端点，能连上就跳过，不重复起进程；`turn` 在轮末不立即杀进程，空闲约 2 分钟后才释放，短轮次不会把加载中的模型记成启动失败。
+- **决策层拆分**：每轮工具活动自动记成「常规」，`aim_decide` 的审查保留在「风险」，面板与 `aim_memory status` 分开计数。
+- **自动活动风险分级**：命令行按命令位置识别删除/移动/终止操作，`git log --format`、`grep "rm"` 等只读参数不会被误标成 high；会展开 `sudo`/`env`/`nice`/`timeout`/`busybox`、shell `-c`、`xargs`、`find -exec` 和 `$()`/反引号命令替换。它**不解析 shell alias/function 或未知包装器**，这类命令可能漏报；活动风险是审计提示，不是安全门禁。
+- **诊断/用量页**：运行环境、知识命中与权重、对话磁盘占用、批量开放/关闭和面板操作审计集中在一页。
+- 知识页支持**分类/来源/确认状态筛选**、**时间/置信度/命中次数/权重排序**、**批量确认**与**撤销确认**。
+- 知识、上下文和快照条目可直接**打开 JSON / 下载全文**；context 可**导出 Markdown**，快照可**恢复/并排对比**；知识页还有**一键完整快照（JSON）**，把当前范围六层记忆导出为不依赖插件版本的可读备份。
+- **会话日志体检与修复**：总览默认只做快速头部扫描，深度体检需显式点击（异步 zstd、mtime+size 缓存）；诊断页可扫描/修复/重排 DSH 的 `session.v4.jsonl.zstd`，并显示校验器来源和降级原因。
+- 总览补齐六层卡片，并显示 tokenMeter 的**实时上下文占用**（阈值单独保留）。
+- **MCP 出口**：本机 MCP 客户端可列出记忆根并调用现有 `aim_*` 工具。
+- 上下文占用达到阈值时的**全量硬重置**与任务续接。
+- 本地 **llama.cpp 推理引擎**：自动发现 GGUF、由用户在面板显式启动/停止 `llama-server`，支持 Qwen3 / BGE-M3 与 BGE Reranker v2 m3；启动失败时面板显示 stderr 尾部、实际命令和针对性修复提示；启动前会把 PID/端口/所属 profile 写入用户模型目录的 `.engine.lock/<模型>.json`（一个模型一个文件，并发启动不会覆盖彼此的锁记录），插件重启后只接管本 profile 的锁，其他 profile 共用 models 目录时不会互相认领；停止前会核对命令行里的模型路径/端口，PID 被系统回收时只清理过期锁、不杀无关进程；面板「llama.cpp → 高级设置（model.json）」可直接改类型、权重路径、ctx-size、端口、pooling、超时、binary 和 `extraArgs`，不用手写配置文件；锁文件丢失时只扫描**当前 DSH 进程直接 spawn** 的 `llama-server` 重新接管，用户手起或别的 profile 启动的进程不会为贪图恢复而认领；停止会确认 PID 退出，探测失败也不会再删锁留下孤儿进程；**插件关闭/重载不会停掉模型**，只有 DSH 正常退出时才停自己启动的子进程；模型存在但没开启时，打开面板会弹一次提醒。
+- 设置保存后**自动重载并刷新**，不需要手动重载。
+- 工作区分桶在 Windows / POSIX 上的跨平台解码修复。
+- 外部模型地址默认留空、探活超时 5 秒，未配置时不再连接本地 8080。
+- 网络同步支持 `git@host:path` 式 remote，常见端口并发探测。
+- `.gitignore` 缺失或记忆目录未忽略时，状态和面板明确警告。
+- 面板导航焦点框、布局和若干稳定性修复。
+
 ## 0.5.1（2026-11-23）
 
 ### 本地引擎

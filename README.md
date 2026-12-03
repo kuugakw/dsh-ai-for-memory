@@ -215,63 +215,12 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 当前版本 **0.6.3**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
-近期更新：
+近期更新（0.6.x）：
 
 - **0.6.3**：分层边界与备份补丁——`stage()` 同步物化分类归档，`archive()` 退化为幂等回填/重分类；决策记录新增显式 `origin=review|auto`，默认视图只看复盘；新增 `aim_memory action=restorepoints` 统一快照/上下文时间线；面板知识页新增「一键完整快照（JSON）」，导出当前范围六层原始 JSON；同时补齐危险面板路由测试、活动风险的包装命令识别和完整 JSON 导出；
 - **0.6.2**：检索稳定性补丁——`polarity.js` 不再把 tagged 行当字符串；本地默认 `mode=bm25`；查询变体只补位、不把同义词提权；store 内部索引用 trusted revision，公开 `search()` 仍哈希正文；每轮冻结 `auto` 解析结果；MCP 新增 `mcpTools` 白名单（面板可勾选）并按 root 缓存工具；修正 README 的 Qwen3/BGE pooling 参数；
 - **0.6.1**：检索评估与轻量默认补丁——默认检索保持 `auto`（没有模型时自动落到本地，不下载模型/不建索引）；新增真实 dense 中文基准（C-MTEB DuRetrieval 100k 段落 / 2,000 查询，dense R@1 27.2%、R@10 89.1%，BM25 17.3% / 61.7%）；长文 RAG chunk 增加分类/标签/来源上下文头；查询理解只加确定性变体；yes/no 查询增加极性冲突提示；本地 Embedding 批次 16→4，避免长中文块在 2k context 服务上 HTTP 400；
 - **0.6.0**：检索策略版——RAG 改为全局“检索方式”，默认覆盖知识库检索和上下文清理，也可按功能单独选择；上下文清理支持 Embedding 话题相似度（不建索引、不需要 Rerank），失败回退本地；RAG 新增全量重建和 `aim_memory action=index full=true`，模型/服务原地升级后可忽略旧向量重新嵌入；归档/提炼/清理明确拆为“处理方式”，不再混进检索排序；发布 tag 从本版起签名并在 publish workflow 中强制校验；
-- **0.5.28**：安全加固版——配置不会回显 API Key/MCP token；incidents 不能绕过确认；脱敏修复带引号 env、深层截断和 ReDoS；SQL 派生表 DoS；追加/迁移/导出拒绝链接写穿；RAG 不再返回已删除/旧正文；引擎 binary 限制为 llama-server 且模型包不能自带可执行文件；知识并发写锁、归档锁、MCP token 原子写；
-- **0.5.27**：类型严格版——全仓 803 个隐式 any + 85 个 strictNullChecks 错误清零，`tsconfig` 开启完整 `strict`，零预算守卫只降不升；修复 tarball 发布缺少 `gitHead` 时的 provenance 校验，market 会自动补建缺失的 GitHub Release；行为不变；
-- **0.5.26**：边界与可验证性版——Windows junction/硬链接路径防线、引擎 argv 白名单、`GET /api/state` 只读、发布 tarball 的 GitHub artifact attestation + npm provenance 自动校验、面板 API 覆盖 67.36%、`api.js` 隐式 any 清零、10k/30k 规模曲线与 [剩余风险](docs/residual-risks.md)；
-- **0.5.25**：检索与配置结构版——新增 [记忆召回基准](docs/recall-benchmark.md)（41 条记忆 / 20 条查询，exact、paraphrase、trap、provenance 四类，对比 BM25/vector/hybrid；hybrid R@5 95%、MRR 0.771，未确认说法 top-3 0%）；配置保存入口收敛为 `validateConfig()` 一处判断，非法值统一 400 且不落盘，删除约 400 行重复校验；
-- **0.5.24**：安全与可解释版——引擎 `extraArgs` 拒绝覆盖 loopback/端口/权重/静态目录/API key；新增 8 类对抗评测与 [对抗评测文档](docs/adversarial.md)；知识卡片与总览页显示来源判定、证据、变更审计、使用情况；新增 [3000 篇规模压测](docs/benchmarks.md) 与 `scripts/bench-scale.mjs`；`npm run check` 校验 `cordis.patch.yml` 的键与 `DEFAULTS` 一致；
-- **0.5.23**：面板默认根修复——测试泄漏的 `agm-test-*` 根不再抢占默认位，`/api/state` 自动清理，测试隔离 `DSH_HOME`；catch 变量迁移并启用 `useUnknownInCatchVariables`（84 个类型错误清零）；
-- **0.5.22**：P3 落地——`lib/api.js` 行覆盖 31%→51%，按文件地板 48/40/45；MCP 令牌面板一键轮换（旧令牌立即失效）；market 索引由 workflow 自动提交；面板 state/diagnostics/session-logs/config 路由测试；`tsconfig` 启用五个零错误严格子项；
-- **0.5.21**：路线图收口（无功能变化）——P0/P1/P2 标记为已完成并注明对应发布版本；新增 P3 排期（api.js 覆盖率、strict 收紧、MCP token 轮换、market 索引自动提交、剩余路径统一），记录 SQLite authorizer 评估结论；
-- **0.5.20**：SQL 只读通道按 FROM 关系计数，不再误杀 `json_each(knowledge_docs.tags)` / 限定列引用；脱敏补 `*_key` 名称（保留 `primary_key`、`api_key_policy` 等结构名）；最低运行时提高到 Node 22.15+，CI 改为 Node 22/24；
-- **0.5.19**：安全与工程审计修复——SQL 只读通道拒绝 `sqlite_master`/`pragma_table_info` 等未授权关系；脱敏覆盖 `tags`/`url`/`evidence`、上下文摘要、快照与审计，并补 Cookie、Azure 密钥、空用户名 DSN、截断私钥等；MCP 恢复非浏览器客户端可用；导出权限 0700/0600；发布门禁校验 tag 版本，市场索引在 publish 成功后重建；覆盖率增加按文件地板；
-- **0.5.18**：安全收口——脱敏覆盖 `Authorization: Bearer` 与 `x-secret-key` 复合键名；SQL 只读通道允许 `JOIN json_each()/json_tree()`，真实表联接仍拒绝；导出拒绝经 `exports/` 符号链接写外部；会话日志解压上限 1 GiB→256 MiB 并改为硬上限；
-- **0.5.17**：配置 schema 严格模式（未知键拒绝并列出允许键）；类型检查改为全量 `checkJs`（index + lib 全部模块）；
-- **0.5.16**：工具参数 schema 校验生效（DSH 注册前校验并返回说明；MCP `tools/call` 返回 `-32602`），新增 `lib/schema.js` 与 `test/schema.test.mjs`；
-- **0.5.15**：工程规范化——`index.js` 拆成入口 + `lib/tools.js` / `lib/context-management.js` / `lib/config.js`；新增 ESLint、逐文件类型检查、面板冒烟测试、覆盖率门禁与更严格的元数据检查；CI 用 lockfile 跑完整门禁；
-- **0.5.14**：破坏性操作改能力令牌（`capabilityExport`/`capabilityForget`/`capabilityRepair`/`capabilityMcp` 默认关闭，拒绝与放行都写审计，面板可开关）；新增只读启动自检（0700/0600 权限、迁移备份、schema 版本、MCP 能力与 token），面板「诊断」页显示「安全体检」；
-- **0.5.13**：记忆回灌统一加数据边界（`aim_search`、SQL 结果、`aim_context restore` 注入；伪造结束标记会被替换）；`formatHits`/`formatSnapshotList`/`formatRestoreContext` 返回信任标记，字符串化直接抛错；工具执行加读取台账，出口把「读过库 + 长文本 + 无边界」的结果整段补包；`aim_memory` 的 remember/learn/incident/promote 与 `aim_context list` 回显也统一走 `renderMemoryText`；
-- **0.5.12**：v1→v2 迁移不再重写没有密钥的文件（3000 篇实测写阶段 13.6 s→2.4 s，`init` 约 4.4 s）；JSONL 迁移改 temp→fsync→rename；迁移备份目录补 0700、新增 `backupRetentionDays`（0=永不清理）并在面板显示备份占用；跨机器锁按 `foreign` 单独放宽等待窗口；turn 模式空闲释放不再杀新 turn 刚认领的引擎；`promote`/`stage` 回显带数据边界；单个超预算的库不再被逐出检索缓存；
-- **0.5.11**：库级缓存加 64 MB 字节预算（条数上限之外再按估算字节逐出）；`recordKnowledgeUsage` 与面板 `session.json` 写改异步锁，同步/异步不再互等；`aim_memory` 的 `remember`/`learn`/`incident` 回显带数据边界；SQL 校验拒绝 CTE 逗号自连接（含 `FROM (x, x)` 表组）；脱敏补上带引号的 JSON 键（`{"api_key": "…"}`、`{'password': '…'}`、`db_password` 前缀）；
-- **0.5.10**：v1→v2 迁移把 0.5.7 之前落盘的旧数据全库回填脱敏（备份、幂等、可关）；锁释放前校验 owner，被偷后旧持有者不再删新锁；检索用倒排 postings 生成候选集，不再全库三遍扫；本地引擎空闲停止立即取消加载；`Sec-Fetch-Site: none` 不再放行；端点探测成功长期缓存；插件索引 `engines.dsh` 改用当前 manifest；CI 增加 `npm run check`；
-- **0.5.9**：修复 0.5.8 的 Node 20 CI——`node:sqlite` 不可用时 SQL 用例现在正确跳过；产品代码与 0.5.8 相同；
-- **0.5.8**：记忆回灌带数据边界（`<<<MEMORY-DATA…>>>`，伪造结束标记会被替换）；新增掉电一致性测试（杀写入进程后 JSON 必须完整、JSONL 撕裂尾行跳过且不粘下一条）；崩溃进程遗留的锁按 owner pid / 空锁 1 秒规则立即接管；
-- **0.5.7**：安全收紧——MCP 出口默认关闭（开启才生成 token）、面板 API 拒绝无 Fetch Metadata 的非浏览器请求、`export` 的 `dest` 限制在 `<记忆目录>/exports/`、`aim_repair` 只接受 `sessions/` 内的日志、新文件 0600 / 目录 0700 并一次性修正旧文件、知识/过程记录/决策/上下文落盘前脱敏；SQL 通道拒绝 `load_extension`/`readfile`/`writefile`、拒绝 `JOIN` 与自连接、原始 `SELECT` 强制外层 `LIMIT 50`；`autoDecisionRetentionDays` 默认 90→30 天并加 2000 条上限；
-- **0.5.6**：Windows 上锁目录创建/释放瞬间会短暂返回 `EPERM`/`EACCES`/`ENOENT`，之前会被当成错误抛出；现在统一按竞争重试（`LOCK_CONTENTION`），锁释放也改为尽力而为，不会再因为别的进程正在接管锁而让工具调用失败；测试用例会捕获子进程 stderr 便于定位；
-- **0.5.5**：新增跨进程写入锁（`withFileLockSync` / `withFileLock`，`mkdir` 原子锁 + 陈旧锁接管），读改写共享文件不再后写覆盖先写；新增 `schema.json` 数据版本与迁移框架（老数据自动迁移，迁移前备份要改写的文件，新版本数据拒绝降级写入）；`engines.dsh` 去掉 `<0.3.0` 上限；`aim_repair` 遇到不认识的会话日志版本时标「版本不支持」并拒绝写入；`doctor` 修复后状态归位 `ok` 并标「已修复」；面板深度体检提示与文档补齐消息身份/`identity` 边界说明；
-
-- **0.5.4**：npm 关键词补上 `ai-memory`、`agent-memory`、`llm-memory`、`mcp-server`（配合已有的 `dsh`、`dsh-plugin`、`memory`），提升在 `npm search memory` / `mcp` 里的命中率；功能与 0.5.3 相同；
-- **0.5.3**：新增 `aim_repair action=doctor`（会话日志 / 索引 / 投影缓存三处体检）、对话级「只对指定对话开放」名单、上下文自动整理默认开启；npm 包补上 `test/`（`npm test` 不再 ENOENT）、README 徽章改指 Releases（npm 页面没有 `package.json`，相对链接必然 404）、`0.0.0-stage` 占位版本标记废弃；
-
-- **0.5.2 发布更新**：安装文档改为 npm / `dsh plugin` 优先；新增 tag 触发的 GitHub Actions 发布工作流、npm OIDC provenance、`dsh.compatibility` 和 `engines.dsh`，并补齐 `context`、`compaction`、`repair` 关键词；
-
-- **知识冲突日志**：被冲突闸门拦下的写入记入 `knowledge/conflicts.jsonl`（只做审计，不是队列，不参与检索）；`aim_memory status` 报未确认数，面板知识库页显示最近冲突，确认覆盖后自动标记为已确认；
-- **自动活动记录保留**：新增 `autoDecisionRetentionDays`（默认 90 天），只清理 `decision_auto_*` 每轮自动记录，`aim_decide` 审查记录仍默认永不自动删除；
-- **稳定性**：用户数据写入 fsync；RAG 索引缓存按 manifest 内容识别代际，避免跨实例读到旧索引；
-- **本地引擎运行方式**：设置页可选常闭 / 常开 / 每轮开关；自动拉起前先探测已配置的 Embedding/Rerank 端点，能连上就跳过，不重复起进程；`turn` 在轮末不立即杀进程，空闲约 2 分钟后才释放，短轮次不会把加载中的模型记成启动失败；
-- **决策层拆分**：每轮工具活动自动记成「常规」，`aim_decide` 的审查保留在「风险」，面板与 `aim_memory status` 分开计数；
-- **自动活动风险分级**：命令行按命令位置识别删除/移动/终止操作，`git log --format`、`grep "rm"` 等只读参数不会被误标成 high；会展开 `sudo`/`env`/`nice`/`timeout`/`busybox`、shell `-c`、`xargs`、`find -exec` 和 `$()`/反引号命令替换。它**不解析 shell alias/function 或未知包装器**，这类命令可能漏报；活动风险是审计提示，不是安全门禁。
-- **诊断/用量页**：运行环境、知识命中与权重、对话磁盘占用、批量开放/关闭和面板操作审计集中在一页；
-- 知识页支持**分类/来源/确认状态筛选**、**时间/置信度/命中次数/权重排序**、**批量确认**与**撤销确认**；
-- 知识、上下文和快照条目可直接**打开 JSON / 下载全文**；context 可**导出 Markdown**，快照可**恢复/并排对比**；知识页还有**一键完整快照（JSON）**，把当前范围六层记忆导出为不依赖插件版本的可读备份；
-- **会话日志体检与修复**：总览默认只做快速头部扫描，深度体检需显式点击（异步 zstd、mtime+size 缓存）；诊断页可扫描/修复/重排 DSH 的 `session.v4.jsonl.zstd`，并显示校验器来源和降级原因；
-- 总览补齐六层卡片，并显示 tokenMeter 的**实时上下文占用**（阈值单独保留）；
-- **MCP 出口**：本机 MCP 客户端可列出记忆根并调用现有 `aim_*` 工具；
-- 上下文占用达到阈值时的**全量硬重置**与任务续接；
-- 本地 **llama.cpp 推理引擎**：自动发现 GGUF、由用户在面板显式启动/停止 `llama-server`，支持 Qwen3 / BGE-M3 与 BGE Reranker v2 m3；启动失败时面板显示 stderr 尾部、实际命令和针对性修复提示；启动前会把 PID/端口/所属 profile 写入用户模型目录的 `.engine.lock/<模型>.json`（一个模型一个文件，并发启动不会覆盖彼此的锁记录），插件重启后只接管本 profile 的锁，其他 profile 共用 models 目录时不会互相认领；停止前会核对命令行里的模型路径/端口，PID 被系统回收时只清理过期锁、不杀无关进程；面板「llama.cpp → 高级设置（model.json）」可直接改类型、权重路径、ctx-size、端口、pooling、超时、binary 和 `extraArgs`，不用手写配置文件；锁文件丢失时只扫描**当前 DSH 进程直接 spawn** 的 `llama-server` 重新接管，用户手起或别的 profile 启动的进程不会为贪图恢复而认领；停止会确认 PID 退出，探测失败也不会再删锁留下孤儿进程；**插件关闭/重载不会停掉模型**，只有 DSH 正常退出时才停自己启动的子进程；模型存在但没开启时，打开面板会弹一次提醒；
-- 设置保存后**自动重载并刷新**，不需要手动重载；
-- 工作区分桶在 Windows / POSIX 上的跨平台解码修复；
-- 外部模型地址默认留空、探活超时 5 秒，未配置时不再连接本地 8080；
-- 网络同步支持 `git@host:path` 式 remote，常见端口并发探测；
-- `.gitignore` 缺失或记忆目录未忽略时，状态和面板明确警告；
-- 面板导航焦点框、布局和若干稳定性修复。
-
 完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
