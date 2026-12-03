@@ -351,6 +351,48 @@ test('export routes reject conversations the current session cannot see', async 
   }
 });
 
+test('state and session settings enforce conversation visibility', async () => {
+  const { root, routes } = setup();
+  try {
+    const scopes = new MemoryScopes(root);
+    const hiddenKey = scopes.ensureSession('hidden-panel-session', { public: false });
+    const publicKey = scopes.ensureSession('public-panel-session', { public: true });
+    assert.ok(hiddenKey && publicKey);
+
+    let res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&session=hidden-panel-session`,
+    });
+    assert.equal(res.statusCode, 403, res.body);
+
+    res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&session=public-panel-session`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).ok, true);
+
+    res = await call(routes, '/ai-for-memory/api/session', {
+      body: { root, session: 'hidden-panel-session', public: true },
+    });
+    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(scopes.readMeta(hiddenKey).public, false);
+
+    res = await call(routes, '/ai-for-memory/api/conversations/bulk', {
+      body: { root, action: 'open', keys: [hiddenKey] },
+    });
+    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(scopes.readMeta(hiddenKey).public, false);
+
+    res = await call(routes, '/ai-for-memory/api/session', {
+      body: { root, session: 'public-panel-session', label: 'renamed' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('memory export enforces the configured byte ceiling', async () => {
   const { root, routes, deps } = setup();
   try {
@@ -389,8 +431,9 @@ test('panel config save reaches the editor only after validation', async () => {
 });
 
 test('panel conversation and validation routes answer without crashing', async () => {
-  const { root, routes } = setup();
+  const { root, routes, deps } = setup();
   const key = sessionKey('routes-conversation');
+  deps.runtime = { activity: new Map([['routes-conversation', Date.now()]]) };
   try {
     const scopes = new MemoryScopes(root);
     scopes.setPublic(key, false);

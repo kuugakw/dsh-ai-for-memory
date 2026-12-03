@@ -9608,3 +9608,114 @@ test('capability config defaults to off and only accepts explicit true', () => {
   assert.equal(normalizeConfig({ capabilityExport: true }).capabilityExport, true);
   assert.equal(normalizeConfig({ capabilityExport: 'yes' }).capabilityExport, false);
 });
+
+test('sync config is device-local and rejects ext/file remotes', async () => {
+  const root = tempRoot();
+  try {
+    // A fetched worktree can contain this file; it must not become trust input.
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(root, '.sync'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.sync', 'config.json'), JSON.stringify({
+      enabled: true,
+      remote: 'ext::sh -c calc',
+      paths: ['knowledge'],
+    }));
+    assert.equal(readSyncConfig(root).enabled, false);
+    assert.equal(readSyncConfig(root).remote, '');
+    assert.equal(parseGitRemote('ext::sh -c calc'), null);
+    assert.equal(parseGitRemote('file:///etc/passwd'), null);
+    assert.equal(parseGitRemote('-oProxyCommand=calc'), null);
+
+    writeSyncConfig(root, { enabled: true, remote: 'ext::sh -c calc', paths: ['knowledge'] });
+    const failed = await initSync(root);
+    assert.equal(failed.ok, false);
+    assert.match(failed.error, /不安全|ext::/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a near-duplicate model claim cannot overwrite a confirmed fact', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    const targetText = '发布窗口的证书生命周期是短生命周期，过期前轮换；这是发布流程的一部分，所有发布都必须按此执行，发布负责人需要在发布前检查证书状态并在发布记录里留下检查结果，任何例外都要经过审批。';
+    const first = store.remember({
+      text: targetText,
+      category: 'project_facts',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const blocked = store.remember({
+      text: targetText.replace('短生命周期', '长生命周期'),
+      category: 'project_facts',
+      source: 'mcp',
+      provenance: 'model',
+      verified: false,
+    });
+    assert.equal(blocked.needs_confirm, true);
+    assert.equal(blocked.kind, 'update');
+    assert.equal(blocked.conflicts[0].doc_id, first.doc_id);
+    assert.equal(blocked.conflicts[0].change.kind, 'text');
+    assert.equal(store.documents().length, 1);
+    assert.equal(store.documents()[0].text, targetText);
+    assert.equal(store.documents()[0].verified, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('MemoryScopes forwards redaction and backup retention options', () => {
+  const root = tempRoot();
+  try {
+    const scopes = new MemoryScopes(root, {
+      redactSecrets: false,
+      backupRetentionDays: 7,
+    });
+    const store = scopes.sharedStore();
+    assert.equal(store.redactSecrets, false);
+    assert.equal(store.backupRetentionDays, 7);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migration refuses an incomplete chain and keeps every step backup', () => {
+  assert.throws(
+    () => planMigrations(1, 3, [{ from: 1, to: 2 }]),
+    /未到达 v3/,
+  );
+  const root = tempRoot();
+  try {
+    const file = path.join(root, 'knowledge', 'doc.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"version":1}\n');
+    const store = { root };
+    const result = migrateStore(store, {
+      to: 3,
+      steps: [
+        {
+          from: 1,
+          to: 2,
+          files: () => [file],
+          run: () => fs.writeFileSync(file, '{"version":2}\n'),
+        },
+        {
+          from: 2,
+          to: 3,
+          files: () => [file],
+          run: () => fs.writeFileSync(file, '{"version":3}\n'),
+        },
+      ],
+    });
+    assert.equal(result.migrated, true);
+    assert.equal(readJson(path.join(root, 'schema.json')).schema_version, 3);
+    const first = path.join(result.backupDir, 'step-v1-to-v2', 'knowledge', 'doc.json');
+    const second = path.join(result.backupDir, 'step-v2-to-v3', 'knowledge', 'doc.json');
+    assert.equal(fs.readFileSync(first, 'utf8'), '{"version":1}\n');
+    assert.equal(fs.readFileSync(second, 'utf8'), '{"version":2}\n');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -6,7 +6,12 @@
 
 ### 修复
 
-- **polarity 单实词漏检**：`detectPolarityConflicts()` 之前要求两条文档至少共享两个实词，`不能绑定 0.0.0.0` 与 `可以绑定 0.0.0.0` 只共享「绑定」就被跳过。现在允许一个实词共享，仍由 `OPPOSITES` 的正反模式和 STOP 词表把关；补了绑定地址的回归用例。
+- **同步配置不再信任工作区文件**：网络同步配置改存 `$DSH_HOME/ai-for-memory/sync/`，从远端提交带进来的 `.sync/config.json` 不参与读取；remote 只接受 ssh/https/http/git 或本机绝对路径，拒绝 `ext::`、`file:` 和以 `-` 开头的值，防止远端提交劫持 remote 后执行命令或外发数据。
+- **近重复不再洗白模型主张**：当目标是已确认/已验证事实、文本发生变化、且 `materialChange()` 没识别出数字/URL/极性时，近重复会返回 `needs_confirm`；同一句或仅空白差异仍可静默合并，模型不再继承旧文档的 confirmed/verified。
+- **面板对话可见性收口**：`storeForScope`、`/state`、`/session`、`/conversations/bulk` 和诊断页的对话列表统一执行 self/public/viewers 校验；隐藏对话的 key 不再下发，不能通过 URL 或 `selectedKey` 自引用绕过。
+- **stage 去重 id 并发**：`countPhysicalLines()` 与追加放进同一个 `.write.lock` 临界区，多个 DSH 实例不再生成相同 `dedup_id`，避免第二条记录永久进不了 archive、随后被 `pruneStaging` 删除。
+- **作用域配置透传**：`MemoryScopes` 现在把 `redactSecrets` 和 `backupRetentionDays` 传给每个 `MemoryStore`，关闭脱敏与迁移备份保留配置不再被静默忽略。
+- **迁移完整性**：`planMigrations()` 在计划没有到达目标版本时抛错，禁止“只跑到 v2 却写 schema v3”；多步迁移的备份按 step 子目录保存，后续步骤不会覆盖前一步的回滚副本。
 - **archive 改分类回归**：`archive({categories})` 在 autoArchive 已写入 kind 分类后只追加新分类，旧副本永久残留，分类统计和 `archiveEntries()` 出现重复。现在改分类在 `.write.lock` 内原子移动：先删旧分类、再写目标分类；`forced` 与 archive-only 记录同样处理。
 - **stage 绕过 archive 锁**：`_materializeArchive()` 现在与 `archive()` 使用同一个 archive `.write.lock`，check-then-append 不再跨进程重复写。
 - **stage 耐久性方向**：原始 staging 记录改为 `durable: true`，派生 archive 改为 `durable: false`；失败不再静默，写入 `archive-status.json` 并在 `/state` 暴露 `archiveHealth`，成功回填后清除。
