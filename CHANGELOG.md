@@ -30,6 +30,16 @@
 - **短文档元数据**：短文档嵌入与长文块统一带“分类/标签/来源”上下文头；旧的短文档向量会在下次建索引时重新生成。
 - **SQL 结果预览**：单字段从 240 字放宽到 500 字，减少长结论被截断。
 - **SQL 路由**：裸“最近”不再单独触发 SQL；无知识/分类/标签对象的“几个”问题不回退全库 COUNT；SQL 零行或低置信度计划会降级到检索。
+- **自动摘要预算**：自动整理摘要按 `maxContentChars` 组装，100 轮也不会超过 store 上限；stage/归档失败会恢复轮次计数，不会让 every-N-rounds 永久失效。
+- **MCP 与面板**：MCP HTTP 路由接受 JSON-RPC 批处理数组；`mcpTools` 白名单只在 MCP 调用路径生效，面板 `aim_memory`/`aim_context`/`aim_ask` 不再误报未授权。
+- **探测缓存**：成功探测增加 5 分钟 TTL，外部端点宕机后可回退本地引擎，不需要重启进程。
+- **快照清理**：相似度矩阵只构建一次，批量删除，避免 200 条自动快照时 O(n³) 阻塞 turn/end。
+- **面板决策视图**：`counts.decisions` 与 review 列表一致并单列 auto；补回 `irreversible/recoverable_via`；contexts 按 limit 截断。
+- **根注册自愈**：`roots.json` 中的行被 prune/上限淘汰后，下次使用会重新写入，不需要重启。
+- **MCP 检索模式**：`mcp-<pid>` 合成会话不再冻结检索模式，MCP 搜索会读取最新配置。
+- **restore 边界**：快照恢复输出统一走记忆边界并调用 `noteMemoryRead`。
+- **会话修复鲁棒性**：尾部垃圾/中间坏帧可跳过，报告字节按 UTF-8、帧数不再恒 0，badIndex=0 不再伪装成修复成功，dropped 不为负，目录内按版本号选 v10，compact 失败不再保留 `valid:true`。
+- **面板客户端**：MCP 关闭时保存不再等待 token 轮询；保存后按用户当前根刷新，不再用空根或迟到请求跳回默认根；/state 轮询不再清空未保存的 token/API Key。
 - **空结果提示**：知识无命中但 staging 有未沉淀记录时明确提示先 promote。
 - **面板能力开关**：`/knowledge/forget`、`/session-logs/repair`（`apply=true`）、`/knowledge/export`、`/memory/export` 现在调用 `capabilityDenied()`，与工具层同一授权；预演/扫描仍不受限。
 - **会话修复回滚**：写回复验失败时，`backup:false` 也会用内存中的原始字节回滚（仅在文件仍等于本次写入时），消息按实际结果说明是否还原。

@@ -2110,7 +2110,9 @@ window.__ModuleLoader__.load({
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
-          setFormMcpToken('');
+          // Do not wipe a token/key the user typed but has not saved yet; the
+          // periodic /state refresh must not destroy in-progress input. Clear
+          // them explicitly after a successful save instead.
           if (payload.ragIndex && typeof payload.ragIndex === 'object') setRagIndex(payload.ragIndex);
           if (payload.knowledgeBackend === 'sqlite' || payload.knowledgeBackend === 'json') {
             setFormStorage(payload.knowledgeBackend);
@@ -2153,9 +2155,6 @@ window.__ModuleLoader__.load({
           setHasExternalKey(payload.externalHasApiKey === true);
           setHasEmbedKey(payload.externalEmbedHasApiKey === true);
           setHasRerankKey(payload.externalRerankHasApiKey === true);
-          setFormExternalKey('');
-          setFormEmbedKey('');
-          setFormRerankKey('');
           if (typeof payload.archiveExternal === 'boolean') setFormArchiveExternal(payload.archiveExternal);
           if (typeof payload.knowledgeExternal === 'boolean') setFormKnowledgeExternal(payload.knowledgeExternal);
           if (typeof payload.contextExternal === 'boolean') setFormContextExternal(payload.contextExternal);
@@ -2463,7 +2462,6 @@ window.__ModuleLoader__.load({
         // The config editor reconciles the profile before /config resolves, so
         // the next state read normally shows the new values. Poll briefly anyway:
         // a slow reload must not leave the panel displaying stale settings.
-        const expectedHasToken = true;
         const configMatches = (payload) => Boolean(payload)
           && payload.fixedRoot === body.root
           && payload.directoryName === body.directoryName
@@ -2485,7 +2483,7 @@ window.__ModuleLoader__.load({
           && payload.capabilityForget === body.capabilityForget
           && payload.capabilityRepair === body.capabilityRepair
           && payload.capabilityMcp === body.capabilityMcp
-          && payload.mcpHasToken === expectedHasToken
+          && (body.mcpEnabled !== true || payload.mcpHasToken === true)
           && payload.knowledgeBackend === body.knowledgeBackend
           && payload.similarityThreshold === body.similarityThreshold
           && payload.keepRecentTurns === body.keepRecentTurns
@@ -2521,10 +2519,16 @@ window.__ModuleLoader__.load({
         try {
           await callApi('/config', { method: 'POST', body });
           setNotice({ kind: 'ok', text: t.saved });
+          // Secret inputs are cleared only after a successful save, never by a
+          // background /state load that may race while the user is typing.
+          setFormMcpToken('');
+          setFormExternalKey('');
+          setFormEmbedKey('');
+          setFormRerankKey('');
           const deadline = Date.now() + 8000;
           let refreshed = null;
           do {
-            refreshed = await load('');
+            refreshed = await load(body.root);
             if (configMatches(refreshed)) {
               setNotice({ kind: 'ok', text: t.savedReloaded });
               return;
@@ -2532,7 +2536,6 @@ window.__ModuleLoader__.load({
             await new Promise((resolve) => setTimeout(resolve, 300));
           } while (Date.now() < deadline);
           setNotice({ kind: 'ok', text: t.savedPendingReload });
-          setTimeout(() => load(''), 1500);
         } catch (saveError) {
           setNotice({ kind: 'err', text: `${t.saveFailed}: ${String(saveError?.message ?? saveError)}` });
         } finally {

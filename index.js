@@ -120,7 +120,8 @@ export function apply(ctx, config) {
     const workspace = typeof target.workspace === 'string' && target.workspace !== ''
       ? target.workspace
       : root;
-    if (Array.isArray(resolved.mcpTools) && resolved.mcpTools.length > 0
+    if (target?.enforceMcpTools === true
+      && Array.isArray(resolved.mcpTools) && resolved.mcpTools.length > 0
       && !resolved.mcpTools.includes(toolName)) {
       throw new Error(`MCP 未授权工具：${toolName}`);
     }

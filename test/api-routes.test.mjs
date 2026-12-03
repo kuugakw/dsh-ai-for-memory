@@ -57,11 +57,16 @@ function response() {
   };
 }
 
-function call(routes, route, { method = 'POST', body = {}, query = '' } = {}) {
+function call(routes, route, { method = 'POST', body = {}, query = '', headers = {} } = {}) {
   const req = {
     method,
     url: route + query,
-    headers: { host: HOST, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+    headers: {
+      host: HOST,
+      'sec-fetch-site': 'same-origin',
+      'content-type': 'application/json',
+      ...headers,
+    },
     socket: { remoteAddress: '127.0.0.1', localPort: PORT },
     async *[Symbol.asyncIterator]() {
       if (method !== 'GET') yield Buffer.from(JSON.stringify(body));
@@ -537,4 +542,22 @@ test('panel conversation and validation routes answer without crashing', async (
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('MCP HTTP route accepts a JSON-RPC batch array', async () => {
+  const { routes, deps } = setup();
+  deps.config.mcpEnabled = true;
+  deps.config.capabilityMcp = true;
+  deps.mcpToken = 'batch-token';
+  const res = await call(routes, '/ai-for-memory/mcp', {
+    headers: { authorization: 'Bearer batch-token' },
+    body: [
+      { jsonrpc: '2.0', id: 1, method: 'initialize' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ],
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  const replies = json(res);
+  assert.ok(Array.isArray(replies), res.body);
+  assert.deepEqual(replies.map((row) => row.id), [1, 2]);
 });

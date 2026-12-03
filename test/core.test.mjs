@@ -1017,6 +1017,12 @@ test('registry only resolves roots it recorded', () => {
     const fixedRows = listRootRows(registryDir, path.join(root, 'fixed'));
     assert.equal(fixedRows[0].fixed, true);
     assert.equal(fixedRows.length, 3);
+
+    // A row pruned/capped out of roots.json must be restored by the next use,
+    // not stay invisible until process restart.
+    fs.writeFileSync(path.join(registryDir, 'roots.json'), JSON.stringify({ version: 1, roots: [] }));
+    rememberRoot(alpha, path.join(root, 'workspace-alpha'), registryDir);
+    assert.equal(resolveRegisteredRoot(alpha, registryDir), alpha);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -1093,6 +1099,39 @@ test('turn digest keeps the last completed turns', () => {
   assert.match(digest, /第二轮回答/);
   assert.equal(collectTurnDigest(events, 1).includes('第一轮问题'), false);
   assert.equal(collectTurnDigest([], 2), null);
+});
+
+test('turn digest stays within the configured maxContentChars budget', () => {
+  const events = [];
+  for (let turn = 1; turn <= 100; turn += 1) {
+    events.push({ type: 'turn/start', data: { turn } });
+    events.push({ type: 'user/message', data: { content: [{ type: 'text', text: `用户第 ${turn} 轮：${'背景'.repeat(200)}` }] } });
+    events.push({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text: `助手第 ${turn} 轮：${'结论'.repeat(300)}` }] } } });
+    events.push({ type: 'turn/end', data: { turn } });
+  }
+  const digest = collectTurnDigest(events, 100, 2000);
+  assert.ok(digest.length <= 2000, `digest=${digest.length}`);
+  assert.match(digest, /自动记忆/);
+  assert.match(digest, /第 1-100 轮/);
+});
+
+test('endpoint probe success cache expires so a dead endpoint can fall back', async () => {
+  let calls = 0;
+  const gate = createEndpointGate({
+    timeoutMs: 100,
+    ttlMs: 10000,
+    successTtlMs: 0,
+    fetchImpl: async (url) => {
+      calls += 1;
+      if (calls === 1 && url.endsWith('/props')) {
+        return { ok: true, json: async () => ({ has_embeddings: true }) };
+      }
+      return { ok: false, status: 503 };
+    },
+  });
+  const config = { externalEmbedBaseUrl: 'http://127.0.0.1:55401' };
+  assert.equal(await gate.configuredEndpointReachable('embedding', config), true);
+  assert.equal(await gate.configuredEndpointReachable('embedding', config), false);
 });
 
 test('endpoint probe caches a successful capability result', async () => {
@@ -8046,6 +8085,27 @@ test('session repair: the zstd cap is checked before inflating a frame', async (
   assert.equal(decoded.text.length, payload.length);
 });
 
+test('session repair: trailing garbage and one damaged middle frame are survivable', async (t) => {
+  if (!zstdSupported()) { t.skip('node:zlib zstd is unavailable on this Node'); return; }
+  const clean = encodeZstdLog(['{"type":"session","version":4,"id":"s"}\n', '{"type":"event","seq":0}\n']);
+  const garbage = Buffer.concat([clean, Buffer.from('not-a-frame')]);
+  const scanned = scanZstdFrames(garbage);
+  assert.equal(scanned.frames.length, 2);
+  assert.equal(typeof scanned.tornStart, 'number');
+  const decoded = await decodeZstdLog(garbage);
+  assert.match(decoded.text, /"type":"session"/);
+
+  // Corrupt only the second frame. The first (header) frame must still decode,
+  // and the damage must be reported instead of throwing the whole file away.
+  const frames = scanZstdFrames(clean).frames;
+  assert.equal(frames.length, 2);
+  const damaged = Buffer.from(clean);
+  damaged[frames[1].start + 12] ^= 0xff;
+  const partial = await decodeZstdLog(damaged);
+  assert.equal(typeof partial.damagedStart, 'number');
+  assert.match(partial.text, /"type":"session"/);
+});
+
 test('session repair: the default decode cap is 256 MiB and is read from the frame header', async (t) => {
   if (!zstdSupported()) { t.skip('node:zlib zstd is unavailable on this Node'); return; }
   assert.equal(DEFAULT_MAX_DECODED_BYTES, 256 * 1024 * 1024);
@@ -8112,6 +8172,12 @@ test('session repair: find/resolve a synthetic artifact by id, prefix and path',
     assert.equal(resolveSessionLogTarget(root, 'session-synthetic').file, file);
     assert.equal(resolveSessionLogTarget(root, 'synthetic').file, file);
     assert.equal(resolveSessionLogTarget(root, file).file, file);
+    // A directory may hold several generations; v10 must win over v4, not the
+    // lexicographically larger "session.v4...".
+    const dir = path.dirname(file);
+    const v10 = path.join(dir, 'session.v10.jsonl.zstd');
+    fs.copyFileSync(file, v10);
+    assert.equal(resolveSessionLogTarget(root, dir).file, v10);
     assert.throws(() => resolveSessionLogTarget(root, 'missing'), /没有找到会话/);
 
     // A path argument is model-controlled: anything outside the sessions
