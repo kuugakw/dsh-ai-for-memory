@@ -39,6 +39,14 @@
 - **MCP 检索模式**：`mcp-<pid>` 合成会话不再冻结检索模式，MCP 搜索会读取最新配置。
 - **restore 边界**：快照恢复输出统一走记忆边界并调用 `noteMemoryRead`。
 - **会话修复鲁棒性**：尾部垃圾/中间坏帧可跳过，报告字节按 UTF-8、帧数不再恒 0，badIndex=0 不再伪装成修复成功，dropped 不为负，目录内按版本号选 v10，compact 失败不再保留 `valid:true`。
+- **会话医生**：读取期间被 DSH 追加的日志标记为 `active`，不再误报损坏，也不移动投影缓存；`unreadable` 不再因 `maxSeq=-1` 被当作 stale。
+- **边界与脱敏**：`aim_ask` 的 numbered sources 整体放进记忆边界；`stage()` 的 `source` 字段按 `redactSecrets` 脱敏。
+- **外部操作**：`summarizeTurns` 限制每轮、每句和总输入字符，避免一次粘贴撑爆 Embedding 请求。
+- **模型发现**：`files:[]` 不再当合法 metadata；sidecar 改为原子写；catalog 不再把绝对/越界 `modelPath` 标成 runnable。
+- **UNC 根**：配置与面板都拒绝 `\\\\server\\share` / `//server/share` 记忆根。
+- **workspace bucket**：251 字符截断只切完整字符，不再切一半 `~XXXX` 转义。
+- **gitignore**：非法 `directoryName` 返回明确 warning，不再静默。
+- **MCP**：无 `id` 的 `tools/call` 不再执行，直接按 notification 返回 `null`。
 - **面板客户端**：MCP 关闭时保存不再等待 token 轮询；保存后按用户当前根刷新，不再用空根或迟到请求跳回默认根；/state 轮询不再清空未保存的 token/API Key。
 - **空结果提示**：知识无命中但 staging 有未沉淀记录时明确提示先 promote。
 - **面板能力开关**：`/knowledge/forget`、`/session-logs/repair`（`apply=true`）、`/knowledge/export`、`/memory/export` 现在调用 `capabilityDenied()`，与工具层同一授权；预演/扫描仍不受限。
