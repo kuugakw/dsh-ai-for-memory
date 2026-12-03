@@ -124,7 +124,11 @@ export function apply(ctx, config) {
       && !resolved.mcpTools.includes(toolName)) {
       throw new Error(`MCP 未授权工具：${toolName}`);
     }
-    const tools = mcpToolCache.get(root) ?? createTools({ ...resolved, root }, deps, runtime);
+    // MCP and panel calls go through the same wrapper as registered tools:
+    // schema validation and SQLite scope cleanup must not be bypassed just
+    // because the caller is not the DSH tool dispatcher.
+    const tools = mcpToolCache.get(root)
+      ?? createTools({ ...resolved, root }, deps, runtime).map(toRegistrableTool);
     mcpToolCache.set(root, tools);
     if (mcpToolCache.size > 32) {
       const oldest = mcpToolCache.keys().next().value;
