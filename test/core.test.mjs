@@ -4763,6 +4763,14 @@ test('DSH model list defaults every per-model limit to off and syncs selection',
     assert.equal(result.handoff, true);
     assert.equal(runtime.modelSwitchHandoffs.has('session-live'), true);
     assert.equal(live.model, 'chat-b');
+
+    // Re-selecting the same model is not a switch and must not queue a handoff.
+    runtime.modelSwitchHandoffs.clear();
+    const same = await selectDshModel({ agent, runtime, sessionId: 'session-live' }, {
+      provider: 'acme', model: 'chat-b',
+    });
+    assert.equal(same.handoff, false);
+    assert.equal(runtime.modelSwitchHandoffs.size, 0);
   } finally {
     fs.rmSync(registryDir, { recursive: true, force: true });
   }

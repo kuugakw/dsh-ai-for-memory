@@ -80,6 +80,7 @@ export function apply(ctx, config) {
     pending: new Map(),
     activity: new Map(),
     modelSwitchHandoffs: new Set(),
+    modelSelections: new Map(),
   };
 
   // Startup self-check, only when the memory root is fixed in the config: a
