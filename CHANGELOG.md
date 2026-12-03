@@ -14,6 +14,10 @@
 - **脱敏分号截断与代码误判**：`;` 不再让值无条件当代码；函数调用/属性访问/索引表达式仍保留；裸值规则吃到空白，`password=hunter2;salt=9`、`DB_PASSWORD=abc;Tr0ub4dor&3`、JSON 带括号值不再漏出尾巴。
 - **快照计数与恢复点单位**：快照 `counts.archive` 改用 `archivedCount()` 的 dedup 口径并新增 `uniqueEvidence`；`restorePoints()` 增加 `size_unit`（bytes/chars），缺失时间戳排到时间线末尾。
 
+### 检索
+
+- **本地 hybrid 参数重调**：BM25 `k1=1.2` / `b=0.4`，本地 hybrid 的 BM25/哈希向量权重改为 `1.0/0.6`、本地 RRF `k=30`。41 条记忆主集 R@1 65%→**70%**、MRR 0.771→**0.793**，R@3/R@5 保持 90%/95%；held-out 两波 R@1 保持 75%/66.7%，没有用 held-out 换主集。默认检索仍是 BM25，hybrid 仍是可选模式；跨通道 RAG 的 `RRF_K=60` 不变。
+
 ## 0.6.3（2026-12-02）
 
 分层边界与备份版：staging 与 archive 变成同步的 WAL + 物化视图，决策显式区分 review/auto，新增恢复点时间线；面板知识页加入一键完整 JSON 快照。
