@@ -2519,12 +2519,18 @@ window.__ModuleLoader__.load({
           if (!silent) setCloudBusy(false);
         }
       }, []);
+      const pollCloudSelection = React.useCallback(async () => {
+        try {
+          const payload = await callApi('/model-selection');
+          setCloudCurrent(payload?.current ?? null);
+        } catch { /* the selected model is still usable; retry on the next poll */ }
+      }, []);
       React.useEffect(() => {
         if (settingsSection !== 'api') return undefined;
         void loadCloudProviders();
-        const timer = setInterval(() => { void loadCloudProviders(true); }, 5000);
+        const timer = setInterval(() => { void pollCloudSelection(); }, 2000);
         return () => clearInterval(timer);
-      }, [settingsSection, loadCloudProviders]);
+      }, [settingsSection, loadCloudProviders, pollCloudSelection]);
 
       const selectCloudModel = async (provider, model) => {
         setCloudBusy(true);
@@ -2536,7 +2542,6 @@ window.__ModuleLoader__.load({
           });
           setCloudCurrent(result?.current ?? { provider, model });
           setCloudNotice({ kind: 'ok', text: `${t.apiCurrent}：${provider}/${model}` });
-          await loadCloudProviders(true);
         } catch (error) {
           setCloudNotice({ kind: 'err', text: `${t.apiSelectFailed}: ${String(error?.message ?? error)}` });
         } finally {
