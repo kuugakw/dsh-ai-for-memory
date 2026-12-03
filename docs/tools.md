@@ -172,7 +172,11 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `remove` | `provider` | 从 DSH 配置删除 provider，并删除其所有模型限额与 Key |
 | `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`rpd`、`tpm`、`tpd`、`itpm`、`otpm`、`concurrency`、`qps` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
 | `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步；下一条用户输入前强制执行一次上下文交接 |
-| `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点 |
+| `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点；需要 `capabilityApi`，只探测公网地址 |
+
+**凭据绑定在服务器上。** `api_key` 存进 DSH 凭据库后，只对保存时的 **scheme + host + 端口** 有效：已保存 Key 的 provider 换到另一个 origin 时，`save` 必须重新提供 `api_key`，否则直接拒绝写入（配置和 Key 都不动）。只改路径（`/v1` → `/v2`）仍复用原 Key。这条规则是给模型设的闸：`save` 能被模型调用，如果允许「沿用旧凭据、只换地址」，一段被注入的网页就能把用户的 Key 指向攻击者的服务器。
+
+**`test` 是模型可触达的出网点，因此按出网闸门处理。** 只接受 `http`/`https`；回环（`127.0.0.0/8`、`::1`）、RFC1918（`10/8`、`172.16/12`、`192.168/16`）、链路本地（`169.254/16`，含 `169.254.169.254`）、CGNAT（`100.64/10`）、IPv6 ULA（`fc00::/7`）与多播地址一律拒绝；域名会先解析，任一解析结果不是公网地址也拒绝；不跟随重定向（3xx 直接算失败）。面板里的同名字段由本机用户手动操作，允许探测 `127.0.0.1` 上的 LM Studio / llama.cpp，工具路径不允许。
 
 `limits` 覆盖厂商常见口径：RPM/QPS（秒级与分钟级请求）、RPD（每日请求）、TPM/TPD（输入+输出合计）、ITPM/OTPM（输入/输出分开）、`concurrency`（同时在飞）。全部默认关闭；只有 `enabled=true` 的精确 `provider/model` 才会在 `llm/stream` 入口等待，未配置的模型完全不受影响。`0` 表示该项不限。
 

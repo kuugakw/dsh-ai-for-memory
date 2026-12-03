@@ -54,6 +54,7 @@
 | I3 | 所有「记忆正文出门」都包在 `<<<MEMORY-DATA…>>>` 里，伪造结束标记被替换 | `lib/egress.js` `wrapMemoryData()` | 单一定义 + 不变量测试（出口仍逐调用点，未自动） |
 | I4 | 所有写入走 store 方法：校验 + 脱敏 + 配额 + 锁 + 0600/0700 | `lib/store.js` 的写方法 / `lib/util.js` 的 `writeJson`/`appendJsonLine`/`ensureDir` | 基本成立；导出、迁移各自有旁路 |
 | I5 | 所有文件操作落在允许目录内 | `lib/safe-path.js`（`resolveRelativeWithin`/`realPathInside`） | 导出已收口；`aim_repair` 的 sessions 树仍单列 |
+| I6 | 模型能指定的出网地址必须是公网 | `lib/net-guard.js` `checkPublicTarget()` | 已成立（`aim_api test`）；检索端点不受此限，因为本机 Embedding 服务是受支持配置 |
 
 **已经做对的部分**：I1/I2 是真正的单点，`register()` 天然覆盖未来所有路由；I4 的 `writeJson`/`appendJsonLine` 也只有一个落盘入口（fsync、0600、临时文件重命名都在里面）。问题集中在 I3/I5：**出口和路径还是「每个功能自己记得」**。
 
@@ -90,13 +91,13 @@
 - **启动自检（已实现）**：新增 `lib/security-check.js`，只读检查记忆根/知识/快照/导出目录的 0700、知识文件抽样 0600、`audit.jsonl` 0600、迁移备份的存在与数量、schema 版本、MCP 能力与 token 文件是否匹配。插件启动时若配置了固定 `root` 就检查一次并写日志；面板「诊断」页新增「安全体检」区显示每条结果（不通过标明原因），也可直接 `GET /ai-for-memory/api/security/check`。自检永不阻塞操作。0.5.19 补齐 token 文件的 0600 检查、自定义 `mcpToken` 不要求自动 token 文件、Windows 上不再把不存在的 POSIX mode 报成失败。
 
 ### P3（进行中）
-
 - **P3-1 覆盖率抬升（已完成，0.5.22）**：补上面板 `state` / `diagnostics` / `session-logs` / `config` 的载荷用例后，`lib/api.js` 行覆盖从 31.00% 升到 51.07%（Node 22/26 一致），全局行覆盖 86%+；按文件地板把 `api.js` 从 27% 提到 48%（行）/40%（分支）/45%（函数），只升不降。
 - **P3-2 类型收紧（部分完成，0.5.22 + 未发布）**：启用六个严格子项——`noImplicitThis`、`alwaysStrict`、`strictBindCallApply`、`strictFunctionTypes`、`noImplicitOverride`、`useUnknownInCatchVariables`；catch 变量统一走 `errorMessage()` / `errorCode()`，84 个 `unknown` 错误清零。剩余 `strictNullChecks` 269 个、`noImplicitAny` 1349 个，按 `api.js` → `tools.js` → `store.js` 分批处理，不一次性打开 `strict`。
 - **P3-3 MCP token 轮换（已完成，0.5.22）**：后端 `POST /api/mcp/rotate` 删除并重建自动 token，运行中的 MCP 路由立即改用新值，旧 token 下一次请求即 401；自定义 `mcpToken` 拒绝轮换并提示改配置。面板「MCP 出口」加了「轮换自动令牌」按钮，拒绝/轮换都写审计。
 - **P3-4 market 索引自动提交（已完成，0.5.22）**：`market` 改为 checkout `main`，构建后如果 `market/index.json` 有变化就由 `github-actions[bot]` 提交并推送（提交信息带 `[skip ci]`），不再依赖本地手动提交；需要仓库允许 bot 推送 main，分支保护下会在该步骤失败。
 - **P3-5 路径统一剩余面（已完成，0.5.22）**：核查 `knowledgeDatabasePath()` 由 `store.root` 直接派生、面板 reveal 只接受登记根/固定根，均无用户可控拼接；补了「未登记根 reveal 返回 404」与安全体检路由的用例。SQLite 库文件与 reveal 不新增 `safe-path` 包装，避免把无输入的路径也套一层解析。
 - **P3-6 评估记录：SQLite authorizer 拒读 `sqlite_*` 不可行**——SQLite 内部查询也会读 `sqlite_master.ROWID`，安装后正常 `SELECT count(*)` 都会被拒；保留解析层（关系白名单）作为唯一闸门，不引入第二套半可用的检查。
+- **P3-7 云端 API 的出网与凭据边界（已完成，未发布）**：`aim_api` 是本插件第一个「目标地址由模型决定」的功能，按不变量补两处。其一，凭据绑定保存时的 **origin**（scheme + host + 端口）：已存 Key 的 provider 换到另一个 origin 时 `save` 必须重填 `api_key`，否则拒绝写入，堵住「沿用旧凭据、只换 `base_url`」把用户 Key 送到攻击者服务器的链路（只改路径仍复用 Key）。其二，`test` 走 `lib/net-guard.js` 的公网校验——回环、RFC1918、链路本地（含云元数据 `169.254.169.254`）、CGNAT、IPv6 ULA、多播，以及解析到这些地址的域名，全部拒绝；请求固定 `redirect: 'manual'`，3xx 按失败处理；该 action 与 save/remove 一样要求 `capabilityApi`。检索/Embedding 端点**不套**这层闸门：本机 127.0.0.1 上的 llama.cpp / Ollama 是受支持配置，端点地址属于用户。
 
 
 ## 6. 明确不做（以及为什么）

@@ -2,6 +2,13 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 安全
+
+- **已存的云端 API Key 不能再被改地址带走**：`aim_api action=save` 原先会保留已有 provider 的 `apiKeyEnv`、同时把 `baseURL` 换成参数里的新值；于是一次工具调用就能让 DSH 之后每次请求都把用户真实的 Key 发到攻击者服务器（`Authorization: Bearer <Key>`），而模型正是通过阅读网页内容来触发这类调用的入口。现在凭据绑定保存时的 **origin**（scheme + host + 端口）：已存 Key 的 provider 换到另一个 origin 时必须重新提供 `api_key`，否则直接拒绝且不写入任何配置；只改路径（`/v1` → `/v2`）仍复用原 Key；provider 被移出配置后遗留的引用也不会被同名新 provider 继承。
+- **`aim_api action=test` 不再能扫内网和云元数据**：该 action 接受任意地址并向它发请求，此前没有私网/回环/链路本地拦截，也没有禁止跟随重定向，等于给模型一个内网探测原语。新增 `lib/net-guard.js`：只允许 http/https，拒绝回环、RFC1918、链路本地（含 `169.254.169.254`）、CGNAT、IPv6 ULA 与多播地址，域名先解析、任一结果非公网即拒绝；请求固定 `redirect: 'manual'`，3xx 按失败处理。`test` 同时改为与 save/remove 一样要求 `capabilityApi`；面板里的人工探测仍可测试 `127.0.0.1` 上的本地服务。检索/Embedding 端点不受影响——本机模型是受支持配置。
+
 ## 0.6.5（2026-12-03）
 
 快照排序与限流稳定性补丁：恢复点、面板「最新」和近重复剪枝不再依赖文件系统 `mtime`，限流不会为一次放不下的请求无限等待，token 估算改为中文逐字计数。

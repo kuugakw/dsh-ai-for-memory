@@ -105,7 +105,7 @@
 | `capabilityForget` | `false` | 允许 `aim_memory action=forget` 和面板删除知识；默认关闭 |
 | `capabilityRepair` | `false` | 允许 `aim_repair` 与面板会话日志修复在 `apply=true` 时写回（`scan` 与预演不受限）；默认关闭 |
 | `capabilityMcp` | `false` | 允许真正开启 MCP 出口；`mcpEnabled=true` 但未授权时 MCP 保持关闭并在日志说明 |
-| `capabilityApi` | `false` | 允许 `aim_api` 的 save/remove 与面板「API（云端模型）」写入 DSH 的 `llm-pi-ai` 配置和凭据；`list` / `test` 不受限 |
+| `capabilityApi` | `false` | 允许 `aim_api` 的 save/remove/test 与面板「API（云端模型）」写入 DSH 的 `llm-pi-ai` 配置和凭据；`list` / `models` / `select` 不受限。`test` 会向调用方给出的地址发请求，因此和写入一样需要授权 |
 | `decisionRetentionDays` | 0 | 决策记录保留天数；0=不自动删 |
 | `autoDecisionRetentionDays` | 30 | 每轮自动活动记录（`decision_auto_*`）保留天数；只删这类记录，0=只看数量上限；`aim_decide` 审查记录不受它影响 |
 | `backupRetentionDays` | 0 | 迁移备份（`backups/schema-v*`）保留天数；0=永不自动清理，>0 时保留清理会删掉更旧的备份。备份含迁移前明文，确认迁移成功后建议清理 |
