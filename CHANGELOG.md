@@ -25,6 +25,9 @@
 - **MCP/面板工具调用入口**：MCP 与面板复用 `toRegistrableTool` 包装，参数 schema 校验和 `MemoryScopes.close()` 不再因绕过 DSH 工具分发而失效。
 - **同步旧配置判定**：旧 `.sync/config.json` 改为按“当前仓库是否跟踪”判断；嵌套在父 worktree 的本地配置可迁移，远端提交带来的跟踪文件会忽略并提示重新保存。
 - **会话医生 workspace 写入**：改名后改用独占 `link` 写回，DSH 在窗口内重新写入时保留其文件并告警；临时文件显式 0600。
+- **检索产品口径与 RAG 通道**：未挂载 RAG 时搜索结果明确说明本地 hybrid 只是词面哈希重排；RAG 候选从 20 放宽到 50，rerank 不可用时保留 Embedding 余弦通道（`rag_via=embedding-fallback`）而不是整体回退 BM25；本地跨库分数改用全局最大分归一。
+- **SQL 路由**：裸“最近”不再单独触发 SQL；无知识/分类/标签对象的“几个”问题不回退全库 COUNT；SQL 零行或低置信度计划会降级到检索。
+- **空结果提示**：知识无命中但 staging 有未沉淀记录时明确提示先 promote。
 - **面板能力开关**：`/knowledge/forget`、`/session-logs/repair`（`apply=true`）、`/knowledge/export`、`/memory/export` 现在调用 `capabilityDenied()`，与工具层同一授权；预演/扫描仍不受限。
 - **会话修复回滚**：写回复验失败时，`backup:false` 也会用内存中的原始字节回滚（仅在文件仍等于本次写入时），消息按实际结果说明是否还原。
 - **会话修复截断**：truncate 计划在截断前缀上先应用 identity 修补并校验消息身份，混合「结构断点 + 缺 id」不再出现永远修不好或先报可修复再回滚。

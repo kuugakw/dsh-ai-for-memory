@@ -6316,6 +6316,10 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   assert.equal(translateToSql('最近 3 条知识').kind, 'recent');
   assert.equal(translateToSql('最近有多少条').kind, 'count');
   assert.equal(routeKnowledgeQuery('最近有多少条').route, 'sql');
+  // Bare "最近" and a content "几个" must not hijack the query into SQL.
+  assert.equal(routeKnowledgeQuery('最近端口老冲突').route, 'vector');
+  assert.equal(translateToSql('端口配置有几个注意点'), null);
+  assert.equal(routeKnowledgeQuery('端口配置有几个注意点').route, 'vector');
   // "按标签 X 统计" is a count, not a 20-row tag listing.
   const tagCount = translateToSql('按标签 项目事实 统计');
   assert.equal(tagCount.kind, 'count');
