@@ -33,6 +33,7 @@ import {
   buildRagIndex, cosine, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex,
   rerankCandidates, sameEmbeddingSpace,
 } from '../lib/rag.js';
+import { flushRagRefresh, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import {
   buildKnowledgeExport, exportArtifact, knowledgeExportPayload, normalizeExportFormat, normalizeExportTypeList,
   writeExportArtifacts, writeKnowledgeExport,
@@ -5938,7 +5939,11 @@ test('RAG reports the maxDocs cap and the dedupe reduction separately', async ()
       const inputs = Array.isArray(body.input) ? body.input : [body.input];
       const vectors = { aaaa: [1, 0, 0], bbbb: [0, 1, 0], cccc: [0, 0, 1] };
       return new Response(JSON.stringify({
-        data: inputs.map((text) => ({ embedding: vectors[String(text)] ?? [1, 0, 0] })),
+        data: inputs.map((text) => {
+          const value = String(text);
+          const key = Object.keys(vectors).find((candidate) => value.includes(candidate));
+          return { embedding: key ? vectors[key] : [1, 0, 0] };
+        }),
       }), { status: 200 });
     };
     const built = await buildRagIndex(store, localExternal(), { fetchImpl: fake, maxDocs: 2 });
@@ -6079,6 +6084,56 @@ test('embedding-only RAG fuses semantic candidates without calling rerank', asyn
     assert.equal(result.rag_via, 'embedding');
     assert.match(result.text, /Embedding 语义/);
     assert.match(result.text, /RAG#1/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('local RAG auto-refresh is debounced and never runs for a cloud endpoint', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: 'first local embedding fact', category: 'project_facts' }, { confirm: true });
+    const endpoint = normalizeExternal({
+      baseUrl: 'http://127.0.0.1:54321',
+      model: 'mock-embed',
+    });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map(() => ({ embedding: [1, 0] })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    assert.equal(ragStats(root).built, true);
+    globalThis.fetch = fake;
+
+    store.remember({ text: 'second local embedding fact', category: 'ui_facts' }, { confirm: true });
+    const local = normalizeConfig({
+      root,
+      ragMount: true,
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'http://127.0.0.1:54321',
+      externalEmbedModel: 'mock-embed',
+    });
+    assert.equal(scheduleLocalRagRefresh(local, store, { delayMs: 0 }), true);
+    assert.equal(await flushRagRefresh(root), true);
+    assert.equal(ragStats(root).docs, 2);
+
+    const cloud = normalizeConfig({
+      root,
+      ragMount: true,
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'https://embed.example.com',
+      externalEmbedModel: 'mock-embed',
+    });
+    assert.equal(scheduleLocalRagRefresh(cloud, store, { delayMs: 0 }), false);
   } finally {
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });
