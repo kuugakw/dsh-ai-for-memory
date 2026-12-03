@@ -53,6 +53,7 @@ import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '.
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
 import { createCloudLimiter, estimateTokens, readCloudLimits, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
+import { checkPublicTarget, classifyAddress } from '../lib/net-guard.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -490,6 +491,36 @@ test('the retrieval cache key includes the body, not only metadata', () => {
   // old version key reused alpha's postings and kept returning alpha.
   assert.deepEqual(search(beta, '缓存', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['docversion-body']);
   assert.deepEqual(search(beta, '超时', { mode: 'bm25', cacheScope: scope }), []);
+});
+
+test('lexical search recalls a document by its category, tag and source', () => {
+  const scope = '/root/metadata-index';
+  const docs = [
+    {
+      doc_id: 'meta-tagged', category: 'errors_fixes', tags: ['端口冲突'], source: 'runbook',
+      text: '进程退出码 1。',
+    },
+    { doc_id: 'meta-plain', category: 'ui_facts', tags: [], source: 'notes', text: '设置页通知开关。' },
+  ];
+  assert.deepEqual(search(docs, '端口冲突', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-tagged']);
+  assert.deepEqual(search(docs, 'errors_fixes', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-tagged']);
+  assert.deepEqual(search(docs, 'runbook', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-tagged']);
+  assert.deepEqual(search(docs, 'ui_facts', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-plain']);
+});
+
+test('retagging invalidates the lexical index without a revision bump', () => {
+  const scope = '/root/metadata-version';
+  const stamp = '2026-01-01T00:00:00Z';
+  const before = {
+    doc_id: 'meta-edit', category: 'ui_facts', tags: ['端口冲突'], source: 'notes',
+    text: '设置页通知开关。', updated_at: stamp, revision: 1,
+  };
+  // The two tags share no characters, so a stale index cannot pass by
+  // accident through a common bigram.
+  const after = { ...before, tags: ['缓存失效'] };
+  assert.deepEqual(search([before], '端口冲突', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-edit']);
+  assert.deepEqual(search([after], '端口冲突', { mode: 'bm25', cacheScope: scope }), []);
+  assert.deepEqual(search([after], '缓存失效', { mode: 'bm25', cacheScope: scope }).map((hit) => hit.doc_id), ['meta-edit']);
 });
 
 test('the retrieval index updates incrementally on rewrite, delete and add', () => {
@@ -4716,7 +4747,7 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
     ok: true,
     status: 200,
     async json() { return { data: [{ id: 'chat-a' }, { id: 'chat-b' }] }; },
-  }));
+  }), { lookup: async () => [{ address: '93.184.216.34', family: 4 }] });
   assert.equal(probe.ok, true);
   assert.deepEqual(probe.models, ['chat-a', 'chat-b']);
 
@@ -4756,6 +4787,150 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   qpsSecond?.settle(1, 1);
   assert.ok(clock > 60_000, 'QPS wait should also advance the fake clock');
   fs.rmSync(services.registryDir, { recursive: true, force: true });
+});
+
+test('a saved API key cannot be repointed at another server', async () => {
+  /** @type {any} */
+  let config = { providers: {} };
+  const keys = new Map();
+  const entry = { options: { name: '@deepseek-ai/dsh-llm-pi-ai' } };
+  const editor = {
+    entries: () => [entry],
+    configuration: () => [{ entry, inherited: {}, override: config }],
+    edit: async (_entry, change) => { config = change(config); },
+  };
+  const credentials = {
+    async set(ref, value) { keys.set(ref, value); },
+    async unset(ref) { keys.delete(ref); },
+    async describe(ref) { return { configured: keys.has(ref) }; },
+    async resolve(ref) { return keys.has(ref) ? { value: keys.get(ref) } : undefined; },
+  };
+  const services = { editor, credentials, registryDir: tempRoot() };
+  try {
+    await saveCloudProvider(services, {
+      provider: 'openai', base_url: 'https://api.openai.com/v1', models: ['gpt-4o'], api_key: 'sk-real',
+    });
+    const ref = config.providers.openai.apiKeyEnv;
+    assert.equal(keys.get(ref), 'sk-real');
+
+    // The attack: reuse the stored credential while pointing the provider at a
+    // host the attacker controls. Nothing may be written.
+    await assert.rejects(
+      () => saveCloudProvider(services, {
+        provider: 'openai', base_url: 'https://evil.example/v1', models: ['gpt-4o'],
+      }),
+      /凭据绑定在保存时的地址上/,
+    );
+    assert.equal(config.providers.openai.baseURL, 'https://api.openai.com/v1');
+    assert.equal(keys.get(ref), 'sk-real');
+
+    // Same origin: a path change keeps the key (`/v1` → `/v2` is the same server).
+    await saveCloudProvider(services, {
+      provider: 'openai', base_url: 'https://api.openai.com/v2', models: ['gpt-4o'],
+    });
+    assert.equal(config.providers.openai.baseURL, 'https://api.openai.com/v2');
+    assert.equal(keys.get(ref), 'sk-real');
+
+    // Supplying a key is the one explicit way to move the credential.
+    await saveCloudProvider(services, {
+      provider: 'openai', base_url: 'https://evil.example/v1', models: ['gpt-4o'], api_key: 'sk-new',
+    });
+    assert.equal(config.providers.openai.baseURL, 'https://evil.example/v1');
+    assert.equal(keys.get(ref), 'sk-new');
+
+    // A reference left behind by a provider that is no longer configured must
+    // not be adopted by a new provider with the same derived name.
+    config = { providers: {} };
+    await assert.rejects(
+      () => saveCloudProvider(services, {
+        provider: 'openai', base_url: 'https://another.example/v1', models: ['gpt-4o'],
+      }),
+      /已保存 API Key/,
+    );
+    assert.equal(config.providers.openai, undefined);
+  } finally {
+    fs.rmSync(services.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('probeCloudApi refuses private targets and never follows a redirect', async () => {
+  /** @type {Array<{url: string, init: any}>} */
+  const calls = [];
+  const fakeFetch = async (/** @type {string} */ url, /** @type {any} */ init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200, async json() { return { data: [] }; } };
+  };
+  const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }];
+
+  const blocked = [
+    'http://127.0.0.1:8080', 'http://10.1.2.3/v1', 'http://172.16.0.5',
+    'http://169.254.169.254/latest/meta-data', 'http://[::1]:9000',
+    'http://192.168.1.1', 'http://localhost:1234', 'http://metadata.internal',
+  ];
+  for (const base of blocked) {
+    const result = await probeCloudApi({ base_url: base }, fakeFetch, { lookup: publicLookup });
+    assert.equal(result.ok, false, base);
+    assert.match(result.error, /拒绝探测/, base);
+  }
+  assert.equal(calls.length, 0, 'no request may leave for a private target');
+
+  // A public name that resolves to a private address is refused as well.
+  const rebound = await probeCloudApi({ base_url: 'https://rebind.example/v1' }, fakeFetch,
+    { lookup: async () => [{ address: '127.0.0.1', family: 4 }] });
+  assert.equal(rebound.ok, false);
+  assert.match(rebound.error, /解析到非公网地址/);
+  assert.equal(calls.length, 0);
+
+  // A public endpoint is probed with redirects disabled.
+  const ok = await probeCloudApi({ base_url: 'https://api.example/v1' }, fakeFetch, { lookup: publicLookup });
+  assert.equal(ok.ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.redirect, 'manual');
+
+  // A redirect answer is a failure, never a followed request.
+  const redirect = await probeCloudApi({ base_url: 'https://api.example/v1' }, async () => ({
+    ok: false,
+    status: 302,
+    async json() { return {}; },
+  }), { lookup: publicLookup });
+  assert.equal(redirect.ok, false);
+  assert.match(redirect.error, /重定向/);
+
+  // The human panel may still test a server running on this machine.
+  const local = await probeCloudApi({ base_url: 'http://127.0.0.1:1234/v1' }, fakeFetch, { allowPrivate: true });
+  assert.equal(local.ok, true);
+});
+
+test('the public-target guard classifies special-use addresses', async () => {
+  for (const address of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1',
+    '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255']) {
+    assert.equal(classifyAddress(address), 'private', address);
+  }
+  for (const address of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2606:4700:4700::1111', '::ffff:8.8.8.8']) {
+    assert.equal(classifyAddress(address), 'public', address);
+  }
+  for (const address of ['::1', '::', 'fe80::1', 'fd00::1', 'fc00::1', 'ff02::1',
+    '::ffff:127.0.0.1', '2001:db8::1']) {
+    assert.equal(classifyAddress(address), 'private', address);
+  }
+  assert.equal(classifyAddress('not-an-ip'), 'invalid');
+  assert.equal(classifyAddress('999.1.1.1'), 'invalid');
+  // IPv6 forms that embed an IPv4 destination take their verdict from it.
+  assert.equal(classifyAddress('::ffff:8.8.8.8'), 'public');
+  assert.equal(classifyAddress('::8.8.8.8'), 'public');
+  assert.equal(classifyAddress('64:ff9b::127.0.0.1'), 'private');
+  assert.equal(classifyAddress('64:ff9b::8.8.8.8'), 'public');
+
+  assert.equal((await checkPublicTarget('ftp://example.com/x')).ok, false);
+  assert.equal((await checkPublicTarget('not a url')).ok, false);
+  assert.equal((await checkPublicTarget('https://example.com/v1',
+    { lookup: async () => [{ address: '93.184.216.34' }] })).ok, true);
+  assert.equal((await checkPublicTarget('http://localhost:1')).ok, false);
+  // A failed or empty resolution is a refusal, not a pass.
+  assert.equal((await checkPublicTarget('https://broken.example/v1',
+    { lookup: async () => { throw new Error('ENOTFOUND'); } })).ok, false);
+  assert.equal((await checkPublicTarget('https://empty.example/v1',
+    { lookup: async () => [] })).ok, false);
 });
 
 test('token estimates count CJK characters instead of halving every string', () => {
