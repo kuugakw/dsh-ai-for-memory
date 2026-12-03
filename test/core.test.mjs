@@ -310,6 +310,60 @@ test('snapshots are safe-named, unique and restorable', () => {
   }
 });
 
+test('snapshot order comes from the record, not a coarse filesystem mtime', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    const first = store.snapshot({ name: 'coarse', state: { step: 1 } });
+    const second = store.snapshot({ name: 'coarse', state: { step: 2 } });
+    // tmpfs, synced/network mounts, FAT32 and some container volumes report one
+    // mtime for every write inside a tick. Pin both files to the same stamp: the
+    // read path must still pick the newest snapshot, not whichever random
+    // suffix happened to sort last.
+    const stamp = new Date('2026-01-01T00:00:00.000Z');
+    for (const file of [first.file, second.file]) {
+      fs.utimesSync(path.join(root, file), stamp, stamp);
+    }
+    assert.deepEqual(store.restoreSnapshot('coarse'), { step: 2 });
+    const rows = store.listSnapshots();
+    assert.deepEqual(rows.map((row) => row.snapshot_id), [first.snapshot_id, second.snapshot_id]);
+    // The id carries its own millisecond segment, so filename order also equals
+    // creation order instead of depending on the random suffix.
+    assert.ok(first.snapshot_id < second.snapshot_id, 'snapshot ids must sort chronologically');
+    // Automatic retention deletes by name/row: it must remove the newest one.
+    assert.equal(store.removeSnapshot('coarse'), true);
+    assert.deepEqual(store.restoreSnapshot('coarse'), { step: 1 });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a snapshot written by an older build still resolves by name', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.init();
+    // 0.6.4 id shape: <stem>_<YYYYMMDD>_<HHMMSS>_<random8>, no millisecond.
+    const legacyId = 'legacy_20260101_000000_deadbeef';
+    fs.writeFileSync(
+      path.join(store.snapshotDir, `${legacyId}.json`),
+      JSON.stringify({
+        snapshot_id: legacyId,
+        name: 'legacy',
+        timestamp: '2026-01-01T00:00:00.000Z',
+        state: { step: 'old' },
+      }),
+      'utf8',
+    );
+    const fresh = store.snapshot({ name: 'legacy', state: { step: 'new' } });
+    assert.deepEqual(store.restoreSnapshot('legacy'), { step: 'new' });
+    assert.deepEqual(store.restoreSnapshot(legacyId), { step: 'old' });
+    assert.deepEqual(store.listSnapshots().map((row) => row.snapshot_id), [legacyId, fresh.snapshot_id]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('snapshot and context ids cannot escape their layer directories', () => {
   const root = tempRoot();
   try {
