@@ -41,7 +41,7 @@
 
 ## 5. 语义召回仍有明显缺口（paraphrase R@1 50%）
 
-**现状**：默认零依赖检索是 **BM25**；128 维 token 哈希 hybrid 是可选的 `mode=hybrid`，不是默认，也不是真正的语义模型。最近一次 [记忆召回基准](recall-benchmark.md)（41 条记忆 / 20 条查询）里，hybrid 的 paraphrase 分类只有 **R@1 50.0%、R@3 83.3%、R@5 100%、MRR 0.644**；`q-engine-prov`（查询说「监听」、目标写「绑定」）甚至没有进入 top-5。但外部 BEIR SciFact 上 hybrid 比纯 BM25 低 **18.8pp R@1**，所以默认改回 BM25，hybrid 只保留为可选实验。
+**现状**：默认零依赖检索是 **BM25**；128 维 token 哈希 hybrid 是可选的 `mode=hybrid`，不是默认，也不是真正的语义模型。最近一次 [记忆召回基准](recall-benchmark.md)（41 条记忆 / 20 条查询）里，hybrid 的 paraphrase 分类只有 **R@1 50.0%、R@3 66.7%、R@5 83.3%、MRR 0.640**；`q-engine-prov`（查询说「监听」、目标写「绑定」）甚至没有进入 top-5。但外部 BEIR SciFact 上 hybrid 降到低向量权重后才与 BM25 持平，所以默认仍是 BM25，hybrid 只保留为可选实验。
 
 2026-11-30 又用两个 Qwen 模型实测了一遍：Qwen3-Embedding-4B + Qwen3-Reranker-4B。插件真实 RAG 路径把 paraphrase R@1 从 50% 提到 **66.7%**、R@3 到 100%，整体 R@3 90→95、MRR 0.771→0.788；但**整体 R@1 仍是 65%、R@5 仍是 95%，没有把 top-1 拉上去**。裸 Rerank 能把 paraphrase R@1 推到 83.3%，却让未确认说法进入 top-3 的比例变成 **100%**；加回先验后降到 0%，provenance R@1 又降到 33.3%。`q-engine-prov` 仍 miss（RAG 排名 10）。详细表见 [真实模型实测](recall-benchmark.md#真实-embedding--rerank两个-qwen-的实测)。
 
