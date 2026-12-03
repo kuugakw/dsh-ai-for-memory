@@ -225,6 +225,7 @@ export function apply(ctx, config) {
       registryDir,
       runtime,
       getService,
+      credentials: getService('credentials'),
       runMcpTool,
       listMcpRoots,
       version: packageVersion(),

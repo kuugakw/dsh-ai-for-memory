@@ -2,6 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 新增
+
+- **DSH 云端模型 API 与 `aim_api`**：新增面板「设置 → API（云端模型）」和 `aim_api` 工具，专门管理接入 DSH 本体的云端模型提供商。通过 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，API Key 存进 DSH 凭据库，保存后模型出现在 DSH 模型选择器；支持 list/save/remove/test，写入需要新的 `capabilityApi`。这不会和插件自己的本地/检索模型混在一起。
+
 ## 0.6.4（2026-12-03）
 
 隐私边界与鲁棒性补丁：RAG 自动刷新只对本机回环模型生效，面板危险路由服从能力开关，MCP 批处理与工具白名单边界修正；同时补齐会话修复回滚、doctor 追加读取、自动摘要预算和模型元数据边界。

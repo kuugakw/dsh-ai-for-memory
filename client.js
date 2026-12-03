@@ -149,11 +149,36 @@ window.__ModuleLoader__.load({
         ragIndexTitle: '知识库语义索引（RAG）',
         ragIndexHint: '仅知识库检索使用。本地算法模式不需要索引；Embedding / 双模型模式才需要建立。模型或服务升级后用「全量重建」忽略旧向量、全部重新嵌入。',
         settingsLlama: 'llama.cpp',
+        settingsApi: 'API（云端模型）',
         settingsAdvanced: '高级策略与保留',
         settingsNetwork: '网络同步',
         settingsConversation: '当前对话',
         settingsBack: '返回总览',
         openSettings: '打开设置',
+        apiTitle: '云端模型 API（接入 DSH 本体）',
+        apiHint: '这里管理 DSH 自己的模型提供商，不是插件的检索/Embedding 模型。保存后会写入 DSH 的 llm-pi-ai 配置并出现在 DSH 模型选择器；适合有额度、并发限制的云端网关。API Key 保存在 DSH 凭据库，只显示是否已保存。',
+        apiEmpty: '还没有配置云端模型。填写下面的表单添加第一个。',
+        apiNoEditor: '当前 profile 没有 configEditor，无法读取或保存 DSH 模型配置。',
+        apiNeedCapability: '保存和删除需要 capabilityApi；读取列表不受限。',
+        apiProvider: 'Provider ID',
+        apiProviderHint: '小写字母、数字、连字符；用于 DSH 路由，创建后不建议改名。',
+        apiDisplay: '显示名称',
+        apiBase: 'API 基础地址',
+        apiBaseHint: '例如 https://gateway.example/v1；协议要匹配网关。',
+        apiProtocol: '协议',
+        apiModels: '模型 ID（逗号或换行分隔）',
+        apiModelsHint: '至少一个；会按这里写入 DSH 模型目录。',
+        apiKey: 'API Key（留空保留已有）',
+        apiKeySaved: '已保存 Key',
+        apiKeyMissing: '未保存 Key',
+        apiSave: '保存到 DSH',
+        apiTest: '探测模型',
+        apiDelete: '删除',
+        apiSaved: '已写入 DSH 模型提供商；刷新 DSH 模型选择器即可使用。',
+        apiTested: '探测完成，发现 {n} 个模型。',
+        apiDeleteConfirm: '从 DSH 删除这个云端模型提供商？已保存的 Key 也会删除。',
+        apiLoadFailed: '读取 DSH 云端模型失败',
+        apiSaveFailed: '保存 DSH 云端模型失败',
         viewAll: '查看全部',
         overviewCards: '记忆分层',
         overviewSession: '当前对话',
@@ -630,6 +655,7 @@ window.__ModuleLoader__.load({
         capabilityForgetLabel: '允许删除知识',
         capabilityRepairLabel: '允许修复会话日志',
         capabilityMcpLabel: '允许启用 MCP 出口',
+        capabilityApiLabel: '允许修改 DSH 云端模型 API',
         mcpUrlLabel: 'MCP 地址',
         mcpTokenLabel: '访问令牌（可选）',
         mcpTokenSaved: '已设置，留空或填 - 切回自动令牌',
@@ -789,11 +815,36 @@ window.__ModuleLoader__.load({
         ragIndexTitle: 'Knowledge semantic index (RAG)',
         ragIndexHint: 'Only knowledge search uses it. Local mode needs no index; Embedding / two-model modes do. After upgrading the model or service, use "Full rebuild" to ignore cached vectors and re-embed everything.',
         settingsLlama: 'llama.cpp',
+        settingsApi: 'API (cloud models)',
         settingsAdvanced: 'Advanced & retention',
         settingsNetwork: 'Network sync',
         settingsConversation: 'Current conversation',
         settingsBack: 'Back to overview',
         openSettings: 'Open settings',
+        apiTitle: 'Cloud model APIs (for DSH itself)',
+        apiHint: 'Manage DSH\'s own model providers here, not this plugin\'s retrieval/Embedding models. Saving writes DSH\'s llm-pi-ai provider map and makes the model available in DSH\'s model picker; useful for quota- or concurrency-limited cloud gateways. API keys live in DSH credentials and are shown only as saved/not saved.',
+        apiEmpty: 'No cloud model is configured yet. Use the form below to add one.',
+        apiNoEditor: 'This profile has no configEditor, so DSH model configuration cannot be read or saved.',
+        apiNeedCapability: 'Saving and deleting need capabilityApi; listing is always available.',
+        apiProvider: 'Provider ID',
+        apiProviderHint: 'Lowercase letters, digits and hyphens; this is the DSH route, avoid renaming later.',
+        apiDisplay: 'Display name',
+        apiBase: 'API base URL',
+        apiBaseHint: 'For example https://gateway.example/v1; protocol must match the gateway.',
+        apiProtocol: 'Protocol',
+        apiModels: 'Model IDs (comma or newline separated)',
+        apiModelsHint: 'At least one; these become the DSH model directory for this route.',
+        apiKey: 'API key (leave empty to keep the saved one)',
+        apiKeySaved: 'Key saved',
+        apiKeyMissing: 'No key saved',
+        apiSave: 'Save to DSH',
+        apiTest: 'Probe models',
+        apiDelete: 'Delete',
+        apiSaved: 'DSH cloud provider written; refresh DSH\'s model picker to use it.',
+        apiTested: 'Probe complete, {n} model(s) found.',
+        apiDeleteConfirm: 'Remove this cloud provider from DSH? Its saved key will be deleted too.',
+        apiLoadFailed: 'Could not read DSH cloud providers',
+        apiSaveFailed: 'Could not save the DSH cloud provider',
         viewAll: 'View all',
         overviewCards: 'Memory layers',
         overviewSession: 'Current conversation',
@@ -1270,6 +1321,7 @@ window.__ModuleLoader__.load({
         capabilityForgetLabel: 'Allow knowledge deletion',
         capabilityRepairLabel: 'Allow session log repair',
         capabilityMcpLabel: 'Allow MCP egress',
+        capabilityApiLabel: 'Allow editing DSH cloud model APIs',
         mcpUrlLabel: 'MCP URL',
         mcpTokenLabel: 'Access token (optional)',
         mcpTokenSaved: 'Stored; leave empty or enter - to use the automatic token',
@@ -1969,9 +2021,16 @@ window.__ModuleLoader__.load({
       const [formCapabilityForget, setFormCapabilityForget] = React.useState(false);
       const [formCapabilityRepair, setFormCapabilityRepair] = React.useState(false);
       const [formCapabilityMcp, setFormCapabilityMcp] = React.useState(false);
+      const [formCapabilityApi, setFormCapabilityApi] = React.useState(false);
       const [formMcpTools, setFormMcpTools] = React.useState([]);
       const [formMcpToken, setFormMcpToken] = React.useState('');
       const [mcpHasToken, setMcpHasToken] = React.useState(false);
+      const [cloudProviders, setCloudProviders] = React.useState([]);
+      const [cloudNotice, setCloudNotice] = React.useState(null);
+      const [cloudBusy, setCloudBusy] = React.useState(false);
+      const [cloudDraft, setCloudDraft] = React.useState({
+        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
+      });
       const [mcpTokenFile, setMcpTokenFile] = React.useState('');
       const [ragIndex, setRagIndex] = React.useState({
         built: false, docs: 0, considered: 0, truncated: 0, deduped: 0, dim: 0, model: '', built_at: '',
@@ -2107,6 +2166,7 @@ window.__ModuleLoader__.load({
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
           if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
           if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
+          if (typeof payload.capabilityApi === 'boolean') setFormCapabilityApi(payload.capabilityApi);
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
@@ -2396,6 +2456,87 @@ window.__ModuleLoader__.load({
         }
       };
 
+      const loadCloudProviders = React.useCallback(async () => {
+        setCloudBusy(true);
+        try {
+          const payload = await callApi('/cloud-providers');
+          setCloudProviders(Array.isArray(payload?.providers) ? payload.providers : []);
+          if (payload?.available === false) {
+            setCloudNotice({ kind: 'err', text: String(payload.error ?? t.apiNoEditor) });
+          }
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: `${t.apiLoadFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setCloudBusy(false);
+        }
+      }, []);
+      React.useEffect(() => {
+        if (settingsSection === 'api') void loadCloudProviders();
+      }, [settingsSection, loadCloudProviders]);
+
+      const saveCloudProvider = async () => {
+        setCloudBusy(true);
+        setCloudNotice(null);
+        try {
+          const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+          const result = await callApi('/cloud-providers', {
+            method: 'POST',
+            body: {
+              action: 'save',
+              provider: cloudDraft.provider,
+              display_name: cloudDraft.display_name,
+              base_url: cloudDraft.base_url,
+              api: cloudDraft.api,
+              models,
+              api_key: cloudDraft.api_key,
+            },
+          });
+          setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
+          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
+          await loadCloudProviders();
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setCloudBusy(false);
+        }
+      };
+      const testCloudProvider = async () => {
+        setCloudBusy(true);
+        setCloudNotice(null);
+        try {
+          const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+          const result = await callApi('/cloud-providers', {
+            method: 'POST',
+            body: {
+              action: 'test',
+              provider: cloudDraft.provider || 'probe',
+              base_url: cloudDraft.base_url,
+              api: cloudDraft.api,
+              models,
+              api_key: cloudDraft.api_key,
+            },
+          });
+          setCloudNotice({ kind: 'ok', text: t.apiTested.replace('{n}', String(result?.count ?? 0)) });
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: String(error?.message ?? error) });
+        } finally {
+          setCloudBusy(false);
+        }
+      };
+      const removeCloudProvider = async (provider) => {
+        if (!window.confirm(t.apiDeleteConfirm)) return;
+        setCloudBusy(true);
+        setCloudNotice(null);
+        try {
+          await callApi('/cloud-providers', { method: 'POST', body: { action: 'remove', provider } });
+          await loadCloudProviders();
+        } catch (error) {
+          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setCloudBusy(false);
+        }
+      };
+
       const saveConfig = async () => {
         setSaving(true);
         setNotice(null);
@@ -2421,6 +2562,7 @@ window.__ModuleLoader__.load({
           capabilityForget: formCapabilityForget,
           capabilityRepair: formCapabilityRepair,
           capabilityMcp: formCapabilityMcp,
+          capabilityApi: formCapabilityApi,
           mcpTools: formMcpTools,
           knowledgeBackend: formStorage,
           similarityThreshold: Number(formThreshold) || 0.05,
@@ -2483,6 +2625,7 @@ window.__ModuleLoader__.load({
           && payload.capabilityForget === body.capabilityForget
           && payload.capabilityRepair === body.capabilityRepair
           && payload.capabilityMcp === body.capabilityMcp
+          && payload.capabilityApi === body.capabilityApi
           && (body.mcpEnabled !== true || payload.mcpHasToken === true)
           && payload.knowledgeBackend === body.knowledgeBackend
           && payload.similarityThreshold === body.similarityThreshold
@@ -3315,6 +3458,7 @@ window.__ModuleLoader__.load({
         { id: 'general', label: t.settingsGeneral },
         { id: 'models', label: t.settingsModels },
         { id: 'llama', label: t.settingsLlama },
+        { id: 'api', label: t.settingsApi },
         { id: 'advanced', label: t.settingsAdvanced },
         { id: 'network', label: t.settingsNetwork },
         { id: 'conversation', label: t.settingsConversation },
@@ -5784,6 +5928,90 @@ window.__ModuleLoader__.load({
                   + (networkStatus.lastCommit ? `｜${networkStatus.lastCommit.hash} ${networkStatus.lastCommit.subject}` : ''))
             : null) : null,
 
+        isSettings && settingsSection === 'api'
+          ? h('section', { style: styles.card },
+            h('h3', { style: styles.cardTitle }, t.apiTitle),
+            h('p', { style: styles.hint }, t.apiHint),
+            h('p', { style: styles.hint }, t.apiNeedCapability),
+            cloudNotice
+              ? h('p', { style: { ...styles.hint, color: cloudNotice.kind === 'err' ? colors.error : colors.success } }, cloudNotice.text)
+              : null,
+            cloudProviders.length === 0
+              ? h('p', { style: styles.hint }, t.apiEmpty)
+              : h('div', { style: { display: 'grid', gap: '8px', margin: '8px 0' } },
+                ...cloudProviders.map((row) => h('div', {
+                  key: row.provider,
+                  style: { border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '8px 10px' },
+                },
+                h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
+                  h('strong', null, `${row.provider} · ${row.display_name}`),
+                  h('span', { style: styles.hint }, `${row.has_key ? t.apiKeySaved : t.apiKeyMissing}`),
+                ),
+                h('div', { style: styles.hint }, `${row.api} · ${row.base_url}`),
+                h('div', { style: styles.hint }, `模型：${(row.models ?? []).join(', ') || '—'}`),
+                h('button', {
+                  type: 'button',
+                  className: 'aim-btn',
+                  style: { ...styles.button, marginTop: '6px' },
+                  disabled: cloudBusy,
+                  onClick: () => removeCloudProvider(row.provider),
+                }, t.apiDelete)))),
+            h('div', { style: styles.grid2 },
+              h('label', { style: styles.label }, t.apiProvider,
+                h('input', {
+                  style: styles.input,
+                  value: cloudDraft.provider,
+                  placeholder: 'acme-gateway',
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, provider: event.target.value }),
+                })),
+              h('label', { style: styles.label }, t.apiDisplay,
+                h('input', {
+                  style: styles.input,
+                  value: cloudDraft.display_name,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, display_name: event.target.value }),
+                })),
+              h('label', { style: styles.label }, t.apiBase,
+                h('input', {
+                  style: styles.input,
+                  value: cloudDraft.base_url,
+                  placeholder: 'https://gateway.example/v1',
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, base_url: event.target.value }),
+                })),
+              h('label', { style: styles.label }, t.apiProtocol,
+                h('select', {
+                  style: styles.input,
+                  value: cloudDraft.api,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, api: event.target.value }),
+                },
+                h('option', { value: 'openai-completions' }, 'OpenAI Chat Completions'),
+                h('option', { value: 'openai-responses' }, 'OpenAI Responses'),
+                h('option', { value: 'anthropic-messages' }, 'Anthropic Messages'),
+                h('option', { value: 'google-generative-ai' }, 'Gemini API'))),
+              h('label', { style: styles.label }, t.apiModels,
+                h('textarea', {
+                  style: { ...styles.input, minHeight: '64px' },
+                  value: cloudDraft.models,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, models: event.target.value }),
+                })),
+              h('label', { style: styles.label }, t.apiKey,
+                h('input', {
+                  style: styles.input,
+                  type: 'password',
+                  value: cloudDraft.api_key,
+                  onChange: (event) => setCloudDraft({ ...cloudDraft, api_key: event.target.value }),
+                })),
+            ),
+            h('p', { style: styles.hint }, `${t.apiProviderHint} ${t.apiBaseHint} ${t.apiModelsHint}`),
+            h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' } },
+              h('button', {
+                type: 'button', className: 'aim-btn', style: styles.primary,
+                disabled: cloudBusy, onClick: saveCloudProvider,
+              }, t.apiSave),
+              h('button', {
+                type: 'button', className: 'aim-btn', style: styles.button,
+                disabled: cloudBusy, onClick: testCloudProvider,
+              }, t.apiTest)))
+          : null,
         isSettings && settingsSection === 'llama'
           ? h('section', { style: styles.card },
             h('h3', { style: styles.cardTitle }, t.llamaTuneTitle),
@@ -6342,6 +6570,7 @@ window.__ModuleLoader__.load({
             [t.capabilityForgetLabel, formCapabilityForget, setFormCapabilityForget],
             [t.capabilityRepairLabel, formCapabilityRepair, setFormCapabilityRepair],
             [t.capabilityMcpLabel, formCapabilityMcp, setFormCapabilityMcp],
+            [t.capabilityApiLabel, formCapabilityApi, setFormCapabilityApi],
           ].map(([label, value, setter], index) => h('div', { key: `capability-${index}`, style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, label),
             h('button', {

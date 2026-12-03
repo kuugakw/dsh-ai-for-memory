@@ -114,7 +114,7 @@ sessions/s_<hash>/
 
 ---
 
-## 4. 六个工具
+## 4. 七个工具
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
@@ -278,6 +278,10 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 会话日志修复依赖 Node 的 zstd，插件要求 **Node 22.15+**，因此该功能默认可用；诊断页仍会在运行时缺少 zstd 时明确标记。
 
 ---
+
+### 4.7 `aim_api`
+
+管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `test` 可直接用，`save` / `remove` 需要 `capabilityApi`。插件面板的「设置 → API（云端模型）」是同一功能的界面。
 
 ## 5. 上下文清理与恢复
 

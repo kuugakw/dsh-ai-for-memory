@@ -461,6 +461,58 @@ test('memory export enforces the configured byte ceiling', async () => {
   }
 });
 
+test('cloud provider route gates writes and edits the DSH pi-ai map', async () => {
+  /** @type {any} */
+  let config = { providers: {} };
+  const keys = new Map();
+  const entry = { options: { name: '@deepseek-ai/dsh-llm-pi-ai' } };
+  const editor = {
+    entries: () => [entry],
+    configuration: () => [{ entry, inherited: {}, override: config }],
+    edit: async (_entry, merge) => { config = merge(config); },
+  };
+  const credentials = {
+    async set(ref, value) { keys.set(ref, value); },
+    async unset(ref) { keys.delete(ref); },
+    async resolve(ref) { return keys.has(ref) ? { value: keys.get(ref) } : undefined; },
+    async describe(ref) { return { configured: keys.has(ref), masked: keys.has(ref) ? 'sk-…' : '' }; },
+  };
+  const { routes, root, registryDir } = setup({
+    editor,
+    credentials,
+    config: normalizeConfig({ capabilityApi: true }),
+  });
+  try {
+    const blockedSetup = setup({
+      editor,
+      credentials,
+      config: normalizeConfig({ capabilityApi: false }),
+    });
+    const blocked = await call(blockedSetup.routes, '/ai-for-memory/api/cloud-providers', {
+      method: 'POST',
+      body: { action: 'save', provider: 'acme', base_url: 'https://acme.example/v1', models: ['m1'] },
+    });
+    assert.equal(blocked.statusCode, 403);
+    fs.rmSync(blockedSetup.root, { recursive: true, force: true });
+    fs.rmSync(blockedSetup.registryDir, { recursive: true, force: true });
+    const saved = await call(routes, '/ai-for-memory/api/cloud-providers', {
+      method: 'POST',
+      body: {
+        action: 'save', provider: 'acme', base_url: 'https://acme.example/v1',
+        models: ['m1'], api_key: 'sk-secret',
+      },
+    });
+    assert.equal(saved.statusCode, 200, saved.body);
+    const listed = await call(routes, '/ai-for-memory/api/cloud-providers', { method: 'GET' });
+    assert.equal(listed.statusCode, 200, listed.body);
+    assert.equal(json(listed).providers[0].provider, 'acme');
+    assert.equal(json(listed).providers[0].has_key, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
 test('panel config save reaches the editor only after validation', async () => {
   let edited = null;
   const { root, routes } = setup({

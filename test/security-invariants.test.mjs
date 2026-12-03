@@ -244,6 +244,10 @@ const EGRESS_CLASSIFICATION = {
   'aim_repair:repair': 'other',
   'aim_repair:compact': 'other',
   'aim_repair:doctor': 'other',
+  'aim_api:list': 'other',
+  'aim_api:save': 'other',
+  'aim_api:remove': 'other',
+  'aim_api:test': 'other',
 };
 
 function fakeSession(workspace) {

@@ -2,7 +2,7 @@
 
 > 返回 [主 README](../README.md)。
 
-## 六个工具
+## 七个工具
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/core.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -159,6 +159,19 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `probe` | 检查连通性；可顺带探测 Embedding / Rerank |
 
 `chat` 可以传 `sources`，结果会要求模型用 `[n]` 标注依据，并附调用记录和来源对照，便于追溯一次回答来自哪些材料。
+
+### `aim_api`：DSH 云端模型 API
+
+管理**接入 DSH 本体**的云端模型提供商，写入 DSH 的 `@deepseek-ai/dsh-llm-pi-ai` 配置，而不是本插件的检索/Embedding 端点。保存后模型会出现在 DSH 的模型选择器，请求由 DSH 的 pi-ai 适配器发出；API Key 存进 DSH 凭据库，不写入配置文件。
+
+| action | 主要参数 | 作用 |
+|---|---|---|
+| `list` | — | 列出当前 DSH 云端 provider、模型数量、Key 是否已保存 |
+| `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
+| `remove` | `provider` | 从 DSH 配置删除 provider，并删除对应 Key |
+| `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点 |
+
+`save` / `remove` 需要 `capabilityApi`；`list` / `test` 不需要。插件面板的「设置 → API（云端模型）」提供同一个入口，不和本地模型目录混在一起。
 
 ### `aim_repair`：会话日志体检与修复
 

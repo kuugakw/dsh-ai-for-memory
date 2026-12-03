@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.6.4-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.6.4 是隐私边界与鲁棒性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、六个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版让 RAG 自动刷新只对本机回环模型生效、补齐面板能力开关与 MCP 批处理、修复会话修复回滚和面板/DOCTOR 的边界问题；从 0.6.0 起发布 tag 使用签名并在 CI 校验。
+> **0.6.4 是隐私边界与鲁棒性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版让 RAG 自动刷新只对本机回环模型生效、补齐面板能力开关与 MCP 批处理、修复会话修复回滚和面板/DOCTOR 的边界问题；从 0.6.0 起发布 tag 使用签名并在 CI 校验。
 >
 > **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.6.4）。插件索引这类新渠道从当前版本（0.6.4）起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
@@ -95,7 +95,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 ## 依赖与边界
 
-- **需要 DSH 才成立。** 插件是 DSH bundle，六个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
+- **需要 DSH 才成立。** 插件是 DSH bundle，七个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
 - **会话日志体检依赖 DSH 的私有格式。** `aim_repair` 读的是 DSH 的 `session.v4.jsonl.zstd`（zstd 帧 + 它自己的校验器），这套格式是逆向实现的，不是公开 API。DSH 改日志结构时，工具会报「版本不支持」并拒绝写入——不会拿旧规则去改不认识的文件，等插件升级后再修。
 - **`engines.dsh` 不设上限。** 0.2.x 是验证过的版本；更高版本仍可安装（不被版本检查拦住），但日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
 
@@ -142,7 +142,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ---
 
-## 六个工具
+## 七个工具
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
@@ -150,7 +150,8 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
-| `aim_ask` | 连接外部模型，做 chat / embed / rerank / probe | [工具参考](docs/tools.md) |
+| `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe | [工具参考](docs/tools.md) |
+| `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider） | [工具参考](docs/tools.md) |
 | `aim_repair` | 体检并修复 DSH 打不开的会话日志（`stored log is corrupt`） | [工具参考](docs/tools.md) |
 
 最小用法见 [安装与首次使用](docs/installation.md#第一次使用)；完整参数和返回格式见 [工具参考](docs/tools.md)。

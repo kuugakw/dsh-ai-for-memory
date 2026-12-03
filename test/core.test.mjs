@@ -51,6 +51,7 @@ import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
+import { listCloudProviders, probeCloudApi, removeCloudProvider, saveCloudProvider } from '../lib/cloud-api.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -875,7 +876,9 @@ test('tool schemas stay within the per-turn context budget', () => {
   const total = sizes.reduce((sum, row) => sum + row.chars, 0);
   // The schemas are injected every turn. Keep the manual in docs/tools.md and
   // only retain trigger conditions/critical constraints here.
-  assert.ok(total < 8500, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  // Seven tools now include the cloud-API management surface; keep the total
+  // tight enough that descriptions remain trigger text, not manuals.
+  assert.ok(total < 9300, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
   for (const row of sizes) {
     assert.ok(row.chars < 3800, `${row.name} schema too large: ${row.chars} chars`);
   }
@@ -897,7 +900,7 @@ test('tools are registered and executable against the session workspace', async 
       get: () => undefined,
     };
     apply(ctx, {});
-    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_search', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
+    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
     for (const tool of registered) {
       assert.equal(tool.parameters.type, 'object');
       assert.ok(tool.output.render);
@@ -4544,6 +4547,67 @@ test('loose model metadata rejects an array files field and writes the sidecar a
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('cloud API registry writes only DSH pi-ai providers and keeps keys in credentials', async () => {
+  /** @type {any} */
+  let config = { providers: {} };
+  const keys = new Map();
+  const entry = { options: { name: '@deepseek-ai/dsh-llm-pi-ai' } };
+  const editor = {
+    entries: () => [entry],
+    configuration: () => [{ entry, inherited: {}, override: config }],
+    edit: async (_entry, change) => { config = change(config); },
+  };
+  const credentials = {
+    async set(ref, value) { keys.set(ref, value); },
+    async unset(ref) { keys.delete(ref); },
+    async describe(ref) { return { configured: keys.has(ref), masked: keys.has(ref) ? 'sk-…' : '' }; },
+  };
+  const services = { editor, credentials };
+
+  const saved = await saveCloudProvider(services, {
+    provider: 'acme-gateway',
+    display_name: 'Acme',
+    base_url: 'https://gateway.example/v1',
+    api: 'openai-completions',
+    models: ['chat-a', 'chat-b'],
+    api_key: 'sk-secret',
+  });
+  assert.equal(saved.provider, 'acme-gateway');
+  assert.equal(keys.get(saved.credential_ref), 'sk-secret');
+  assert.equal(config.providers['acme-gateway'].displayName, 'Acme');
+  assert.deepEqual(config.providers['acme-gateway'].models.map((model) => model.id), ['chat-a', 'chat-b']);
+  const listed = await listCloudProviders(services);
+  assert.equal(listed.available, true);
+  assert.equal(listed.providers[0].has_key, true);
+  assert.equal(listed.providers[0].models.length, 2);
+
+  // A second save without a key must keep the existing credential.
+  await saveCloudProvider(services, {
+    provider: 'acme-gateway',
+    base_url: 'https://gateway.example/v2',
+    models: ['chat-a'],
+  });
+  assert.equal(keys.get(saved.credential_ref), 'sk-secret');
+  assert.equal(config.providers['acme-gateway'].baseURL, 'https://gateway.example/v2');
+
+  const removed = await removeCloudProvider(services, 'acme-gateway');
+  assert.equal(removed.removed, 'acme-gateway');
+  assert.equal(config.providers['acme-gateway'], undefined);
+  assert.equal(keys.has(saved.credential_ref), false);
+
+  const probe = await probeCloudApi({
+    base_url: 'https://gateway.example/v1',
+    api: 'openai-completions',
+    api_key: 'sk-test',
+  }, async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { data: [{ id: 'chat-a' }, { id: 'chat-b' }] }; },
+  }));
+  assert.equal(probe.ok, true);
+  assert.deepEqual(probe.models, ['chat-a', 'chat-b']);
 });
 
 test('extra model root and global llama-server path fill discovery gaps', () => {

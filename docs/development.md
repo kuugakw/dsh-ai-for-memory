@@ -79,7 +79,7 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 ```text
 index.js                  # 插件入口：apply() 与工具注册（约 200 行）
-lib/tools.js              # 六个 aim_* 工具定义 + 格式化/检索辅助
+lib/tools.js              # 七个 aim_* 工具定义 + 格式化/检索辅助
 lib/context-management.js # 上下文清理、恢复、自动整理与锚点
 lib/config.js             # 默认值、配置校验、能力令牌与审计
 lib/schema.js             # 工具/MCP 参数的 JSON Schema 校验
