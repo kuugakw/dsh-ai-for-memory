@@ -319,6 +319,53 @@ test('dangerous panel routes reject missing targets before side effects', async 
   }
 });
 
+test('export routes reject conversations the current session cannot see', async () => {
+  const { root, routes } = setup();
+  try {
+    const scopes = new MemoryScopes(root);
+    const publicKey = scopes.ensureSession('public-export-session', { public: true });
+    const privateKey = scopes.ensureSession('private-export-session', { public: false });
+    assert.ok(publicKey && privateKey);
+
+    for (const route of ['/ai-for-memory/api/knowledge/export', '/ai-for-memory/api/memory/export']) {
+      let res = await call(routes, route, {
+        method: 'GET',
+        query: `?root=${encodeURIComponent(root)}&scope=session&session=public-export-session`,
+      });
+      assert.equal(res.statusCode, 200, `${route} public: ${res.body}`);
+
+      res = await call(routes, route, {
+        method: 'GET',
+        query: `?root=${encodeURIComponent(root)}&scope=session&session=private-export-session`,
+      });
+      assert.equal(res.statusCode, 403, `${route} private: ${res.body}`);
+
+      res = await call(routes, route, {
+        method: 'GET',
+        query: `?root=${encodeURIComponent(root)}&scope=session&session=missing-export-session`,
+      });
+      assert.equal(res.statusCode, 404, `${route} missing: ${res.body}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('memory export enforces the configured byte ceiling', async () => {
+  const { root, routes, deps } = setup();
+  try {
+    deps.config.maxMemoryExportBytes = 1024;
+    const res = await call(routes, '/ai-for-memory/api/memory/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=shared`,
+    });
+    assert.equal(res.statusCode, 413, res.body);
+    assert.equal(json(res).ok, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('panel config save reaches the editor only after validation', async () => {
   let edited = null;
   const { root, routes } = setup({

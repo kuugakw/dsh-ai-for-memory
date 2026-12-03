@@ -92,6 +92,7 @@
 | `maxClearTurns` | 8 | 单次最多清出轮数 |
 | `minClearChars` | 200 | 少于这个字符数不清理 |
 | `maxClearChars` | 120000 | 单次清出字符上限 |
+| `maxMemoryExportBytes` | 67108864 | 一键完整快照的字节上限（含六层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
 | `restoreMaxChars` | 12000 | 单次 restore 最多注入字符数 |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |

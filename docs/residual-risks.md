@@ -24,7 +24,7 @@
 
 **残余风险**：
 
-- 形如 `token=abcdefghijklmnop` 的全字母字面量现在会被当成代码标识符而保留；这是为了不误伤代码，代价是极少数无数字、无前缀的纯字母密钥可能漏过。
+- 形如 `token=abcdefghijklmnop` 的全字母字面量只有在 `const`/`let`/`var`/`return` 等代码上下文中才会保留；没有代码上下文的裸值现在按凭证处理。仍有无 key 名、无已知前缀的非常规密钥可能漏过。
 - 散文里拆开的密钥（`ghp_` 和后半段分开写）；
 - 没有已知前缀的 base64 blob / 高熵字符串；
 - 同形字符（Cyrillic/Greek lookalike）拼出的关键字；

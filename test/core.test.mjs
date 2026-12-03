@@ -5524,18 +5524,22 @@ test('archive honours model-chosen categories and ignores unknown ones', () => {
   const first = store.stage({ kind: 'action', content: '第一条记录' });
   const second = store.stage({ kind: 'action', content: '第二条记录' });
   const stats = store.archive({ categories: { [first.dedup_id]: 'ui_maps', [second.dedup_id]: 'not_a_category' } });
-  // The kind-based copy already exists (materialised at stage time); only the
-  // recategorised record is appended, the fallback one is skipped as a dup.
+  // The kind-based copy already exists (materialised at stage time); the
+  // recategorised record is moved to exactly one file, not tagged twice.
   assert.equal(stats.archived, 1);
   assert.equal(stats.skipped, 1);
+  assert.equal(stats.reclassified, 1);
   const uiMaps = store.archiveEntries('ui_maps', 20);
   assert.equal(uiMaps.length, 1);
   assert.equal(uiMaps[0].content, '第一条记录');
-  // the unknown override falls back to the kind-based route
+  // The unknown override falls back to the kind-based route and stays there.
   const actions = store.archiveEntries('action_logs', 20);
   assert.ok(actions.some((row) => row.content === '第二条记录'));
-  // A record can carry two category tags; the global count still counts it once.
+  assert.equal(actions.some((row) => row.content === '第一条记录'), false);
+  // A moved record is counted exactly once globally and in each category.
   assert.equal(store.archivedCount(), 2);
+  assert.equal(store.archivedCount('ui_maps'), 1);
+  assert.equal(store.archivedCount('action_logs'), 1);
 });
 
 test('probe deep reports embedding and rerank capabilities', async () => {
@@ -9052,6 +9056,20 @@ test('redaction preserves code references while still scrubbing literal credenti
   assert.equal(redactSecrets('API_KEY=abc123456789').includes('abc123456789'), false);
   assert.equal(redactSecrets('password=hunter2hunter2').includes('hunter2hunter2'), false);
   assert.equal(redactSecrets('Authorization: Bearer abcdef123456789').includes('abcdef123456789'), false);
+});
+
+test('redaction handles punctuation-heavy credentials without truncating at semicolons', () => {
+  for (const [input, secret] of [
+    ['DB_PASSWORD=abc;Tr0ub4dor&3', 'Tr0ub4dor'],
+    ['{"api_key": "abc;def;ghi"}', 'abc;def'],
+    ['{"token": "p@ss(word)2024"}', 'p@ss'],
+    ['password=hunter2;salt=9', 'hunter2'],
+    ['Authorization: Bearer abc;def123', 'def123'],
+    ['password=CorrectHorseBattery', 'CorrectHorseBattery'],
+  ]) {
+    assert.equal(redactSecrets(input).includes(secret), false, input);
+  }
+  assert.equal(redactSecrets('password=hunter2;salt=9').includes('salt=9'), false);
 });
 
 test('redactSecrets covers quoted JSON keys and quoted values', () => {

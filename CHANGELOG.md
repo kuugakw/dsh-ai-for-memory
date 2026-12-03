@@ -6,7 +6,13 @@
 
 ### 修复
 
-- **极性冲突只共享一个实词时漏检**：`detectPolarityConflicts()` 之前要求两条文档至少共享两个实词，`不能绑定 0.0.0.0` 与 `可以绑定 0.0.0.0` 只共享「绑定」就被跳过。现在允许一个实词共享，仍由 `OPPOSITES` 的正反模式和 STOP 词表把关；补了绑定地址的回归用例。
+- **polarity 单实词漏检**：`detectPolarityConflicts()` 之前要求两条文档至少共享两个实词，`不能绑定 0.0.0.0` 与 `可以绑定 0.0.0.0` 只共享「绑定」就被跳过。现在允许一个实词共享，仍由 `OPPOSITES` 的正反模式和 STOP 词表把关；补了绑定地址的回归用例。
+- **archive 改分类回归**：`archive({categories})` 在 autoArchive 已写入 kind 分类后只追加新分类，旧副本永久残留，分类统计和 `archiveEntries()` 出现重复。现在改分类在 `.write.lock` 内原子移动：先删旧分类、再写目标分类；`forced` 与 archive-only 记录同样处理。
+- **stage 绕过 archive 锁**：`_materializeArchive()` 现在与 `archive()` 使用同一个 archive `.write.lock`，check-then-append 不再跨进程重复写。
+- **stage 耐久性方向**：原始 staging 记录改为 `durable: true`，派生 archive 改为 `durable: false`；失败不再静默，写入 `archive-status.json` 并在 `/state` 暴露 `archiveHealth`，成功回填后清除。
+- **导出可见性与体积**：`/memory/export` 与 `/knowledge/export` 现在复用 `rowVisibleTo()` 的 self/public/viewers 规则，未知会话 404、不可见会话 403；完整快照按 `maxMemoryExportBytes`（默认 64 MiB）预检并返回 413，序列化前就中止。
+- **脱敏分号截断与代码误判**：`;` 不再让值无条件当代码；函数调用/属性访问/索引表达式仍保留；裸值规则吃到空白，`password=hunter2;salt=9`、`DB_PASSWORD=abc;Tr0ub4dor&3`、JSON 带括号值不再漏出尾巴。
+- **快照计数与恢复点单位**：快照 `counts.archive` 改用 `archivedCount()` 的 dedup 口径并新增 `uniqueEvidence`；`restorePoints()` 增加 `size_unit`（bytes/chars），缺失时间戳排到时间线末尾。
 
 ## 0.6.3（2026-12-02）
 

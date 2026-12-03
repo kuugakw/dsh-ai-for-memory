@@ -18,6 +18,7 @@ import test from 'node:test';
 
 import { MemoryStore } from '../lib/store.js';
 import { DECISION_ORIGIN, isAutoDecision } from '../lib/decision.js';
+import { buildMemorySnapshot } from '../lib/export.js';
 
 function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'afm-layers-'));
@@ -146,8 +147,59 @@ test('restore points merge snapshots and contexts into one timeline', () => {
     // Both payload types are addressable through their own restore path.
     const snapshotPoint = points.find((row) => row.kind === 'snapshot');
     const contextPoint = points.find((row) => row.kind === 'context');
+    assert.equal(snapshotPoint.size_unit, 'bytes');
+    assert.equal(contextPoint.size_unit, 'chars');
     assert.deepEqual(store.restoreSnapshot(snapshotPoint.id), { step: 3 });
     assert.ok(store.loadContext(contextPoint.id));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('restore points place missing timestamps last', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.snapshot({ name: 'with-time', state: { step: 1 } });
+    const realSnapshots = store.listSnapshots.bind(store);
+    store.listSnapshots = () => [
+      { snapshot_id: 'snap_missing', name: 'missing-time', timestamp: '', state_size: 1 },
+      ...realSnapshots(),
+    ];
+    const points = store.restorePoints(10);
+    assert.equal(points[points.length - 1].id, 'snap_missing');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('archive failures are visible in status and cleared by a successful backfill', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { autoArchive: false }).init();
+    store.stage({ content: 'raw', kind: 'action' });
+    store._recordArchiveFailure(new Error('disk full'));
+    assert.equal(store.archiveHealth().ok, false);
+    assert.equal(store.status().archiveHealth.ok, false);
+    store.archive();
+    assert.equal(store.archiveHealth().ok, true);
+    assert.equal(store.status().archiveHealth.ok, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('snapshot counts use the store dedup rule, not raw archive rows', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const first = store.stage({ content: 'first', kind: 'action' });
+    store.stage({ content: 'second', kind: 'error' });
+    store.archive({ categories: { [first.dedup_id]: 'ui_maps' } });
+    const snapshot = buildMemorySnapshot(store, { scope: 'shared' });
+    assert.equal(snapshot.counts.staging, 2);
+    assert.equal(snapshot.counts.archive, 2);
+    assert.equal(snapshot.counts.uniqueEvidence, 2);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
