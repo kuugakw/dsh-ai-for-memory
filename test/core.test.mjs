@@ -2292,6 +2292,9 @@ test('query understanding keeps the original and adds a few inspectable variants
   assert.ok(variants.includes('MCP token'));
   assert.ok(variants.length <= 3);
   assert.equal(queryVariants('MCP 默认开启吗')[1], 'MCP 默认开启');
+  // ASCII synonyms need word boundaries: `port` must not rewrite `report`.
+  assert.ok(!queryVariants('report port status').some((value) => value.includes('re端口')));
+  assert.ok(queryVariants('report port status').includes('report 端口 status'));
   assert.deepEqual(queryVariants(''), []);
 });
 
@@ -3697,6 +3700,22 @@ test('raw context restore keeps the newest segments when the budget is small', (
   assert.match(restored, /TAIL_MARKER/);
   assert.doesNotMatch(restored, /EARLY_MARKER/);
   assert.match(restored, /按 30 字符预算恢复最近 3\/6 段/);
+});
+
+test('a single truncated restore line still says it was truncated', () => {
+  const record = {
+    context_id: 'c-one-line',
+    turn_from: 1,
+    turn_to: 1,
+    raw_events: [{
+      type: 'user/message',
+      seq: 0,
+      data: { content: [{ type: 'text', text: `${'A'.repeat(200)}TAIL_MARKER` }] },
+    }],
+  };
+  const restored = taggedText(formatRestoreContext(record, { maxChars: 40 }));
+  assert.match(restored, /已截断|预算/);
+  assert.match(restored, /TAIL_MARKER/);
 });
 
 test('raw restore renders tool calls, developer messages, and caps tool results', () => {

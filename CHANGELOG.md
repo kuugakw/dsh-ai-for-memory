@@ -17,6 +17,11 @@
 - **外部模型调用**：禁止跟随重定向，响应体流式读取并限制 8 MiB，避免恶意端点把请求弹到内网或撑爆宿主。
 - **面板密钥 / MCP**：密钥字段只接受字符串（空保留、`-` 清除），对象值返回 400；MCP 每次请求检查 `capabilityMcp`，没有 token 返回 503 而不是跳过认证。
 - **资源与缓存**：`migrateStore()` 在 schema 已是目标版本时走无锁快路径；`MemoryStore` / `MemoryScopes` 增加 `close()` 关闭 SQLite；`cacheEpochs` / `rootViewCaches` 按规范化 root 限制为 64 项。
+- **恢复与分块边界**：恢复只有一行且被尾部截断时 `truncated` 仍为 true，标题会提示预算；`snapshotOfTurns.text` 改为保留最新尾部；分块选项保留显式 `0`，overlap 上限为半个 target，避免 1 字符步进。
+- **面板异常结束与 Host 端口**：handler 在 `writeHead` 后抛错会 `end()` 响应，客户端不再挂到超时；Host 带端口但拿不到 `localPort` 时直接拒绝。
+- **git-sync 子进程**：stdout/stderr 限制 8 MiB，超时/超限按进程树终止（Windows `taskkill /T`，POSIX 进程组），ssh 孙进程不再残留。
+- **本地引擎**：child 已退出时不再对裸 PID 发信号；adopted 进程发信号前重新核验身份；model.json 的 ctxSize/port/startupTimeoutMs/pooling 与面板同边界校验；模型路径做 realpath 包含校验；启动日志清洗控制字符并限长。
+- **MCP token / 查询改写 / RAG 空库**：Windows 用 `icacls` 收紧 token ACL；ASCII 同义词替换加词边界（`port` 不改 `report`）；所有文档被删除时返回“无匹配”而不是 `dim-mismatch`。
 - **近重复不再洗白模型主张**：当目标是已确认/已验证事实、文本发生变化、且 `materialChange()` 没识别出数字/URL/极性时，近重复会返回 `needs_confirm`；同一句或仅空白差异仍可静默合并，模型不再继承旧文档的 confirmed/verified。
 - **面板对话可见性收口**：`storeForScope`、`/state`、`/session`、`/conversations/bulk` 和诊断页的对话列表统一执行 self/public/viewers 校验；隐藏对话的 key 不再下发，不能通过 URL 或 `selectedKey` 自引用绕过。
 - **stage 去重 id 并发**：`countPhysicalLines()` 与追加放进同一个 `.write.lock` 临界区，多个 DSH 实例不再生成相同 `dedup_id`，避免第二条记录永久进不了 archive、随后被 `pruneStaging` 删除。

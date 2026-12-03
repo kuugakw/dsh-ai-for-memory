@@ -33,6 +33,17 @@ test('long-text chunking keeps offsets and overlap, short text stays one chunk',
   }
 });
 
+test('chunk options preserve explicit zero and cap pathological overlap', () => {
+  const text = `${'背景说明。'.repeat(200)}`;
+  const noOverlap = splitText(text, { overlapChars: 0 });
+  for (let index = 1; index < noOverlap.length; index += 1) {
+    assert.equal(noOverlap[index].start, noOverlap[index - 1].end);
+  }
+  const hugeOverlap = splitText('x'.repeat(5000), { targetChars: 360, overlapChars: 359 });
+  assert.ok(hugeOverlap.length < 100, `overlap must not degrade to 1-char steps (${hugeOverlap.length} chunks)`);
+  assert.equal(splitText(text, { minChars: 0 }).length > 0, true);
+});
+
 test('a concentrated section beats scattered term occurrences in a longer page', () => {
   const padding = '无关背景说明。'.repeat(140);
   const terms = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
