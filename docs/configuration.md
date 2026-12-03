@@ -64,8 +64,9 @@
 | 配置 | 默认 | 说明 |
 |---|---|---|
 | `root` | 空 | 记忆目录；空=跟随工作区 |
-| `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名 |
-| `defaultTopK` | 5 | 默认返回条数 |
+| `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名；必须是单个相对目录名，不能是 `.`、`..` 或含斜杠/盘符 |
+| `defaultTopK` | 5 | 默认返回条数，1–50 |
+| `maxSnapshotBytes` | 262144 | 单个快照字节上限，1 KiB–64 MiB |
 | `knowledgeBackend` | `json` | `json` 或 `sqlite` |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |

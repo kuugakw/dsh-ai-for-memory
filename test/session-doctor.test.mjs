@@ -128,6 +128,26 @@ test('session doctor: reports a seq gap and truncates it only when asked', { ski
   }
 });
 
+test('session doctor: a gap log uses its max seq for projection freshness', { skip: skipZstd }, async () => {
+  const home = tempHome();
+  try {
+    const id = 'session-gap-projection';
+    const log = blankLog(id);
+    log.events.push({ type: 'session/end-seed', seq: 99, time: 1700000000000, data: {} });
+    writeLog(home, id, log);
+    const projection = writeProjection(home, id, 50);
+    const report = await doctorSessions({
+      env: { DSH_HOME: home }, repairLogs: false, cache: 'clear', apply: true,
+    });
+    assert.equal(report.rows[0].state, 'gap');
+    assert.equal(report.actions.some((action) => action.kind === 'cache'), false,
+      'projection seq 50 is older than the gap log max seq 99 and must stay');
+    assert.equal(fs.existsSync(projection), true);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('session doctor: a message without an id is reported and repaired in place', { skip: skipZstd }, async () => {
   const home = tempHome();
   try {

@@ -9599,6 +9599,48 @@ test('granted capabilities enable export and forget', async () => {
   }
 });
 
+test('config validator bounds defaultTopK/maxSnapshotBytes and fallback keeps safe values', () => {
+  const validator = Config['~standard'].validate;
+  assert.ok(validator({ defaultTopK: -5 }).issues);
+  assert.ok(validator({ defaultTopK: 999 }).issues);
+  assert.ok(validator({ maxSnapshotBytes: 1 }).issues);
+  assert.equal(validator({ defaultTopK: 9 }).value.defaultTopK, 9);
+  assert.equal(validator({ maxSnapshotBytes: 4096 }).value.maxSnapshotBytes, 4096);
+
+  const fallback = normalizeConfig({
+    maxContextChars: 1,
+    keepRecentTurns: 0,
+    defaultTopK: -5,
+    maxSnapshotBytes: 1,
+    directoryName: '../escape',
+  });
+  assert.equal(fallback.maxContextChars, 30000);
+  assert.equal(fallback.keepRecentTurns, 2);
+  assert.equal(fallback.defaultTopK, 5);
+  assert.equal(fallback.maxSnapshotBytes, 262144);
+  assert.equal(fallback.directoryName, '.ai-for-memory');
+  assert.ok(validator({ directoryName: '../escape' }).issues);
+  assert.ok(validator({ directoryName: 'nested/name' }).issues);
+  assert.equal(validator({ directoryName: 'custom-memory' }).value.directoryName, 'custom-memory');
+});
+
+test('sentence splitting keeps leading dates and counts, strips only list markers', () => {
+  assert.equal(splitSentenceDetails('2026 年 12 月上线')[0].text, '2026 年 12 月上线');
+  assert.equal(splitSentenceDetails('3 次重试后必须记录')[0].text, '3 次重试后必须记录');
+  assert.equal(splitSentenceDetails('1. 先跑完整测试套件')[0].text, '先跑完整测试套件');
+  assert.equal(splitSentenceDetails('- 不要提交任何密钥文件')[0].text, '不要提交任何密钥文件');
+});
+
+test('raw SQL plans wrap the caller body in a CTE before the outer LIMIT', () => {
+  const plan = translateToSql('SELECT doc_id FROM knowledge_docs ORDER BY random()');
+  assert.equal(plan.kind, 'raw');
+  assert.match(plan.sql, /^WITH q AS \(/);
+  assert.match(plan.sql, /LIMIT 50$/);
+  // A closing parenthesis plus a comment must not be able to comment out the cap.
+  const attack = translateToSql('SELECT doc_id FROM knowledge_docs ORDER BY random()) --');
+  assert.ok(attack === null || /LIMIT 50$/.test(attack.sql));
+});
+
 test('capability config defaults to off and only accepts explicit true', () => {
   const off = normalizeConfig({});
   assert.equal(off.capabilityExport, false);

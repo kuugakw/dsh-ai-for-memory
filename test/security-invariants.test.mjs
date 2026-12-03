@@ -94,7 +94,7 @@ test('every panel route goes through the single trusted-request gate', async () 
 
 test('MCP accepts non-browser clients but still enforces Host, Origin and token', async () => {
   const d = deps();
-  d.config = { mcpEnabled: true };
+  d.config = { mcpEnabled: true, capabilityMcp: true };
   d.mcpToken = 'secret-token';
   const handler = captureRoutes(d).get('/ai-for-memory/mcp');
   assert.ok(typeof handler === 'function', 'MCP route must be registered');
@@ -154,9 +154,20 @@ test('isTrustedRequest rejects metadata the browser would not send', () => {
   assert.equal(isTrustedRequest(request({ origin: 'http://evil.example' })), false);
 });
 
+test('the MCP route is denied without the capability bit even when enabled', async () => {
+  const d = deps();
+  d.config = { mcpEnabled: true, capabilityMcp: false };
+  d.mcpToken = 'secret-token';
+  const handler = captureRoutes(d).get('/ai-for-memory/mcp');
+  assert.ok(typeof handler === 'function', 'MCP route must be registered');
+  const res = response();
+  await handler(request({ authorization: 'Bearer secret-token', 'content-type': 'application/json' }, 'POST'), res);
+  assert.equal(res.statusCode, 404, res.body);
+});
+
 test('the MCP route still requires its bearer token when one is configured', async () => {
   const d = deps();
-  d.config = { mcpEnabled: true };
+  d.config = { mcpEnabled: true, capabilityMcp: true };
   d.mcpToken = 'secret-token';
   const routes = captureRoutes(d);
   const handler = routes.get('/ai-for-memory/mcp');

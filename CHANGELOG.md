@@ -7,6 +7,16 @@
 ### 修复
 
 - **同步配置不再信任工作区文件**：网络同步配置改存 `$DSH_HOME/ai-for-memory/sync/`，从远端提交带进来的 `.sync/config.json` 不参与读取；remote 只接受 ssh/https/http/git 或本机绝对路径，拒绝 `ext::`、`file:` 和以 `-` 开头的值，防止远端提交劫持 remote 后执行命令或外发数据。
+- **会话医生并发与判定**：占位日志改为临时文件 + `link`/独占创建，`existsSync` 与 rename 之间的 TOCTOU 不再覆盖并发新建日志；改写 workspace.json 前重新读取当前索引，只合并移除项；投影新旧改用日志的**最大 seq**，gap 日志不再被误判为旧投影。
+- **上下文注入边界与资源**：相关记忆和外部摘要统一过 `wrapMemoryData`，不得作为无边界 `role:user` 文本注入；hard reset 不再先调用无效 Embedding；session disposed 时清理 `snapshotCounters` / `pressureResets`。
+- **BM25 打分**：chunk 使用 chunk 平均长度而不是整篇文档平均长度；文档级 query token 去重，与 chunk 路径一致，重复词不再改变排名。
+- **RAG 索引**：只有 owner PID 死亡或无 owner 且超过 stale 才回收锁，活着的长构建不会被抢；检索时校验 `entry.hash` / chunk hash 与当前文本，编辑后未重建的旧向量不参与排名。
+- **SQL 外层 LIMIT**：raw SQL 改为 `WITH q AS (...) SELECT * FROM q LIMIT 50`，`) --` 不能注释掉外层上限。
+- **知识挖掘**：句首只剥列表符，不再把“2026 年”“3 次重试”的数字当列表符；promote 分页扫描 archive，不再只看最新 500 行；forget 的 usage / ledger 更新改在各自文件锁内合并。
+- **配置校验**：补 `defaultTopK`、`maxSnapshotBytes` 边界；严格校验失败后的 fallback 逐项按类型/范围取值，非法值回默认；`directoryName` 在加载器和 `tools.rootFor()` 都限制为单个相对目录名。
+- **外部模型调用**：禁止跟随重定向，响应体流式读取并限制 8 MiB，避免恶意端点把请求弹到内网或撑爆宿主。
+- **面板密钥 / MCP**：密钥字段只接受字符串（空保留、`-` 清除），对象值返回 400；MCP 每次请求检查 `capabilityMcp`，没有 token 返回 503 而不是跳过认证。
+- **资源与缓存**：`migrateStore()` 在 schema 已是目标版本时走无锁快路径；`MemoryStore` / `MemoryScopes` 增加 `close()` 关闭 SQLite；`cacheEpochs` / `rootViewCaches` 按规范化 root 限制为 64 项。
 - **近重复不再洗白模型主张**：当目标是已确认/已验证事实、文本发生变化、且 `materialChange()` 没识别出数字/URL/极性时，近重复会返回 `needs_confirm`；同一句或仅空白差异仍可静默合并，模型不再继承旧文档的 confirmed/verified。
 - **面板对话可见性收口**：`storeForScope`、`/state`、`/session`、`/conversations/bulk` 和诊断页的对话列表统一执行 self/public/viewers 校验；隐藏对话的 key 不再下发，不能通过 URL 或 `selectedKey` 自引用绕过。
 - **stage 去重 id 并发**：`countPhysicalLines()` 与追加放进同一个 `.write.lock` 临界区，多个 DSH 实例不再生成相同 `dedup_id`，避免第二条记录永久进不了 archive、随后被 `pruneStaging` 删除。
