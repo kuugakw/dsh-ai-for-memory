@@ -52,7 +52,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
-import { createCloudLimiter, readCloudLimits, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
+import { createCloudLimiter, estimateTokens, readCloudLimits, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -4702,6 +4702,14 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   qpsSecond?.settle(1, 1);
   assert.ok(clock > 60_000, 'QPS wait should also advance the fake clock');
   fs.rmSync(services.registryDir, { recursive: true, force: true });
+});
+
+test('token estimates count CJK characters instead of halving every string', () => {
+  assert.equal(estimateTokens({ messages: [{ role: 'user', content: '中文' }] }).input, 2);
+  assert.equal(estimateTokens({ messages: [{ role: 'user', content: 'abcd' }] }).input, 1);
+  // Mixed text keeps both channels: 4 CJK + 8 Latin chars = 4 + 2.
+  assert.equal(estimateTokens({ messages: [{ role: 'user', content: '中文测试abcdefgh' }] }).input, 6);
+  assert.equal(estimateTokens({ messages: [], maxTokens: 4096 }).output, 4096);
 });
 
 test('a single request larger than the token cap skips the limit instead of sleeping forever', async () => {
