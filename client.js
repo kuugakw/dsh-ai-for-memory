@@ -169,13 +169,20 @@ window.__ModuleLoader__.load({
         apiModels: '模型 ID（逗号或换行分隔）',
         apiModelsHint: '至少一个；会按这里写入 DSH 模型目录。',
         apiKey: 'API Key（留空保留已有）',
-        apiRpm: 'RPM 限额（次/分钟，0=不限）',
-        apiTpm: 'TPM 限额（Token/分钟，0=不限）',
+        apiRpm: 'RPM（每分钟请求）',
+        apiRpd: 'RPD（每日请求）',
+        apiTpm: 'TPM（每分钟 Token）',
+        apiTpd: 'TPD（每日 Token）',
+        apiItpm: 'ITPM（每分钟输入 Token）',
+        apiOtpm: 'OTPM（每分钟输出 Token）',
+        apiConcurrency: '并发（同时在飞）',
+        apiQps: 'QPS（每秒请求）',
+        apiLimitFieldHint: '0 = 不限制。只对当前选中的模型生效；其他模型保持关闭。',
         apiLimitHint: '逐模型设置，默认关闭；只有开启的模型会被等待，其他模型完全不受影响。',
         apiCurrent: '当前 DSH 模型',
         apiCurrentHint: '与 DSH 本体模型栏双向同步：这里切换会写入 DSH，本体切换后这里也会更新。',
-        apiModelLimits: '逐模型 RPM / TPM 限额',
-        apiModelLimitsHint: '默认全部关闭。开启后按 provider + 模型精确匹配；同一模型的 API Key 合并计算。',
+        apiModelLimits: '逐模型限额',
+        apiModelLimitsHint: '先从这里选择模型，再配置它的限额。默认全部关闭；按 provider + 模型精确匹配，其他模型不受影响。',
         apiNoModels: '还没有可配置的 DSH 模型。先保存上面的 provider，再到 DSH 模型栏选择它。',
         apiEnable: '开启限额',
         apiDisable: '关闭限额',
@@ -850,13 +857,20 @@ window.__ModuleLoader__.load({
         apiModels: 'Model IDs (comma or newline separated)',
         apiModelsHint: 'At least one; these become the DSH model directory for this route.',
         apiKey: 'API key (leave empty to keep the saved one)',
-        apiRpm: 'RPM limit (requests/min, 0=off)',
-        apiTpm: 'TPM limit (tokens/min, 0=off)',
+        apiRpm: 'RPM (requests/min)',
+        apiRpd: 'RPD (requests/day)',
+        apiTpm: 'TPM (tokens/min)',
+        apiTpd: 'TPD (tokens/day)',
+        apiItpm: 'ITPM (input tokens/min)',
+        apiOtpm: 'OTPM (output tokens/min)',
+        apiConcurrency: 'Concurrency (in flight)',
+        apiQps: 'QPS (requests/sec)',
+        apiLimitFieldHint: '0 = unlimited. Applies only to the selected model; every other model stays off.',
         apiLimitHint: 'Per exact model, off by default; only enabled models wait, every other model is untouched.',
         apiCurrent: 'Current DSH model',
         apiCurrentHint: 'Two-way with DSH\'s model bar: switching here writes DSH, and a DSH switch updates this page.',
-        apiModelLimits: 'Per-model RPM / TPM limits',
-        apiModelLimitsHint: 'All off by default. When enabled, matching is exact provider + model; keys for the same model share the window.',
+        apiModelLimits: 'Per-model limits',
+        apiModelLimitsHint: 'Select one model here, then configure only that model. All off by default; exact provider + model match, other models are unaffected.',
         apiNoModels: 'No configurable DSH model yet. Save a provider above, then select it in DSH\'s model bar.',
         apiEnable: 'Enable limit',
         apiDisable: 'Disable limit',
@@ -2058,6 +2072,7 @@ window.__ModuleLoader__.load({
       const [cloudProviders, setCloudProviders] = React.useState([]);
       const [cloudModels, setCloudModels] = React.useState([]);
       const [cloudCurrent, setCloudCurrent] = React.useState(null);
+      const [cloudLimitKey, setCloudLimitKey] = React.useState('');
       const [cloudNotice, setCloudNotice] = React.useState(null);
       const [cloudBusy, setCloudBusy] = React.useState(false);
       const [cloudDraft, setCloudDraft] = React.useState({
@@ -2540,7 +2555,13 @@ window.__ModuleLoader__.load({
               model: row.model,
               enabled: patch.enabled ?? row.enabled,
               rpm: patch.rpm ?? row.rpm,
+              rpd: patch.rpd ?? row.rpd,
               tpm: patch.tpm ?? row.tpm,
+              tpd: patch.tpd ?? row.tpd,
+              itpm: patch.itpm ?? row.itpm,
+              otpm: patch.otpm ?? row.otpm,
+              concurrency: patch.concurrency ?? row.concurrency,
+              qps: patch.qps ?? row.qps,
             },
           });
           setCloudModels((rows) => rows.map((item) => (
@@ -6061,45 +6082,66 @@ window.__ModuleLoader__.load({
               (() => {
                 const rows = cloudModels.filter((row) => cloudProviders.some((provider) => provider.provider === row.provider));
                 if (rows.length === 0) return h('p', { style: styles.hint }, t.apiNoModels);
-                return h('div', { style: { display: 'grid', gap: '8px' } },
-                  ...rows.map((row) => h('div', {
+                const active = rows.find((row) => `${row.provider}\u0000${row.model}` === cloudLimitKey) ?? rows[0];
+                const activeKey = `${active.provider}\u0000${active.model}`;
+                const fields = [
+                  [t.apiRpm, 'rpm', '50', 'number'],
+                  [t.apiRpd, 'rpd', '5000', 'text'],
+                  [t.apiTpm, 'tpm', '2000000 / 2M', 'text'],
+                  [t.apiTpd, 'tpd', '10000000', 'text'],
+                  [t.apiItpm, 'itpm', '1000000', 'text'],
+                  [t.apiOtpm, 'otpm', '200000', 'text'],
+                  [t.apiConcurrency, 'concurrency', '10', 'number'],
+                  [t.apiQps, 'qps', '5', 'number'],
+                ];
+                const update = (field, value) => setCloudModels((items) => items.map((item) => (
+                  item.provider === active.provider && item.model === active.model
+                    ? { ...item, [field]: value } : item
+                )));
+                return h('div', null,
+                  h('select', {
+                    style: styles.input,
+                    value: activeKey,
+                    onChange: (event) => setCloudLimitKey(event.target.value),
+                  },
+                  rows.map((row) => h('option', {
                     key: `${row.provider}\u0000${row.model}`,
-                    style: { border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '8px 10px' },
+                    value: `${row.provider}\u0000${row.model}`,
+                  }, `${row.provider} / ${row.model}${row.enabled ? ` · ${t.apiLimitOn}` : ''}`))),
+                  h('div', {
+                    style: { border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '8px 10px', marginTop: '8px' },
                   },
                   h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' } },
-                    h('strong', null, `${row.provider} / ${row.model}`),
-                    h('span', { style: styles.hint }, row.enabled ? t.apiLimitOn : t.apiLimitOff)),
-                  h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
-                    h('label', { style: { ...styles.label, flex: '1 1 130px' } }, t.apiRpm,
+                    h('strong', null, `${active.provider} / ${active.model}`),
+                    h('span', { style: styles.hint }, active.enabled ? t.apiLimitOn : t.apiLimitOff)),
+                  h('div', { style: styles.grid2 },
+                    ...fields.map(([label, field, placeholder, type]) => h('label', { key: field, style: styles.label }, label,
                       h('input', {
-                        style: styles.input, type: 'number', min: 0, value: row.rpm,
-                        onChange: (event) => {
-                          const rpm = Number(event.target.value) || 0;
-                          setCloudModels((items) => items.map((item) => (
-                            item.provider === row.provider && item.model === row.model ? { ...item, rpm } : item
-                          )));
-                        },
-                      })),
-                    h('label', { style: { ...styles.label, flex: '1 1 160px' } }, t.apiTpm,
-                      h('input', {
-                        style: styles.input, type: 'text', inputMode: 'numeric', placeholder: '2000000 / 2M', value: row.tpm,
-                        onChange: (event) => {
-                          const tpm = event.target.value;
-                          setCloudModels((items) => items.map((item) => (
-                            item.provider === row.provider && item.model === row.model ? { ...item, tpm } : item
-                          )));
-                        },
-                      }))),
+                        style: styles.input,
+                        type,
+                        inputMode: type === 'number' ? undefined : 'numeric',
+                        min: type === 'number' ? 0 : undefined,
+                        placeholder,
+                        value: active[field] ?? '',
+                        onChange: (event) => update(field, event.target.value),
+                      })))),
+                  h('p', { style: styles.hint }, t.apiLimitFieldHint),
                   h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
                     h('button', {
                       type: 'button', className: 'aim-btn', style: styles.button, disabled: cloudBusy,
-                      onClick: () => saveCloudLimit(row, { rpm: row.rpm, tpm: row.tpm, enabled: row.enabled }),
+                      onClick: () => saveCloudLimit(active, {
+                        enabled: active.enabled, rpm: active.rpm, rpd: active.rpd, tpm: active.tpm, tpd: active.tpd,
+                        itpm: active.itpm, otpm: active.otpm, concurrency: active.concurrency, qps: active.qps,
+                      }),
                     }, t.apiSaveLimit),
                     h('button', {
                       type: 'button', className: 'aim-btn',
-                      style: { ...styles.button, ...(row.enabled ? {} : styles.primary) }, disabled: cloudBusy,
-                      onClick: () => saveCloudLimit(row, { rpm: row.rpm, tpm: row.tpm, enabled: !row.enabled }),
-                    }, row.enabled ? t.apiDisable : t.apiEnable)))));
+                      style: { ...styles.button, ...(active.enabled ? {} : styles.primary) }, disabled: cloudBusy,
+                      onClick: () => saveCloudLimit(active, {
+                        enabled: !active.enabled, rpm: active.rpm, rpd: active.rpd, tpm: active.tpm, tpd: active.tpd,
+                        itpm: active.itpm, otpm: active.otpm, concurrency: active.concurrency, qps: active.qps,
+                      }),
+                    }, active.enabled ? t.apiDisable : t.apiEnable))));
               })()),
             h('div', { style: styles.grid2 },
               h('label', { style: styles.label }, t.apiProvider,

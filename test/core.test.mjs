@@ -52,7 +52,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
-import { createCloudLimiter, readCloudLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
+import { createCloudLimiter, readCloudLimits, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import {
@@ -877,14 +877,70 @@ test('tool schemas stay within the per-turn context budget', () => {
   const total = sizes.reduce((sum, row) => sum + row.chars, 0);
   // The schemas are injected every turn. Keep the manual in docs/tools.md and
   // only retain trigger conditions/critical constraints here.
-  // Seven tools now include the cloud-API management surface; keep the total
-  // tight enough that descriptions remain trigger text, not manuals.
-  assert.ok(total < 9300, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  assert.ok(total < 9800, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
   for (const row of sizes) {
     assert.ok(row.chars < 3800, `${row.name} schema too large: ${row.chars} chars`);
   }
   for (const tool of tools) {
     assert.ok(String(tool.description).length < 600, `${tool.name} description is becoming a manual again`);
+  }
+});
+
+test('aim_api covers list, models, save, limits, select and remove', async () => {
+  const registryDir = tempRoot();
+  try {
+    /** @type {any} */
+    let config = { providers: {} };
+    const keys = new Map();
+    const entry = { options: { name: '@deepseek-ai/dsh-llm-pi-ai' } };
+    const selected = { provider: 'acme', model: 'chat-a' };
+    const services = {
+      editor: {
+        entries: () => [entry],
+        configuration: () => [{ entry, inherited: {}, override: config }],
+        edit: async (_entry, change) => { config = change(config); },
+      },
+      credentials: {
+        async set(ref, value) { keys.set(ref, value); },
+        async unset(ref) { keys.delete(ref); },
+        async resolve(ref) { return keys.has(ref) ? { value: keys.get(ref) } : undefined; },
+        async describe(ref) { return { configured: keys.has(ref), masked: keys.has(ref) ? 'sk-…' : '' }; },
+      },
+      llm: {
+        listProviders: () => [{ id: 'acme' }],
+        listModels: async () => [{ id: 'chat-a', name: 'Chat A' }],
+      },
+      agentDefaultModel: {
+        currentSelection: () => selected,
+        saveSelection: async (next) => { Object.assign(selected, next); },
+      },
+    };
+    const tools = createTools(normalizeConfig({ capabilityApi: true }), {
+      registryDir,
+      getService: (name) => ({
+        configEditor: services.editor,
+        credentials: services.credentials,
+        llm: services.llm,
+        agentDefaultModel: services.agentDefaultModel,
+      })[name],
+    });
+    const api = tools.find((tool) => tool.name === 'aim_api');
+    assert.ok(api);
+    assert.match(await api.execute({ action: 'list' }), /还没有配置/);
+    assert.match(await api.execute({
+      action: 'save', provider: 'acme', display_name: 'Acme',
+      base_url: 'https://acme.example/v1', models: ['chat-a'], api_key: 'sk-secret',
+    }), /已写入/);
+    assert.match(await api.execute({ action: 'list' }), /acme/);
+    assert.match(await api.execute({ action: 'models' }), /当前 DSH 模型/);
+    assert.match(await api.execute({
+      action: 'limits', provider: 'acme', model: 'chat-a', enabled: true, rpm: 50, qps: 2, concurrency: 3,
+    }), /开启/);
+    assert.match(await api.execute({ action: 'select', provider: 'acme', model: 'chat-a' }), /已切换/);
+    assert.equal(selected.model, 'chat-a');
+    assert.match(await api.execute({ action: 'remove', provider: 'acme' }), /已从 DSH 移除/);
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
   }
 });
 
@@ -4619,14 +4675,48 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   saveModelLimit(services.registryDir, 'acme-gateway', 'chat-a', { enabled: true, rpm: 2, tpm: '2M' });
   assert.equal(readCloudLimits(services.registryDir).models[0].tpm, 2_000_000);
   assert.equal(readCloudLimits(services.registryDir).models[0].enabled, true);
-  await limiter.acquire('acme-gateway', 'chat-a', 1);
-  await limiter.acquire('acme-gateway', 'chat-a', 1);
-  await limiter.acquire('acme-gateway', 'chat-a', 1);
+  const limitRow = readCloudLimits(services.registryDir).models[0];
+  const firstReservation = await limiter.reserve(limitRow, 1, 1);
+  firstReservation?.settle(1, 1);
+  const secondReservation = await limiter.reserve(limitRow, 1, 1);
+  secondReservation?.settle(1, 1);
+  const thirdReservation = await limiter.reserve(limitRow, 1, 1);
+  thirdReservation?.settle(1, 1);
   assert.ok(clock >= 60_000, `third request should wait for the minute window, clock=${clock}`);
   // A different model is untouched even though the provider has a limit.
-  await limiter.acquire('acme-gateway', 'chat-b', 1);
-  assert.ok(clock >= 60_000);
+  assert.equal(readModelLimit(services.registryDir, 'acme-gateway', 'chat-b'), null);
+
+  // QPS + concurrency are separate windows; settling releases the slot.
+  saveModelLimit(services.registryDir, 'acme-gateway', 'chat-a', {
+    enabled: true, qps: 1, concurrency: 1,
+  });
+  const qlimit = readCloudLimits(services.registryDir).models[0];
+  const first = await limiter.reserve(qlimit, 1, 1);
+  let secondDone = false;
+  const second = limiter.reserve(qlimit, 1, 1).then((value) => { secondDone = true; return value; });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(secondDone, false, 'second request must wait for the in-flight slot');
+  first?.settle(1, 1);
+  const qpsSecond = await second;
+  assert.equal(secondDone, true);
+  qpsSecond?.settle(1, 1);
+  assert.ok(clock > 60_000, 'QPS wait should also advance the fake clock');
   fs.rmSync(services.registryDir, { recursive: true, force: true });
+});
+
+test('legacy v2 cloud limits are disabled on upgrade', () => {
+  const registryDir = tempRoot();
+  try {
+    fs.writeFileSync(path.join(registryDir, 'cloud-rate-limits.json'), JSON.stringify({
+      version: 2,
+      models: [{ provider: 'acme', model: 'chat-a', enabled: true, rpm: 50 }],
+    }));
+    const row = readCloudLimits(registryDir).models[0];
+    assert.equal(row.enabled, false);
+    assert.equal(readModelLimit(registryDir, 'acme', 'chat-a'), null);
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
 });
 
 test('DSH model list defaults every per-model limit to off and syncs selection', async () => {
