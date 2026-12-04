@@ -41,7 +41,7 @@ import {
 import { realPathInside } from '../lib/safe-path.js';
 import { knowledgeDatabasePath, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import {
-  categoryOf, formatSqlResult, isSafeSelect, routeKnowledgeQuery, runSqlQuery, translateToSql,
+  categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql,
 } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
@@ -6996,6 +6996,67 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   // `action_logs` is an archive category: it must not become a knowledge filter
   // that can only ever return zero.
   assert.deepEqual(translateToSql('action_logs 有多少条').params, []);
+
+  // Counting the corpus must not swallow content questions: a bare substring
+  // match on 库/文档 turned 数据库端口 / 库存管理 into a confident COUNT(*).
+  for (const question of ['数据库端口有几个', '库存管理有几个步骤', '仓库里有几个包', '文档有几个字段']) {
+    assert.equal(translateToSql(question), null, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
+  }
+  // "有几个分类" asks for the distribution, not the document total.
+  assert.equal(translateToSql('知识库有几个分类').kind, 'group');
+  assert.equal(translateToSql('记忆有几个类型').kind, 'group');
+
+  // "按标签统计 / 各标签数量 / 标签分布" are distributions over tags; treating
+  // 统计/数量/分布 as the tag name produced `tags LIKE '%统计%'` and n=0.
+  for (const question of ['按标签统计', '各标签数量', '标签分布', '标签占比', '按标签排行']) {
+    const plan = translateToSql(question);
+    assert.equal(plan.kind, 'group', question);
+    assert.match(plan.sql, /json_each\(knowledge_docs\.tags\)/, question);
+  }
+  assert.equal(routeKnowledgeQuery('按标签统计').route, 'sql');
+
+  // A "recent N" list keeps the tag/category filter it was asked for; dropping
+  // it returned the globally newest rows, which answers a different question.
+  const recentTag = translateToSql('列出标签 端口冲突 最近 5 条');
+  assert.equal(recentTag.kind, 'recent');
+  assert.deepEqual(recentTag.params, ['%端口冲突%', 5]);
+  const recentCategory = translateToSql('显示分类 errors_fixes 最近 5 条');
+  assert.equal(recentCategory.kind, 'recent');
+  assert.deepEqual(recentCategory.params, ['errors_fixes', 5]);
+  const recentSubject = translateToSql('最近 5 条端口冲突记录');
+  assert.equal(recentSubject.kind, 'recent');
+  assert.deepEqual(recentSubject.params, ['%端口冲突%', '%端口冲突%', 5]);
+
+  // Arabic and Chinese numerals must reach the same channel with the same limit;
+  // `最近三条` used to land on the vector channel while its digits twin used SQL.
+  const arabic = translateToSql('最近3条端口冲突记录');
+  const chinese = translateToSql('最近三条端口冲突记录');
+  assert.equal(arabic.kind, 'recent');
+  assert.equal(chinese.kind, 'recent');
+  assert.deepEqual(arabic.params, chinese.params);
+  assert.equal(arabic.params.at(-1), 3);
+  assert.equal(routeKnowledgeQuery('最近三条端口冲突记录').route, 'sql');
+  assert.equal(parseCountToken('三'), 3);
+  assert.equal(parseCountToken('十'), 10);
+  assert.equal(parseCountToken('十二'), 12);
+  assert.equal(parseCountToken('二十三'), 23);
+  assert.equal(parseCountToken('几'), 0);
+  assert.equal(parseCountToken(''), 0);
+
+  // The tag distribution has to run, not just translate: json_each is the only
+  // relation that can group a JSON array column.
+  const taggedDocs = [
+    { doc_id: 'k_tag_a', category: 'project_facts', source: 'doc', tags: ['端口冲突', 'dsh'], text: 'a', updated_at: '2026-01-01' },
+    { doc_id: 'k_tag_b', category: 'project_facts', source: 'doc', tags: ['端口冲突'], text: 'b', updated_at: '2026-01-02' },
+  ];
+  const distribution = runSqlQuery(taggedDocs, '按标签统计');
+  if (distribution.ok === true) {
+    assert.deepEqual(distribution.rows.map((row) => [row.label, row.n]), [['端口冲突', 2], ['dsh', 1]]);
+  } else {
+    // Only acceptable when this Node has no node:sqlite at all.
+    assert.match(String(distribution.error), /node:sqlite/, String(distribution.error));
+  }
 });
 
 test('raw SQL is accepted only as one read-only statement', () => {

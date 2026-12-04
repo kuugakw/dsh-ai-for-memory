@@ -493,6 +493,15 @@ test('cloud provider route gates writes and edits the DSH pi-ai map', async () =
       body: { action: 'save', provider: 'acme', base_url: 'https://acme.example/v1', models: ['m1'] },
     });
     assert.equal(blocked.statusCode, 403);
+    // `test` dials a caller-supplied address, so it is gated the same way: an
+    // ungated probe turned the panel into an egress proxy for anything on the
+    // loopback interface.
+    const blockedProbe = await call(blockedSetup.routes, '/ai-for-memory/api/cloud-providers', {
+      method: 'POST',
+      body: { action: 'test', base_url: 'http://127.0.0.1:1/v1' },
+    });
+    assert.equal(blockedProbe.statusCode, 403, blockedProbe.body);
+    assert.equal(json(blockedProbe).ok, false);
     fs.rmSync(blockedSetup.root, { recursive: true, force: true });
     fs.rmSync(blockedSetup.registryDir, { recursive: true, force: true });
     const saved = await call(routes, '/ai-for-memory/api/cloud-providers', {
