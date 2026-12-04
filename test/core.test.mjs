@@ -41,7 +41,7 @@ import {
 import { realPathInside } from '../lib/safe-path.js';
 import { knowledgeDatabasePath, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import {
-  categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql,
+  categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql,
 } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
@@ -6772,6 +6772,43 @@ test('embedding-only RAG fuses semantic candidates without calling rerank', asyn
   }
 });
 
+test('a short document is reranked with the context prefix it was embedded with', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: '端口固定 8080，不要改', category: 'project_facts', source: 'doc' }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://127.0.0.1:54326', model: 'mock-embed' });
+    /** @type {string[] | null} */
+    let rerankDocuments = null;
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({ data: inputs.map(() => ({ embedding: [1, 0] })) }), { status: 200 });
+      }
+      if (url.endsWith('/rerank') || url.endsWith('/reranking')) {
+        const body = JSON.parse(init.body);
+        rerankDocuments = body.documents;
+        return new Response(JSON.stringify({ results: body.documents.map((_doc, index) => ({ index, relevance_score: 1 - index * 0.1 })) }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const built = await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    assert.equal(built.ok, true, built.error);
+    const candidates = ragCandidates(store, [1, 0]).candidates;
+    assert.equal(candidates[0].matched_chunk, null, 'a short document has no chunk');
+    const reranked = await rerankCandidates(endpoint, '端口', candidates, { fetchImpl: fake });
+    assert.equal(reranked.ok, true);
+    // The same deterministic prefix the embedding saw must reach the reranker;
+    // dropping it made 按分类/标签/来源 questions rerank bare text.
+    assert.ok(Array.isArray(rerankDocuments));
+    const doc = store.documents()[0];
+    assert.equal(rerankDocuments[0], `[分类=${doc.category}；来源=${doc.source || 'unknown'}]\n${doc.text}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the RAG shard stores the body once, not a copy of the embedded text', async () => {
   const root = tempRoot();
   try {
@@ -7235,6 +7272,91 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   } else {
     // Only acceptable when this Node has no node:sqlite at all.
     assert.match(String(distribution.error), /node:sqlite/, String(distribution.error));
+  }
+});
+
+test('SQL routing keeps a content guard when a category or tag is present', () => {
+  // A recognised category/tag used to bypass the content guard entirely, so a
+  // question about one document's steps was answered "n=1" with SQL and never
+  // reached retrieval.
+  for (const question of [
+    '错误修复有几个步骤',
+    '标签 端口冲突 有几个步骤',
+    '标签为端口冲突的文档有几个步骤',
+    '错误修复的步骤有多少',
+  ]) {
+    assert.equal(translateToSql(question), null, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
+  }
+  // The same category/tag without a content tail still counts.
+  const categoryCount = translateToSql('错误修复有几条');
+  assert.equal(categoryCount.kind, 'count');
+  assert.deepEqual(categoryCount.params, ['errors_fixes']);
+  const tagCount = translateToSql('标签 端口冲突 有几条');
+  assert.equal(tagCount.kind, 'count');
+  assert.deepEqual(tagCount.params, ['%端口冲突%']);
+
+  // Tag names must not absorb the question that follows them. Every one of these
+  // used to produce `tags LIKE '%…的%'` (or `%数量是%`) and a confident n=0.
+  assert.equal(tagFilterOf('标签数量是多少'), '');
+  assert.equal(tagFilterOf('按标签数量统计'), '');
+  assert.equal(tagFilterOf('各标签的数量是多少'), '');
+  assert.equal(tagFilterOf('标签页有几个'), '');
+  assert.equal(tagFilterOf('标签有哪些'), '');
+  assert.equal(tagFilterOf('标签是什么'), '');
+  assert.equal(tagFilterOf('标签为端口冲突的有几条'), '端口冲突');
+  assert.equal(tagFilterOf('标签为有待确认'), '有待确认');
+  // A distribution question stays a distribution: the tag name used to win and
+  // turn it into a filtered count of one tag.
+  for (const question of ['标签数量是多少', '按标签数量统计', '各标签的数量是多少', '标签有哪些', '有哪些标签', '标签是什么']) {
+    const plan = translateToSql(question);
+    assert.equal(plan.kind, 'group', question);
+    assert.match(plan.sql, /json_each\(knowledge_docs\.tags\)/, question);
+  }
+  assert.equal(routeKnowledgeQuery('标签有哪些').route, 'sql');
+
+  // Grouping must respect a category scope and must not treat content as a
+  // dimension: "数据库端口有几个类型" counted the port, not the knowledge type.
+  const scopedTag = translateToSql('错误修复 按标签统计');
+  assert.equal(scopedTag.kind, 'group');
+  assert.deepEqual(scopedTag.params, ['errors_fixes']);
+  assert.match(scopedTag.sql, /category = \?/);
+  const topTag = translateToSql('错误修复里最多的标签是什么');
+  assert.equal(topTag.kind, 'top');
+  assert.deepEqual(topTag.params, ['errors_fixes']);
+  for (const question of ['数据库端口有几个类型', '外部来源有几个链接']) {
+    assert.equal(translateToSql(question), null, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
+  }
+
+  // A recent list keeps the topic. A subject too long to be a useful LIKE used
+  // to be dropped, which returned the globally newest rows — a different answer.
+  const longSubject = translateToSql('最近5条关于数据库端口冲突在不同环境下的处理方案和回滚策略以及监控告警配置的完整记录');
+  assert.equal(longSubject, null);
+  assert.equal(routeKnowledgeQuery('最近5条关于数据库端口冲突在不同环境下的处理方案和回滚策略以及监控告警配置的完整记录').route, 'vector');
+  const categoryTopic = translateToSql('最近5条错误处理与重试策略记录');
+  assert.equal(categoryTopic.kind, 'recent');
+  assert.deepEqual(categoryTopic.params, ['errors_fixes', '%处理重试策略%', '%处理重试策略%', 5]);
+  // "的" and "最新" are the same request as "最近5条".
+  for (const question of ['最近的5条端口冲突', '最新5条端口冲突']) {
+    const plan = translateToSql(question);
+    assert.equal(plan.kind, 'recent', question);
+    assert.equal(plan.params.at(-1), 5, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'sql', question);
+  }
+
+  // The scoped distribution has to run, not only translate.
+  const scopedDocs = [
+    { doc_id: 'k_e1', category: 'errors_fixes', source: 'doc', tags: ['端口冲突'], text: 'a', updated_at: '2026-01-01' },
+    { doc_id: 'k_p1', category: 'project_facts', source: 'doc', tags: ['部署'], text: 'b', updated_at: '2026-01-02' },
+  ];
+  const scoped = runSqlQuery(scopedDocs, '错误修复 按标签统计');
+  if (scoped.ok === true) {
+    assert.deepEqual(scoped.rows.map((row) => [row.label, row.n]), [['端口冲突', 1]]);
+    const top = runSqlQuery(scopedDocs, '错误修复里最多的标签是什么');
+    assert.deepEqual(top.rows.map((row) => [row.label, row.n]), [['端口冲突', 1]]);
+  } else {
+    assert.match(String(scoped.error), /node:sqlite/, String(scoped.error));
   }
 });
 
