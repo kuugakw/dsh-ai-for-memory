@@ -7059,6 +7059,58 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   }
 });
 
+test('the derived SQL view rebuilds when only tags, evidence or changes differ', () => {
+  const base = {
+    origin: '',
+    doc_id: 'k_view_a',
+    category: 'project_facts',
+    source: 'doc',
+    url: '',
+    text: 'same body',
+    confidence: 0.8,
+    provenance: 'authored',
+    verified: true,
+    tags: ['旧标签'],
+    evidence: [],
+    changes: [],
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    revision: 1,
+  };
+  const before = runSqlQuery([base], '按标签统计');
+  if (before.ok !== true) {
+    // Only acceptable when this Node has no node:sqlite at all.
+    assert.match(String(before.error), /node:sqlite/, String(before.error));
+    return;
+  }
+  assert.deepEqual(before.rows.map((row) => row.label), ['旧标签']);
+
+  // Same revision and updated_at — only the tag changed. The cache key used to
+  // ignore tags, so this served the previous view and the new tag matched
+  // nothing (direct JSON edits, imports and same-millisecond writes hit this).
+  const retagged = { ...base, tags: ['新标签'] };
+  const after = runSqlQuery([retagged], '按标签统计');
+  assert.ok(after.ok, after.error);
+  assert.deepEqual(after.rows.map((row) => row.label), ['新标签']);
+  const filtered = runSqlQuery([retagged], '标签 新标签 有多少条');
+  assert.ok(filtered.ok, filtered.error);
+  assert.equal(filtered.rows[0].n, 1);
+
+  // evidence and changes are selectable columns; `changes` differs only in
+  // content (same length), which the old length-only key could not see.
+  const enriched = { ...base, evidence: ['e-1'], changes: ['c-1'] };
+  const selected = runSqlQuery([enriched], 'SELECT evidence, changes FROM knowledge_docs');
+  assert.ok(selected.ok, selected.error);
+  assert.match(String(selected.rows[0].evidence), /e-1/);
+  assert.match(String(selected.rows[0].changes), /c-1/);
+
+  // created_at is selectable/orderable too.
+  const recreated = { ...base, created_at: '2025-12-31T23:59:59.999Z' };
+  const created = runSqlQuery([recreated], 'SELECT created_at FROM knowledge_docs');
+  assert.ok(created.ok, created.error);
+  assert.equal(created.rows[0].created_at, '2025-12-31T23:59:59.999Z');
+});
+
 test('raw SQL is accepted only as one read-only statement', () => {
   assert.equal(isSafeSelect('SELECT COUNT(*) FROM knowledge_docs'), true);
   assert.equal(isSafeSelect('select * from knowledge_docs where category = ?'), true);

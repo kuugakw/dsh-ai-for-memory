@@ -34,7 +34,7 @@
 - 只允许 `knowledge_docs` 这一张表和 `json_each()` / `json_tree()` 两个 JSON 表函数：其他关系——`sqlite_master`、`sqlite_schema`、`sqlite_temp_master`、`pragma_table_info(...)` 等内部表/表函数、附加 schema——在解析阶段直接拒绝；`JOIN` 只接受上述 JSON 表函数，同一张表出现两次（自连接）也拒绝——`SELECT count(*) FROM knowledge_docs a, knowledge_docs b, …` 会在 SQLite 内部同步物化，一条 SQL 就能卡住宿主事件循环；原始 `SELECT` 一律包成 `WITH q AS (…) SELECT * FROM q LIMIT 50`，`) --` 不能注释掉外层上限；
 - 最多返回 50 行；单行超过 2 MiB 或结果累计超过 16 MiB 时拒绝返回，避免大 Blob/字符串按行数放大内存；SQLite 暴露 `db.limits` 时同时设置 2 MiB 的值长度硬限制，在构造阶段就拒绝超限值；`randomblob` / `zeroblob` 超过单值上限会在分配前报错，`printf`、`format`、`hex`、`quote`、`json_quote`、`replace`、`concat` / `concat_ws`、`group_concat` / `string_agg`、`json_group_*` 不允许用于原始 SQL（`substr` 只截取输入，保留）；
 - 不需要打开持久 SQLite 镜像；
-- 临时库按文档集合缓存，文档没变时复用；
+- 临时库按文档集合缓存，文档没变时复用；缓存键覆盖视图里的**每一列**（包括 `tags`、`evidence`、`changes` 的内容与 `created_at`），所以只改标签、证据或变更记录——直接改 JSON、导入/迁移、或两次写入落在同一毫秒导致 `updated_at` 相同——也会重建，不会拿旧视图回答；
 - 临时表和持久镜像使用同一套语义列；
 - 跨对话时，同一个 `doc_id` 会保留每个来源各一行：`COUNT(*)` 是副本数，`COUNT(DISTINCT doc_id)` 是不同事实数；
 - 只有“最多 / 最少”但没有分类、来源等聚合对象的问题，会走向量，不会硬答一个无关统计。
