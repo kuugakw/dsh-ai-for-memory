@@ -52,7 +52,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
-import { createCloudLimiter, estimateTokens, readCloudLimits, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
+import { createCloudLimiter, estimateTokens, readCloudLimits, readModelContextWindow, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { checkPublicTarget, classifyAddress } from '../lib/net-guard.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
@@ -1021,6 +1021,15 @@ test('aim_api covers list, models, save, limits, select and remove', async () =>
     assert.match(await api.execute({
       action: 'limits', provider: 'acme', model: 'chat-a', enabled: true, rpm: 50, qps: 2, concurrency: 3,
     }), /开启/);
+    // The context window rides on the same exact-model row but is independent of
+    // the throttling switch: it applies while limits stay off.
+    const capped = await api.execute({
+      action: 'limits', provider: 'acme', model: 'chat-a', enabled: false, context_window: 128000,
+    });
+    assert.match(capped, /上下文上限 128000 tokens/);
+    assert.equal(readModelContextWindow(registryDir, 'acme', 'chat-a'), 128000);
+    assert.equal(readModelLimit(registryDir, 'acme', 'chat-a'), null);
+    assert.match(await api.execute({ action: 'models' }), /上下文上限 128000/);
     assert.match(await api.execute({ action: 'select', provider: 'acme', model: 'chat-a' }), /已切换/);
     assert.equal(selected.model, 'chat-a');
     assert.match(await api.execute({ action: 'remove', provider: 'acme' }), /已从 DSH 移除/);
@@ -9148,6 +9157,86 @@ test('request anchor never restates a request that already left the surface', as
       () => {},
     );
     assert.equal(appended.length, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a configured context window overrides the DSH capacity for reset decisions', async () => {
+  const root = tempRoot();
+  try {
+    const events = [
+      { type: 'system/message', data: { turn: 0, step: 0, message: { role: 'system', content: [{ type: 'text', text: 'SYSTEM PROMPT' }] } } },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '当前任务：把上传队列换成流式' }] } },
+    ];
+    for (let step = 1; step <= 4; step += 1) {
+      events.push(
+        {
+          type: 'assistant/message',
+          data: {
+            turn: 1,
+            step,
+            message: {
+              role: 'assistant',
+              content: [
+                { type: 'text', text: `步骤 ${step} 的进展` },
+                { type: 'tool-call', id: `call-${step}`, name: 'read', arguments: '{}' },
+              ],
+            },
+          },
+        },
+        {
+          type: 'tool/result',
+          data: {
+            turn: 1,
+            step,
+            message: { role: 'tool', toolCallId: `call-${step}`, content: [{ type: 'text', text: `输出 STEP_${step}` }] },
+          },
+        },
+      );
+    }
+    const { session, log } = fakeSession(events);
+    const registryDir = path.join(root, 'registry');
+    const pressure = { pressureTokens: 90000, contextWindow: 100000 };
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'tokenMeter' ? { contextPressure: () => pressure } : undefined),
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: true,
+      autoEveryRounds: 100,
+      contextUsagePercent: 50,
+    });
+    // 90k of a reported 100k window is 90%, above the 50% threshold.
+    const runtime = {
+      counters: new Map(),
+      pending: new Map(),
+      activity: new Map(),
+      modelSelections: new Map([[String(session.id), 'acme\u0000chat-a']]),
+    };
+    installContextManagement(ctx, config, { registryDir, getService: ctx.get }, runtime);
+    const preStep = handlers.get('agent/pre-step');
+    const signal = new AbortController().signal;
+
+    // A configured 200k window puts the same measurement at 45%: no reset. The
+    // row is deliberately disabled (limits off) — the window is independent.
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: false, contextWindow: '200k' });
+    await preStep({ agent: { session }, step: 5, turn: 1, messages: [], signal }, () => {});
+    assert.equal(log.filter((event) => event.surfaceOp?.op === 'replace').length, 0);
+
+    // 100k is the reported value, so the same request now resets — proving the
+    // override is what suppressed the first attempt, not an unrelated skip.
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: false, contextWindow: '100k' });
+    await preStep({ agent: { session }, step: 6, turn: 1, messages: [], signal }, () => {});
+    assert.equal(log.filter((event) => event.surfaceOp?.op === 'replace').length, 1);
+
+    // Clearing the override (0) returns to "follow DSH".
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: false, contextWindow: 0 });
+    assert.equal(readModelContextWindow(registryDir, 'acme', 'chat-a'), 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 新增
+
+- **逐模型上下文上限**：面板「设置 → API（云端模型）」的模型限额行新增 `context_window`（`aim_api action=limits` 同名参数，支持 `128k` / `1m`）。不同模型的最大上下文不一样，自定义 provider 又常常没有模型目录条目、DSH 报的窗口可能是默认值；填了就以它作为本插件判断上下文占用的分母，`contextUsagePercent` 阈值、清出和任务续接都按这个窗口算。默认 `0` = 跟随 DSH；它和限流开关解耦——填它不会开始限流，关掉限流也不会丢，也不改变服务端真实上限或 DSH 自身的压缩逻辑。
+
 ### 安全
 
 - **已存的云端 API Key 不能再被改地址带走**：`aim_api action=save` 原先会保留已有 provider 的 `apiKeyEnv`、同时把 `baseURL` 换成参数里的新值；于是一次工具调用就能让 DSH 之后每次请求都把用户真实的 Key 发到攻击者服务器（`Authorization: Bearer <Key>`），而模型正是通过阅读网页内容来触发这类调用的入口。现在凭据绑定保存时的 **origin**（scheme + host + 端口）：已存 Key 的 provider 换到另一个 origin 时必须重新提供 `api_key`，否则直接拒绝且不写入任何配置；只改路径（`/v1` → `/v2`）仍复用原 Key；provider 被移出配置后遗留的引用也不会被同名新 provider 继承。

@@ -177,8 +177,10 @@ window.__ModuleLoader__.load({
         apiOtpm: 'OTPM（每分钟输出 Token）',
         apiConcurrency: '并发（同时在飞）',
         apiQps: 'QPS（每秒请求）',
+        apiContextWindow: '上下文上限（tokens，0 = 跟随 DSH）',
         apiLimitFieldHint: '0 = 不限制。只对当前选中的模型生效；其他模型保持关闭。',
         apiLimitHint: '逐模型设置，默认关闭；只有开启的模型会被等待，其他模型完全不受影响。',
+        apiContextWindowHint: '只影响本插件判断上下文占用（达到阈值时清出、载入任务续接包）：按这个窗口算百分比，不改变服务端真实上限。留空或 0 = 用 DSH 报告的值。和上面的限额互相独立：填了它不会开始限流，关掉限额也不会丢。',
         apiCurrent: '当前 DSH 模型',
         apiCurrentHint: '与 DSH 本体模型栏双向同步：这里切换会写入 DSH，本体切换后这里也会更新。',
         apiModelLimits: '逐模型限额',
@@ -866,8 +868,10 @@ window.__ModuleLoader__.load({
         apiOtpm: 'OTPM (output tokens/min)',
         apiConcurrency: 'Concurrency (in flight)',
         apiQps: 'QPS (requests/sec)',
+        apiContextWindow: 'Context window (tokens, 0 = follow DSH)',
         apiLimitFieldHint: '0 = unlimited. Applies only to the selected model; every other model stays off.',
         apiLimitHint: 'Per exact model, off by default; only enabled models wait, every other model is untouched.',
+        apiContextWindowHint: 'Only affects this plugin\'s context-pressure decision (clear at the threshold and reload the task brief): percentages use this window; the real server-side limit is unchanged. Empty or 0 = use the value DSH reports. Independent of the limits above: setting it does not start throttling, and turning limits off keeps it.',
         apiCurrent: 'Current DSH model',
         apiCurrentHint: 'Two-way with DSH\'s model bar: switching here writes DSH, and a DSH switch updates this page.',
         apiModelLimits: 'Per-model limits',
@@ -2569,10 +2573,19 @@ window.__ModuleLoader__.load({
               otpm: patch.otpm ?? row.otpm,
               concurrency: patch.concurrency ?? row.concurrency,
               qps: patch.qps ?? row.qps,
+              context_window: patch.context_window ?? row.context_window_override ?? 0,
             },
           });
           setCloudModels((rows) => rows.map((item) => (
-            item.provider === row.provider && item.model === row.model ? { ...item, ...patch } : item
+            item.provider === row.provider && item.model === row.model
+              ? {
+                ...item,
+                ...patch,
+                // The input reads this name (the server-side row field is
+                // `context_window_override`, not `context_window`).
+                context_window_override: patch.context_window ?? item.context_window_override,
+              }
+              : item
           )));
           setCloudNotice({ kind: 'ok', text: t.apiLimitSaved });
         } catch (error) {
@@ -6100,6 +6113,8 @@ window.__ModuleLoader__.load({
                   [t.apiOtpm, 'otpm', '200000', 'text'],
                   [t.apiConcurrency, 'concurrency', '10', 'number'],
                   [t.apiQps, 'qps', '5', 'number'],
+                  [t.apiContextWindow, 'context_window_override',
+                    active.context_window > 0 ? String(active.context_window) : '128k', 'text'],
                 ];
                 const update = (field, value) => setCloudModels((items) => items.map((item) => (
                   item.provider === active.provider && item.model === active.model
@@ -6133,12 +6148,14 @@ window.__ModuleLoader__.load({
                         onChange: (event) => update(field, event.target.value),
                       })))),
                   h('p', { style: styles.hint }, t.apiLimitFieldHint),
+                  h('p', { style: styles.hint }, t.apiContextWindowHint),
                   h('div', { style: { display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' } },
                     h('button', {
                       type: 'button', className: 'aim-btn', style: styles.button, disabled: cloudBusy,
                       onClick: () => saveCloudLimit(active, {
                         enabled: active.enabled, rpm: active.rpm, rpd: active.rpd, tpm: active.tpm, tpd: active.tpd,
                         itpm: active.itpm, otpm: active.otpm, concurrency: active.concurrency, qps: active.qps,
+                        context_window: active.context_window_override ?? 0,
                       }),
                     }, t.apiSaveLimit),
                     h('button', {
@@ -6147,6 +6164,7 @@ window.__ModuleLoader__.load({
                       onClick: () => saveCloudLimit(active, {
                         enabled: !active.enabled, rpm: active.rpm, rpd: active.rpd, tpm: active.tpm, tpd: active.tpd,
                         itpm: active.itpm, otpm: active.otpm, concurrency: active.concurrency, qps: active.qps,
+                        context_window: active.context_window_override ?? 0,
                       }),
                     }, active.enabled ? t.apiDisable : t.apiEnable))));
               })()),

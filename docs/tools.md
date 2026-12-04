@@ -170,7 +170,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `models` | — | 列出 DSH 本体模型、当前选择和逐模型限额 |
 | `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
 | `remove` | `provider` | 从 DSH 配置删除 provider，并删除其所有模型限额与 Key |
-| `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`rpd`、`tpm`、`tpd`、`itpm`、`otpm`、`concurrency`、`qps` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
+| `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`rpd`、`tpm`、`tpd`、`itpm`、`otpm`、`concurrency`、`qps`、`context_window` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
 | `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步；下一条用户输入前强制执行一次上下文交接 |
 | `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点；需要 `capabilityApi`，只探测公网地址 |
 
@@ -179,6 +179,8 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 **`test` 是模型可触达的出网点，因此按出网闸门处理。** 只接受 `http`/`https`；回环（`127.0.0.0/8`、`::1`）、RFC1918（`10/8`、`172.16/12`、`192.168/16`）、链路本地（`169.254/16`，含 `169.254.169.254`）、CGNAT（`100.64/10`）、IPv6 ULA（`fc00::/7`）与多播地址一律拒绝；域名会先解析，任一解析结果不是公网地址也拒绝；不跟随重定向（3xx 直接算失败）。面板里的同名字段由本机用户手动操作，允许探测 `127.0.0.1` 上的 LM Studio / llama.cpp，工具路径不允许。
 
 `limits` 覆盖厂商常见口径：RPM/QPS（秒级与分钟级请求）、RPD（每日请求）、TPM/TPD（输入+输出合计）、ITPM/OTPM（输入/输出分开）、`concurrency`（同时在飞）。全部默认关闭；只有 `enabled=true` 的精确 `provider/model` 才会在 `llm/stream` 入口等待，未配置的模型完全不受影响。`0` 表示该项不限。
+
+**上下文上限（`context_window`）** 也在同一行，但语义不同：它描述这个模型能装多少 token，默认 `0` = 跟随 DSH 为当前路由模型报告的窗口。因为每个模型的最大上下文不一样，而自定义 provider 常常没有模型目录条目、DSH 报的可能是默认值，所以可以在这里按模型覆盖。它只影响本插件判断上下文占用（`contextUsagePercent` 达到阈值时清出 + 载入任务续接包），**不改变服务端真实上限，也不向 DSH 自身的压缩逻辑传递**。它和 `enabled` 解耦：关掉限流不会丢失这个值，填这个值也不会开始限流。支持 `128k` / `1m` 这类写法。
 
 ### `aim_repair`：会话日志体检与修复
 
