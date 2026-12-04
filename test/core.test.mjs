@@ -7308,7 +7308,7 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.equal(tagFilterOf('标签为有待确认'), '有待确认');
   // A distribution question stays a distribution: the tag name used to win and
   // turn it into a filtered count of one tag.
-  for (const question of ['标签数量是多少', '按标签数量统计', '各标签的数量是多少', '标签有哪些', '有哪些标签', '标签是什么']) {
+  for (const question of ['标签数量是多少', '按标签数量统计', '各标签的数量是多少', '标签有哪些', '有哪些标签', '标签是什么', '标签都有哪些', '把标签列出来']) {
     const plan = translateToSql(question);
     assert.equal(plan.kind, 'group', question);
     assert.match(plan.sql, /json_each\(knowledge_docs\.tags\)/, question);
