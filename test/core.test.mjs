@@ -33,7 +33,7 @@ import {
   buildRagIndex, cosine, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex,
   rerankCandidates, sameEmbeddingSpace,
 } from '../lib/rag.js';
-import { flushRagRefresh, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
+import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import {
   buildKnowledgeExport, exportArtifact, knowledgeExportPayload, normalizeExportFormat, normalizeExportTypeList,
   writeExportArtifacts, writeKnowledgeExport,
@@ -87,7 +87,7 @@ import {
 } from '../lib/session-repair.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, compileParameterSchema, Config, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, searchWithRag, workspaceOf, wrapMemoryData } from '../index.js';
-import { buildChatSourcePrompt } from '../lib/tools.js';
+import { buildChatSourcePrompt, __normalizedAcrossStores } from '../lib/tools.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
 import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
@@ -3084,6 +3084,86 @@ test('closed conversations are invisible to other conversations', async () => {
     await scopes.setPublic(keyA, true);
     const reopened = await searchTool.execute({ query: '部署', scope: 'all' }, execB);
     assert.match(reopened, /open_doc/);
+  } finally {
+    restoreDshHome(previousHome);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cross-store hits are merged by rank, not by raw BM25', async () => {
+  // BM25 IDF grows with the corpus, so the same relevant document scores ~6x
+  // higher in a 1000-document store than in a 3-document one. Dividing by one
+  // global max therefore buried the small store: 6.69/43.74 ≈ 0.15 for a rank-1
+  // hit. Ranks are scale-free, so the small store's best hit must stay first.
+  const scores = __normalizedAcrossStores([
+    { raw: 43.74, sourceKey: 'big' },
+    { raw: 40, sourceKey: 'big' },
+    { raw: 6.69, sourceKey: 'small' },
+  ]);
+  assert.equal(scores[2], 1, 'the small store rank-1 hit must not be scaled down by the big store');
+  assert.ok(scores[2] > scores[1], 'and it must outrank the big store’s second hit');
+  // A single store keeps the original normalization exactly.
+  assert.deepEqual(
+    __normalizedAcrossStores([{ raw: 43.74, sourceKey: 'a' }, { raw: 21.87, sourceKey: 'a' }]),
+    [1, 21.87 / 43.74],
+  );
+  assert.deepEqual(__normalizedAcrossStores([]), []);
+
+  // End to end: two other conversations, one large and one tiny, both non-owned
+  // so the usage boost cannot explain the order. The large one's weak mentions
+  // must not push the tiny one's only (and better) answer out of the top.
+  const root = tempRoot();
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = path.join(root, 'dsh-home');
+  try {
+    const registered = [];
+    const memoryRoot = path.join(root, 'memory');
+    const ctx = {
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    };
+    apply(ctx, { root: memoryRoot });
+    const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const searchTool = registered.find((tool) => tool.name === 'aim_search');
+    const session = (id) => ({ agent: { session: { id, header: { cwd: root }, ownEvents: () => [] } } });
+    const execA = session('conv-asker');
+    const execBig = session('conv-big');
+    const execSmall = session('conv-small');
+
+    // Filler raises the large store's size without matching the query.
+    for (let index = 0; index < 60; index += 1) {
+      await memory.execute({
+        action: 'remember', doc_id: `filler_${index}`, text: `无关记录 ${index}：部署脚本与构建缓存`, category: 'workflow_rules',
+      }, execBig);
+    }
+    // Three distinct weak mentions: they own ranks 1..3 of the large store.
+    const distractors = [
+      '端口冲突时可以重启监听进程',
+      '端口冲突通常因为上一个实例没有退出',
+      '端口冲突需要换一个端口号',
+    ];
+    for (let index = 0; index < distractors.length; index += 1) {
+      await memory.execute({
+        action: 'remember', doc_id: `big_mention_${index + 1}`, text: distractors[index], category: 'workflow_rules',
+      }, execBig);
+    }
+    await memory.execute({
+      action: 'remember', doc_id: 'small_answer', text: '端口冲突的根因是复用了旧的监听句柄', category: 'errors_fixes',
+    }, execSmall);
+
+    const scopes = new MemoryScopes(memoryRoot);
+    await scopes.setPublic(sessionKey('conv-big'), true);
+    await scopes.setPublic(sessionKey('conv-small'), true);
+
+    const answer = await searchTool.execute({ query: '端口冲突怎么解决', scope: 'all' }, execA);
+    const smallAt = answer.indexOf('small_answer');
+    const secondMention = answer.indexOf('big_mention_2');
+    assert.ok(smallAt > 0, 'the small store hit must be returned');
+    assert.ok(secondMention > 0, 'the large store mentions must be returned');
+    assert.ok(smallAt < secondMention,
+      'a tiny store’s rank-1 answer must not rank below a big store’s second hit');
   } finally {
     restoreDshHome(previousHome);
     fs.rmSync(root, { recursive: true, force: true });
@@ -6688,6 +6768,105 @@ test('embedding-only RAG fuses semantic candidates without calling rerank', asyn
     assert.match(result.text, /RAG#1/);
   } finally {
     globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the RAG shard stores the body once, not a copy of the embedded text', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: '短事实：端口固定 8080', category: 'project_facts' }, { confirm: true });
+    // Long enough to be chunked, which is where the duplication was worst.
+    store.remember({ text: '长文档段落说明。'.repeat(160), category: 'ui_facts' }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://127.0.0.1:54323', model: 'mock-embed' });
+    const fake = async (url, init) => {
+      if (!url.endsWith('/embeddings')) return new Response('not found', { status: 404 });
+      const body = JSON.parse(init.body);
+      const inputs = Array.isArray(body.input) ? body.input : [body.input];
+      return new Response(JSON.stringify({
+        data: inputs.map((input) => ({ embedding: String(input).includes('8080') ? [1, 0] : [0, 1] })),
+      }), { status: 200 });
+    };
+    const built = await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    assert.equal(built.ok, true, built.error);
+
+    const index = readRagIndex(root);
+    assert.ok(index && index.docs, 'the shard index must be readable');
+    /** @type {any[]} */
+    const entries = Object.values(index.docs);
+    assert.equal(entries.length, 2);
+    // `embed_text` duplicated the whole body (entry) and every chunk, so a long
+    // document's shard could reach 2–3× the knowledge it indexed.
+    assert.equal(JSON.stringify(index).includes('embed_text'), false);
+    // Chunks still carry the short prefix, which is what rebuilding the
+    // embedded text (and rerank_text) needs.
+    const longEntry = entries.find((entry) => Array.isArray(entry.chunks));
+    assert.ok(longEntry, 'the long document must be chunked');
+    for (const chunk of longEntry.chunks) {
+      assert.equal(typeof chunk.context, 'string');
+      assert.equal(chunk.embed_text, undefined);
+    }
+    // The vector still exists for the reused path: the index is not degraded.
+    assert.ok(Array.isArray(longEntry.chunks[0].vector));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a failed auto RAG refresh retries with backoff instead of only logging', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  const previousWarn = console.warn;
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: 'first local embedding fact', category: 'project_facts' }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://127.0.0.1:54322', model: 'mock-embed' });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({ data: inputs.map(() => ({ embedding: [1, 0] })) }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    globalThis.fetch = fake;
+    const config = normalizeConfig({
+      root,
+      ragMount: true,
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'http://127.0.0.1:54322',
+      externalEmbedModel: 'mock-embed',
+    });
+
+    /** @type {string[]} */
+    const warnings = [];
+    console.warn = (message) => { warnings.push(String(message)); };
+    let calls = 0;
+    const failing = async () => { calls += 1; return { ok: false, error: '连接被拒绝' }; };
+    // retryDelays is a test hook so the schedule does not have to be 30s long.
+    assert.equal(scheduleLocalRagRefresh(config, store, {
+      delayMs: 0, buildImpl: failing, retryDelays: [50, 50],
+    }), true);
+
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await wait(20);
+    assert.equal(calls, 1, 'the debounced attempt runs');
+    await wait(70);
+    assert.equal(calls, 2, 'a failure schedules the first retry');
+    await wait(70);
+    assert.equal(calls, 3, 'and a second retry');
+    await wait(100);
+    assert.equal(calls, 3, 'the retry budget is spent, not an endless loop');
+    assert.ok(warnings.some((line) => line.includes('自动 RAG 索引刷新失败')), 'failures stay visible in the log');
+    // The schedule itself is the shipped one when no test hook is given.
+    assert.equal(retryDelayFor(0), AUTO_INDEX_RETRY_MS[0]);
+    assert.equal(retryDelayFor(AUTO_INDEX_RETRY_MS.length), 0);
+  } finally {
+    console.warn = previousWarn;
+    globalThis.fetch = previousFetch;
+    cancelRagRefresh();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

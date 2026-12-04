@@ -157,7 +157,9 @@ test('RAG embeds long documents as chunks and returns the matched section', asyn
     assert.ok(entry.chunks.length > 1);
     assert.ok(entry.chunks.every((chunk) => Array.isArray(chunk.vector)));
     assert.ok(entry.chunks.every((chunk) => chunk.context.includes('分类=project_facts')));
-    assert.ok(entry.chunks.every((chunk) => chunk.embed_text.startsWith(`${chunk.context}\n`)));
+    // The embedded text is rebuilt from the stored prefix instead of being
+    // persisted a second time (it doubled the shard size for long documents).
+    assert.ok(entry.chunks.every((chunk) => chunk.embed_text === undefined));
 
     const result = ragCandidates(store, [1, 0]);
     assert.equal(result.ok, true);
@@ -165,6 +167,11 @@ test('RAG embeds long documents as chunks and returns the matched section', asyn
     assert.equal(result.candidates[0].score, 1);
     assert.ok(result.candidates[0].matched_chunk.index > 0);
     assert.match(result.candidates[0].matched_chunk.text, /alpha/);
+    // Rerank still sees the metadata prefix even though it is no longer stored
+    // as a second copy of the body.
+    const matchedChunk = result.candidates[0].matched_chunk;
+    const storedChunk = entry.chunks.find((chunk) => chunk.index === matchedChunk.index);
+    assert.equal(matchedChunk.rerank_text, `${storedChunk.context}\n${matchedChunk.text}`);
 
     const reranked = await rerankCandidates(endpoint, 'alpha', result.candidates, { fetchImpl: fake });
     assert.equal(reranked.ok, true);
