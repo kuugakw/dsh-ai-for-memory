@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.6.5-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.6.5-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.6.6-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.6.6-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.6.5 是快照排序与限流稳定性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版让快照排序不再依赖文件 `mtime`（tmpfs、云盘/NFS/FUSE、FAT32 等粗粒度文件系统上恢复点和自动剪枝会选错对象）、限流不再为一次放不下的请求无限等待，并把 token 估算改为中文逐字计数；从 0.6.0 起发布 tag 使用签名并在 CI 校验。
+> **0.6.6 是 SQL 路由与跨库排序补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把 SQL 路由的内容守卫扩展到带分类/标签的计数（问「有几个步骤」不再被答成「1 条」）、标签名不再吞掉疑问后缀、分组/最多分支带上分类作用域、超长「最近 N 条」主题交给检索而不是返回全库最新；同时修复跨 store 的 BM25 归一化偏向大语料库、RAG 索引重复持久化嵌入文本、自动刷新失败不重试、短文档重排丢掉元数据前缀、SQL 视图缓存漏列；从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.6.5）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.6.6）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -127,7 +127,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.6.5
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.6.6
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -214,10 +214,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.6.5**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.6.6**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.6.x）：
 
+- **0.6.6**：SQL 路由与跨库排序补丁——带分类/标签的计数重新受内容守卫约束（`错误修复有几个步骤` 不再被答成「1 条」），标签名不再吞掉疑问后缀（`标签为端口冲突的有几条` 不再生成 `%端口冲突的%`），`标签有哪些 / 有哪些标签` 走维度分组，分组/最多分支带上分类作用域（`错误修复 按标签统计` 只统计该分类）；超长「最近 N 条」主题交给检索而不是返回全库最新 5 条，`最近的5条`、`最新5条` 与 `最近5条` 同通道；跨 store 合并改按各 store 内排名融合，不再被大语料库的 BM25 IDF 压住；RAG 索引不再重复持久化嵌入文本（长文档分片约减半）、短文档重排保留元数据前缀、自动刷新失败按 30 秒/2 分钟/5 分钟退避重试；SQL 视图缓存键覆盖视图里每一列；CHANGELOG 随包发布；
 - **0.6.5**：快照排序与限流稳定性补丁——快照 id 带严格递增的毫秒段，按名字恢复、`listSnapshots()` 末条、面板「最新恢复点」和近重复剪枝都改用记录自带的 ISO 时间戳，不再被粗粒度 `mtime` 与随机后缀左右（旧格式快照仍可解析，上下文归档共用同一条单调时钟）；单次请求放不下的 TPM/TPD 限额不再无限等待而是跳过并告警；token 估算改为中文逐字、拉丁与代码 4 字符；
 - **0.6.4**：隐私边界与鲁棒性补丁——本地 RAG 索引只在回环 Embedding 端点自动刷新，云端仍需显式建索引；RAG 候选放宽到 50、rerank 失败保留余弦通道；面板 forget/repair/export 执行能力开关；MCP 支持批处理且白名单不再误伤面板；自动摘要按预算组装，doctor 不误报追加中的日志，会话修复支持尾部垃圾/坏帧并正确回滚；
 - **0.6.2**：检索稳定性补丁——`polarity.js` 不再把 tagged 行当字符串；本地默认 `mode=bm25`；查询变体只补位、不把同义词提权；store 内部索引用 trusted revision，公开 `search()` 仍哈希正文；每轮冻结 `auto` 解析结果；MCP 新增 `mcpTools` 白名单（面板可勾选）并按 root 缓存工具；修正 README 的 Qwen3/BGE pooling 参数；

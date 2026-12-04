@@ -36,7 +36,7 @@ Release 标题**只写版本号**（如 `0.1.1`），不写「第 N 个正式版
 
 ### npm 发布
 
-npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，并限制 `files` 只打包入口、lib、scripts、docs、test、locale、示例模型 README 和许可证；`models/.engine.lock` 与仓库历史 `CHANGELOG.md` 不会进入 tarball（后者留在 GitHub）。
+npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，并限制 `files` 只打包入口、lib、scripts、docs、test、locale、示例模型 README、`README.md`、`CHANGELOG.md` 和许可证；`models/.engine.lock` 不会进入 tarball。`CHANGELOG.md` 从 0.6.6 起随包发布（此前只留在 GitHub，安装后的目录里查不到更新记录），`scripts/check-metadata.mjs` 把 `CHANGELOG.md` 列进了 `files` 的必需项，删掉它会让 `npm run check` 失败。
 
 首版 `0.5.1` 已手动发布。包现已配置 GitHub Actions Trusted Publisher：仓库 `kuugakw/dsh-ai-for-memory`，workflow 文件名 `publish.yml`，允许 `npm publish`。后续发布只需要推送 `v*` tag，`.github/workflows/publish.yml` 会跑测试并通过 OIDC 发布，自动生成 npm provenance；需要 npm CLI 11.5.1+、Node 22.14+、公开仓库和匹配的 `repository`。workflow 需要 `id-token: write`，不需要 `NODE_AUTH_TOKEN`。
 

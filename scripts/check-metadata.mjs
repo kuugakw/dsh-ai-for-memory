@@ -71,7 +71,7 @@ for (const key of patchKeys) {
 }
 
 // The npm tarball must contain every runtime file the entry points import.
-const requiredFiles = ['index.js', 'client.js', 'lib', 'scripts', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'docs', 'README.md', 'LICENSE'];
+const requiredFiles = ['index.js', 'client.js', 'lib', 'scripts', 'cordis.patch.yml', 'icon.svg', 'locale/*.json', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE'];
 for (const entry of requiredFiles) {
   if (!(manifest.files ?? []).includes(entry)) problems.push(`package.json files 缺少 ${entry}`);
 }
