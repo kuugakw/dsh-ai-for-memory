@@ -7360,6 +7360,25 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   }
 });
 
+test('a document without url or category still enters the SQL view', () => {
+  // `node:sqlite` binds `undefined` as a hard TypeError on Node 22/24, so one
+  // sparse document used to make the whole SQL channel throw instead of
+  // returning a result. Node 26 tolerated it, which is how this survived local
+  // runs and failed CI across every platform.
+  const sparse = [{ doc_id: 'k_sparse', text: '只有正文' }];
+  const count = runSqlQuery(sparse, 'SELECT COUNT(*) AS n FROM knowledge_docs');
+  if (count.ok !== true) {
+    assert.match(String(count.error), /node:sqlite/, String(count.error));
+    return;
+  }
+  assert.equal(count.rows[0].n, 1);
+  const row = runSqlQuery(sparse, 'SELECT doc_id, category, url, tags FROM knowledge_docs');
+  assert.equal(row.rows[0].doc_id, 'k_sparse');
+  assert.equal(row.rows[0].category, '');
+  assert.equal(row.rows[0].url, '');
+  assert.equal(row.rows[0].tags, '[]');
+});
+
 test('the derived SQL view rebuilds when only tags, evidence or changes differ', () => {
   const base = {
     origin: '',
