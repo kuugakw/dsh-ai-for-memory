@@ -71,7 +71,7 @@ import { contentTokens, lexicalOverlap, selectTurnsByTopic, topicSimilarity } fr
 import {
   AUTO_SNAPSHOT_PREFIX, isAutoSnapshot, planSnapshotPrune, snapshotText,
 } from '../lib/snapshot.js';
-import { exceedsUsageThreshold, formatPressure, usagePercentOf } from '../lib/pressure.js';
+import { exceedsMaxTokens, exceedsUsageThreshold, formatPressure, overBudget, usagePercentOf } from '../lib/pressure.js';
 import { boostScore, recencyWeight, USAGE_HALF_LIFE_DAYS } from '../lib/usage.js';
 import {
   candidatesFromDecision, candidatesFromRecord, candidatesFromTurn, findDuplicate,
@@ -87,7 +87,7 @@ import {
   validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported,
 } from '../lib/session-repair.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
-import { apply, compileParameterSchema, Config, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, searchWithRag, workspaceOf, wrapMemoryData } from '../index.js';
+import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, searchWithRag, selectTools, workspaceOf, wrapMemoryData } from '../index.js';
 import { buildChatSourcePrompt, __normalizedAcrossStores } from '../lib/tools.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
 import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
@@ -1214,6 +1214,21 @@ test('tool schemas stay within the per-turn context budget', () => {
   }
 });
 
+test('toolsMode core registers only the tools a normal turn uses', () => {
+  const all = createTools(normalizeConfig({}), {});
+  assert.equal(all.length, 7);
+  const core = selectTools(all, 'core');
+  assert.deepEqual([...core.map((tool) => tool.name)].sort(), [...CORE_TOOL_NAMES].sort());
+  assert.equal(core.length, 4);
+  assert.equal(selectTools(all, 'full').length, 7);
+  const chars = (tools) => tools.reduce((sum, tool) => sum + JSON.stringify({
+    name: tool.name, description: tool.description, parameters: compileParameterSchema(tool.parameters),
+  }).length, 0);
+  // The administrative schemas cost ~3.7k chars (~1.4k tokens) on every
+  // request; dropping them in core mode is the cheap default.
+  assert.ok(chars(core) < chars(all) - 3000, `core ${chars(core)} vs all ${chars(all)}`);
+});
+
 test('aim_api covers list, models, save, limits, select and remove', async () => {
   const registryDir = tempRoot();
   try {
@@ -1293,7 +1308,7 @@ test('tools are registered and executable against the session workspace', async 
       on: () => () => {},
       get: () => undefined,
     };
-    apply(ctx, {});
+    apply(ctx, { toolsMode: 'full' });
     assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
     for (const tool of registered) {
       assert.equal(tool.parameters.type, 'object');
@@ -3460,7 +3475,9 @@ test('config validator bounds auto settings', () => {
   const defaults = normalizeConfig({});
   assert.equal(defaults.autoEnabled, true);
   assert.equal(defaults.autoEveryRounds, 5);
-  assert.equal(defaults.contextUsagePercent, 70);
+  assert.equal(defaults.contextUsagePercent, 50);
+  assert.equal(defaults.contextMaxTokens, 60000);
+  assert.equal(defaults.toolsMode, 'core');
   assert.equal(defaults.maxContextChars, 30000);
   assert.equal(defaults.defaultPublic, false);
   assert.equal(defaults.topicalClear, true);
@@ -3490,6 +3507,12 @@ test('config validator bounds auto settings', () => {
   assert.ok(validator({ contextUsagePercent: 0 }).issues);
   assert.ok(validator({ contextUsagePercent: 101 }).issues);
   assert.ok(validator({ contextUsagePercent: 70.5 }).issues);
+  assert.equal(validator({ contextMaxTokens: 120000 }).value.contextMaxTokens, 120000);
+  assert.equal(validator({ contextMaxTokens: 0 }).value.contextMaxTokens, 0);
+  assert.ok(validator({ contextMaxTokens: -1 }).issues);
+  assert.ok(validator({ contextMaxTokens: 2_000_001 }).issues);
+  assert.equal(validator({ toolsMode: 'full' }).value.toolsMode, 'full');
+  assert.ok(validator({ toolsMode: 'all' }).issues);
   assert.equal(validator({ autoDecisionRetentionDays: 120 }).value.autoDecisionRetentionDays, 120);
   assert.ok(validator({ autoDecisionRetentionDays: 4000 }).issues);
   assert.ok(validator({ autoDecisionRetentionDays: 90.5 }).issues);
@@ -3757,6 +3780,22 @@ test('context pressure triggers only when measured usage reaches the threshold',
   assert.equal(exceedsUsageThreshold(measured, 0), false);
   assert.match(formatPressure(measured), /^70%（70000\/100000 tokens）$/);
   assert.match(formatPressure(null), /未知/);
+});
+
+test('the absolute token cap bounds a large window that is far from its percentage', () => {
+  // 1M-token models made the percentage a poor budget: 50% of that window is
+  // still 500k tokens on every request. The cap fires long before the share.
+  const huge = { pressureTokens: 620_000, contextWindow: 1_000_000 };
+  assert.equal(exceedsUsageThreshold(huge, 50), true);
+  const mid = { pressureTokens: 90_000, contextWindow: 1_000_000 };
+  assert.equal(exceedsUsageThreshold(mid, 50), false);
+  assert.equal(exceedsMaxTokens(mid, 60_000), true);
+  assert.equal(overBudget(mid, 50, 60_000), true);
+  assert.equal(overBudget(mid, 50, 0), false, '0 disables the absolute cap');
+  assert.equal(overBudget({ pressureTokens: 30_000, contextWindow: 1_000_000 }, 50, 60_000), false);
+  // An unmeasured session never triggers the cap either.
+  assert.equal(exceedsMaxTokens(null, 60_000), false);
+  assert.equal(exceedsMaxTokens({}, 60_000), false);
 });
 
 test('config validator accepts defaults and rejects wrong types', () => {
@@ -10068,6 +10107,9 @@ test('a configured context window overrides the DSH capacity for reset decisions
       autoEnabled: true,
       autoEveryRounds: 100,
       contextUsagePercent: 50,
+      // Isolate the percentage path: this test is about the window override,
+      // and the absolute token cap (90k > 60k) would otherwise fire first.
+      contextMaxTokens: 0,
     });
     // 90k of a reported 100k window is 90%, above the 50% threshold.
     const runtime = {
@@ -11188,7 +11230,7 @@ test('destructive capabilities are denied until granted', async () => {
       on: () => () => {},
       get: () => undefined,
     };
-    apply(ctx, { root });
+    apply(ctx, { root, toolsMode: 'full' });
     const memory = registered.find((tool) => tool.name === 'aim_memory');
     const repair = registered.find((tool) => tool.name === 'aim_repair');
     const exec = { agent: { session: { id: 'session-cap', header: { cwd: root }, ownEvents: () => [] } } };

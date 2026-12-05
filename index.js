@@ -41,12 +41,12 @@ export const inject = ['tools'];
 import { auditCapability, normalizeConfig } from './lib/config.js';
 export { Config, DEFAULTS, NUMERIC_BOUNDS, PROMOTE_BOUNDARY_NOTE, normalizeConfig } from './lib/config.js';
 export {
-  closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
-  readableConversations, scopeVisibleTo, searchWithRag, workspaceOf,
+  CORE_TOOL_NAMES, closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
+  readableConversations, scopeVisibleTo, searchWithRag, selectTools, workspaceOf,
 } from './lib/tools.js';
 
 // Tool definitions live in lib/tools.js; re-exported here for existing callers.
-import { createTools, toRegistrableTool } from './lib/tools.js';
+import { createTools, selectTools, toRegistrableTool } from './lib/tools.js';
 
 // Context management lives in lib/context-management.js; re-exported here.
 import { installContextManagement } from './lib/context-management.js';
@@ -187,7 +187,10 @@ export function apply(ctx, config) {
     console.error(`[ai-for-memory] 上下文管理注册失败：${errorMessage(error)}`);
   }
 
-  for (const raw of createTools(resolved, deps, runtime)) {
+  // Tool schemas are re-sent on every request of every step. `toolsMode: 'core'`
+  // (the default) registers only the four a normal turn uses; the administrative
+  // tools stay available opt-in through `toolsMode: 'full'`.
+  for (const raw of selectTools(createTools(resolved, deps, runtime), resolved.toolsMode)) {
     const tool = toRegistrableTool(raw);
     try {
       if (typeof ctx?.effect === 'function') {

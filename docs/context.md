@@ -11,7 +11,8 @@
 `autoEnabled` 默认**开启**（需要时在面板切「手动」，或配置 `autoEnabled: false`）。开启时，每个 `turn/end` 检查轮次，每次模型请求前检查一次上下文占用：
 
 - 每 `autoEveryRounds` 轮（默认 5）触发；或
-- 上下文占用达到 `contextUsagePercent`（默认 70%）触发。
+- 上下文占用达到 `contextUsagePercent`（默认 50%）触发；或
+- 实测输入超过 `contextMaxTokens`（默认 60000 tokens）触发——大窗口模型上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求，绝对上限才是真预算。
 
 两个条件任一满足，本轮只整理一次：
 
@@ -19,7 +20,7 @@
 2. 执行归档；
 3. 如果 `autoKnowledge !== false`，顺带提炼知识。
 
-**上下文超过 `contextUsagePercent` 时走硬重置**：
+**上下文超过预算时走硬重置**（占用 ≥ `contextUsagePercent` 或输入 > `contextMaxTokens`）：
 
 - DSH 的真实任务是“一个请求 + 很多工具步骤”，所以硬重置按**步骤**而不是只按轮次工作：在任务进行中的任意一次模型请求前都会检查占用，超阈值就清出旧的步骤，注入续接包，然后**继续同一个任务**，不需要等这一轮结束；
 - 一次整段替换：从当前轮第一个 assistant 节点开始，一直替换到“保留段”起点；当前轮的用户请求和随请求到达的 runtime/skill/time 提示原样保留，模型和面板都还看得到任务是什么；

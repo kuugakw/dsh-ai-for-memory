@@ -4,6 +4,8 @@
 
 ## 七个工具
 
+> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附，核心四个约 6k 字符，全部七个约 9.8k 字符。
+
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/core.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
 ### `aim_memory`：记忆管理
