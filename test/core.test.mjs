@@ -7351,6 +7351,25 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.equal(tagFilterOf('标签页有几个'), '');
   assert.equal(tagFilterOf('标签有哪些'), '');
   assert.equal(tagFilterOf('标签是什么'), '');
+  // Adverbs between the dimension and the verb are not the tag name.
+  assert.equal(tagFilterOf('标签分别有哪些'), '');
+  assert.equal(tagFilterOf('标签主要有哪些'), '');
+  assert.deepEqual(translateToSql('标签分别有哪些').params, []);
+  assert.deepEqual(translateToSql('标签主要有哪些').params, []);
+  // The verb may sit before the dimension: both forms group the same way.
+  assert.equal(translateToSql('包含哪几个标签').kind, 'group');
+  for (const question of ['错误修复里包含哪些标签', '错误修复包括哪些标签']) {
+    const plan = translateToSql(question);
+    assert.equal(plan.kind, 'group', question);
+    assert.deepEqual(plan.params, ['errors_fixes'], question);
+  }
+  // "最新" is a time word like "最近": a bare noun still means the newest N.
+  for (const question of ['最新记录', '最新的知识']) {
+    const plan = translateToSql(question);
+    assert.equal(plan.kind, 'recent', question);
+    assert.deepEqual(plan.params, [10], question);
+    assert.equal(routeKnowledgeQuery(question).route, 'sql', question);
+  }
   assert.equal(tagFilterOf('标签为端口冲突的有几条'), '端口冲突');
   assert.equal(tagFilterOf('标签为有待确认'), '有待确认');
   // Qualifiers around the name are not part of it: each of these used to search
