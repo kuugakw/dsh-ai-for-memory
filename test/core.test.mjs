@@ -778,6 +778,14 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
   assert.equal(ranked[0].doc_id, 'match');
   assert.ok(ranked.every((hit) => hit.recency_rank === null || hit.doc_id === 'match'
     || hit.doc_id === 'unrelated'));
+  // RRF only credits a channel that actually ranked the row: a gap-filled
+  // follow-up hit must not receive a full rank-1 BM25 score.
+  const cue = [doc('match', '端口冲突的处理步骤', 30), doc('unrelated', '今天天气不错', 0)];
+  const bm25Cue = search(cue, '端口冲突 刚才那个', { mode: 'bm25', recencyWeight: 0.35 });
+  assert.equal(bm25Cue[0].doc_id, 'match');
+  const gapOnly = bm25Cue.find((hit) => hit.doc_id === 'unrelated');
+  assert.equal(gapOnly.recency_only, true);
+  assert.ok(gapOnly.score < bm25Cue[0].score);
   // A bare store stays pure relevance unless the plugin turns the channel on.
   const bare = new MemoryStore(tempRoot());
   try {
