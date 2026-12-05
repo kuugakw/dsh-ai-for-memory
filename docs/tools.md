@@ -105,7 +105,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `query` | 检索词或自然语言问题，必填 |
 | `scope` | `all`（默认）/ `session` / `shared` |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
-| `mode` | `bm25`（默认）/ `vector` / `hybrid`；`hybrid` 是可选实验，可能被哈希通道稀释 |
+| `mode` | `bm25`（默认，叠加时间序通道）/ `vector`（纯语义）/ `hybrid`（+哈希向量）；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |
 | `top_k` | 返回条数，默认 5，最大 50 |
 | `detail` | `summary`（默认，查询附近摘要 + 全文长度）/ `full`（完整正文） |
@@ -117,6 +117,8 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - 两者兼有 → hybrid；
 - SQL 翻译不了 → 回退向量；
 - 向量没有命中 → 用 SQL 兜底。
+
+混合检索里有三条通道：BM25、哈希向量、时间序（最近 72 小时按 `updated_at` 排名）。结果带 `bm25_rank` / `vector_rank` / `recency_rank`，追问句（`刚才说的…`）还可能带回与查询零共同词、但刚写下的文档（`recency_only=true`）。权重由配置 `recencyWeight` / `recencyGapFill` 控制，设 0 即关闭。
 
 SQL 通道的边界（都是确定性规则，不是模型猜的）：
 

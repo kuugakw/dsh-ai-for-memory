@@ -66,6 +66,8 @@
 | `root` | 空 | 记忆目录；空=跟随工作区 |
 | `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名；必须是单个相对目录名，不能是 `.`、`..` 或含斜杠/盘符 |
 | `defaultTopK` | 5 | 默认返回条数，1–50 |
+| `recencyWeight` | 0.35 | 时间序通道在混合检索里的权重（0–2，0=关闭，只看相关性）；和时间序通道的「最新 72 小时」排名一起做 RRF |
+| `recencyGapFill` | 2 | 追问句（`刚才/前面/上次说` 等）最多补召回几篇「没有任何共同词」的近期文档（0–10，0=不补） |
 | `maxSnapshotBytes` | 262144 | 单个快照字节上限，1 KiB–64 MiB |
 | `knowledgeBackend` | `json` | `json` 或 `sqlite` |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |

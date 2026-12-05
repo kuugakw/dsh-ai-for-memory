@@ -736,6 +736,58 @@ test('knowledge search supports bm25, vector and hybrid', () => {
   }
 });
 
+test('hybrid search fuses a recency channel with the semantic one', () => {
+  const iso = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString();
+  const doc = (id, text, daysAgo) => ({
+    doc_id: id, category: 'errors_fixes', text, updated_at: iso(daysAgo),
+    confidence: 0.9, provenance: 'user', verified: true,
+  });
+
+  // The same match, once fresh and once stale: relevance ties, so the document
+  // the conversation just touched wins. With the channel off the tie falls back
+  // to insertion order, which is the previous behaviour.
+  const tied = [doc('old', '部署脚本端口冲突', 30), doc('new', '部署脚本端口冲突', 0)];
+  const withRecency = search(tied, '端口冲突', { mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72 });
+  assert.equal(withRecency[0].doc_id, 'new');
+  assert.equal(withRecency[0].recency_rank, 1);
+  const withoutRecency = search(tied, '端口冲突', { mode: 'hybrid', recencyWeight: 0 });
+  assert.equal(withoutRecency[0].doc_id, 'old');
+  assert.equal(withoutRecency[0].recency_rank, null);
+  // The zero-model path defaults to bm25, so it fuses the recency channel too.
+  assert.equal(search(tied, '端口冲突', { mode: 'bm25', recencyWeight: 0.35 })[0].doc_id, 'new');
+  assert.equal(search(tied, '端口冲突', { mode: 'bm25', recencyWeight: 0 })[0].doc_id, 'old');
+  // `vector` mode stays a pure semantic read for evaluation.
+  assert.equal(search(tied, '端口冲突', { mode: 'vector', recencyWeight: 0.35 })[0].recency_rank, null);
+
+  // A follow-up can name no term from the document it means. The recency
+  // channel recalls the newest document anyway, but only on an explicit cue.
+  const gap = [doc('recent', '数据库连接池上限为64', 0), doc('stale', '完全无关的旧记录', 30)];
+  const followUp = search(gap, '刚才那个', { mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72 });
+  assert.equal(followUp.length, 1);
+  assert.equal(followUp[0].doc_id, 'recent');
+  assert.equal(followUp[0].recency_only, true);
+  assert.deepEqual(search(gap, '怎么配置', { mode: 'hybrid', recencyWeight: 0.35 }), []);
+  assert.deepEqual(search(gap, '刚才那个', { mode: 'hybrid', recencyWeight: 0.35, recencyGapFill: 0 }), []);
+  // Outside the window nothing is recalled, even for a follow-up.
+  assert.deepEqual(search([doc('old', '数据库连接池上限为64', 30)], '刚才那个', {
+    mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72,
+  }), []);
+  // A strong semantic match still outranks an unrelated recent note.
+  const strong = [doc('match', '端口冲突的处理步骤', 30), doc('unrelated', '今天天气不错', 10)];
+  const ranked = search(strong, '端口冲突', { mode: 'hybrid', recencyWeight: 0.35 });
+  assert.equal(ranked[0].doc_id, 'match');
+  assert.ok(ranked.every((hit) => hit.recency_rank === null || hit.doc_id === 'match'
+    || hit.doc_id === 'unrelated'));
+  // A bare store stays pure relevance unless the plugin turns the channel on.
+  const bare = new MemoryStore(tempRoot());
+  try {
+    bare.remember({ doc_id: 'a', text: '部署脚本端口冲突', category: 'errors_fixes' });
+    assert.equal(bare.search('端口冲突', { mode: 'hybrid' })[0].recency_rank, null);
+  } finally {
+    fs.rmSync(bare.root, { recursive: true, force: true });
+  }
+});
+
 test('decision review gates on reversibility, not on reason length', () => {
   const low = evaluateDecision({ decision: '关闭设置页', risk: 'low' });
   assert.equal(low.outcome, 'approved');
