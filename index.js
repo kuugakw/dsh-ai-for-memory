@@ -22,7 +22,7 @@ import { defaultRegistryDir, listRootRows } from './lib/registry.js';
 import { runSecurityCheck } from './lib/security-check.js';
 import { wrapMemoryData } from './lib/egress.js';
 import { installApi } from './lib/api.js';
-import { installCloudRateLimit } from './lib/cloud-rate-limit.js';
+import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 
 // The boundary implementation lives in lib/egress.js; re-exported for the
 // existing callers and tests that import it from the plugin entry point.
@@ -74,7 +74,10 @@ export function apply(ctx, config) {
     }
   };
   const deps = { workingDirectory, registryDir, getService };
-  installCloudRateLimit(ctx, registryDir);
+  // Only intercept the host's model waterfall when some model actually has
+  // throttling enabled: a plugin that never throttles must not sit on every
+  // request. A panel save calls ensureCloudRateLimit again to install it.
+  ensureCloudRateLimit(ctx, registryDir);
   const runtime = {
     counters: new Map(),
     pending: new Map(),

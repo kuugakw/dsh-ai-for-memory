@@ -53,7 +53,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { readLooseMeta, writeLooseMeta } from '../lib/model-meta.js';
 import { listCloudProviders, listDshModels, probeCloudApi, removeCloudProvider, saveCloudProvider, selectDshModel } from '../lib/cloud-api.js';
-import { createCloudLimiter, estimateTokens, readCloudLimits, readModelContextWindow, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
+import { createCloudLimiter, ensureCloudRateLimit, estimateTokens, hasConfiguredLimits, readCloudLimits, readModelContextWindow, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { checkPublicTarget, classifyAddress } from '../lib/net-guard.js';
 import { ENGINE_OWNER, isCurrentDshChild, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, modelIdFromPath, parseLlamaServerCommandLine, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
@@ -5271,6 +5271,77 @@ test('token estimates count CJK characters instead of halving every string', () 
   // Mixed text keeps both channels: 4 CJK + 8 Latin chars = 4 + 2.
   assert.equal(estimateTokens({ messages: [{ role: 'user', content: '中文测试abcdefgh' }] }).input, 6);
   assert.equal(estimateTokens({ messages: [], maxTokens: 4096 }).output, 4096);
+});
+
+test('an exhausted daily window fails fast instead of sleeping until reset', async () => {
+  let clock = 0;
+  const limiter = createCloudLimiter('', {
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+    maxWaitMs: 60_000,
+  });
+  const row = {
+    provider: 'acme', model: 'chat-rpd', enabled: true,
+    rpm: 0, rpd: 1, tpm: 0, tpd: 0, itpm: 0, otpm: 0, concurrency: 0, qps: 0,
+  };
+  const first = await limiter.reserve(row, 1, 1);
+  first?.settle(1, 1);
+  await assert.rejects(limiter.reserve(row, 1, 1), (/** @type {any} */ error) => {
+    assert.equal(error.code, 'RATE_LIMIT_EXHAUSTED');
+    assert.ok(error.retryAfterMs > 60_000, 'the reset is hours away');
+    assert.match(error.message, /chat-rpd/);
+    return true;
+  });
+  // A rejected reserve must not poison the per-model chain: the next request
+  // fails fast again instead of queueing behind a day-long sleep.
+  await assert.rejects(limiter.reserve(row, 1, 1), (error) => error.code === 'RATE_LIMIT_EXHAUSTED');
+  assert.equal(clock, 0, 'no window wait happened');
+});
+
+test('the cloud limiter is only installed when a model has throttling enabled', () => {
+  const registryDir = tempRoot();
+  try {
+    /** @type {string[]} */
+    const events = [];
+    const ctx = { on: (/** @type {string} */ name) => { events.push(name); return () => {}; } };
+    assert.equal(ensureCloudRateLimit(ctx, registryDir), false);
+    assert.equal(events.length, 0, 'no listener without a configured limit');
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: true, rpm: 1 });
+    assert.equal(hasConfiguredLimits(registryDir), true);
+    assert.equal(ensureCloudRateLimit(ctx, registryDir), true);
+    assert.equal(events.length, 1);
+    // A second call must not add a second listener: duplicated listeners would
+    // double-count every request against the same windows.
+    assert.equal(ensureCloudRateLimit(ctx, registryDir), true);
+    assert.equal(events.length, 1);
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: false, rpm: 1 });
+    assert.equal(hasConfiguredLimits(registryDir), false);
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
+test('the parsed limit file is cached until the file changes', () => {
+  const registryDir = tempRoot();
+  try {
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: true, rpm: 5 });
+    const first = readCloudLimits(registryDir);
+    const second = readCloudLimits(registryDir);
+    assert.equal(first, second, 'an unchanged file is parsed once');
+    // A panel save invalidates the snapshot in this process.
+    saveModelLimit(registryDir, 'acme', 'chat-a', { enabled: true, rpm: 7 });
+    const third = readCloudLimits(registryDir);
+    assert.notEqual(third, first);
+    assert.equal(third.models[0].rpm, 7);
+    // An external write is noticed by mtime/size even without the panel.
+    fs.writeFileSync(
+      path.join(registryDir, 'cloud-rate-limits.json'),
+      JSON.stringify({ version: 3, models: [{ provider: 'acme', model: 'chat-a', enabled: true, rpm: 9000 }] }),
+    );
+    assert.equal(readCloudLimits(registryDir).models[0].rpm, 9000);
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
 });
 
 test('a single request larger than the token cap skips the limit instead of sleeping forever', async () => {
