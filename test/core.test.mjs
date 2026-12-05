@@ -7336,6 +7336,17 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.equal(tagFilterOf('标签是什么'), '');
   assert.equal(tagFilterOf('标签为端口冲突的有几条'), '端口冲突');
   assert.equal(tagFilterOf('标签为有待确认'), '有待确认');
+  // Qualifiers around the name are not part of it: each of these used to search
+  // for a literal phrase ("所有端口冲突", "端口冲突相关文档") no tag contains.
+  assert.equal(tagFilterOf('标签为所有端口冲突'), '端口冲突');
+  assert.equal(tagFilterOf('标签包含端口冲突'), '端口冲突');
+  assert.equal(tagFilterOf('标签为端口冲突相关'), '端口冲突');
+  assert.equal(tagFilterOf('标签为端口冲突相关文档'), '端口冲突');
+  assert.equal(tagFilterOf('标签为端口冲突这一类'), '端口冲突');
+  assert.equal(tagFilterOf('标签为端口冲突等'), '端口冲突');
+  assert.equal(tagFilterOf('标签名包含端口'), '端口');
+  // A name that merely ends in a corpus-looking word stays intact.
+  assert.equal(tagFilterOf('标签为部署记录'), '部署记录');
   // A distribution question stays a distribution: the tag name used to win and
   // turn it into a filtered count of one tag.
   for (const question of ['标签数量是多少', '按标签数量统计', '各标签的数量是多少', '标签有哪些', '有哪些标签', '标签是什么', '标签都有哪些', '把标签列出来']) {
