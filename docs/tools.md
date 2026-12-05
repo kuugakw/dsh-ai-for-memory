@@ -119,7 +119,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - SQL 翻译不了 → 回退向量；
 - 向量没有命中 → 用 SQL 兜底。
 
-混合检索里有三条通道：BM25、哈希向量、时间序（最近 72 小时按 `updated_at` 排名）。结果带 `bm25_rank` / `vector_rank` / `recency_rank`，追问句（`刚才说的…`）还可能带回与查询零共同词、但刚写下的文档（`recency_only=true`）。权重由配置 `recencyWeight` / `recencyGapFill` 控制，设 0 即关闭。
+混合检索里有三条通道：BM25、哈希向量、时间序（最近 72 小时按 `updated_at` 排名）。结果带 `bm25_rank` / `vector_rank` / `recency_rank`，追问句（`刚才说的…`）还可能带回与查询零共同词、但刚写下的文档（`recency_only=true`）。`recencyWeight` 默认 0.02：它和 BM25 同处 `1/(10+rank)` 尺度，只够把本已接近的文档挪一两个位次；调大到 0.35 会把只共享一个词的近期笔记抬进前 4（基准里有这个消融用例）。
 
 SQL 通道的边界（都是确定性规则，不是模型猜的）：
 

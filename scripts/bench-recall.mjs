@@ -20,6 +20,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
 import { MemoryStore } from '../lib/store.js';
+import { RECENCY_WEIGHT, search as searchDocs } from '../lib/retrieval.js';
 import { DOCS, QUERIES } from './recall-dataset.mjs';
 
 const JSON_OUT = process.argv.includes('--json');
@@ -102,6 +103,56 @@ try {
     ? 0
     : provenanceRows.filter((row) => row.unverifiedTop3).length / provenanceRows.length;
 
+  // Recency ablation. The main corpus has one fixed timestamp, so the recency
+  // channel never fires there; this small adversarial corpus is what exposes a
+  // too-strong weight: twelve genuinely relevant documents from weeks ago and
+  // one fresh note that shares only the word 端口. A tie-breaker must leave the
+  // note below the relevant documents; 0.35 lifted it to #4, above nine of them.
+  const ablationOld = [
+    '端口冲突时先确认监听进程，再释放句柄',
+    '端口冲突的修复步骤：定位进程、结束、重启',
+    '端口冲突常见原因是上一个实例没有退出',
+    '端口冲突需要重新分配一个未被占用的端口',
+    '端口冲突在容器环境里要检查端口映射',
+    '端口冲突时用 netstat 定位占用进程',
+    '端口冲突的处理顺序：先停服务再改端口',
+    '端口冲突修复后要重新运行健康检查',
+    '端口冲突的根因是复用了旧的监听句柄',
+    '端口冲突时避免直接 kill -9',
+    '端口冲突的修复经验：先看日志再动手',
+    '端口冲突修复后确认新端口已监听',
+  ].map((text, index) => ({
+    doc_id: `k_recency_old_${index}`,
+    category: 'errors_fixes',
+    text,
+    updated_at: new Date(Date.now() - (20 + index) * 86400000).toISOString(),
+    confidence: 0.9,
+    provenance: 'user',
+    verified: true,
+  }));
+  const ablationDocs = [
+    {
+      doc_id: 'k_recency_new',
+      category: 'ui_facts',
+      text: '这个页面的端口配置入口在设置里',
+      updated_at: new Date().toISOString(),
+      confidence: 0.9,
+      provenance: 'user',
+      verified: true,
+    },
+    ...ablationOld,
+  ];
+  const recencyAblation = [0, 0.35, RECENCY_WEIGHT].map((weight) => {
+    const hits = searchDocs(ablationDocs, '端口冲突怎么修复', { mode: 'hybrid', topK: ablationDocs.length, recencyWeight: weight });
+    const position = hits.findIndex((hit) => hit.doc_id === 'k_recency_new');
+    const rank = position === -1 ? ablationDocs.length + 1 : position + 1;
+    const displaced = ablationOld.filter((doc) => {
+      const at = hits.findIndex((hit) => hit.doc_id === doc.doc_id);
+      return at === -1 || at + 1 > rank;
+    }).length;
+    return { weight, rank, displaced };
+  });
+
   const result = {
     docs: docs.length,
     queries: QUERIES.length,
@@ -109,6 +160,7 @@ try {
     summary,
     byKind,
     unverifiedTop3Rate: { hybrid: unverifiedRate },
+    recencyAblation,
     perQuery,
   };
 
@@ -138,6 +190,12 @@ try {
     }
     console.log('');
     console.log(`unverified claims in top-3 (hybrid, provenance queries): ${pct(unverifiedRate)}`);
+    console.log('');
+    console.log('recency ablation: 1 fresh note (shares only 端口) vs 12 relevant documents');
+    for (const row of recencyAblation) {
+      const label = row.weight === RECENCY_WEIGHT ? `default ${row.weight}` : String(row.weight);
+      console.log(`  recencyWeight=${label.padEnd(9)} note rank=${String(row.rank).padEnd(3)} displaced ${row.displaced}/12 relevant documents`);
+    }
     const misses = perMode.hybrid.filter((row) => row.rank > 5);
     if (misses.length > 0) {
       console.log('');

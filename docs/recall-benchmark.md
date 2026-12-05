@@ -4,6 +4,18 @@
 
 > **已知覆盖缺口**：这个基准只有一个 store（41 条都在同一份语料里），所以测不出**跨 store 排序**。多 store 合并（本对话 + 已授权对话 + 共享层）曾用全局最大值归一化 BM25，IDF 随语料规模上升会让大库系统性地压住小库；现在改为按各 store 内排名融合（见 `docs/search.md`），回归测试是 `test/core.test.mjs` 里的 `cross-store hits are merged by rank`（两个真实 store，60+ 条对 1 条）。要量化多库排序还需要一个双 store 数据集，目前没有。
 
+## 时间序通道消融
+
+主数据集所有文档共用一个时间戳，时间序通道不会触发；它的强度由基准里的独立消融用例度量：12 条真正相关的旧知识 + 1 条只共享「端口」的新笔记，查询「端口冲突怎么修复」。
+
+```text
+recencyWeight=0     新笔记 rank=13   displaced 0/12
+recencyWeight=0.35  新笔记 rank=4    displaced 9/12   ← 0.7.0 的默认值，实测过强
+recencyWeight=0.02  新笔记 rank=12   displaced 1/12   ← 当前默认
+```
+
+原因是权重和 BM25 同在 `1/(10+rank)` 尺度：0.35 在 rank 1 贡献 ≈0.032，约等于 21 个 BM25 名次；0.02 只贡献 ≈0.0018，小于头部相邻名次的差距，只能挪动本来接近的文档。回归测试：`test/core.test.mjs` 的 `a fresh note that shares one term cannot displace relevant older knowledge`。
+
 ```bash
 node scripts/bench-recall.mjs
 node scripts/bench-recall.mjs --json --topk=10

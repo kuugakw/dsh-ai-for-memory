@@ -943,6 +943,42 @@ test('a small ttlDays waits for the grace window and a batch cap', () => {
   }
 });
 
+test('a fresh note that shares one term cannot displace relevant older knowledge', () => {
+  // The regression behind the 0.02 default: with the old 0.35 weight this one
+  // note (sharing only 端口) ranked #4, above nine of twelve genuinely relevant
+  // documents. The default must only reorder documents that are already close.
+  const iso = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  const doc = (id, text, days, category = 'errors_fixes') => ({
+    doc_id: id, category, text, updated_at: iso(days), confidence: 0.9, provenance: 'user', verified: true,
+  });
+  const relevant = [
+    '端口冲突时先确认监听进程，再释放句柄',
+    '端口冲突的修复步骤：定位进程、结束、重启',
+    '端口冲突常见原因是上一个实例没有退出',
+    '端口冲突需要重新分配一个未被占用的端口',
+    '端口冲突在容器环境里要检查端口映射',
+    '端口冲突时用 netstat 定位占用进程',
+    '端口冲突的处理顺序：先停服务再改端口',
+    '端口冲突修复后要重新运行健康检查',
+    '端口冲突的根因是复用了旧的监听句柄',
+    '端口冲突时避免直接 kill -9',
+    '端口冲突的修复经验：先看日志再动手',
+    '端口冲突修复后确认新端口已监听',
+  ].map((text, index) => doc(`k_old_${index}`, text, 20 + index));
+  const fresh = doc('k_new', '这个页面的端口配置入口在设置里', 0, 'ui_facts');
+  const docs = [fresh, ...relevant];
+  const rankOf = (hits) => hits.findIndex((hit) => hit.doc_id === 'k_new') + 1;
+
+  const off = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0 }));
+  const byDefault = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0.02 }));
+  const tooStrong = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0.35 }));
+  assert.equal(off, 13, 'without recency the note is last');
+  assert.ok(byDefault >= 11, `default weight must keep the note near the tail, got #${byDefault}`);
+  // The ablation that motivated the change: 0.35 is a rank jump, not a tie-break.
+  assert.ok(tooStrong <= 5, `0.35 used to lift it into the top 5, got #${tooStrong}`);
+  assert.ok(tooStrong < byDefault);
+});
+
 test('decision review gates on reversibility, not on reason length', () => {
   const low = evaluateDecision({ decision: '关闭设置页', risk: 'low' });
   assert.equal(low.outcome, 'approved');
