@@ -7458,6 +7458,17 @@ test('a document without url or category still enters the SQL view', () => {
   assert.equal(row.rows[0].category, '');
   assert.equal(row.rows[0].url, '');
   assert.equal(row.rows[0].tags, '[]');
+
+  // A document without `text` at all used to throw in the cache signature
+  // (`doc.text.length`) before the insert was reached, so binding the columns was
+  // only half the fix. The second query exercises the cache-hit path.
+  const noText = [{ doc_id: 'k_notext', tags: ['端口冲突'] }];
+  const first = runSqlQuery(noText, 'SELECT doc_id, text FROM knowledge_docs');
+  assert.equal(first.ok, true, String(first.error));
+  assert.equal(first.rows[0].text, '');
+  const cached = runSqlQuery(noText, 'SELECT COUNT(*) AS n FROM knowledge_docs');
+  assert.equal(cached.ok, true, String(cached.error));
+  assert.equal(cached.rows[0].n, 1);
 });
 
 test('the derived SQL view rebuilds when only tags, evidence or changes differ', () => {
