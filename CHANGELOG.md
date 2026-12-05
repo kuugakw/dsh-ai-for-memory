@@ -8,6 +8,7 @@
 
 - **双通道召回（时间序 + 语义）**：原来只有一条通道——BM25 + 哈希向量做 RRF，词面重合度决定一切。于是「刚聊完 A，下一轮问 A 的细节」可能被更早的 B 片段抢走，而纯时间序又够不到几天前的关键决策。现在混合检索在同一个 RRF 尺度上再加一条**时间序通道**：最近 72 小时内按 `updated_at` 排名，权重 `recencyWeight`（默认 0.35，约等于一个 rank-1 名额）——势均力敌时偏向仍在对话里的文档，但压不过更强的语义匹配。命中会带 `recency_rank`，可以看清一行是靠词面、语义还是时间进来的。明确是追问的句子（`刚才/刚刚/前面/上面/上次说/之前说` 等）还会**补召回**窗口内最新的 `recencyGapFill`（默认 2）篇，即使和查询没有任何共同词，命中标 `recency_only=true`；普通查询不会因此混入无关的近期记录。两项都可在配置里调，设 0 即关闭；直接 `new MemoryStore()` 默认关闭，基准和单测保持确定性。
 - **`aim_search` 可配置通道权重**：`recencyWeight` / `recencyGapFill` 作为插件配置项（见 [配置](docs/configuration.md)），行为见 [检索与 RAG](docs/search.md#检索)。
+- **重要度打分 + TTL**：每条知识有一个 0–1 的 `importance`，由用户确认、来源、证据、最近使用、改写次数和年龄合成（`lib/importance.js`，可解释的 factors）；检索命中带 `importance` / `importance_factors`，排序把它作为有界修正。配置 `ttlDays`（默认 0=永久）打开 TTL：只有未确认的知识会得到 `expires_at`，寿命按重要度缩放到 0.5×–1.5×，确认过的事实永不过期（确认时还会清掉旧期限）。到期知识仍可检索、只是排序乘 0.5；`aim_memory action=sweep` 预演列清单，`apply=true` 才把文件移入 `archive/knowledge-expired/` 并记 `knowledge/_expired.json`——归档而非删除，正文始终在磁盘上。
 
 ### 修复
 

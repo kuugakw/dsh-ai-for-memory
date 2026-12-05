@@ -68,6 +68,7 @@
 | `defaultTopK` | 5 | 默认返回条数，1–50 |
 | `recencyWeight` | 0.35 | 时间序通道在混合检索里的权重（0–2，0=关闭，只看相关性）；和时间序通道的「最新 72 小时」排名一起做 RRF |
 | `recencyGapFill` | 2 | 追问句（`刚才/前面/上次说` 等）最多补召回几篇「没有任何共同词」的近期文档（0–10，0=不补） |
+| `ttlDays` | 0 | 知识 TTL（天）：0=永久保留（默认）。非 0 时未确认知识按重要度缩放寿命（0.5×–1.5×），确认过的事实永不过期；到期的知识仍可检索、排序靠后，`aim_memory action=sweep` 才会归档 |
 | `maxSnapshotBytes` | 262144 | 单个快照字节上限，1 KiB–64 MiB |
 | `knowledgeBackend` | `json` | `json` 或 `sqlite` |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |

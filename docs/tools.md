@@ -26,6 +26,7 @@
 | `export` | `types`、`format`、`dest` | 导出知识库、SQL 镜像或 RAG 索引 |
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
+| `sweep` | 可选 `apply` | 列出已过期知识（默认预演）；`apply=true` 才移入 `archive/knowledge-expired/` 并记入 `knowledge/_expired.json`，正文不删除 |
 
 `repair` / `compact` 的 `session` 可以给会话 id（`session-<uuid>`、裸 uuid 或唯一前缀），也可以给 **DSH sessions 目录内**日志的绝对路径；目录外路径一律拒绝，符号链接也不允许把它带出 sessions 目录。这样 `aim_repair` 只读它该读的那批文件，不会变成任意 `.zstd` 的读取器。
 

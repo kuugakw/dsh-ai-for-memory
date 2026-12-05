@@ -10,6 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { MemoryStore } from '../lib/store.js';
+import { importanceOf, expiresAtFor, isExpired } from '../lib/importance.js';
 import { defaultMemoryDirIgnoreStatus, ensureDefaultMemoryDirIgnored, ensureGitignoreEntry } from '../lib/gitignore.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { decodeWorkspaceBucket, dshSessionsDir, encodeWorkspace, resolveWorkspacePath } from '../lib/dsh-workspace.js';
@@ -793,6 +794,94 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
     assert.equal(bare.search('端口冲突', { mode: 'hybrid' })[0].recency_rank, null);
   } finally {
     fs.rmSync(bare.root, { recursive: true, force: true });
+  }
+});
+
+test('importance scores confirmed and used facts above model guesses', () => {
+  const now = Date.parse('2026-12-05T00:00:00.000Z');
+  const base = {
+    doc_id: 'k_a',
+    updated_at: new Date(now).toISOString(),
+    evidence: [],
+    changes: [],
+  };
+  const guess = importanceOf({ ...base, provenance: 'model', verified: false }, { now });
+  const authored = importanceOf({ ...base, provenance: 'authored', verified: false }, { now });
+  const confirmed = importanceOf({ ...base, provenance: 'user', verified: true }, { now });
+  assert.ok(guess.score < authored.score, `${guess.score} < ${authored.score}`);
+  assert.ok(authored.score < confirmed.score);
+  // Reuse raises importance; churn lowers it.
+  const used = importanceOf({ ...base, provenance: 'authored', verified: false }, {
+    now,
+    usage: { k_a: { at: new Date(now - 86400000).toISOString(), count: 3 } },
+  });
+  assert.ok(used.score > authored.score);
+  const churned = importanceOf({
+    ...base, provenance: 'authored', verified: false, changes: [1, 2, 3, 4, 5],
+  }, { now });
+  assert.ok(churned.score < authored.score);
+  // The score is bounded and its factors are explainable.
+  for (const row of [guess, authored, confirmed, used, churned]) {
+    assert.ok(row.score >= 0 && row.score <= 1, String(row.score));
+    assert.equal(typeof row.factors.usage, 'number');
+  }
+  // TTL helpers: confirmed facts never expire, a past deadline is expired.
+  assert.equal(expiresAtFor({ ...base, provenance: 'user', verified: true }, { ttlDays: 30 }), '');
+  assert.notEqual(expiresAtFor({ ...base, provenance: 'model' }, { ttlDays: 30, importance: 0.5 }), '');
+  assert.equal(isExpired({ expires_at: '2020-01-01T00:00:00.000Z' }), true);
+  assert.equal(isExpired({}), false);
+});
+
+test('knowledge TTL archives expired notes and never deletes the body', () => {
+  const root = tempRoot();
+  try {
+    const writer = new MemoryStore(root, { ttlDays: 30 });
+    // Unconfirmed model notes get a deadline; a confirmed fact never does.
+    writer.remember({ doc_id: 'k_guess', text: '模型猜测：接口可能支持重试', category: 'project_facts', provenance: 'model' });
+    writer.remember({ doc_id: 'k_fact', text: '部署脚本在 scripts/deploy.sh', category: 'project_facts', provenance: 'user', source: 'user-confirmed' });
+    writer.verifyKnowledge('k_fact');
+    const guessFile = path.join(root, 'knowledge', 'k_guess.json');
+    const factFile = path.join(root, 'knowledge', 'k_fact.json');
+    const guess = JSON.parse(fs.readFileSync(guessFile, 'utf8'));
+    const fact = JSON.parse(fs.readFileSync(factFile, 'utf8'));
+    assert.equal(typeof guess.expires_at, 'string');
+    assert.equal(fact.expires_at, undefined);
+    // TTL 0 means no deadline at all.
+    const noTtl = new MemoryStore(tempRoot(), { ttlDays: 0 });
+    try {
+      noTtl.remember({ doc_id: 'k_x', text: '无 TTL 的笔记', category: 'project_facts', provenance: 'model' });
+      assert.equal(noTtl.documents()[0].expires_at, undefined);
+    } finally {
+      fs.rmSync(noTtl.root, { recursive: true, force: true });
+    }
+
+    // Age the note past its deadline and read it back with a fresh store.
+    guess.expires_at = '2020-01-01T00:00:00.000Z';
+    fs.writeFileSync(guessFile, JSON.stringify(guess));
+    const reader = new MemoryStore(root, { ttlDays: 30 });
+    // The documents cache is shared per memory root; an external edit does not
+    // know to invalidate it, so bump the epoch the same way a write would.
+    reader._bumpEpoch();
+    const hits = reader.search('重试', { mode: 'bm25' });
+    assert.equal(hits[0].expired, true);
+    assert.equal(typeof hits[0].importance, 'number');
+
+    const preview = reader.sweepExpired();
+    assert.equal(preview.dryRun, true);
+    assert.equal(preview.due.length, 1);
+    assert.ok(fs.existsSync(guessFile), 'dry run must not move anything');
+    const applied = reader.sweepExpired({ apply: true });
+    assert.equal(applied.moved, 1);
+    assert.equal(fs.existsSync(guessFile), false);
+    const archived = path.join(root, 'archive', 'knowledge-expired', 'k_guess.json');
+    assert.ok(fs.existsSync(archived), 'expired body is archived, not deleted');
+    assert.equal(JSON.parse(fs.readFileSync(archived, 'utf8')).text, guess.text);
+    const ledger = JSON.parse(fs.readFileSync(path.join(root, 'knowledge', '_expired.json'), 'utf8'));
+    assert.equal(ledger.rows[0].doc_id, 'k_guess');
+    // A confirmed fact is never eligible, even with a past deadline.
+    assert.ok(fs.existsSync(factFile));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

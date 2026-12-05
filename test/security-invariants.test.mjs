@@ -229,6 +229,7 @@ const EGRESS_CLASSIFICATION = {
   'aim_memory:index': 'other',
   'aim_memory:export': 'other',
   'aim_memory:status': 'other',
+  'aim_memory:sweep': 'other',
   'aim_context:save': 'other',
   'aim_context:clear': 'other',
   'aim_context:restore': 'memory',
