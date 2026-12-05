@@ -69,9 +69,10 @@
 
 `ttlDays`（默认 0，永久保留）打开后：
 
-- 只有**未确认**的知识会写 `expires_at`；确认过的事实永远没有期限，确认动作还会清掉旧期限；
+- 只有**模型自述**（`provenance: model`，即未确认、来源不可追溯的模型猜测）会写 `expires_at`；用户原话、确认过的事实和可追溯来源的事实都没有期限，确认动作还会清掉旧期限；
 - 寿命按重要度缩放：重要度 0 时是配置值的一半，重要度 1 时是 1.5 倍；
 - 到期的知识**仍然可检索**（排序乘 0.5），不会突然消失；
-- `aim_memory action=sweep` 默认只预演；`apply=true` 才把文件移进 `archive/knowledge-expired/` 并记一行 `knowledge/_expired.json`——**归档而不是删除**，正文始终留在磁盘上。
+- `aim_memory action=sweep` 默认只预演。真正移动还有两道闸：过期后要再等 `sweepGraceDays`（默认 7 天），单次最多移动 `sweepMax`（默认 50）篇，超过必须显式 `force=true`——填错 `ttlDays` 不会一条命令清空知识库；
+- `apply=true` 把文件移进 `archive/knowledge-expired/` 并记一行 `knowledge/_expired.json`，**归档而不是删除**；`restore=true` 可以把它们移回主库（已存在的文件不覆盖）。
 
 ---

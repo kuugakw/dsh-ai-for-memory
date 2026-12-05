@@ -836,9 +836,13 @@ test('knowledge TTL archives expired notes and never deletes the body', () => {
   const root = tempRoot();
   try {
     const writer = new MemoryStore(root, { ttlDays: 30 });
-    // Unconfirmed model notes get a deadline; a confirmed fact never does.
+    // Unconfirmed model notes get a deadline; a confirmed fact never does, and
+    // neither does a user-provenance statement or an imported authored fact:
+    // a small ttlDays must never move the user's own words out of the corpus.
     writer.remember({ doc_id: 'k_guess', text: '模型猜测：接口可能支持重试', category: 'project_facts', provenance: 'model' });
     writer.remember({ doc_id: 'k_fact', text: '部署脚本在 scripts/deploy.sh', category: 'project_facts', provenance: 'user', source: 'user-confirmed' });
+    writer.remember({ doc_id: 'k_said', text: '用户说端口是 8080', category: 'project_facts', provenance: 'user', source: 'context' });
+    writer.remember({ doc_id: 'k_import', text: '迁移导入的事实', category: 'project_facts', provenance: 'authored', source: 'web' });
     writer.verifyKnowledge('k_fact');
     const guessFile = path.join(root, 'knowledge', 'k_guess.json');
     const factFile = path.join(root, 'knowledge', 'k_fact.json');
@@ -846,6 +850,10 @@ test('knowledge TTL archives expired notes and never deletes the body', () => {
     const fact = JSON.parse(fs.readFileSync(factFile, 'utf8'));
     assert.equal(typeof guess.expires_at, 'string');
     assert.equal(fact.expires_at, undefined);
+    for (const id of ['k_said', 'k_import']) {
+      const doc = JSON.parse(fs.readFileSync(path.join(root, 'knowledge', `${id}.json`), 'utf8'));
+      assert.equal(doc.expires_at, undefined, `${id} must not get a deadline`);
+    }
     // TTL 0 means no deadline at all.
     const noTtl = new MemoryStore(tempRoot(), { ttlDays: 0 });
     try {
@@ -880,6 +888,56 @@ test('knowledge TTL archives expired notes and never deletes the body', () => {
     assert.equal(ledger.rows[0].doc_id, 'k_guess');
     // A confirmed fact is never eligible, even with a past deadline.
     assert.ok(fs.existsSync(factFile));
+
+    // Archiving is reversible: restore moves the body back into the active
+    // knowledge directory instead of leaving it stranded in archive/.
+    const back = reader.restoreExpired();
+    assert.equal(back.restored, 1);
+    assert.ok(fs.existsSync(guessFile));
+    assert.equal(fs.existsSync(archived), false);
+    reader._bumpEpoch();
+    assert.ok(reader.search('重试', { mode: 'bm25' }).length >= 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a small ttlDays waits for the grace window and a batch cap', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { ttlDays: 1, sweepGraceDays: 7, sweepMax: 2 });
+    const guesses = {
+      k_a: '模型猜测：接口超时重试三次即可',
+      k_b: '模型猜测：数据库连接池上限为 64',
+      k_c: '模型猜测：前端缓存策略需要调整',
+    };
+    for (const [docId, text] of Object.entries(guesses)) {
+      store.remember({ doc_id: docId, text, category: 'project_facts', provenance: 'model' });
+    }
+    /** @param {string} id @param {string} expires */
+    const patch = (id, expires) => {
+      const file = path.join(root, 'knowledge', `${id}.json`);
+      const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+      doc.expires_at = expires;
+      fs.writeFileSync(file, JSON.stringify(doc));
+    };
+    patch('k_a', new Date(Date.now() - 86400000).toISOString());
+    patch('k_b', '2020-01-01T00:00:00.000Z');
+    patch('k_c', '2020-01-01T00:00:00.000Z');
+    store._bumpEpoch();
+
+    // One day past its deadline is still inside the seven-day grace window.
+    const preview = store.sweepExpired();
+    assert.equal(preview.due.length, 2);
+    assert.equal(preview.grace, 1);
+    // Two due against a cap of one: refuse rather than move in one command.
+    const refused = store.sweepExpired({ apply: true, max: 1 });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.refused, 'batch');
+    assert.ok(fs.existsSync(path.join(root, 'knowledge', 'k_b.json')));
+    const forced = store.sweepExpired({ apply: true, force: true });
+    assert.equal(forced.moved, 2);
+    assert.ok(fs.existsSync(path.join(root, 'knowledge', 'k_a.json')), 'the grace window protects the fresh expiry');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
