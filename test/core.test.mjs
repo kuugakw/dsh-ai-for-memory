@@ -7169,10 +7169,11 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   assert.equal(translateToSql('哪个分类最多').kind, 'top');
   assert.equal(translateToSql('未确认的模型自述有几条').kind, 'unverified');
   // Tag names are not greedy Chinese prefixes: "标签项目事实" used to capture
-  // only "实" and search for '%实%'.
+  // only "实" and search for '%实%'. Membership is exact now, not a LIKE.
   const tag = translateToSql('标签项目事实');
   assert.equal(tag.kind, 'tag');
-  assert.deepEqual(tag.params, ['%项目事实%']);
+  assert.deepEqual(tag.params, ['项目事实']);
+  assert.match(tag.sql, /json_each\(knowledge_docs\.tags\) WHERE json_each\.value = \?/);
   // The tag has no delimiter from a following question phrase; capture must not
   // turn "项目事实有多少条" into a literal tag that matches nothing.
   for (const question of [
@@ -7182,7 +7183,7 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   ]) {
     const plan = translateToSql(question);
     assert.equal(plan.kind, 'count', question);
-    assert.deepEqual(plan.params, ['%项目事实%'], question);
+    assert.deepEqual(plan.params, ['项目事实'], question);
     assert.match(plan.sql, /COUNT\(\*\)/);
   }
   // "最近" alone means a list, but a count question still asks for COUNT(*).
@@ -7196,7 +7197,7 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   // "按标签 X 统计" is a count, not a 20-row tag listing.
   const tagCount = translateToSql('按标签 项目事实 统计');
   assert.equal(tagCount.kind, 'count');
-  assert.deepEqual(tagCount.params, ['%项目事实%']);
+  assert.deepEqual(tagCount.params, ['项目事实']);
   assert.match(tagCount.sql, /COUNT\(\*\)/);
   assert.equal(routeKnowledgeQuery('按标签 项目事实 统计').route, 'sql');
 
@@ -7236,7 +7237,7 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   // it returned the globally newest rows, which answers a different question.
   const recentTag = translateToSql('列出标签 端口冲突 最近 5 条');
   assert.equal(recentTag.kind, 'recent');
-  assert.deepEqual(recentTag.params, ['%端口冲突%', 5]);
+  assert.deepEqual(recentTag.params, ['端口冲突', 5]);
   const recentCategory = translateToSql('显示分类 errors_fixes 最近 5 条');
   assert.equal(recentCategory.kind, 'recent');
   assert.deepEqual(recentCategory.params, ['errors_fixes', 5]);
@@ -7294,7 +7295,23 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.deepEqual(categoryCount.params, ['errors_fixes']);
   const tagCount = translateToSql('标签 端口冲突 有几条');
   assert.equal(tagCount.kind, 'count');
-  assert.deepEqual(tagCount.params, ['%端口冲突%']);
+  assert.deepEqual(tagCount.params, ['端口冲突']);
+  // Exact membership, not a LIKE: '%端口冲突%' used to also match 端口冲突修复.
+  assert.match(tagCount.sql, /json_each\(knowledge_docs\.tags\) WHERE json_each\.value = \?/);
+  // The scope can be a tag or a source, not only a category. "标签为端口冲突 按
+  // 分类统计" groups categories inside that tag; the tag used to win as the
+  // grouping target and the plan degraded to a count.
+  const tagScoped = translateToSql('标签为端口冲突 按分类统计');
+  assert.equal(tagScoped.kind, 'group');
+  assert.deepEqual(tagScoped.params, ['端口冲突']);
+  assert.match(tagScoped.sql, /GROUP BY category/);
+  const sourceScoped = translateToSql('来源为网页 按标签统计');
+  assert.equal(sourceScoped.kind, 'group');
+  assert.deepEqual(sourceScoped.params, ['网页']);
+  assert.match(sourceScoped.sql, /source = \?/);
+  const categoryInTag = translateToSql('标签项目事实有多少条');
+  // The alias inside the tag name is not also a category filter.
+  assert.deepEqual(categoryInTag.params, ['项目事实']);
 
   // A category alias inside the *content* must not pass the guard either: with
   // every category word removed "错误修复的问题" is empty, which used to read as
