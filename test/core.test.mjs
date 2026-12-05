@@ -7296,6 +7296,36 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.equal(tagCount.kind, 'count');
   assert.deepEqual(tagCount.params, ['%端口冲突%']);
 
+  // A category alias inside the *content* must not pass the guard either: with
+  // every category word removed "错误修复的问题" is empty, which used to read as
+  // "count the corpus". Only a single leading classifier qualifies.
+  for (const question of [
+    '错误修复的问题有几个',
+    '工具的问题有几个',
+    '工具接口的问题有几个',
+    '界面的事故有几个',
+    '项目的问题有几条',
+    '规则的问题有几个',
+    '接口错误有几个',
+  ]) {
+    assert.equal(translateToSql(question), null, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
+  }
+  // A content topic that merely ends in a corpus noun ("…的文档有几个") is a
+  // filtered question, not the global document total.
+  for (const question of ['端口冲突修复的文档有几个', '关于端口冲突修复的文档有几个']) {
+    assert.equal(translateToSql(question), null, question);
+  }
+  // The classifier alone (with grammar around it) still counts.
+  assert.deepEqual(translateToSql('错误修复的文档有几个').params, ['errors_fixes']);
+  assert.deepEqual(translateToSql('关于错误修复的文档有几个').params, ['errors_fixes']);
+  assert.deepEqual(translateToSql('知识库里有几个文档').params, []);
+  assert.deepEqual(translateToSql('一共有几条').params, []);
+  // The same rule applies to a dimension question: "工具的问题 按分类分布"
+  // swallowed the topic and answered inside tools_apis.
+  assert.equal(translateToSql('工具的问题 按分类分布'), null);
+  assert.deepEqual(translateToSql('错误修复 按标签统计').params, ['errors_fixes']);
+
   // Tag names must not absorb the question that follows them. Every one of these
   // used to produce `tags LIKE '%…的%'` (or `%数量是%`) and a confident n=0.
   assert.equal(tagFilterOf('标签数量是多少'), '');
