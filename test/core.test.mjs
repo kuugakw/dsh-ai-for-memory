@@ -7359,6 +7359,29 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
     assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
   }
 
+  // A conceptual question about the dimension is not its distribution: the
+  // concept noun after 标签/分类 says what is wanted, and "按标签分组" must not
+  // turn 分组 into a literal tag (`tags LIKE '%分组%'`).
+  for (const question of [
+    '标签有什么用途',
+    '标签的作用是什么',
+    '标签的使用规范',
+    '标签有什么好处',
+    '分类的规则是什么',
+    '按标签分组的意义',
+    '按标签分组有什么好处',
+  ]) {
+    assert.equal(translateToSql(question), null, question);
+    assert.equal(routeKnowledgeQuery(question).route, 'vector', question);
+  }
+  assert.equal(tagFilterOf('按标签分组'), '');
+  assert.equal(tagFilterOf('按标签统计'), '');
+  // The value questions and the scoped distribution keep working.
+  assert.equal(translateToSql('标签有哪些').kind, 'group');
+  assert.equal(translateToSql('标签是什么').kind, 'group');
+  assert.equal(translateToSql('按标签分组').kind, 'group');
+  assert.deepEqual(translateToSql('错误修复 按标签统计').params, ['errors_fixes']);
+
   // A recent list keeps the topic. A subject too long to be a useful LIKE used
   // to be dropped, which returned the globally newest rows — a different answer.
   const longSubject = translateToSql('最近5条关于数据库端口冲突在不同环境下的处理方案和回滚策略以及监控告警配置的完整记录');
