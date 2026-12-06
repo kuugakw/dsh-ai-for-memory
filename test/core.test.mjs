@@ -2985,6 +2985,42 @@ test('referential short queries borrow context terms but stay gated', () => {
   assert.ok(terms.length > 0 && terms.length <= 4);
 });
 
+test('referential expansion borrows anchor-scoped nouns, not bigram glue', () => {
+  const context = [
+    '用户：导出目录的符号链接指向了不存在的目录，所以导出目录一直报错。',
+    '助手：那个 bug 是符号链接过期导致的，导出目录重新链接后恢复了。',
+    '用户：导出目录现在还是被拒，能用吗？',
+  ].join('\n');
+  const terms = queryContextTerms(context, '上次那个 bug');
+  // The sentence mentioning the anchor ("bug") contributes whole nouns.
+  assert.ok(
+    terms.includes('导出目录') || terms.includes('符号链接'),
+    `expected a real noun, got ${JSON.stringify(terms)}`,
+  );
+  for (const noise of ['了吗', '修了', '那这', '再写', '被拒', '能用', '还能', '现在', '可以']) {
+    assert.ok(!terms.includes(noise), `glue fragment ${noise} must not be borrowed`);
+  }
+
+  // No anchor in the context: fall back to the newest sentences, still whole
+  // nouns instead of frequency-counted particles.
+  const fallback = queryContextTerms(
+    '用户：导出目录又报错了。\n助手：导出目录被拒了，能用吗？\n用户：导出目录还能用吗？',
+    '上次那个怎么办',
+  );
+  assert.ok(fallback.includes('导出目录'), JSON.stringify(fallback));
+  for (const noise of ['被拒', '能用', '还能']) {
+    assert.ok(!fallback.includes(noise), `glue fragment ${noise} must not be borrowed`);
+  }
+
+  // The port case keeps the retrieval-useful verb and drops the particles.
+  const port = expandQueryWithContext(
+    '刚才那个端口',
+    '用户：端口 3000 被占用了，改成 3001 之后正常。\n助手：那个端口现在可以用吗？',
+  );
+  assert.ok(port !== null && port.includes('占用'), String(port));
+  assert.ok(!/了吗|修了|那这|再写|被拒|能用|还能/.test(port));
+});
+
 test('polarity detection accepts tagged store rows without stringifying them', () => {
   const rows = [
     { doc_id: 'a', text: tagMemory('knowledge/search/text', 'MCP 默认开启需要令牌。') },
