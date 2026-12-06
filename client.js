@@ -551,6 +551,8 @@ window.__ModuleLoader__.load({
         clearingHint: '按话题相似度清理：以当轮与上轮为基准，相似度低的老轮次被清出，相似度高的原样保留；清出前先完整存档，随时可以 restore 调回。',
         queryExpandTitle: '回忆式短问题自动补词',
         queryExpandHint: '问「上次那个 bug」「刚才那个端口」这类指代短句时，检索前从当前对话的最近几轮抽取关键词补进查询（原文永远排第一，补词只填空位、半分排序）。确定性、本地完成，不调用任何模型；普通查询不受影响。',
+        localRerankTitle: '本地检索也走 Rerank 重排',
+        localRerankHint: '开启后，本地 BM25 的候选（最多 24 条）会发给已配置的 Rerank 模型重新排序，再返回。这是显式出网：正文片段会离开本机；未配置 Rerank 模型或请求失败时自动退回 BM25 顺序。默认关闭，本地算法模式不会因此产生任何外部请求。',
         restoreBudget: '恢复时最多注入字符数',
         advancedHint: '这些是 DSH 记忆内核的硬边界：上下文预算、检索条数、归档字符上限、自动提炼和三层保留。留空/0 的保留天数表示不自动删除。',
         maxContextChars: '上下文窗口总预算（字符）',
@@ -1249,6 +1251,8 @@ window.__ModuleLoader__.load({
         clearingHint: 'Topic-aware clearing: each older turn is compared with the current and previous turn. Turns that still share the topic stay verbatim; only the ones the conversation has left behind are cleared, and their full text is archived first so restore can always bring them back.',
         queryExpandTitle: 'Expand short recall questions',
         queryExpandHint: 'For referential questions like "上次那个 bug" or "刚才那个端口", the search borrows keywords from the last turns before retrieval. The original query always comes first; expanded terms only fill empty slots at half score. Deterministic and local — no model call, and ordinary queries are unchanged.',
+        localRerankTitle: 'Rerank local results too',
+        localRerankHint: 'When on, up to 24 local BM25 candidates are sent to the configured rerank model and reordered. This is explicit egress: text snippets leave this machine. Without a rerank model, or when the request fails, the BM25 order is kept. Off by default, so the local-only mode never makes external requests.',
         restoreBudget: 'Max characters injected by restore',
         advancedHint: 'Hard bounds of the memory core: context budget, retrieval count, archive size limits, auto-distillation and per-layer retention. A retention of 0 means never auto-delete.',
         maxContextChars: 'Context window budget (chars)',
@@ -2057,6 +2061,9 @@ window.__ModuleLoader__.load({
       // Expand a referential short question with terms from the preceding turns
       // ("上次那个 bug"). Deterministic, local, fill-only.
       const [formQueryExpand, setFormQueryExpand] = React.useState(true);
+      // Send local BM25 candidates to the configured rerank model. Off by
+      // default: the local path promises not to leave the machine.
+      const [formLocalRerank, setFormLocalRerank] = React.useState(false);
       // One export button with three selectable, multi-pick types.
       const [exportOpen, setExportOpen] = React.useState(false);
       const [exportTypes, setExportTypes] = React.useState(['knowledge']);
@@ -2270,6 +2277,7 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.maxContextChars)) setFormMaxContext(payload.maxContextChars);
           if (Number.isInteger(payload.defaultTopK)) setFormTopK(payload.defaultTopK);
         if (typeof payload.queryExpand === 'boolean') setFormQueryExpand(payload.queryExpand);
+        if (typeof payload.localRerank === 'boolean') setFormLocalRerank(payload.localRerank);
           if (typeof payload.reviewHighRiskOnly === 'boolean') setFormReviewHighRiskOnly(payload.reviewHighRiskOnly);
           if (Number.isInteger(payload.maxContentChars)) setFormMaxContent(payload.maxContentChars);
           if (Number.isInteger(payload.maxSnapshotBytes)) setFormMaxSnapshotBytes(payload.maxSnapshotBytes);
@@ -2726,6 +2734,7 @@ window.__ModuleLoader__.load({
           maxContextChars: Number(formMaxContext) || 30000,
           defaultTopK: Number(formTopK) || 5,
           queryExpand: formQueryExpand,
+          localRerank: formLocalRerank,
           reviewHighRiskOnly: formReviewHighRiskOnly,
           maxContentChars: Number(formMaxContent) || 20000,
           maxSnapshotBytes: Number(formMaxSnapshotBytes) || 262144,
@@ -2792,6 +2801,7 @@ window.__ModuleLoader__.load({
           && payload.maxContextChars === body.maxContextChars
           && payload.defaultTopK === body.defaultTopK
           && payload.queryExpand === body.queryExpand
+          && payload.localRerank === body.localRerank
           && payload.reviewHighRiskOnly === body.reviewHighRiskOnly
           && payload.maxContentChars === body.maxContentChars
           && payload.maxSnapshotBytes === body.maxSnapshotBytes
@@ -6698,6 +6708,25 @@ window.__ModuleLoader__.load({
               onClick: () => setFormQueryExpand(false),
             }, t.switchOff)),
           h('p', { style: styles.hint }, t.queryExpandHint),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.localRerankTitle),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': formLocalRerank,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formLocalRerank ? styles.switchOptionOn : {}) },
+              onClick: () => setFormLocalRerank(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': !formLocalRerank,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(!formLocalRerank ? styles.switchOptionOn : {}) },
+              onClick: () => setFormLocalRerank(false),
+            }, t.switchOff)),
+          h('p', { style: styles.hint }, t.localRerankHint),
           formTopical
             ? h('div', { style: styles.grid2 },
               h('label', { style: styles.label },

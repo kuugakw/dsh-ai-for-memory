@@ -542,17 +542,27 @@ test('panel config save reaches the editor only after validation', async () => {
     // 0 is a valid absolute-cap value ("off") and must survive the merge
     // instead of falling back to the 60000 default.
     const capped = await call(routes, '/ai-for-memory/api/config', {
-      body: { root, contextMaxTokens: 0, toolsMode: 'full', contextUsagePercent: 45, queryExpand: false },
+      body: {
+        root,
+        contextMaxTokens: 0,
+        toolsMode: 'full',
+        contextUsagePercent: 45,
+        queryExpand: false,
+        localRerank: true,
+      },
     });
     assert.equal(capped.statusCode, 200, capped.body);
     assert.equal(edited.merge.contextMaxTokens, 0, '0 must not fall back to the 60000 default');
     assert.equal(edited.merge.toolsMode, 'full');
     assert.equal(edited.merge.contextUsagePercent, 45);
     assert.equal(edited.merge.queryExpand, false);
+    assert.equal(edited.merge.localRerank, true);
     const badMode = await call(routes, '/ai-for-memory/api/config', { body: { toolsMode: 'all' } });
     assert.equal(badMode.statusCode, 400, badMode.body);
     const badExpand = await call(routes, '/ai-for-memory/api/config', { body: { queryExpand: 'yes' } });
     assert.equal(badExpand.statusCode, 400, badExpand.body);
+    const badRerank = await call(routes, '/ai-for-memory/api/config', { body: { localRerank: 'yes' } });
+    assert.equal(badRerank.statusCode, 400, badRerank.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

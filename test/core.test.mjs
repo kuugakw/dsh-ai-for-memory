@@ -1420,6 +1420,76 @@ test('referential short queries reach memory that shares no word with the questi
   }
 });
 
+test('localRerank reorders local BM25 only when explicitly enabled', async () => {
+  const root = tempRoot();
+  const previousHome = process.env.DSH_HOME;
+  const previousFetch = globalThis.fetch;
+  process.env.DSH_HOME = path.join(root, 'dsh-home');
+  try {
+    const setup = (overrides) => {
+      const registered = [];
+      const ctx = {
+        tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+        effect: (fn) => fn(),
+        on: () => () => {},
+        get: () => undefined,
+      };
+      apply(ctx, { root, externalRerankBaseUrl: 'http://mock.local', externalRerankModel: 'mock-rerank', ...overrides });
+      return {
+        memory: registered.find((tool) => tool.name === 'aim_memory'),
+        search: registered.find((tool) => tool.name === 'aim_search'),
+      };
+    };
+    const seed = async (tools) => {
+      const exec = fakeExec(root);
+      await tools.memory.execute({
+        action: 'remember',
+        text: '发布流程使用 GitHub Actions 自动部署，入口是 release.yml',
+        category: 'project_facts',
+      }, exec);
+      await tools.memory.execute({
+        action: 'remember',
+        text: '遗留部署脚本放在 scripts/legacy-deploy.ps1，需要手动执行',
+        category: 'project_facts',
+      }, exec);
+    };
+    const on = setup({ localRerank: true });
+    await seed(on);
+    // The reranker prefers the legacy doc even though BM25 ranks the GitHub one first.
+    globalThis.fetch = async (url, init) => {
+      if (!String(url).endsWith('/rerank')) return new Response('not found', { status: 404 });
+      const body = JSON.parse(init.body);
+      const results = body.documents.map((doc, index) => ({
+        index,
+        relevance_score: String(doc).includes('legacy-deploy') ? 0.9 : 0.1,
+      }));
+      return new Response(JSON.stringify({ results }), { status: 200 });
+    };
+    const reranked = await on.search.execute({ query: '发布流程部署' }, fakeExec(root));
+    assert.match(reranked, /排序经 Rerank 重排/);
+    const legacy = reranked.indexOf('legacy-deploy');
+    const actions = reranked.indexOf('GitHub Actions');
+    assert.ok(legacy !== -1 && actions !== -1);
+    assert.ok(legacy < actions, 'rerank must move the preferred doc above the BM25-first one');
+
+    // Default off: the zero-model path never makes the request, and BM25 order stands.
+    const off = setup({});
+    let fetched = 0;
+    globalThis.fetch = async () => {
+      fetched += 1;
+      return new Response('not found', { status: 404 });
+    };
+    const plain = await off.search.execute({ query: '发布流程部署' }, fakeExec(root));
+    assert.equal(fetched, 0, 'localRerank=false must not touch the network');
+    assert.doesNotMatch(plain, /排序经 Rerank 重排/);
+    assert.ok(plain.indexOf('GitHub Actions') < plain.indexOf('legacy-deploy'));
+  } finally {
+    globalThis.fetch = previousFetch;
+    process.env.DSH_HOME = previousHome;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ui state exposes every memory layer', () => {
   const root = tempRoot();
   try {

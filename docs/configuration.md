@@ -93,6 +93,7 @@
 | `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 `contextExternalTimeoutMs` 秒，失败则退回规则摘要 |
 | `contextExternalTimeoutMs` | 20000 | `contextExternal` 的等待上限（毫秒，1000–120000）；端点自身超时更低时以端点为准 |
 | `queryExpand` | `true` | 指代性短问题（「上次那个 bug」）检索前从最近几轮补词；只走本地 BM25、原文优先、补词半分填空 |
+| `localRerank` | `false` | 本地 BM25 候选（前 24 条）交给已配置的 Rerank 模型重排；显式出网，失败自动退回 BM25 顺序 |
 | `autoSnapshot` | `true` | 自动快照 |
 | `autoSnapshotEvery` | 5 | 每几轮快照 |
 | `autoSnapshotMax` | 10 | 自动快照上限 |
