@@ -694,6 +694,11 @@ window.__ModuleLoader__.load({
         switchOff: '关',
         modeRounds: '每几轮自动整理',
         modeUsage: '占用到百分之几时清理',
+        modeMaxTokens: '单次请求 token 上限（0=关闭）',
+        modeToolsMode: '注册给模型的工具',
+        modeToolsCore: 'core（省 token，4 个）',
+        modeToolsFull: 'full（含管理工具，7 个）',
+        modeBudgetHint: '两条预算任一超限即清理：窗口百分比 + 绝对 token 上限。大窗口模型（如 100 万）上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求；绝对上限才是。core 只注册 aim_memory / aim_search / aim_context / aim_decide，需要 aim_api / aim_ask / aim_repair 时切到 full。',
         snapshotTitle: '自动快照',
         snapshotHint: '默认开启：每 N 轮把最近的上下文窗口存成快照，默认每 5 轮、最多 10 个。超过上限时按相似度清理——相似度高的旧快照先删，差异大的保留；快照与自动整理开关互相独立，关掉整理仍会留快照。',
         snapshotEvery: '快照间隔（轮）',
@@ -1385,6 +1390,11 @@ window.__ModuleLoader__.load({
         switchOff: 'Off',
         modeRounds: 'Auto tidy every N rounds',
         modeUsage: 'Clear at what percent of context',
+        modeMaxTokens: 'Per-request token cap (0 = off)',
+        modeToolsMode: 'Tool schemas registered for the model',
+        modeToolsCore: 'core (cheap, 4 tools)',
+        modeToolsFull: 'full (includes admin tools, 7)',
+        modeBudgetHint: 'Either budget triggers a clear: percentage of the window plus an absolute token cap. On a 1M-token model the percentage is not a budget (50% is still 500k tokens per request); the cap is. core registers aim_memory / aim_search / aim_context / aim_decide only; switch to full for aim_api / aim_ask / aim_repair.',
         snapshotTitle: 'Automatic snapshots',
         snapshotHint: 'On by default: every N turns the recent context window is saved as a snapshot (5 turns / 10 snapshots by default). Above the cap, near-duplicates are removed first by similarity, while distinct snapshots are kept. Snapshotting is independent of automatic tidying: turning tidying off still keeps checkpoints.',
         snapshotEvery: 'Snapshot every N turns',
@@ -2031,8 +2041,15 @@ window.__ModuleLoader__.load({
       const [formSnapshotEvery, setFormSnapshotEvery] = React.useState(5);
       const [formSnapshotMax, setFormSnapshotMax] = React.useState(10);
       // Percentage of the context window that also triggers a tidy, next to the
-      // every-N-rounds trigger (both coexist; default 70%).
-      const [formUsage, setFormUsage] = React.useState(70);
+      // every-N-rounds trigger (both coexist; default 50%).
+      const [formUsage, setFormUsage] = React.useState(50);
+      // Absolute per-request input cap in tokens; independent of the window size,
+      // so a 1M-token model cannot turn "70% of the window" into 700k tokens.
+      // 0 disables the cap.
+      const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
+      // Which tool schemas are registered for the model: 'core' (4 tools) or
+      // 'full' (7). Schemas ride on every request, so this is a real cost knob.
+      const [formToolsMode, setFormToolsMode] = React.useState('core');
       // One export button with three selectable, multi-pick types.
       const [exportOpen, setExportOpen] = React.useState(false);
       const [exportTypes, setExportTypes] = React.useState(['knowledge']);
@@ -2208,6 +2225,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.autoSnapshotEvery)) setFormSnapshotEvery(payload.autoSnapshotEvery);
           if (Number.isInteger(payload.autoSnapshotMax)) setFormSnapshotMax(payload.autoSnapshotMax);
           if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
+        if (Number.isInteger(payload.contextMaxTokens)) setFormMaxTokens(payload.contextMaxTokens);
+        if (payload.toolsMode === 'core' || payload.toolsMode === 'full') setFormToolsMode(payload.toolsMode);
           if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
           if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
           if (typeof payload.retrievalModeConfigured === 'string') setFormRetrievalMode(payload.retrievalModeConfigured);
@@ -2672,7 +2691,13 @@ window.__ModuleLoader__.load({
           autoSnapshot: formAutoSnapshot,
           autoSnapshotEvery: Number(formSnapshotEvery) || 5,
           autoSnapshotMax: Number(formSnapshotMax) || 10,
-          contextUsagePercent: Number(formUsage) || 70,
+          contextUsagePercent: Number(formUsage) || 50,
+          // 0 is a valid value ("no absolute cap"), so it must survive the form
+          // rather than fall back to the default the way an emptied field does.
+          contextMaxTokens: formMaxTokens === ''
+            ? 60000
+            : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
+          toolsMode: formToolsMode === 'full' ? 'full' : 'core',
           defaultPublic: formDefaultPublic,
           topicalClear: formTopical,
           retrievalMode: formRetrievalMode,
@@ -2737,6 +2762,8 @@ window.__ModuleLoader__.load({
           && payload.autoSnapshotEvery === body.autoSnapshotEvery
           && payload.autoSnapshotMax === body.autoSnapshotMax
           && payload.contextUsagePercent === body.contextUsagePercent
+          && payload.contextMaxTokens === body.contextMaxTokens
+          && payload.toolsMode === body.toolsMode
           && payload.defaultPublic === body.defaultPublic
           && payload.topicalClear === body.topicalClear
           && payload.retrievalModeConfigured === body.retrievalMode
@@ -4552,7 +4579,7 @@ window.__ModuleLoader__.load({
           : t.overviewOff],
         [t.overviewNetwork, formNetworkEnabled ? t.overviewOn : t.overviewOff],
         [t.overviewContextUsage, data?.contextMeasuredText ?? '未知（还没有测量数据）'],
-        [t.overviewClear, t.overviewClearValue.replace('{n}', String(data?.contextUsagePercent ?? 70))],
+        [t.overviewClear, t.overviewClearValue.replace('{n}', String(data?.contextUsagePercent ?? 50))],
       ];
       const loadSessionLogs = async (deep) => {
         setSessionLogBusy(deep ? 'deep' : 'scan');
@@ -4820,7 +4847,7 @@ window.__ModuleLoader__.load({
             ? h('span', { style: styles.overviewPill }, `${t.overviewContextUsage}: —`)
             : h('span', { style: styles.overviewPill },
               `${t.overviewContextUsage}: ${Number(data.contextMeasuredPercent).toFixed(1)}% / `
-                + `${Number(data?.contextUsagePercent ?? 70)}%`),
+                + `${Number(data?.contextUsagePercent ?? 50)}%`),
           h('input', {
             style: { ...styles.input, ...styles.overviewSearch },
             placeholder: t.overviewSearchPlaceholder,
@@ -4958,7 +4985,7 @@ window.__ModuleLoader__.load({
           h('h3', { style: styles.cardTitle }, t.overviewContextBehavior),
           h('p', { style: styles.hint },
             t.overviewContextBehaviorText
-              .replace('{n}', String(data?.contextUsagePercent ?? 70))
+              .replace('{n}', String(data?.contextUsagePercent ?? 50))
               .replace('{k}', String(data?.keepRecentTurns ?? 2)))));
 
 
@@ -6515,6 +6542,30 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setFormUsage(event.target.value),
                 })))
             : null,
+          formMode === 'auto'
+            ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+              h('label', { style: { ...styles.label, maxWidth: '240px' } },
+                t.modeMaxTokens,
+                h('input', {
+                  style: styles.input,
+                  type: 'number',
+                  min: 0,
+                  max: 2000000,
+                  step: 1000,
+                  value: formMaxTokens,
+                  onChange: (event) => setFormMaxTokens(event.target.value),
+                })),
+              h('label', { style: { ...styles.label, maxWidth: '240px' } },
+                t.modeToolsMode,
+                h('select', {
+                  style: styles.input,
+                  value: formToolsMode,
+                  onChange: (event) => setFormToolsMode(event.target.value),
+                },
+                h('option', { value: 'core' }, t.modeToolsCore),
+                h('option', { value: 'full' }, t.modeToolsFull))))
+            : null,
+          h('p', { style: styles.hint }, t.modeBudgetHint),
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.snapshotTitle),
             h('button', {

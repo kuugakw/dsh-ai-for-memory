@@ -2,32 +2,37 @@
 
 > 返回 [主 README](../README.md)。
 
-## 七个工具
+## 八个工具
 
-> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附，核心四个约 6k 字符，全部七个约 9.8k 字符。
+> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：核心四个约 5k 字符，全部八个约 10.7k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器，面板和脚本直接调用任一个动作都能工作。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/core.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
-### `aim_memory`：记忆管理
+### `aim_memory`：记忆写入口
 
-最常用的工具，负责写入、整理、导出和查看状态。
+最常用的工具，负责写入、归档和查看状态。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `stage` | `content`；可选 `kind`、`source`、`risk`、`verify` | 追加一条过程记录，并同步写入归档分类（status 显示「已同步归档」） |
 | `archive` | 可选 `category` | 幂等回填 / 重新分类；已归档的记录只会补缺失的标签 |
+| `remember` | `text`；可选分类、标签、URL、置信度 | 写入一条知识 |
+| `learn` | `items` | 批量写入知识，最多 100 条 |
+| `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
+| `status` | — | 查看各层统计和运行状态 |
+
+### `aim_memory_admin`：记忆管理动作（`toolsMode: 'full'`）
+
+| action | 主要参数 | 作用 |
+|---|---|---|
 | `snapshot` | `name`；可选 `state` | 保存状态快照 |
 | `restore` | `snapshot_id` | 恢复快照；接受 id、名称或唯一前缀 |
 | `restorepoints` | 可选 `limit` | 统一列出快照 + 上下文归档，按时间倒序；恢复仍走各自的 restore |
 | `list` | — | 列出快照 |
-| `remember` | `text`；可选分类、标签、URL、置信度 | 写入一条知识 |
-| `learn` | `items` | 批量写入知识，最多 100 条 |
 | `promote` | `dry_run`、`limit` | 从过程记录 / 归档 / 上下文 / 决策提炼知识 |
 | `forget` | `doc_id` | 删除一条知识；接受精确 id 或唯一前缀 |
 | `index` | — | 为当前范围建立 / 更新 RAG 索引 |
 | `export` | `types`、`format`、`dest` | 导出知识库、SQL 镜像或 RAG 索引 |
-| `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
-| `status` | — | 查看各层统计和运行状态 |
 | `sweep` | 可选 `apply`、`force`、`restore` | 列出已过期知识（默认预演，且只列超过宽限期的）；`apply=true` 移入 `archive/knowledge-expired/`（超过 `sweepMax` 需 `force=true`），`restore=true` 移回主库，正文不删除 |
 
 `repair` / `compact` 的 `session` 可以给会话 id（`session-<uuid>`、裸 uuid 或唯一前缀），也可以给 **DSH sessions 目录内**日志的绝对路径；目录外路径一律拒绝，符号链接也不允许把它带出 sessions 目录。这样 `aim_repair` 只读它该读的那批文件，不会变成任意 `.zstd` 的读取器。

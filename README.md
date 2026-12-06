@@ -42,7 +42,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.02`，只够挪动本来接近的文档；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
 
-默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，但当前 RAG 路径仍是 **1:1 RRF**，不是 dense-only，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮或占用达到 70% 时触发，清出前一律先存档，`aim_context restore` 可随时调回，不想要就在面板切「手动」。
+默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，但当前 RAG 路径仍是 **1:1 RRF**，不是 dense-only，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮、或占用达到窗口 50%、或单次请求超过 60000 tokens 时触发，清出前一律先存档，`aim_context restore` 可随时调回，不想要就在面板切「手动」。
 
 ---
 
@@ -143,17 +143,20 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ---
 
-## 七个工具
+## 八个工具
+
+> 默认 `toolsMode: 'core'` 只注册前四个；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
-| `aim_memory` | 写过程记录、归档、快照、知识库、决策、事故，导出和状态 | [工具参考](docs/tools.md) |
+| `aim_memory` | 写过程记录、归档、知识库、事故和状态 | [工具参考](docs/tools.md) |
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
-| `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe | [工具参考](docs/tools.md) |
-| `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider） | [工具参考](docs/tools.md) |
-| `aim_repair` | 体检并修复 DSH 打不开的会话日志（`stored log is corrupt`） | [工具参考](docs/tools.md) |
+| `aim_memory_admin` | 快照、恢复、列表、提炼、删除、导出、索引和清理（`full`） | [工具参考](docs/tools.md) |
+| `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe（`full`） | [工具参考](docs/tools.md) |
+| `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider，`full`） | [工具参考](docs/tools.md) |
+| `aim_repair` | 体检并修复 DSH 打不开的会话日志（`stored log is corrupt`，`full`） | [工具参考](docs/tools.md) |
 
 最小用法见 [安装与首次使用](docs/installation.md#第一次使用)；完整参数和返回格式见 [工具参考](docs/tools.md)。
 

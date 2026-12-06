@@ -114,30 +114,38 @@ sessions/s_<hash>/
 
 ---
 
-## 4. 七个工具
+## 4. 八个工具
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
+默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+
 ### 4.1 `aim_memory`
 
-分层记忆的统一入口。
+分层记忆的统一入口（写入、归档、状态）。
 
 | action | 作用 |
 |---|---|
 | `stage` | 写一条过程记录，同步物化到归档分类 |
 | `archive` | 幂等回填 / 重新分类；可强制分类 |
+| `remember` | 写一条知识 |
+| `learn` | 批量写知识 |
+| `incident` | 单独记录一次事故 |
+| `status` | 查看分层统计 |
+
+### 4.1.1 `aim_memory_admin`（`toolsMode: 'full'`）
+
+| action | 作用 |
+|---|---|
 | `snapshot` | 保存 state 快照 |
 | `restore` | 按 `snapshot_id` 恢复快照 |
 | `restorepoints` | 统一列出快照 + 上下文归档（时间倒序） |
 | `list` | 列出快照 |
-| `remember` | 写一条知识 |
-| `learn` | 批量写知识 |
 | `promote` | 从过程记录、归档、上下文中提炼知识 |
 | `forget` | 删除一条错误知识 |
 | `index` | 为当前范围建立/更新 RAG 索引 |
 | `export` | 导出 knowledge / SQL / RAG |
-| `incident` | 单独记录一次事故 |
-| `status` | 查看分层统计 |
+| `sweep` | 归档过期知识（默认预演） |
 
 `remember` / `learn` / `incident` 由模型调用时，默认写入：
 
@@ -741,7 +749,9 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：常闭 / 常开 / 每轮开关（空闲约 2 分钟后释放） |
-| `contextUsagePercent` | 70 | 占用达到多少百分比触发全量重置 |
+| `contextUsagePercent` | 50 | 占用达到多少百分比触发全量重置 |
+| `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置 |
+| `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（7 个，含管理工具） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |

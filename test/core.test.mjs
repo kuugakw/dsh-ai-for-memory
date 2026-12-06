@@ -1194,7 +1194,10 @@ test('turn activity becomes one observed decision with tools, failures and files
 
 test('tool schemas stay within the per-turn context budget', () => {
   const tools = createTools(normalizeConfig({}), {});
-  const sizes = tools.map((tool) => ({
+  // Budget the schemas that are actually registered by default. `full` mode adds
+  // the administrative tools; that is an explicit opt-in and has its own bound.
+  const coreTools = selectTools(tools, 'core');
+  const sizes = coreTools.map((tool) => ({
     name: tool.name,
     chars: JSON.stringify({
       name: tool.name,
@@ -1205,9 +1208,9 @@ test('tool schemas stay within the per-turn context budget', () => {
   const total = sizes.reduce((sum, row) => sum + row.chars, 0);
   // The schemas are injected every turn. Keep the manual in docs/tools.md and
   // only retain trigger conditions/critical constraints here.
-  assert.ok(total < 9800, `tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  assert.ok(total < 5400, `core tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
   for (const row of sizes) {
-    assert.ok(row.chars < 3800, `${row.name} schema too large: ${row.chars} chars`);
+    assert.ok(row.chars < 3000, `${row.name} schema too large: ${row.chars} chars`);
   }
   for (const tool of tools) {
     assert.ok(String(tool.description).length < 600, `${tool.name} description is becoming a manual again`);
@@ -1216,17 +1219,19 @@ test('tool schemas stay within the per-turn context budget', () => {
 
 test('toolsMode core registers only the tools a normal turn uses', () => {
   const all = createTools(normalizeConfig({}), {});
-  assert.equal(all.length, 7);
+  assert.equal(all.length, 8);
   const core = selectTools(all, 'core');
   assert.deepEqual([...core.map((tool) => tool.name)].sort(), [...CORE_TOOL_NAMES].sort());
   assert.equal(core.length, 4);
-  assert.equal(selectTools(all, 'full').length, 7);
+  assert.equal(selectTools(all, 'full').length, 8);
+  // The administrative schemas cost ~2.5k chars (~0.9k tokens) on every
+  // request; dropping them in core mode is the cheap default.
+  assert.ok(!core.some((tool) => tool.name === 'aim_memory_admin'));
+  assert.ok(all.some((tool) => tool.name === 'aim_memory_admin'));
   const chars = (tools) => tools.reduce((sum, tool) => sum + JSON.stringify({
     name: tool.name, description: tool.description, parameters: compileParameterSchema(tool.parameters),
   }).length, 0);
-  // The administrative schemas cost ~3.7k chars (~1.4k tokens) on every
-  // request; dropping them in core mode is the cheap default.
-  assert.ok(chars(core) < chars(all) - 3000, `core ${chars(core)} vs all ${chars(all)}`);
+  assert.ok(chars(core) < chars(all) - 2000, `core ${chars(core)} vs all ${chars(all)}`);
 });
 
 test('aim_api covers list, models, save, limits, select and remove', async () => {
@@ -1309,13 +1314,14 @@ test('tools are registered and executable against the session workspace', async 
       get: () => undefined,
     };
     apply(ctx, { toolsMode: 'full' });
-    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
+    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_memory_admin', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
     for (const tool of registered) {
       assert.equal(tool.parameters.type, 'object');
       assert.ok(tool.output.render);
     }
 
     const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const admin = registered.find((tool) => tool.name === 'aim_memory_admin');
     const searchTool = registered.find((tool) => tool.name === 'aim_search');
     const decideTool = registered.find((tool) => tool.name === 'aim_decide');
     const exec = fakeExec(root);
@@ -1331,11 +1337,11 @@ test('tools are registered and executable against the session workspace', async 
     const archived = await memory.execute({ action: 'archive' }, exec);
     assert.match(archived, /skipped=1/, 'stage already materialised the archive view');
 
-    const snapshot = await memory.execute({
+    const snapshot = await admin.execute({
       action: 'snapshot', name: 'before-delete', state: { files: ['a.txt'] },
     }, exec);
     assert.match(snapshot, /已创建快照/);
-    const restored = await memory.execute({ action: 'restore', snapshot_id: 'before-delete' }, exec);
+    const restored = await admin.execute({ action: 'restore', snapshot_id: 'before-delete' }, exec);
     assert.match(restored, /a\.txt/);
 
     await memory.execute({
@@ -2960,8 +2966,9 @@ test('knowledge tools write, learn in batch and preview promotion', async () => 
       on: () => () => {},
       get: () => undefined,
     };
-    apply(ctx, { root: memoryRoot, capabilityForget: true });
+    apply(ctx, { root: memoryRoot, capabilityForget: true, toolsMode: 'full' });
     const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const admin = registered.find((tool) => tool.name === 'aim_memory_admin');
     const exec = { agent: { session: { id: 'session-k', header: { cwd: root }, ownEvents: () => [] } } };
 
     const one = await memory.execute({
@@ -3011,12 +3018,12 @@ test('knowledge tools write, learn in batch and preview promotion', async () => 
     assert.match(st, /待提炼：约/);
 
     // Promote on an empty three-layer set writes nothing but still reports.
-    const promote = await memory.execute({ action: 'promote', dry_run: true }, exec);
+    const promote = await admin.execute({ action: 'promote', dry_run: true }, exec);
     assert.match(promote, /提炼预览（未写入）/);
     assert.match(promote, /过程记录 0/);
 
     // A wrong fact can be removed; an unknown id reports instead of pretending.
-    const forgotten = await memory.execute({ action: 'forget', doc_id: 'k_missing' }, exec);
+    const forgotten = await admin.execute({ action: 'forget', doc_id: 'k_missing' }, exec);
     assert.match(forgotten, /未删除/);
     const listed = await memory.execute({ action: 'status' }, exec);
     assert.match(listed, /知识库：4 篇/);
@@ -3827,7 +3834,8 @@ test('config validator accepts defaults and rejects wrong types', () => {
   assert.equal(validator({ mcpToken: 'secret' }).mcpToken, 'secret');
   assert.equal(validator({ defaultTopK: 9 }).defaultTopK, 9);
   const tools = createTools(normalizeConfig({ defaultTopK: 7 }));
-  assert.match(tools[1].parameters.top_k.description, /7/);
+  const searchTool = tools.find((tool) => tool.name === 'aim_search');
+  assert.match(searchTool.parameters.top_k.description, /7/);
   assert.ok(CATEGORIES.length === 7);
   assert.ok(tokenize('API 超时').includes('超时'));
 });
@@ -11194,8 +11202,9 @@ test('aim_memory promote wraps its mined bodies in the data boundary', async () 
       on: () => () => {},
       get: () => undefined,
     };
-    apply(ctx, {});
+    apply(ctx, { toolsMode: 'full' });
     const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const admin = registered.find((tool) => tool.name === 'aim_memory_admin');
     const exec = fakeExec(root);
     await memory.execute({
       action: 'stage',
@@ -11204,7 +11213,7 @@ test('aim_memory promote wraps its mined bodies in the data boundary', async () 
       source: 'agent',
       verify: 'pass',
     }, exec);
-    const preview = await memory.execute({ action: 'promote', dry_run: true }, exec);
+    const preview = await admin.execute({ action: 'promote', dry_run: true }, exec);
     assert.match(preview, /<<<MEMORY-DATA/);
     assert.match(preview, /来源=aim_memory\/promote/);
     assert.match(preview, /模型自述/);
@@ -11231,12 +11240,12 @@ test('destructive capabilities are denied until granted', async () => {
       get: () => undefined,
     };
     apply(ctx, { root, toolsMode: 'full' });
-    const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const admin = registered.find((tool) => tool.name === 'aim_memory_admin');
     const repair = registered.find((tool) => tool.name === 'aim_repair');
     const exec = { agent: { session: { id: 'session-cap', header: { cwd: root }, ownEvents: () => [] } } };
 
-    assert.match(await memory.execute({ action: 'forget', doc_id: 'nope' }, exec), /能力未开启/);
-    assert.match(await memory.execute({ action: 'export' }, exec), /能力未开启/);
+    assert.match(await admin.execute({ action: 'forget', doc_id: 'nope' }, exec), /能力未开启/);
+    assert.match(await admin.execute({ action: 'export' }, exec), /能力未开启/);
     assert.match(await repair.execute({ action: 'repair', session: 'nope', apply: true }, exec), /能力未开启/);
 
     // Dry runs are reads: the capability gate must not block them.
@@ -11268,17 +11277,18 @@ test('granted capabilities enable export and forget', async () => {
       on: () => () => {},
       get: () => undefined,
     };
-    apply(ctx, { root, capabilityExport: true, capabilityForget: true });
+    apply(ctx, { root, capabilityExport: true, capabilityForget: true, toolsMode: 'full' });
     const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const admin = registered.find((tool) => tool.name === 'aim_memory_admin');
     const exec = { agent: { session: { id: 'session-cap2', header: { cwd: root }, ownEvents: () => [] } } };
 
     await memory.execute({ action: 'remember', text: '可以删除的一条', category: 'project_facts' }, exec);
     const scopes = new MemoryScopes(root);
     const conversation = scopes.sessionStoreFor('session-cap2', { workspace: root });
     const docId = conversation.store.documents()[0].doc_id;
-    assert.match(await memory.execute({ action: 'forget', doc_id: docId }, exec), /已删除知识/);
+    assert.match(await admin.execute({ action: 'forget', doc_id: docId }, exec), /已删除知识/);
 
-    const exported = await memory.execute({ action: 'export' }, exec);
+    const exported = await admin.execute({ action: 'export' }, exec);
     assert.match(exported, /已导出/);
     assert.ok(fs.existsSync(path.join(conversation.store.root, 'exports')));
   } finally {
