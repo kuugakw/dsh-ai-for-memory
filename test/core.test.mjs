@@ -1490,6 +1490,80 @@ test('localRerank reorders local BM25 only when explicitly enabled', async () =>
   }
 });
 
+test('llmRewrite asks the chat model only for thin recall and keeps rewrites that retrieve', async () => {
+  const root = tempRoot();
+  const previousHome = process.env.DSH_HOME;
+  const previousFetch = globalThis.fetch;
+  process.env.DSH_HOME = path.join(root, 'dsh-home');
+  try {
+    const setup = (overrides) => {
+      const registered = [];
+      const ctx = {
+        tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+        effect: (fn) => fn(),
+        on: () => () => {},
+        get: () => undefined,
+      };
+      apply(ctx, {
+        root,
+        externalBaseUrl: 'http://mock.local',
+        externalModel: 'mock-chat',
+        ...overrides,
+      });
+      return {
+        memory: registered.find((tool) => tool.name === 'aim_memory'),
+        search: registered.find((tool) => tool.name === 'aim_search'),
+      };
+    };
+    const on = setup({ llmRewrite: true });
+    await on.memory.execute({
+      action: 'remember',
+      text: '发布流程使用 GitHub Actions 自动部署，入口是 release.yml',
+      category: 'project_facts',
+    }, fakeExec(root));
+
+    const requests = [];
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      requests.push({ url: String(url), body });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: '["GitHub Actions 部署", "发布流程"]' } }],
+      }), { status: 200 });
+    };
+    const rewritten = await on.search.execute({ query: '上线步骤' }, fakeExec(root));
+    assert.match(rewritten, /查询改写：模型生成 2 条/);
+    assert.match(rewritten, /GitHub Actions/);
+    assert.equal(requests.length, 1, 'one chat call per search');
+    assert.match(requests[0].url, /chat\/completions/);
+    const sent = JSON.stringify(requests[0].body);
+    assert.ok(sent.includes('上线步骤'));
+    assert.ok(!sent.includes('release.yml'), 'memory text must never be sent with a rewrite request');
+
+    // A rewrite that retrieves nothing is dropped: the original empty result stands.
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '["zzz no such thing"]' } }],
+    }), { status: 200 });
+    const empty = await on.search.execute({ query: '上线步骤' }, fakeExec(root));
+    assert.match(empty, /均未命中/);
+    assert.match(empty, /没有命中/);
+
+    // Default off: no chat request at all.
+    const off = setup({});
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return new Response('not found', { status: 404 });
+    };
+    const plain = await off.search.execute({ query: '上线步骤' }, fakeExec(root));
+    assert.equal(calls, 0);
+    assert.doesNotMatch(plain, /查询改写/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    process.env.DSH_HOME = previousHome;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ui state exposes every memory layer', () => {
   const root = tempRoot();
   try {

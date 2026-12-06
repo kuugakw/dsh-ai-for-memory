@@ -755,6 +755,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `contextExternalTimeoutMs` | 20000 | 外部摘要等待上限（毫秒） |
 | `queryExpand` | `true` | 指代性短问题检索前从最近几轮补词（本地 BM25，原文优先） |
 | `localRerank` | `false` | 本地 BM25 前 24 条交给 Rerank 模型重排（显式出网，失败退回） |
+| `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
 | `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（8 个，含管理工具） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |

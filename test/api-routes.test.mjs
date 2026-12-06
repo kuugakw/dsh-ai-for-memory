@@ -549,6 +549,7 @@ test('panel config save reaches the editor only after validation', async () => {
         contextUsagePercent: 45,
         queryExpand: false,
         localRerank: true,
+        llmRewrite: true,
       },
     });
     assert.equal(capped.statusCode, 200, capped.body);
@@ -557,12 +558,15 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(edited.merge.contextUsagePercent, 45);
     assert.equal(edited.merge.queryExpand, false);
     assert.equal(edited.merge.localRerank, true);
+    assert.equal(edited.merge.llmRewrite, true);
     const badMode = await call(routes, '/ai-for-memory/api/config', { body: { toolsMode: 'all' } });
     assert.equal(badMode.statusCode, 400, badMode.body);
     const badExpand = await call(routes, '/ai-for-memory/api/config', { body: { queryExpand: 'yes' } });
     assert.equal(badExpand.statusCode, 400, badExpand.body);
     const badRerank = await call(routes, '/ai-for-memory/api/config', { body: { localRerank: 'yes' } });
     assert.equal(badRerank.statusCode, 400, badRerank.body);
+    const badRewrite = await call(routes, '/ai-for-memory/api/config', { body: { llmRewrite: 'yes' } });
+    assert.equal(badRewrite.statusCode, 400, badRewrite.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
