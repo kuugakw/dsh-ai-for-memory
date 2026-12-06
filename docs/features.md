@@ -751,7 +751,9 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `engineLifecycle` | `manual` | 本地引擎运行方式：常闭 / 常开 / 每轮开关（空闲约 2 分钟后释放） |
 | `contextUsagePercent` | 50 | 占用达到多少百分比触发全量重置 |
 | `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置 |
-| `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（7 个，含管理工具） |
+| `contextExternal` | `false` | 清出时用 embedding 模型写摘要；失败退回规则摘要 |
+| `contextExternalTimeoutMs` | 20000 | 外部摘要等待上限（毫秒） |
+| `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（8 个，含管理工具） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |

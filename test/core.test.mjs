@@ -3518,6 +3518,9 @@ test('config validator bounds auto settings', () => {
   assert.equal(validator({ contextMaxTokens: 0 }).value.contextMaxTokens, 0);
   assert.ok(validator({ contextMaxTokens: -1 }).issues);
   assert.ok(validator({ contextMaxTokens: 2_000_001 }).issues);
+  assert.equal(validator({ contextExternalTimeoutMs: 5000 }).value.contextExternalTimeoutMs, 5000);
+  assert.ok(validator({ contextExternalTimeoutMs: 500 }).issues);
+  assert.ok(validator({ contextExternalTimeoutMs: 200000 }).issues);
   assert.equal(validator({ toolsMode: 'full' }).value.toolsMode, 'full');
   assert.ok(validator({ toolsMode: 'all' }).issues);
   assert.equal(validator({ autoDecisionRetentionDays: 120 }).value.autoDecisionRetentionDays, 120);

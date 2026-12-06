@@ -8,7 +8,9 @@
 
 - **工具 schema 再降一档：拆出 `aim_memory_admin`**：`aim_memory` 从 15 个 action / 35 个参数（约 3.8k 字符）缩到 6 个写/查 action（约 2.8k 字符）；快照、恢复、列表、提炼、删除、导出、索引、清理共 9 个管理动作移到 `aim_memory_admin`，仅在 `toolsMode: 'full'` 时注册。两个工具共用一个执行器，面板和脚本直接调用任一动作都不受影响。默认 core 的常驻 schema 从约 6.0k 字符降到约 5.0k，full 从 9.8k 变为 10.7k（`aim_memory_admin` 也会付一次 schema 费用，但 full 本来就是显式选择）。
 - **面板补齐两个省钱开关**：设置页新增 `contextMaxTokens`（单次请求 token 上限，0=关闭）和 `toolsMode`（core/full）输入项；保存时空输入不再把 `contextUsagePercent` 静默写回 70（改为 50），`0 tokens` 不再显示成 0。
-- **文档与面板默认值对齐 50%**：README、features、highlights 的 70% 说明全部更新；新增 `contextExternal` 配置说明。
+- **文档与面板默认值对齐 50%**：README、features、highlights 的 70% 说明全部更新；新增 `contextExternal` 说明。
+- **`contextExternal` 的等待上限可配**：新增 `contextExternalTimeoutMs`（默认 20000，1000–120000），pre-step 等外部摘要不再写死 20 秒；端点自身超时更低时仍以端点为准，默认行为不变。
+- **MCP 文档澄清工具集**：`docs/mcp.md` 明确 MCP 出口固定暴露六个封装工具，与 `toolsMode`（core/full）无关，避免把两个开关混为一谈。
 
 ### 变更
 

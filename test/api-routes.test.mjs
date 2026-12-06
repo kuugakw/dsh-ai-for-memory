@@ -539,6 +539,17 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.ok(edited, 'a valid config must reach the editor');
     assert.equal(edited.entry.id, 'routes-entry');
     assert.equal(edited.merge.root, root);
+    // 0 is a valid absolute-cap value ("off") and must survive the merge
+    // instead of falling back to the 60000 default.
+    const capped = await call(routes, '/ai-for-memory/api/config', {
+      body: { root, contextMaxTokens: 0, toolsMode: 'full', contextUsagePercent: 45 },
+    });
+    assert.equal(capped.statusCode, 200, capped.body);
+    assert.equal(edited.merge.contextMaxTokens, 0, '0 must not fall back to the 60000 default');
+    assert.equal(edited.merge.toolsMode, 'full');
+    assert.equal(edited.merge.contextUsagePercent, 45);
+    const badMode = await call(routes, '/ai-for-memory/api/config', { body: { toolsMode: 'all' } });
+    assert.equal(badMode.statusCode, 400, badMode.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -90,7 +90,8 @@
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
-| `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 20 秒，失败则退回规则摘要 |
+| `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 `contextExternalTimeoutMs` 秒，失败则退回规则摘要 |
+| `contextExternalTimeoutMs` | 20000 | `contextExternal` 的等待上限（毫秒，1000–120000）；端点自身超时更低时以端点为准 |
 | `autoSnapshot` | `true` | 自动快照 |
 | `autoSnapshotEvery` | 5 | 每几轮快照 |
 | `autoSnapshotMax` | 10 | 自动快照上限 |

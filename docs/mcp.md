@@ -31,6 +31,8 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `aim_context_list` | 列出上下文存档，找到 `context_id` |
 | `aim_context_restore` | 读取存档并返回文本；只返回，不注入 DSH 对话 |
 
+这组 MCP 工具与设置里的 `toolsMode`（`core` / `full`）**无关**：`toolsMode` 只控制 DSH 模型看到的插件工具 schema；MCP 出口始终只暴露上表六个封装工具，按 `mcpTools` 白名单过滤。
+
 除 `aim_roots` 外，工具都必须显式传 `root`。省略 `root` 会报错并列出可选根目录，MCP 不会猜测默认根；传入未登记的路径也会直接报错，不会读取任意目录。`aim_remember` 固定写共享层，并标记 `source: mcp`、`provenance: model`，面板上会显示独立的 **MCP** 徽章。
 
 `aim_search` 的 `scope` 支持 `all` / `session` / `shared`。MCP 没有“当前 DSH 对话”，所以 `session` 只对应 MCP 自己的临时会话；跨对话检索请用 `all`。
