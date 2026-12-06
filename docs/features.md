@@ -753,6 +753,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置 |
 | `contextExternal` | `false` | 清出时用 embedding 模型写摘要；失败退回规则摘要 |
 | `contextExternalTimeoutMs` | 20000 | 外部摘要等待上限（毫秒） |
+| `queryExpand` | `true` | 指代性短问题检索前从最近几轮补词（本地 BM25，原文优先） |
 | `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（8 个，含管理工具） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |

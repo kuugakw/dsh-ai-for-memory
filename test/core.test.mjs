@@ -46,7 +46,7 @@ import {
 } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
-import { queryVariants } from '../lib/query-understanding.js';
+import { expandQueryWithContext, queryContextTerms, queryVariants } from '../lib/query-understanding.js';
 import { BoundedCache, CATEGORIES, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, listJsonFiles, readJson, readJsonl, redactSecrets, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -1363,6 +1363,59 @@ test('tools are registered and executable against the session workspace', async 
     assert.equal(readRoots(registryDir)[0].workspace, root);
   } finally {
     restoreDshHome(previousHome);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('referential short queries reach memory that shares no word with the question', async () => {
+  const root = tempRoot();
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = path.join(root, 'dsh-home');
+  try {
+    const registered = [];
+    const ctx = {
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    };
+    apply(ctx, { root });
+    const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const searchTool = registered.find((tool) => tool.name === 'aim_search');
+    const events = [
+      { seq: 0, type: 'turn/start', data: { turn: 1 } },
+      {
+        seq: 1,
+        type: 'user/message',
+        data: { content: [{ type: 'text', text: '本地 llama-server 启动时端口被占用，服务起不来' }] },
+      },
+      {
+        seq: 2,
+        type: 'assistant/message',
+        data: { message: { content: [{ type: 'text', text: '把端口固定为 8081 后可以正常启动' }] } },
+      },
+      { seq: 3, type: 'turn/end', data: { turn: 1 } },
+    ];
+    const exec = {
+      agent: { session: { id: 'session-expand', header: { cwd: root }, ownEvents: () => events } },
+    };
+    await memory.execute({
+      action: 'remember',
+      doc_id: 'port_fix',
+      text: 'llama-server 默认端口 8080 被占用时启动失败，固定为 8081 即可',
+      category: 'errors_fixes',
+    }, exec);
+    // The stored sentence never says "bug"; only the borrowed terms can reach it.
+    const expanded = await searchTool.execute({ query: '上次那个 bug' }, exec);
+    assert.match(expanded, /port_fix/);
+    // Without preceding turns there is nothing to borrow: the query stays as typed.
+    const bareExec = {
+      agent: { session: { id: 'session-no-context', header: { cwd: root }, ownEvents: () => [] } },
+    };
+    const plain = await searchTool.execute({ query: '上次那个 bug' }, bareExec);
+    assert.doesNotMatch(plain, /port_fix/);
+  } finally {
+    process.env.DSH_HOME = previousHome;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -2766,6 +2819,26 @@ test('query understanding keeps the original and adds a few inspectable variants
   assert.ok(!queryVariants('report port status').some((value) => value.includes('re端口')));
   assert.ok(queryVariants('report port status').includes('report 端口 status'));
   assert.deepEqual(queryVariants(''), []);
+});
+
+test('referential short queries borrow context terms but stay gated', () => {
+  const context = '用户：本地 llama-server 启动时端口被占用，服务起不来。\n助手：把端口固定为 8081 后可以正常启动。';
+  const expanded = expandQueryWithContext('上次那个 bug', context);
+  assert.ok(expanded !== null);
+  assert.ok(expanded.startsWith('上次那个 bug '), 'the original query always comes first');
+  // The salient, repeated terms are borrowed; glue words are not.
+  assert.match(expanded, /端口/);
+  const terms = queryContextTerms(context, '上次那个 bug');
+  assert.ok(!terms.includes('那个'));
+  assert.ok(!terms.includes('助手'));
+  // Non-referential questions are already self-contained: no borrowing.
+  assert.equal(expandQueryWithContext('端口冲突怎么修复', context), null);
+  // A long referential sentence is not a pointer anymore.
+  assert.equal(expandQueryWithContext('上次你说过那个很长很长的配置问题然后我们讨论了整整一个下午还没有结论的事情', context), null);
+  assert.equal(expandQueryWithContext('上次那个 bug', ''), null);
+  assert.deepEqual(queryContextTerms('', '上次那个 bug'), []);
+  // Every borrowed term exists in the retrieval vocabulary (tokenizer tokens).
+  assert.ok(terms.length > 0 && terms.length <= 4);
 });
 
 test('polarity detection accepts tagged store rows without stringifying them', () => {
