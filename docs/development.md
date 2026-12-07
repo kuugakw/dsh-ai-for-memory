@@ -102,7 +102,11 @@ lib/knowledge-query-sql.js # SQL 翻译与只读安全校验
 lib/knowledge-query-runtime.js # 临时库、行数/字节限制、执行与格式化
 lib/knowledge-sqlite.js   # SQLite 只读镜像
 lib/rag.js                # RAG 分片索引
-lib/local-engine.js       # 本地 llama.cpp 引擎生命周期
+lib/local-engine.js       # 本地引擎对外入口（重导出）
+lib/local-engine-base.js  # 共享状态、进程工具与状态投影
+lib/local-engine-config.js # 模型解析、额外参数校验与启动指纹
+lib/local-engine-lock.js  # 引擎锁、进程发现/收养与恢复
+lib/local-engine-runtime.js # 启动、健康检查、日志与停止
 lib/api.js                # 面板 API 安装器：路由组合与回环信任
 lib/api-core.js           # API 公共件：响应、存储/使用摘要、导出路径、信任检查
 lib/api-routes-settings.js # 设置/云模型/MCP/网络/本地引擎/配置路由

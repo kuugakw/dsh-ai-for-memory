@@ -54,7 +54,11 @@ const FLOORS = {
   'session-log-publish.js': { lines: 75, branches: 50, functions: 85 },
   'context-management.js': { lines: 79, branches: 67, functions: 79 },
   'ui-state.js': { lines: 89, branches: 52, functions: 70 },
-  'local-engine.js': { lines: 75, branches: 60, functions: 82 },
+  'local-engine.js': { lines: 100, branches: 100, functions: 100 },
+  'local-engine-base.js': { lines: 90, branches: 62, functions: 90 },
+  'local-engine-config.js': { lines: 82, branches: 65, functions: 95 },
+  'local-engine-lock.js': { lines: 78, branches: 62, functions: 95 },
+  'local-engine-runtime.js': { lines: 60, branches: 35, functions: 70 },
 };
 
 const testScript = String(manifest.scripts?.test ?? '');
