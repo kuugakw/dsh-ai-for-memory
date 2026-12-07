@@ -11,7 +11,7 @@ import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragMo
 import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import { sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
-import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf } from '../lib/retrieval.js';
+import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
 import { queryVariants } from '../lib/query-understanding.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -22,6 +22,23 @@ import { __normalizedAcrossStores } from '../lib/tools.js';
 import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
+
+test('tokenizer folds fullwidth digits and canonicalizes leading zeros', () => {
+  assert.ok(tokenize('２０２６年１２月０７日').includes('2026'));
+  assert.ok(tokenize('2026-12-07').includes('7'));
+  assert.ok(tokenize('版本 07').includes('7'));
+
+  const dateHits = search(
+    [{ doc_id: 'a', text: '交付日期 2026-12-07' }],
+    '2026年12月7日',
+  );
+  assert.equal(dateHits[0]?.doc_id, 'a');
+  const versionHits = search(
+    [{ doc_id: 'b', text: '当前版本 07' }],
+    '当前版本 7',
+  );
+  assert.equal(versionHits[0]?.doc_id, 'b');
+});
 
 test('retrieval cache modes select the same result set', () => {
   const docs = [
