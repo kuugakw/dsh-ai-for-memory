@@ -93,7 +93,11 @@ lib/knowledge-query.js    # SQL 路由和临时只读表
 lib/knowledge-sqlite.js   # SQLite 只读镜像
 lib/rag.js                # RAG 分片索引
 lib/local-engine.js       # 本地 llama.cpp 引擎生命周期
-lib/api.js                # 面板 API
+lib/api.js                # 面板 API 安装器：路由组合与回环信任
+lib/api-core.js           # API 公共件：响应、存储/使用摘要、导出路径、信任检查
+lib/api-routes-settings.js # 设置/云模型/MCP/网络/本地引擎/配置路由
+lib/api-routes-memory.js  # 记忆/知识/会话/诊断路由
+lib/api-routes-state.js   # 面板总览状态路由
 lib/context.js            # 上下文保存 / 恢复
 lib/decision.js           # 决策审查
 lib/external.js           # OpenAI 兼容外部服务
