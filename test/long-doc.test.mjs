@@ -7,6 +7,7 @@ import test from 'node:test';
 import { MemoryStore } from '../lib/store.js';
 import { buildRagIndex, ragCandidates, readRagIndex, rerankCandidates } from '../lib/rag.js';
 import { normalizeExternal } from '../lib/external.js';
+import { rerankLocalCandidates } from '../lib/tool-core.js';
 import { search, snippetOf, buildIndex, bm25Score, tokenize } from '../lib/retrieval.js';
 import { CHUNK_MIN_CHARS, CHUNK_TARGET_CHARS, isLongText, splitText } from '../lib/chunking.js';
 
@@ -118,6 +119,78 @@ test('degenerate rerank scores fall back to embedding order', async () => {
   assert.equal(result.via, 'embedding');
   assert.match(result.rerankError, /退化分数/);
   assert.deepEqual(result.hits.map((hit) => hit.doc.doc_id), ['first', 'second', 'third']);
+});
+
+test('RAG rerank falls through to a second local reranker', async () => {
+  const primary = normalizeExternal({ baseUrl: 'http://primary.local', model: 'jina-test' });
+  const fallback = normalizeExternal({
+    baseUrl: 'http://fallback.local',
+    model: 'qwen-test',
+    rerankBaseUrl: 'http://fallback.local',
+    rerankModel: 'qwen-test',
+  });
+  const fake = async (url, init) => {
+    const parsed = new URL(String(url));
+    if (!parsed.pathname.endsWith('/rerank')) return new Response('not found', { status: 404 });
+    const body = JSON.parse(init.body);
+    return new Response(JSON.stringify({
+      results: body.documents.map((_, index) => ({
+        index,
+        relevance_score: parsed.hostname === 'primary.local' ? 1e-10 : 0.9 - index * 0.1,
+      })),
+    }), { status: 200 });
+  };
+  const candidates = [
+    { doc: { doc_id: 'first', text: 'first' }, score: 0.9 },
+    { doc: { doc_id: 'second', text: 'second' }, score: 0.8 },
+  ];
+  const result = await rerankCandidates(primary, 'query', candidates, {
+    topK: 2,
+    fallbacks: [fallback],
+    fetchImpl: fake,
+  });
+  assert.equal(result.via, 'rerank');
+  assert.match(result.rerankFallback, /已改用 qwen-test/);
+  assert.equal(result.hits[0].doc.doc_id, 'first');
+});
+
+test('a degenerate local reranker falls through to another local reranker', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    const primary = normalizeExternal({
+      rerankBaseUrl: 'http://primary.local',
+      rerankModel: 'jina-test',
+      rerankApiKey: '',
+      baseUrl: 'http://primary.local',
+    });
+    globalThis.fetch = async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/rerank')) {
+        const body = JSON.parse(init.body);
+        if (parsed.hostname === 'primary.local') {
+          return new Response(JSON.stringify({
+            results: body.documents.map((_, index) => ({ index, relevance_score: 1e-10 })),
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          results: body.documents.map((_, index) => ({ index, relevance_score: index === 0 ? 0.1 : 0.9 })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const rows = [
+      { doc_id: 'a', text: 'a', category: 'context' },
+      { doc_id: 'b', text: 'b', category: 'context' },
+    ];
+    const out = await rerankLocalCandidates(primary, 'query', rows, [
+      { baseUrl: 'http://fallback.local', model: 'qwen-test', id: 'fallback' },
+    ]);
+    assert.equal(out.applied, true);
+    assert.match(out.note, /已改用 qwen-test/);
+    assert.equal(out.rows[0].doc_id, 'b');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
 });
 
 test('RAG embeds long documents as chunks and returns the matched section', async () => {

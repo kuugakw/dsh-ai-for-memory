@@ -101,8 +101,10 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 `aim_context search query=...` 找到 `context_id` 和轮次，再 `aim_context restore context_id=...`
 把相关存档按预算注入；也可以直接引用命中片段回答。检索范围默认本对话，`scope=all/shared`
 仍只遍历已授权对话。过程记录按 `staging/` 原文检索，`archive/` 是它的派生视图，不重复索引。
-`detail=count` 不返回片段，只返回匹配条数、上下文存档数和过程记录数；计数覆盖可检索的最新
-4000 条轮次/过程记录，适合“这件事我们聊过几次”这类问题，不等于全量历史总数。
+`hybrid` 检索模式下，原文 BM25 前 24 条会交给已配置的 Rerank 模型（含本地 llama.cpp）重排；
+主模型分数退化时会尝试同机另一个 ready 的 Rerank 引擎，再退回 BM25。`detail=count` 不返回片段，
+只返回匹配条数、上下文存档数和过程记录数；计数覆盖可检索的最新 4000 条轮次/过程记录，适合
+“这件事我们聊过几次”这类问题，不等于全量历史总数。
 
 特点：
 

@@ -299,6 +299,58 @@ test('context tool search returns the archive id before restore', async () => {
   }
 });
 
+test('context search reranks with the configured local rerank model', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const config = normalizeConfig({
+      root: memoryRoot,
+      ragMode: 'hybrid',
+      externalRerankBaseUrl: 'http://127.0.0.1:9',
+      externalRerankModel: 'fake-rerank',
+    });
+    const contextTool = createTools(config, {}).find((tool) => tool.name === 'aim_context');
+    assert.ok(contextTool);
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/rerank')) {
+        return new Response(JSON.stringify({
+          results: [
+            { index: 1, relevance_score: 0.9 },
+            { index: 0, relevance_score: 0.1 },
+          ],
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    const exec = {
+      agent: {
+        session: {
+          id: 'session-rerank',
+          header: { cwd: root },
+          ownEvents: () => [
+            { type: 'turn/start', data: { turn: 1 } },
+            { type: 'user/message', data: { content: [{ type: 'text', text: '旧版本端口 8081，准备回滚' }] } },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到' }] } } },
+            { type: 'turn/end', data: { turn: 1 } },
+            { type: 'turn/start', data: { turn: 2 } },
+            { type: 'user/message', data: { content: [{ type: 'text', text: '新版本端口 8081，已经回滚完成' }] } },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '收到' }] } } },
+            { type: 'turn/end', data: { turn: 2 } },
+          ],
+        },
+        inject: async () => {},
+      },
+    };
+    await contextTool.execute({ action: 'save', name: 'rerank' }, exec);
+    const found = await contextTool.execute({ action: 'search', query: '端口 回滚' }, exec);
+    assert.match(found, /已用 Rerank 模型（fake-rerank）重排/);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('aim_search falls back to archived context when knowledge is empty', async () => {
   const root = tempRoot();
   try {
