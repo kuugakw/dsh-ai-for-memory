@@ -334,6 +334,15 @@ test('aim_search falls back to archived context when knowledge is empty', async 
     assert.match(found, /上下文\/过程记录/);
     assert.match(found, /context_/);
     assert.match(found, /aim_context restore/);
+    const filtered = await searchTool.execute({
+      query: '迁移失败 停写 binlog 位点',
+      route: 'vector',
+      scope: 'session',
+      category: 'errors_fixes',
+      mode: 'bm25',
+    }, exec);
+    assert.match(filtered, /没有命中/);
+    assert.doesNotMatch(filtered, /上下文\/过程记录里有/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

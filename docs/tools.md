@@ -131,7 +131,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - 两者兼有 → hybrid；
 - SQL 翻译不了 → 回退向量；
 - 向量没有命中 → 用 SQL 兜底；
-- 知识库没有命中 → 自动检索一次 `contexts/` 和 `staging/` 原文，返回 `context_id` / 轮次 / 片段；需要完整轮次再走 `aim_context restore`。这条兜底只在知识为空时触发，不会把原文混进知识排序。
+- 知识库没有命中 → 自动检索一次 `contexts/` 和 `staging/` 原文，返回 `context_id` / 轮次 / 片段；需要完整轮次再走 `aim_context restore`。这条兜底只在知识为空时触发，不会把原文混进知识排序；带 `category` 过滤时不触发，因为原文没有知识分类。
 
 混合检索里有三条通道：BM25、哈希向量、时间序（最近 72 小时按 `updated_at` 排名）。结果带 `bm25_rank` / `vector_rank` / `recency_rank`，追问句（`刚才说的…`）还可能带回与查询零共同词、但刚写下的文档（`recency_only=true`）。`recencyWeight` 默认 0.02：它和 BM25 同处 `1/(10+rank)` 尺度，只够把本已接近的文档挪一两个位次；调大到 0.35 会把只共享一个词的近期笔记抬进前 4（基准里有这个消融用例）。
 
