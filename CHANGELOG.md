@@ -11,6 +11,7 @@
 ### 变更
 
 - **按域拆分测试文件**：`test/core.test.mjs` 从 1.17 万行拆成 `test/knowledge.test.mjs`（69 个用例）、`store.test.mjs`（51）、`context.test.mjs`（47）、`retrieval.test.mjs`（54）、`tools.test.mjs`（61）、`misc.test.mjs`（20），共享夹具移到 `test/helpers.mjs`，每个测试文件用 `test/test-home.mjs` 获得独立的 `DSH_HOME`；`package.json` 的 `test` 脚本同步更新。用例、断言与通过数保持不变，`npm run coverage` 的按文件地板继续生效。
+- **拆分工具层**：`lib/tools.js` 从 3,291 行降到约 1,870 行，只保留八个工具的 `createTools()` 与 `selectTools()`；schema 编译、工作区/范围解析、结果格式化、检索编排和 `aim_ask` 来源辅助移入 `lib/tool-core.js`（约 1,490 行）。`tools.js` 继续 `export *` 重导出，`index.js`、MCP 和现有测试的导入路径不变；覆盖率地板随代码移动：`tool-core.js` 继承原 `tools.js` 的 82/54/70，`tools.js` 按剩余处理器校准为 82/54/62。
 
 ## 0.7.1（2026-12-06）
 
