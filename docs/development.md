@@ -85,7 +85,14 @@ lib/context-management.js # 上下文清理、恢复、自动整理与锚点
 lib/config.js             # 默认值、配置校验、能力令牌与审计
 lib/schema.js             # 工具/MCP 参数的 JSON Schema 校验
 client.js                 # Web 面板
-lib/store.js              # 文件存储和六层数据
+lib/store.js              # MemoryStore 最终类（按层继承组合）
+lib/store-core.js         # 构造器、缓存、初始化与共享辅助
+lib/store-archive.js      # staging/archive 写入与分类
+lib/store-retention.js    # 保留策略清理
+lib/store-snapshot.js     # 快照读写
+lib/store-context.js      # 上下文存档与恢复点
+lib/store-decisions.js    # 决策记录
+lib/store-knowledge.js    # 知识库读写、检索、提炼、TTL
 lib/scopes.js             # 对话隔离、共享层、工作区分组
 lib/knowledge.js          # 知识规范化、冲突、提炼候选
 lib/retrieval.js          # 本地 BM25 / 向量 / RRF

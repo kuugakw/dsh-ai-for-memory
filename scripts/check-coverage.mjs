@@ -11,7 +11,8 @@
  * The numbers in FLOORS are a ratchet, not a target: raise them when a module
  * improves, never lower one to make a change pass. When a file is split, the
  * floor follows the code: the helpers moved to tool-core.js keep the old
- * tools.js floor, and tools.js is calibrated on the handlers it still owns.
+ * tools.js floor, tools.js is calibrated on the handlers it still owns, and the
+ * store layers split the old store.js floor (store-core.js keeps 91/76/90).
  *
  * Run via `npm run coverage` (the tests workflow only calls it on ubuntu +
  * Node 22; the text table is stable across the supported Node versions).
@@ -32,7 +33,14 @@ const FLOORS = {
   'index.js': { lines: 66, branches: 24, functions: 40 },
   'tools.js': { lines: 82, branches: 54, functions: 62 },
   'tool-core.js': { lines: 82, branches: 54, functions: 70 },
-  'store.js': { lines: 91, branches: 76, functions: 90 },
+  'store.js': { lines: 100, branches: 100, functions: 100 },
+  'store-core.js': { lines: 91, branches: 76, functions: 90 },
+  'store-archive.js': { lines: 90, branches: 68, functions: 88 },
+  'store-retention.js': { lines: 88, branches: 70, functions: 95 },
+  'store-snapshot.js': { lines: 92, branches: 70, functions: 95 },
+  'store-context.js': { lines: 92, branches: 68, functions: 85 },
+  'store-decisions.js': { lines: 95, branches: 95, functions: 95 },
+  'store-knowledge.js': { lines: 88, branches: 78, functions: 86 },
   'knowledge-query.js': { lines: 88, branches: 66, functions: 92 },
   'knowledge-sqlite.js': { lines: 79, branches: 48, functions: 60 },
   'session-repair.js': { lines: 84, branches: 66, functions: 86 },
