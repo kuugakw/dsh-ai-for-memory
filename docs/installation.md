@@ -157,7 +157,7 @@ aim_memory action=stage content="修复了导出中文文件名 500 的问题" k
 aim_memory action=archive
 
 # 3. 写一条知识
-aim_memory action=remember text="发布前必须跑 node --test test/core.test.mjs" category=workflow_rules
+aim_memory action=remember text="发布前必须跑 npm test" category=workflow_rules
 
 # 4. 检索
 aim_search query="发布前要做什么"

@@ -101,7 +101,14 @@ lib/egress.js             # 记忆数据边界与信任标记（唯一定义）
 lib/safe-path.js          # 允许目录内的路径解析（唯一定义）
 lib/security-check.js     # 只读安全体检
 lib/audit.js              # 面板审计日志
-test/core.test.mjs        # 测试
+test/knowledge.test.mjs   # 测试：知识、冲突、提炼、TTL
+test/store.test.mjs       # 测试：分层存储、快照、迁移、锁、路径
+test/context.test.mjs     # 测试：上下文清理/恢复、锚点、预算
+test/retrieval.test.mjs   # 测试：BM25/SQL/RAG、RRF、查询理解
+test/tools.test.mjs       # 测试：工具/面板/MCP/外部模型/引擎
+test/misc.test.mjs        # 测试：其余边界场景
+test/helpers.mjs          # 共享夹具（临时目录、fake session、事件构造）
+test/test-home.mjs        # 每个测试文件独占的 DSH_HOME
 test/security-invariants.test.mjs  # 安全不变量
 test/client-smoke.test.mjs        # 面板冒烟
 ```
