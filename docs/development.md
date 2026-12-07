@@ -86,6 +86,7 @@ lib/schema.js                   # 工具/MCP 参数的 JSON Schema 校验
 lib/config.js                   # 默认值、配置校验、能力令牌与审计
 
 lib/context-management.js       # 上下文清理、恢复、自动整理与锚点
+lib/context-topical-clear.js    # 按话题相似度选择、存档并替换被清出的轮次
 lib/context-engine.js           # 本地引擎启停与空闲释放
 lib/context-reset-plan.js       # 前缀重置规划与按主题选择轮次
 lib/snapshot.js                 # 自动快照命名与修剪计划
