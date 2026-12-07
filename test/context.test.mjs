@@ -247,6 +247,12 @@ test('context search finds archived turns and staging records', () => {
     assert.ok(stagingHits.length > 0, '应命中过程记录');
     assert.equal(stagingHits[0].kind, 'staging');
     assert.match(stagingHits[0].source_text, /回滚/);
+
+    const counts = store.countEpisodes('山城老酸奶');
+    assert.equal(counts.total, 1);
+    assert.equal(counts.contexts, 1);
+    assert.equal(counts.staging, 0);
+    assert.deepEqual(store.countEpisodes(''), { total: 0, contexts: 0, staging: 0 });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -485,6 +491,14 @@ test('context tool search reports empty results and full staging records', async
     }, exec);
     assert.match(staging, /过程记录/);
     assert.match(staging, /回滚/);
+
+    const counted = await contextTool.execute({
+      action: 'search',
+      query: '回滚 稳定版本',
+      detail: 'count',
+    }, exec);
+    assert.match(counted, /匹配「回滚 稳定版本」/);
+    assert.match(counted, /条/);
 
     await assert.rejects(
       () => contextTool.execute({ action: 'search' }, exec),
