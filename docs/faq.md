@@ -24,7 +24,7 @@ SQL 通道和 SQLite 镜像需要运行时的 `node:sqlite`。插件要求 **Nod
 
 **清空上下文后还能找回吗？**
 
-清理前会先写 `contexts/` 存档，之后用 `aim_context action=restore context_id=...` 调回。恢复默认只注入预算内的最近轮次，完整存档仍在磁盘上。
+清理前会先写 `contexts/` 存档；先用 `aim_context action=search query=...` 找到 `context_id` 和轮次，再用 `aim_context action=restore context_id=...` 调回。恢复默认只注入预算内的最近轮次，完整存档仍在磁盘上。
 
 **为什么知识库里有黄标？**
 

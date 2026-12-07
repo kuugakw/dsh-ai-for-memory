@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 新增
+
+- **上下文层可检索（episodic search）**：`aim_context` 新增 `search`，把 `contexts/` 的轮次和 `staging/` 的过程记录建成独立于知识库的原文索引，返回 `context_id`、轮次和片段，支持 `scope=session/all/shared`、`top_k`、`detail`。这样清出窗口的原文不必先知道存档 id 就能按问题定位，再走 `restore` 按预算注入；索引最多覆盖最新 4000 条轮次/过程记录，更老的存档仍可按 id 恢复。`archive/` 是 `staging/` 的派生视图，不重复索引。
+
 ### 修复
 
 - **文件锁不再按年龄抢走活锁**：`withFileLockSync` / `withFileLock` 之前只要锁目录 `mtime` 超过 `staleMs` 就 `stealLock()`，即使 `owner.json` 里的 pid 仍在本机存活；一次慢写（网络盘、fsync、杀毒扫描）就可能让第二个进程同时进入临界区，造成更新丢失或文件写坏。现在只有 owner 已死、空目录超过宽限期、或无法判断 pid 的外机锁（foreign）才可被年龄接管；本机活锁只等调用方超时，并补了 sync/async 两个回归测试。

@@ -218,6 +218,228 @@ test('context tool saves, lists and restores a context', async () => {
   }
 });
 
+test('context search finds archived turns and staging records', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.init();
+    const saved = store.saveContext({
+      label: 'context-search',
+      sessionId: 's1',
+      turnFrom: 3,
+      turnTo: 4,
+      turns: [
+        { turn: 3, user: '数据库迁移失败时先停写', assistant: '明白，先停写再排查' },
+        { turn: 4, user: '我常喝的酸奶品牌是山城老酸奶', assistant: '记住了' },
+      ],
+      text: '第 3-4 轮上下文',
+      chars: 10,
+    });
+    store.stage({ content: '部署失败时先回滚到上一个稳定版本', kind: 'error', verify: 'pass', source: 'test' });
+
+    const contextHits = store.searchEpisodes('山城老酸奶', { topK: 5 });
+    assert.ok(contextHits.length > 0, '应命中上下文轮次');
+    assert.equal(contextHits[0].context_id, saved.context_id);
+    assert.equal(contextHits[0].turn, 4);
+    assert.match(contextHits[0].source_text, /山城老酸奶/);
+
+    const stagingHits = store.searchEpisodes('回滚 稳定版本', { topK: 5 });
+    assert.ok(stagingHits.length > 0, '应命中过程记录');
+    assert.equal(stagingHits[0].kind, 'staging');
+    assert.match(stagingHits[0].source_text, /回滚/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('context tool search returns the archive id before restore', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const registered = [];
+    const ctx = {
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    };
+    apply(ctx, { root: memoryRoot });
+    const contextTool = registered.find((tool) => tool.name === 'aim_context');
+    assert.ok(contextTool);
+    const exec = {
+      agent: {
+        session: {
+          id: 'session-search',
+          header: { cwd: root },
+          ownEvents: () => [
+            { type: 'turn/start', data: { turn: 1 } },
+            { type: 'user/message', data: { content: [{ type: 'text', text: '我的猫叫团子，喜欢睡在窗台' }] } },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '记住了' }] } } },
+            { type: 'turn/end', data: { turn: 1 } },
+          ],
+        },
+        inject: async () => {},
+      },
+    };
+    const saved = await contextTool.execute({ action: 'save', name: 'cat' }, exec);
+    const contextId = saved.match(/context_[0-9_]+_[0-9a-f]+/)?.[0];
+    assert.ok(contextId, saved);
+    const found = await contextTool.execute({ action: 'search', query: '猫 窗台' }, exec);
+    assert.match(found, new RegExp(contextId));
+    assert.match(found, /第 1 轮/);
+    assert.match(found, /恢复：aim_context action=restore/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('context search handles empty stores and old text-only archives', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    assert.deepEqual(store.searchEpisodes(''), []);
+    assert.deepEqual(store.searchEpisodes('anything'), []);
+
+    const textOnly = store.saveContext({
+      label: 'legacy',
+      sessionId: 's1',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [],
+      text: '旧版本只保存了正文：迁移前的回滚步骤是先停写',
+      chars: 30,
+    });
+    const legacyHits = store.searchEpisodes('迁移前 回滚 停写', { topK: 1, mode: 'hybrid' });
+    assert.ok(legacyHits.length > 0);
+    assert.equal(legacyHits[0].context_id, textOnly.context_id);
+    assert.equal(legacyHits[0].turn, 0);
+
+    store.saveContext({
+      label: 'partial-turns',
+      sessionId: 's1',
+      turnFrom: 2,
+      turnTo: 3,
+      turns: [
+        { turn: 2, assistant: '助手独有结论' },
+        { turn: 3, text: '只有文本字段的旧轮次' },
+      ],
+      text: '第 2-3 轮',
+      chars: 10,
+    });
+    const assistantHit = store.searchEpisodes('助手独有结论', { topK: 1 });
+    assert.ok(assistantHit.length > 0);
+    assert.equal(assistantHit[0].turn, 2);
+    const textOnlyTurn = store.searchEpisodes('只有文本字段', { topK: 1 });
+    assert.ok(textOnlyTurn.length > 0);
+    assert.equal(textOnlyTurn[0].turn, 3);
+
+    // Older archives may predate turns[] and turn numbers. They still remain
+    // recoverable by id and should not break the episodic index.
+    const contextsDir = path.join(root, 'contexts');
+    fs.mkdirSync(contextsDir, { recursive: true });
+    fs.writeFileSync(path.join(contextsDir, 'context_legacy.json'), JSON.stringify({
+      context_id: 'context_legacy',
+      label: 'legacy',
+      turn_from: 1,
+      turn_to: 1,
+      created_at: '2026-01-01T00:00:00.000Z',
+      text: '更老的存档只有 text 字段：迁移前要先停写再回滚',
+    }), 'utf8');
+    fs.writeFileSync(path.join(contextsDir, 'context_empty.json'), JSON.stringify({
+      context_id: 'context_empty',
+      label: 'empty',
+      turn_from: 1,
+      turn_to: 1,
+      created_at: '2026-01-01T00:00:00.000Z',
+    }), 'utf8');
+    fs.writeFileSync(path.join(contextsDir, 'context_no_turn_number.json'), JSON.stringify({
+      context_id: 'context_no_turn_number',
+      label: 'no-number',
+      turn_from: 1,
+      turn_to: 1,
+      created_at: '2026-01-02T00:00:00.000Z',
+      text: 'x',
+      turns: [{ user: '没有轮次编号的旧内容' }],
+    }), 'utf8');
+    // Malformed staging rows are skipped rather than becoming empty search
+    // documents with a blank id.
+    const stagingDir = path.join(root, 'staging');
+    fs.mkdirSync(stagingDir, { recursive: true });
+    fs.writeFileSync(path.join(stagingDir, '2026-01-01.jsonl'), [
+      JSON.stringify({ content: '' }),
+      JSON.stringify({ content: '没有 dedup_id 的过程记录' }),
+      JSON.stringify({ content: '有 id 的过程记录：检查缓存命中率', dedup_id: 'stage-1' }),
+    ].join('\n'), 'utf8');
+    const legacyStore = new MemoryStore(root);
+    legacyStore._bumpEpoch();
+    assert.ok(legacyStore.listContexts().some((row) => row.context_id === 'context_legacy'), 'legacy context file must be listed');
+    const legacyText = legacyStore.searchEpisodes('text 字段 迁移前', { topK: 2 });
+    assert.ok(legacyText.length > 0);
+    const legacyHit = legacyText.find((hit) => hit.context_id === 'context_legacy');
+    assert.ok(legacyHit, '旧的 text-only 存档应可检索');
+    assert.equal(legacyHit.turn, 0);
+    const noNumber = legacyStore.searchEpisodes('没有轮次编号', { topK: 2 });
+    assert.ok(noNumber.length > 0);
+    assert.equal(noNumber[0].turn, 0);
+    const staged = legacyStore.searchEpisodes('缓存命中率', { topK: 2 });
+    assert.ok(staged.length > 0);
+    assert.equal(staged[0].kind, 'staging');
+
+    // Invalid options fall back to the defaults rather than throwing.
+    assert.ok(store.searchEpisodes('回滚', { topK: 0, mode: 'bogus' }).length > 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('context tool search reports empty results and full staging records', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const registered = [];
+    const ctx = {
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    };
+    apply(ctx, { root: memoryRoot });
+    const contextTool = registered.find((tool) => tool.name === 'aim_context');
+    const memoryTool = registered.find((tool) => tool.name === 'aim_memory');
+    assert.ok(contextTool && memoryTool);
+    const exec = {
+      agent: {
+        session: { id: 'session-search-edge', header: { cwd: root }, ownEvents: () => [] },
+        inject: async () => {},
+      },
+    };
+
+    const empty = await contextTool.execute({ action: 'search', query: '没有任何存档的关键词' }, exec);
+    assert.match(empty, /没有命中/);
+
+    await memoryTool.execute({
+      action: 'stage',
+      content: '部署失败时先回滚到上一个稳定版本',
+      kind: 'error',
+      source: 'test',
+    }, exec);
+    const staging = await contextTool.execute({
+      action: 'search',
+      query: '回滚 稳定版本',
+      detail: 'full',
+    }, exec);
+    assert.match(staging, /过程记录/);
+    assert.match(staging, /回滚/);
+
+    await assert.rejects(
+      () => contextTool.execute({ action: 'search' }, exec),
+      /search 需要 query/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('context snapshot captures completed turns and restores text', () => {
   const events = [
     { type: 'turn/start', data: { turn: 3 } },
@@ -338,9 +560,18 @@ test('context archives stay per conversation and restore can cross', async () =>
     assert.ok(match, saved);
     assert.match(saved, /本对话/);
 
+    // Context search obeys the same visibility rule as restore: an archive that
+    // has not been opened to B must not appear even with scope=all.
+    const hidden = await contextTool.execute({ action: 'search', query: 'A 对话 重要上下文', scope: 'all' }, execB);
+    assert.doesNotMatch(hidden, new RegExp(match[0]));
+
     // Restoring another conversation's archive now requires opening it first.
     const scopes = new MemoryScopes(memoryRoot);
     await scopes.setPublic(sessionKey('conv-alpha'), true);
+
+    const visible = await contextTool.execute({ action: 'search', query: 'A 对话 重要上下文', scope: 'all' }, execB);
+    assert.match(visible, new RegExp(match[0]));
+    assert.match(visible, /第 1 轮/);
 
     assert.match(await contextTool.execute({ action: 'list' }, execB), /本对话暂无上下文存档/);
     const all = await contextTool.execute({ action: 'list', scope: 'all' }, execB);

@@ -56,7 +56,7 @@
 
 ### 恢复
 
-`aim_context restore` 不会把整份存档重新灌回上下文：
+需要旧对话细节时，先用 `aim_context search` 按问题定位 `context_id` 和轮次；`restore` 不会把整份存档重新灌回上下文：
 
 - 有 `raw_events` 时优先渲染原始事件，包含 `tool/call` 参数、`developer/message` 和工具结果；
 - 按 `restoreMaxChars` 从**最新一行往旧**累计；预算不够时保留尾部，而不是截掉尾部；

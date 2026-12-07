@@ -92,9 +92,15 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `save` | 保存当前已完成的轮次 |
 | `clear` | 按话题相似度清理，默认在下一次模型请求前执行 |
 | `restore` | 把存档重新注入当前会话 |
+| `search` | 检索上下文存档和过程记录原文，返回 `context_id` / 轮次 |
 | `list` | 列出上下文存档 |
 | `status` | 查看清理策略、上下文占用和最近状态 |
 | `sessions` | 列出所有对话及其记忆规模 |
+
+`search` 是原文层的召回入口：它不把存档变成知识，也不代替 `aim_search`。典型链路是
+`aim_context search query=...` 找到 `context_id` 和轮次，再 `aim_context restore context_id=...`
+把相关存档按预算注入；也可以直接引用命中片段回答。检索范围默认本对话，`scope=all/shared`
+仍只遍历已授权对话。过程记录按 `staging/` 原文检索，`archive/` 是它的派生视图，不重复索引。
 
 特点：
 
