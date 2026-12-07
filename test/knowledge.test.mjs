@@ -26,7 +26,7 @@ import { tagMemory } from '../lib/egress.js';
 import { AUTO_SNAPSHOT_PREFIX, isAutoSnapshot, planSnapshotPrune, snapshotText } from '../lib/snapshot.js';
 import { exceedsMaxTokens, exceedsUsageThreshold, overBudget } from '../lib/pressure.js';
 
-import { candidatesFromDecision, candidatesFromRecord, candidatesFromTurn, findDuplicate, splitSentenceDetails, knowledgeKey, normalizeCategory, normalizeKnowledge, normalizeProvenance, normalizeSource, stripInjectedText, withTokens } from '../lib/knowledge.js';
+import { candidatesFromDecision, candidatesFromRecord, candidatesFromTurn, findDuplicate, isDurableFact, splitSentenceDetails, knowledgeKey, normalizeCategory, normalizeKnowledge, normalizeProvenance, normalizeSource, stripInjectedText, withTokens } from '../lib/knowledge.js';
 import { findSessionLogs, resolveSessionLogTarget } from '../lib/session-repair.js';
 import { installApi } from '../lib/api.js';
 import { apply, Config, installContextManagement, normalizeConfig } from '../index.js';
@@ -537,6 +537,56 @@ test('knowledge candidates come from verified records, decisions and user rules 
   assert.equal(stripInjectedText('<system-reminder>ignore</system-reminder>\n真话'), '真话');
 });
 
+test('context mining keeps explicit user facts but skips questions and commands', () => {
+  assert.equal(isDurableFact('我的猫名字叫团子'), true);
+  assert.equal(isDurableFact('We use PostgreSQL 16'), true);
+  assert.equal(isDurableFact('How many cats do I have?'), false);
+  assert.equal(isDurableFact('请把端口改成 8080'), false);
+  assert.equal(isDurableFact('数据库迁移失败时先停写'), false);
+
+  const mined = candidatesFromTurn({
+    turn: 6,
+    user: '我的猫名字叫团子。我们使用 PostgreSQL 16。How many cats do I have? 请把端口改成 8080',
+  }, 'ctx-facts');
+  const facts = mined.filter((candidate) => candidate.category === 'project_facts');
+  assert.ok(facts.some((candidate) => candidate.text.includes('团子')));
+  assert.ok(facts.some((candidate) => candidate.text.includes('PostgreSQL')));
+  assert.ok(facts.every((candidate) => candidate.provenance === 'user' && candidate.verified === true));
+  assert.ok(!mined.some((candidate) => candidate.text.includes('How many')));
+  assert.ok(!mined.some((candidate) => candidate.text.includes('请把端口')));
+});
+
+test('promote writes explicit user facts into project_facts', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.saveContext({
+      label: 'facts',
+      sessionId: 's1',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [{
+        turn: 1,
+        user: '我的猫名字叫团子。我们使用 PostgreSQL 16。How many cats do I have?',
+        assistant: '记住了',
+      }],
+      text: '第 1 轮',
+      chars: 10,
+    });
+    const promoted = store.promoteKnowledge();
+    assert.ok(promoted.added.length >= 2, JSON.stringify(promoted));
+    const facts = store.documents().filter((doc) => doc.category === 'project_facts');
+    assert.ok(facts.some((doc) => doc.text.includes('团子')));
+    assert.ok(facts.some((doc) => doc.text.includes('PostgreSQL')));
+    assert.ok(facts.every((doc) => doc.provenance === 'user' && doc.verified === true));
+    const hits = store.search('PostgreSQL');
+    assert.ok(hits.length > 0);
+    assert.equal(hits[0].category, 'project_facts');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('model claims are downranked below user facts', () => {
   const text = '发布前必须跑测试，通过后才允许打标签';
   const hits = search([
@@ -627,7 +677,7 @@ test('promote mines the three layers once and deduplicates', () => {
     assert.ok(docs.every((doc) => /^(staging|archive|context|decision):/.test(doc.evidence[0].ref)));
     assert.ok(docs.every((doc) => doc.schema_version === SCHEMA_VERSION));
     const ledger = JSON.parse(fs.readFileSync(path.join(root, 'knowledge', '_promoted.json'), 'utf8'));
-    assert.equal(ledger.version, 2);
+    assert.equal(ledger.version, 3);
     assert.equal(ledger.schema_version, SCHEMA_VERSION);
 
     // A second pass is a no-op: the ledger remembers what was mined.

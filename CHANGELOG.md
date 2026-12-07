@@ -7,6 +7,7 @@
 ### 新增
 
 - **上下文层可检索（episodic search）**：`aim_context` 新增 `search`，把 `contexts/` 的轮次和 `staging/` 的过程记录建成独立于知识库的原文索引，返回 `context_id`、轮次和片段，支持 `scope=session/all/shared`、`top_k`、`detail`。这样清出窗口的原文不必先知道存档 id 就能按问题定位，再走 `restore` 按预算注入；`aim_search` 在知识库空命中时也会自动回退到这一层，避免“知识没提炼到就等于没有记忆”。索引最多覆盖最新 4000 条轮次/过程记录，更老的存档仍可按 id 恢复。`archive/` 是 `staging/` 的派生视图，不重复索引。
+- **上下文提炼补一般事实**：`promote` 以前只收 `必须/不要/统一` 这类规则，用户说“我的猫名字叫团子”或“We use PostgreSQL 16”不会产生知识。现在上下文提炼在规则之后追加保守的 **user/project fact** 识别：第一人称/项目主语 + 判断句、长度 8–400 字符、非问题/命令/代码块；事实写入 `project_facts`，带 `source=context`、`provenance=user`、`verified=true` 和原文 ref，仍走冲突闸门。规则优先占用每轮 5 条上限，避免事实挤掉规则。
 
 ### 修复
 
