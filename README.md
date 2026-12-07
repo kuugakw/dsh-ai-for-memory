@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.7.1-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.1-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.2-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.2-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.1 是检索精度补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版在 0.7.0 的双通道召回之上补**检索精度**：可选的本地 Rerank 精排（`localRerank`）、召回不足时用本地模型改写查询并按实际 BM25 证据筛选（`llmRewrite`，只发查询不发正文）、指代短句的确定性补词（`queryExpand`），三项默认关闭、失败即退回；同时把上下文预算默认降到 50% / 60000 tokens、`toolsMode: core` 只注册四个工具并把管理动作拆到 `aim_memory_admin`、时间序权重从 0.35 降到 0.02，并给 sweep 加上 TTL 作用域、宽限期与单次上限。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.2 是上下文检索与记忆读取补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版新增**上下文层原文检索**（`aim_context search`，覆盖最新 4000 条轮次/过程记录；知识库空命中时 `aim_search` 自动回退），上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25；`promote` 补一般 user/project fact 提炼；分词归一化全角数字与前导零。同时修复文件锁按年龄抢活锁、Windows 共享冲突下的原子替换、SSRF 的 IPv6 过渡地址和指代补词噪声。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.1）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.2）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -128,7 +128,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.1
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.2
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -218,10 +218,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.1**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.2**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.2**：上下文检索与记忆读取补丁——新增 `aim_context search` 原文层检索（`contexts/` 的轮次和 `staging/` 的过程记录，最多 4000 条，支持 `scope` / `top_k` / `detail` / `detail=count`），知识库空命中时 `aim_search` 自动回退；上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25，RAG 同步复用；`promote` 补一般 user/project fact；全角数字与前导零分词归一化；修复文件锁活锁抢占、Windows 原子替换重试、SSRF 过渡地址和指代补词噪声；
 - **0.7.1**：检索精度与 token 预算补丁——新增可选的**本地 Rerank 精排**（`localRerank`：本地 BM25 前 24 条交给已配置的 Rerank 模型重排，未配置/失败/退化分数自动退回）与**结果监督的 LLM 查询改写**（`llmRewrite`：只在原查询命中不足 `top_k` 时触发，只把查询本身发给 Chat 模型，按每条改写实际检索到的 BM25 证据打分、最多保留 2 条、半权重追加），以及指代短句的确定性补词（`queryExpand`，本地、原文优先）；三项默认关闭，本地模式不产生外部请求。默认预算同步收紧：上下文清出阈值 70%→**50%**、新增绝对上限 `contextMaxTokens`（默认 60000）、`toolsMode: core` 只注册四个工具（`aim_memory_admin` 等需 `full`）；时间序权重 `recencyWeight` 默认 0.35→**0.02**；`sweep` 增加 TTL 仅作用于模型自述、宽限期与单次上限三道闸；修复 RPD 耗尽无限等待、限流监听无条件挂载、面板设置项缺失与文档默认值不一致；
 
 - **0.7.0**：检索与知识生命周期版——混合检索从单通道升级为双通道：BM25 + 哈希向量之外再加一条**时间序通道**（最近 72 小时按 `updated_at` 排名，`recencyWeight` 默认 0.35），刚聊完的主题不会被更早但词面更重合的片段挤掉；明确追问（`刚才说的那个…`）还能补召回窗口内最新的、零共同词的近期文档（`recencyGapFill`，命中标 `recency_only`）。本地三通道与跨通道合并统一走 `reciprocalRankFusion()`：只有被某通道实际排名的文档才拿该通道权重。知识库新增**重要度打分**（用户确认、来源、证据、最近使用、改写次数、年龄合成的 0–1 分，检索命中带 `importance` 与 `importance_factors`）与 **TTL**（`ttlDays` 默认 0；仅未确认知识获得 `expires_at`，寿命按重要度缩放到 0.5×–1.5×，确认过的事实永不过期；到期仍可检索但排序乘 0.5，`aim_memory action=sweep` 预演后 `apply=true` 才移入 `archive/knowledge-expired/`，归档不删除）；同时修复计数守卫被分类别名绕过、概念问题被维度分组抢答、标签精确匹配与作用域、缺 `text` 文档击穿 SQL 视图缓存签名、`包含哪些标签` 等语序与 `最新记录` 未覆盖等问题；

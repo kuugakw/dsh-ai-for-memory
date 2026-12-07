@@ -1,6 +1,6 @@
 # AI for Memory — layered project memory for DeepSeek Harness
 
-> Current line: **0.7.1**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current line: **0.7.2**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -26,7 +26,7 @@
 Install from the plugin market or by package name:
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.1
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.2
 ```
 
 Load a local checkout instead:
@@ -132,8 +132,6 @@ When RAG is active:
 - The original query is always the first variant. The plugin adds at most two deterministic variants: one with a trailing question particle removed (`吗/呢/吧/么`), and one with a small high-confidence synonym substitution (port↔端口, token↔令牌, delete↔删掉, …). The original words are never replaced.
 - **Referential short questions** (`上次那个 bug`, `刚才那个端口`) are expanded before retrieval, using the conversation that precedes them. The expansion is anchor-scoped: the question's own content words (`bug`, `端口`) locate the sentences that mention them (newest three sentences when no anchor appears), the sentence is split at particles, pronouns, prepositions, locative suffixes and a short list of glue verbs, and whole content segments are borrowed (`导出目录`, `符号链接`) instead of frequency-counted character bigrams. Preposition+anchor (`对端口`) and anchor+verb tails (`端口固定为`) are dropped. Expansion is only used on the local BM25 path, only when the original query did not fill the candidate window, and is appended at half weight as a fill-only variant — it can never displace a document the original query matched.
 - The translation is offline and deterministic; the defaults call no model.
-
-> *Note: the anchor-scoped expansion described above is on `main` and ships in the next patch release; the published `0.7.1` tarball still uses the earlier frequency-based expansion.*
 
 ### 5.5 Optional model stages (explicit egress)
 
@@ -325,7 +323,7 @@ When `mcpEnabled` is on, the plugin exposes a fixed set of six MCP tools, indepe
 ## 13. Testing and quality gates
 
 ```bash
-npm test          # node --test test/*.test.mjs (388 tests at the 0.7.1 line)
+npm test          # node --test test/*.test.mjs (417 tests at the 0.7.2 line)
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
 npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
 ```
