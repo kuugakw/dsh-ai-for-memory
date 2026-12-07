@@ -16,7 +16,7 @@ import { externalConfigFrom, embedEndpoint, rerankEndpoint } from '../lib/extern
 import { evaluateDecision } from '../lib/decision.js';
 import { realPathInside } from '../lib/safe-path.js';
 import { search, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
-import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
+import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, renameWithRetry, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, resetLocalModelsCache } from '../lib/model-catalog.js';
@@ -1389,10 +1389,12 @@ test('file lock steals a stale lock and times out on a live one', () => {
     fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
       pid: process.pid, host: os.hostname(), at: Date.now(),
     }));
+    // Age alone is not proof of death: the owner is this live process, so the
+    // lock must survive the stale window and only the caller's timeout applies.
+    fs.utimesSync(lockDir, old, old);
     try {
-      // A live same-host owner is not stolen by age; the caller's timeout wins.
       assert.throws(
-        () => withFileLockSync(file, () => 'never', { timeoutMs: 100, staleMs: 60000 }),
+        () => withFileLockSync(file, () => 'never', { timeoutMs: 100, staleMs: 1000 }),
         /等待文件锁超时/,
       );
     } finally {
@@ -1401,6 +1403,65 @@ test('file lock steals a stale lock and times out on a live one', () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the async file lock also waits on a live lock older than staleMs', async () => {
+  const root = tempRoot();
+  try {
+    const file = path.join(root, 'state.json');
+    writeJson(file, { ok: true });
+    const lockDir = `${file}.lock`;
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
+      pid: process.pid, host: os.hostname(), at: Date.now(),
+    }));
+    const old = new Date(Date.now() - 60000);
+    fs.utimesSync(lockDir, old, old);
+    try {
+      await assert.rejects(
+        withFileLock(file, () => 'never', { timeoutMs: 100, staleMs: 1000 }),
+        /等待文件锁超时/,
+      );
+    } finally {
+      fs.rmSync(lockDir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('renameWithRetry retries transient sharing errors and rethrows path errors', () => {
+  let calls = 0;
+  renameWithRetry('a', 'b', {
+    attempts: 3,
+    delayMs: 0,
+    rename: () => {
+      calls += 1;
+      if (calls < 3) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    },
+  });
+  assert.equal(calls, 3, 'transient EBUSY is retried until it succeeds');
+
+  let denied = 0;
+  assert.throws(() => renameWithRetry('a', 'b', {
+    attempts: 2,
+    delayMs: 0,
+    rename: () => {
+      denied += 1;
+      throw Object.assign(new Error('denied'), { code: 'EPERM' });
+    },
+  }), /denied/);
+  assert.equal(denied, 2, 'EPERM is retried up to the attempt cap');
+
+  let missing = 0;
+  assert.throws(() => renameWithRetry('a', 'b', {
+    delayMs: 0,
+    rename: () => {
+      missing += 1;
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    },
+  }), /missing/);
+  assert.equal(missing, 1, 'a path error is not retried');
 });
 
 test('store records a schema version and refuses a newer one', () => {
