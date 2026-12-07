@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createEngineLifecycle } from '../lib/context-engine.js';
+
+/**
+ * Build a lifecycle with an injected engine API and a fixed model list, so the
+ * test exercises the per-turn bookkeeping without spawning llama-server.
+ */
+function makeLifecycle(options = {}) {
+  const calls = { cleared: [], noted: [], started: [], stopped: [] };
+  const models = options.models ?? [{ id: 'Embedding/fake', kind: 'embedding', modelsRoot: '/models' }];
+  const engineApi = {
+    clearAutoStartSkip: (id) => calls.cleared.push(id),
+    idleReleaseStillValid: () => true,
+    localEngineStatus: () => [],
+    noteAutoStartSkip: (id, detail) => calls.noted.push([id, detail]),
+    startLocalEngine: async (input) => {
+      calls.started.push(input);
+      return { ok: true };
+    },
+    stopLocalEngine: async (id, stopOptions) => {
+      calls.stopped.push([id, stopOptions]);
+      return { ok: true };
+    },
+    turnMayClaimEngine: () => true,
+    ...options.engineApi,
+  };
+  const lifecycle = createEngineLifecycle(
+    { engineLifecycle: 'turn', ...options.config },
+    {},
+    {
+      engineApi,
+      runnableModels: () => models,
+      endpointGate: options.endpointGate ?? { configuredEndpointReachable: async () => false },
+    },
+  );
+  return { lifecycle, calls };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test('engine lifecycle ignores unsupported modes and empty model sets', async () => {
+  const { lifecycle, calls } = makeLifecycle({ models: [] });
+  await lifecycle.ensure('never');
+  await lifecycle.ensure('off');
+  await lifecycle.ensure('turn');
+  assert.equal(calls.started.length, 0);
+  assert.equal(calls.cleared.length, 0);
+});
+
+test('a ready engine is claimed by the turn and released by the idle stop', async () => {
+  const { lifecycle, calls } = makeLifecycle({
+    engineApi: { localEngineStatus: () => [{ id: 'Embedding/fake', ready: true }] },
+  });
+  await lifecycle.ensure('turn');
+  assert.deepEqual(calls.cleared, ['Embedding/fake']);
+  assert.equal(calls.started.length, 0, 'a ready engine is not started again');
+
+  await lifecycle.stop(0);
+  assert.deepEqual(calls.stopped, [['Embedding/fake', { cancelStart: true }]]);
+});
+
+test('a started engine is owned and released at the end of the idle window', async () => {
+  const { lifecycle, calls } = makeLifecycle();
+  await lifecycle.ensure('turn');
+  await flush();
+  assert.equal(calls.started.length, 1);
+  assert.equal(calls.started[0].modelId, 'Embedding/fake');
+
+  await lifecycle.stop(0);
+  assert.equal(calls.stopped.length, 1);
+});
+
+test('an adopted engine is never released by the per-turn stop', async () => {
+  const { lifecycle, calls } = makeLifecycle({
+    engineApi: {
+      startLocalEngine: async (input) => {
+        calls.started.push(input);
+        return { ok: true, engine: { adopted: true } };
+      },
+    },
+  });
+  await lifecycle.ensure('turn');
+  await flush();
+  await lifecycle.stop(0);
+  assert.equal(calls.stopped.length, 0, 'the adopted process predates this turn');
+});
+
+test('a cancelled start keeps no claim and no cooldown', async () => {
+  let attempt = 0;
+  const { lifecycle, calls } = makeLifecycle({
+    engineApi: {
+      startLocalEngine: async (input) => {
+        calls.started.push(input);
+        attempt += 1;
+        return { cancelled: true };
+      },
+    },
+  });
+  await lifecycle.ensure('turn');
+  await flush();
+  await lifecycle.ensure('turn');
+  await flush();
+  assert.equal(attempt, 2, 'a cancelled start must not back off the next attempt');
+  await lifecycle.stop(0);
+  assert.equal(calls.stopped.length, 0);
+});
+
+test('a failed start enters a cooldown', async () => {
+  const { lifecycle, calls } = makeLifecycle({
+    engineApi: {
+      startLocalEngine: async (input) => {
+        calls.started.push(input);
+        return { ok: false, error: 'boom' };
+      },
+    },
+  });
+  await lifecycle.ensure('turn');
+  await flush();
+  await lifecycle.ensure('turn');
+  await flush();
+  assert.equal(calls.started.length, 1, 'the second ensure is inside the cooldown');
+});
+
+test('a reachable configured endpoint suppresses the local start', async () => {
+  const { lifecycle, calls } = makeLifecycle({
+    endpointGate: { configuredEndpointReachable: async () => true },
+  });
+  await lifecycle.ensure('turn');
+  assert.equal(calls.started.length, 0);
+  assert.equal(calls.noted.length, 1, 'the panel note records why the model stayed down');
+});
+
+test('a stop scheduled for an older generation is ignored', async () => {
+  const { lifecycle, calls } = makeLifecycle();
+  await lifecycle.ensure('turn');
+  await flush();
+  lifecycle.bumpTurnGeneration();
+  await lifecycle.stop(0);
+  assert.equal(calls.stopped.length, 0, 'a newer turn owns the engine now');
+});
+
+test('a failed or throwing stop keeps the engine claim', async () => {
+  const failing = makeLifecycle({
+    engineApi: {
+      stopLocalEngine: async (id, stopOptions) => {
+        failing.calls.stopped.push([id, stopOptions]);
+        return { ok: false, error: 'busy' };
+      },
+    },
+  });
+  await failing.lifecycle.ensure('turn');
+  await flush();
+  await failing.lifecycle.stop(0);
+  assert.equal(failing.calls.stopped.length, 1);
+
+  const throwing = makeLifecycle({
+    engineApi: {
+      stopLocalEngine: async () => {
+        throw new Error('process gone');
+      },
+    },
+  });
+  await throwing.lifecycle.ensure('turn');
+  await flush();
+  await throwing.lifecycle.stop(0);
+});
+
+test('active turns are shared through the runtime and the returned set', () => {
+  const runtime = {};
+  const { lifecycle } = makeLifecycle();
+  const local = createEngineLifecycle({ engineLifecycle: 'turn' }, runtime, {
+    engineApi: {},
+    runnableModels: () => [],
+    endpointGate: { configuredEndpointReachable: async () => false },
+  });
+  assert.equal(runtime.activeTurns, local.activeTurns);
+  assert.equal(lifecycle.activeTurns.size, 0);
+  local.dispose();
+});

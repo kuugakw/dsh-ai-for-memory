@@ -67,7 +67,7 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 当前测试覆盖六层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模与召回数据见 [规模压测](benchmarks.md) 和 [记忆召回基准](recall-benchmark.md)（`npm run bench:scale` / `npm run bench:recall`，发布前手动跑）。
 
-全套测试数以 `npm test` 输出为准；依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
+全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
 
 `strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制。`npm run typecheck:strict` **不是**再开一次 strict；它是 `noImplicitAny` 的零预算 ratchet（名字是历史遗留），只用来阻止隐式 any 增长。`npm run check` 同时跑 `typecheck`（完整 tsc）和这个 ratchet，所以不会只靠 ratchet 代替类型检查。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
 

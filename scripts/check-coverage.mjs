@@ -8,13 +8,20 @@
  * enforces a floor per core module as well: a file may improve freely, but it
  * may not silently regress below the level it already had.
  *
- * The numbers in FLOORS are a ratchet, not a target: raise them when a module
- * improves, never lower one to make a change pass. When a file is split, the
- * floor follows the code: the helpers moved to tool-core.js keep the old
- * tools.js floor, tools.js is calibrated on the handlers it still owns, and the
- * store layers split the old store.js floor (store-core.js keeps 91/76/90), and
+ * The numbers in FLOORS are a ratchet: raise them when a module improves, and
+ * never lower one just to make a change pass. A floor may be recalibrated only
+ * when its code moves: after a split, the old floor is redistributed by
+ * ownership — the module that keeps the risky lifecycle code keeps the
+ * strictest share — and every new module is measured before its floor is set.
+ * Lowering a floor without moving code needs an explicit note here.
+ *
+ * Recent splits follow that rule: tool-core.js keeps the old tools.js floor
+ * while tools.js is calibrated on the handlers it still owns; store-core.js
+ * keeps 91/76/90 and the other store layers carry their own measured floors;
  * the session-log modules carry their own floors while session-repair.js keeps
- * the repair/scan floor.
+ * the repair/scan floor; knowledge-query-* and local-engine-* split the old
+ * single-file floors; context-engine.js was raised to its measured level after
+ * the injected lifecycle tests were added.
  *
  * Run via `npm run coverage` (the tests workflow only calls it on ubuntu +
  * Node 22; the text table is stable across the supported Node versions).
@@ -53,14 +60,14 @@ const FLOORS = {
   'session-log-validation.js': { lines: 76, branches: 60, functions: 74 },
   'session-log-publish.js': { lines: 75, branches: 50, functions: 85 },
   'context-management.js': { lines: 85, branches: 65, functions: 85 },
-  'context-engine.js': { lines: 35, branches: 55, functions: 15 },
+  'context-engine.js': { lines: 82, branches: 78, functions: 66 },
   'context-reset-plan.js': { lines: 95, branches: 70, functions: 90 },
   'ui-state.js': { lines: 89, branches: 52, functions: 70 },
   'local-engine.js': { lines: 100, branches: 100, functions: 100 },
   'local-engine-base.js': { lines: 90, branches: 62, functions: 90 },
   'local-engine-config.js': { lines: 82, branches: 65, functions: 95 },
   'local-engine-lock.js': { lines: 78, branches: 62, functions: 95 },
-  'local-engine-runtime.js': { lines: 60, branches: 35, functions: 70 },
+  'local-engine-runtime.js': { lines: 64, branches: 38, functions: 76 },
 };
 
 const testScript = String(manifest.scripts?.test ?? '');

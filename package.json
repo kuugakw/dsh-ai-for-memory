@@ -45,7 +45,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/knowledge.test.mjs test/store.test.mjs test/context.test.mjs test/retrieval.test.mjs test/tools.test.mjs test/misc.test.mjs test/security-invariants.test.mjs test/session-doctor.test.mjs test/conversation-access.test.mjs test/client-smoke.test.mjs test/schema.test.mjs test/adversarial.test.mjs test/api-routes.test.mjs test/audit-regressions.test.mjs test/long-doc.test.mjs test/layer-boundaries.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "prepublishOnly": "npm test",
     "market:build": "node scripts/market/build-index.mjs",
     "check": "npm run lint && npm run typecheck && npm run typecheck:strict && node scripts/check-metadata.mjs && node scripts/check-docs.mjs",
