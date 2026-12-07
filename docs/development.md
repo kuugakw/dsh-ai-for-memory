@@ -96,7 +96,10 @@ lib/store-knowledge.js    # 知识库读写、检索、提炼、TTL
 lib/scopes.js             # 对话隔离、共享层、工作区分组
 lib/knowledge.js          # 知识规范化、冲突、提炼候选
 lib/retrieval.js          # 本地 BM25 / 向量 / RRF
-lib/knowledge-query.js    # SQL 路由和临时只读表
+lib/knowledge-query.js    # SQL 路由与只读执行的对外入口
+lib/knowledge-query-parse.js # 计数/标签/分类/范围解析与查询路由
+lib/knowledge-query-sql.js # SQL 翻译与只读安全校验
+lib/knowledge-query-runtime.js # 临时库、行数/字节限制、执行与格式化
 lib/knowledge-sqlite.js   # SQLite 只读镜像
 lib/rag.js                # RAG 分片索引
 lib/local-engine.js       # 本地 llama.cpp 引擎生命周期
