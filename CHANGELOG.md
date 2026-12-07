@@ -14,6 +14,7 @@
 - **拆分工具层**：`lib/tools.js` 从 3,291 行降到约 1,870 行，只保留八个工具的 `createTools()` 与 `selectTools()`；schema 编译、工作区/范围解析、结果格式化、检索编排和 `aim_ask` 来源辅助移入 `lib/tool-core.js`（约 1,490 行）。`tools.js` 继续 `export *` 重导出，`index.js`、MCP 和现有测试的导入路径不变；覆盖率地板随代码移动：`tool-core.js` 继承原 `tools.js` 的 82/54/70，`tools.js` 按剩余处理器校准为 82/54/62。
 - **拆分面板 API**：`lib/api.js` 从 2,844 行降到约 180 行，只保留 `installApi()`、路由注册守卫和安装器内部辅助；公共响应/摘要/导出路径/信任检查移入 `lib/api-core.js`，37 条路由按领域移入 `api-routes-settings.js`、`api-routes-memory.js`、`api-routes-state.js`（分别约 830 / 1,050 / 380 行）。`isTrustedRequest`、`openInFileManager`、`installApi` 由 `api.js` 继续导出，`index.js` 与测试的导入路径不变；路由集合已逐条比对，无丢失或重复，`api.js` 的覆盖率地板保持。
 - **拆分存储层**：`lib/store.js` 从 3,247 行降到约 10 行，只保留 `MemoryStore` 最终类（空继承）；按层拆成 `store-core.js`（构造器/缓存/初始化，约 620 行）、`store-archive.js`（约 450 行）、`store-retention.js`、`store-snapshot.js`、`store-context.js`、`store-decisions.js`、`store-knowledge.js`（约 1,520 行），继承顺序为 core → archive → retention → snapshot → context → decisions → knowledge；方法仍以 `this` 访问同一实例，`MemoryStore` 的公开 API 与导入路径不变。覆盖率地板随代码移动：原 `store.js` 的 91/76/90 由 `store-core.js` 继承，其余六层按实测值新增地板。
+- **拆分会话日志修复层**：`lib/session-repair.js` 从 1,920 行降到约 570 行，只保留修复/扫描/目标解析/报告格式化；编解码移到 `session-log-codec.js`（约 490 行），校验、抢救与修复计划移到 `session-log-validation.js`（约 690 行），备份/原子替换/冲突报告/回滚移到 `session-log-publish.js`（约 175 行）。原公开导出由入口文件继续重导出，导入路径不变；三个新模块按实测值新增覆盖率地板。
 
 ## 0.7.1（2026-12-06）
 

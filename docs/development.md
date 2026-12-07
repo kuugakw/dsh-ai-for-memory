@@ -113,6 +113,10 @@ lib/egress.js             # 记忆数据边界与信任标记（唯一定义）
 lib/safe-path.js          # 允许目录内的路径解析（唯一定义）
 lib/security-check.js     # 只读安全体检
 lib/audit.js              # 面板审计日志
+lib/session-repair.js     # 会话日志修复、扫描与报告（对外入口）
+lib/session-log-codec.js  # zstd 帧、序列区间、行编解码与日志发现
+lib/session-log-validation.js # DSH 校验器桥接、消息形状、抢救与修复计划
+lib/session-log-publish.js # 备份、原子替换、冲突报告与回滚
 test/knowledge.test.mjs   # 测试：知识、冲突、提炼、TTL
 test/store.test.mjs       # 测试：分层存储、快照、迁移、锁、路径
 test/context.test.mjs     # 测试：上下文清理/恢复、锚点、预算

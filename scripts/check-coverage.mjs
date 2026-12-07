@@ -12,7 +12,9 @@
  * improves, never lower one to make a change pass. When a file is split, the
  * floor follows the code: the helpers moved to tool-core.js keep the old
  * tools.js floor, tools.js is calibrated on the handlers it still owns, and the
- * store layers split the old store.js floor (store-core.js keeps 91/76/90).
+ * store layers split the old store.js floor (store-core.js keeps 91/76/90), and
+ * the session-log modules carry their own floors while session-repair.js keeps
+ * the repair/scan floor.
  *
  * Run via `npm run coverage` (the tests workflow only calls it on ubuntu +
  * Node 22; the text table is stable across the supported Node versions).
@@ -44,6 +46,9 @@ const FLOORS = {
   'knowledge-query.js': { lines: 88, branches: 66, functions: 92 },
   'knowledge-sqlite.js': { lines: 79, branches: 48, functions: 60 },
   'session-repair.js': { lines: 84, branches: 66, functions: 86 },
+  'session-log-codec.js': { lines: 93, branches: 72, functions: 95 },
+  'session-log-validation.js': { lines: 76, branches: 60, functions: 74 },
+  'session-log-publish.js': { lines: 75, branches: 50, functions: 85 },
   'context-management.js': { lines: 79, branches: 67, functions: 79 },
   'ui-state.js': { lines: 89, branches: 52, functions: 70 },
   'local-engine.js': { lines: 75, branches: 60, functions: 82 },
