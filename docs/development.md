@@ -75,67 +75,118 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 **质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test`，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 
-主要代码：
+主要代码（按领域分组；每个 lib 模块都可从这一层找到）：
 
 ```text
-index.js                  # 插件入口：apply() 与工具注册（约 200 行）
-lib/tools.js              # 八个 aim_* 工具定义（createTools/selectTools）
-lib/tool-core.js          # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
-lib/context-management.js # 上下文清理、恢复、自动整理与锚点
-lib/context-engine.js     # 本地引擎启停与空闲释放
-lib/context-reset-plan.js # 前缀重置规划与按主题选择轮次
-lib/config.js             # 默认值、配置校验、能力令牌与审计
-lib/schema.js             # 工具/MCP 参数的 JSON Schema 校验
-client.js                 # Web 面板
-lib/store.js              # MemoryStore 最终类（按层继承组合）
-lib/store-core.js         # 构造器、缓存、初始化与共享辅助
-lib/store-archive.js      # staging/archive 写入与分类
-lib/store-retention.js    # 保留策略清理
-lib/store-snapshot.js     # 快照读写
-lib/store-context.js      # 上下文存档与恢复点
-lib/store-decisions.js    # 决策记录
-lib/store-knowledge.js    # 知识库读写、检索、提炼、TTL
-lib/scopes.js             # 对话隔离、共享层、工作区分组
-lib/knowledge.js          # 知识规范化、冲突、提炼候选
-lib/retrieval.js          # 本地 BM25 / 向量 / RRF
-lib/knowledge-query.js    # SQL 路由与只读执行的对外入口
-lib/knowledge-query-parse.js # 计数/标签/分类/范围解析与查询路由
-lib/knowledge-query-sql.js # SQL 翻译与只读安全校验
-lib/knowledge-query-runtime.js # 临时库、行数/字节限制、执行与格式化
-lib/knowledge-sqlite.js   # SQLite 只读镜像
-lib/rag.js                # RAG 分片索引
-lib/local-engine.js       # 本地引擎对外入口（重导出）
-lib/local-engine-base.js  # 共享状态、进程工具与状态投影
-lib/local-engine-config.js # 模型解析、额外参数校验与启动指纹
-lib/local-engine-lock.js  # 引擎锁、进程发现/收养与恢复
-lib/local-engine-runtime.js # 启动、健康检查、日志与停止
-lib/api.js                # 面板 API 安装器：路由组合与回环信任
-lib/api-core.js           # API 公共件：响应、存储/使用摘要、导出路径、信任检查
-lib/api-routes-settings.js # 设置/云模型/MCP/网络/本地引擎/配置路由
-lib/api-routes-memory.js  # 记忆/知识/会话/诊断路由
-lib/api-routes-state.js   # 面板总览状态路由
-lib/context.js            # 上下文保存 / 恢复
-lib/decision.js           # 决策审查
-lib/external.js           # OpenAI 兼容外部服务
-lib/export.js             # 知识库 / SQL / RAG 导出
-lib/egress.js             # 记忆数据边界与信任标记（唯一定义）
-lib/safe-path.js          # 允许目录内的路径解析（唯一定义）
-lib/security-check.js     # 只读安全体检
-lib/audit.js              # 面板审计日志
-lib/session-repair.js     # 会话日志修复、扫描与报告（对外入口）
-lib/session-log-codec.js  # zstd 帧、序列区间、行编解码与日志发现
-lib/session-log-validation.js # DSH 校验器桥接、消息形状、抢救与修复计划
-lib/session-log-publish.js # 备份、原子替换、冲突报告与回滚
-test/knowledge.test.mjs   # 测试：知识、冲突、提炼、TTL
-test/store.test.mjs       # 测试：分层存储、快照、迁移、锁、路径
-test/context.test.mjs     # 测试：上下文清理/恢复、锚点、预算
-test/retrieval.test.mjs   # 测试：BM25/SQL/RAG、RRF、查询理解
-test/tools.test.mjs       # 测试：工具/面板/MCP/外部模型/引擎
-test/misc.test.mjs        # 测试：其余边界场景
-test/helpers.mjs          # 共享夹具（临时目录、fake session、事件构造）
-test/test-home.mjs        # 每个测试文件独占的 DSH_HOME
-test/security-invariants.test.mjs  # 安全不变量
-test/client-smoke.test.mjs        # 面板冒烟
-```
+index.js                        # 插件入口：apply() 与工具注册
 
+lib/tools.js                    # 八个 aim_* 工具定义（createTools/selectTools）
+lib/tool-core.js                # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
+lib/schema.js                   # 工具/MCP 参数的 JSON Schema 校验
+lib/config.js                   # 默认值、配置校验、能力令牌与审计
+
+lib/context-management.js       # 上下文清理、恢复、自动整理与锚点
+lib/context-engine.js           # 本地引擎启停与空闲释放
+lib/context-reset-plan.js       # 前缀重置规划与按主题选择轮次
+lib/snapshot.js                 # 自动快照命名与修剪计划
+lib/context.js                  # 上下文保存 / 恢复
+lib/pressure.js                 # 上下文预算与压力计算
+lib/similarity.js               # 主题相似度（词面 + 向量余弦）
+lib/turn-activity.js            # 轮次活动摘要
+lib/activity.js                 # 进程内会话活动记录
+lib/auto.js                     # 自动整理：窗口结束生成 digest
+lib/importance.js               # 知识重要性评分与 TTL
+lib/query-understanding.js      # 查询理解与指代性补词
+lib/polarity.js                 # 是/否问题的保守极性判断
+
+lib/store.js                    # MemoryStore 最终类（按层继承组合）
+lib/store-core.js               # 构造器、缓存、初始化与共享辅助
+lib/store-archive.js            # staging/archive 写入与分类
+lib/store-retention.js          # 保留策略清理
+lib/store-snapshot.js           # 快照读写
+lib/store-context.js            # 上下文存档与恢复点
+lib/store-decisions.js          # 决策记录
+lib/store-knowledge.js          # 知识库读写、检索、提炼、TTL
+lib/migrate.js                  # store 布局迁移
+
+lib/knowledge.js                # 知识规范化、冲突、提炼候选
+lib/retrieval.js                # 本地 BM25 / 向量 / RRF
+lib/retrieval-session.js        # 会话检索模式与冻结/清理
+lib/knowledge-query.js          # SQL 路由与只读执行的对外入口
+lib/knowledge-query-parse.js    # 计数/标签/分类/范围解析与查询路由
+lib/knowledge-query-sql.js      # SQL 翻译与只读安全校验
+lib/knowledge-query-runtime.js  # 临时库、行数/字节限制、执行与格式化
+lib/knowledge-sqlite.js         # SQLite 只读镜像
+lib/rag.js                      # RAG 分片索引
+lib/rag-auto.js                 # RAG 自动刷新调度与重试
+lib/external-ops.js             # 外部模型归档/知识/摘要管线
+lib/vector.js                   # 通用向量余弦
+lib/chunking.js                 # 长文本分块
+
+lib/local-engine.js             # 本地引擎对外入口（重导出）
+lib/local-engine-base.js        # 共享状态、进程工具与状态投影
+lib/local-engine-config.js      # 模型解析、额外参数校验与启动指纹
+lib/local-engine-lock.js        # 引擎锁、进程发现/收养与恢复
+lib/local-engine-runtime.js     # 启动、健康检查、日志与停止
+lib/engine-gate.js              # 外部端点探测缓存（引擎自动启动门）
+lib/model-catalog.js            # 本地模型目录扫描/缓存
+lib/model-kind.js               # 模型类别推断
+lib/model-meta.js               # model.json 读写
+lib/model-paths.js              # 模型根目录/安装目录解析
+lib/model-routing.js            # 模型路由与插件配置合并
+
+lib/api.js                      # 面板 API 安装器：路由组合与回环信任
+lib/api-core.js                 # API 公共件：响应、存储/使用摘要、导出路径、信任检查
+lib/api-routes-settings.js      # 设置/云模型/MCP/网络/本地引擎/配置路由
+lib/api-routes-memory.js        # 记忆/知识/会话/诊断路由
+lib/api-routes-state.js         # 面板总览状态路由
+lib/ui-state.js                 # 面板快照构建
+lib/usage.js                    # 会话级知识使用权重
+lib/audit.js                    # 面板审计日志
+
+lib/session-repair.js           # 会话日志修复、扫描与报告（对外入口）
+lib/session-log-codec.js        # zstd 帧、序列区间、行编解码与日志发现
+lib/session-log-validation.js   # DSH 校验器桥接、消息形状、抢救与修复计划
+lib/session-log-publish.js      # 备份、原子替换、冲突报告与回滚
+lib/session-doctor.js           # 会话日志诊断
+
+lib/egress.js                   # 记忆数据边界与信任标记（唯一定义）
+lib/safe-path.js                # 允许目录内的路径解析与 realpath 检查
+lib/net-guard.js                # 模型可控请求的地址/网络防护
+lib/security-check.js           # 只读安全体检
+lib/git-sync.js                 # 基于 Git 远端的多设备同步
+lib/gitignore.js                # 把记忆目录写进既有 .gitignore
+lib/mcp.js                      # MCP 工具暴露
+lib/mcp-token.js                # MCP token 生成与校验
+lib/cloud-api.js                # 云模型供应商与 API 探测
+lib/cloud-rate-limit.js         # 云服务限流/重试与上下文窗口读取
+lib/external.js                 # OpenAI 兼容外部服务
+lib/export.js                   # 知识库 / SQL / RAG 导出
+lib/dsh-workspace.js            # DSH 工作区解析
+lib/registry.js                 # 根目录注册表
+lib/scopes.js                   # 对话隔离、共享层、工作区分组
+lib/decision.js                 # 决策审查
+lib/util.js                     # 通用工具（锁、JSON、脱敏、权限）
+lib/version.js                  # 插件版本唯一来源
+
+test/knowledge.test.mjs         # 知识、冲突、提炼、TTL
+test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
+test/context.test.mjs           # 上下文清理/恢复、锚点、预算
+test/context-engine.test.mjs    # 引擎生命周期工厂（注入式）
+test/retrieval.test.mjs         # BM25/SQL/RAG、RRF、查询理解
+test/tools.test.mjs             # 工具/面板/MCP/外部模型/引擎
+test/misc.test.mjs              # 其余边界场景
+test/security-invariants.test.mjs # 安全不变量
+test/session-doctor.test.mjs    # 会话日志诊断
+test/conversation-access.test.mjs # 会话访问授权
+test/api-routes.test.mjs        # 面板路由
+test/audit-regressions.test.mjs # 审计回归
+test/adversarial.test.mjs       # 对抗性输入
+test/schema.test.mjs            # 参数 schema
+test/long-doc.test.mjs          # 长文档分块/索引
+test/layer-boundaries.test.mjs  # 分层边界
+test/client-smoke.test.mjs      # 面板冒烟
+test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
+test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
+```
 ---
