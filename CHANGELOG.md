@@ -17,6 +17,7 @@
 - **拆分会话日志修复层**：`lib/session-repair.js` 从 1,920 行降到约 570 行，只保留修复/扫描/目标解析/报告格式化；编解码移到 `session-log-codec.js`（约 490 行），校验、抢救与修复计划移到 `session-log-validation.js`（约 690 行），备份/原子替换/冲突报告/回滚移到 `session-log-publish.js`（约 175 行）。原公开导出由入口文件继续重导出，导入路径不变；三个新模块按实测值新增覆盖率地板。
 - **拆分知识查询层**：`lib/knowledge-query.js` 从 1,709 行降到约 11 行的重导出入口；计数/标签/分类/范围解析与路由移到 `knowledge-query-parse.js`（约 545 行），SQL 翻译与只读安全校验移到 `knowledge-query-sql.js`（约 845 行），临时库、行数/字节限制、执行与格式化移到 `knowledge-query-runtime.js`（约 320 行）。12 个公开函数由入口继续导出，`routeKnowledgeQuery` 与 `translateToSql` 同置 SQL 层以避免循环依赖；三个新模块按实测值新增覆盖率地板。
 - **拆分本地引擎层**：`lib/local-engine.js` 从 2,090 行降到约 12 行的重导出入口；共享引擎状态、进程工具与状态投影移到 `local-engine-base.js`（约 355 行），模型解析/额外参数/启动指纹移到 `local-engine-config.js`（约 730 行），锁文件、进程发现/收养与恢复移到 `local-engine-lock.js`（约 560 行），启动/健康检查/日志/停止移到 `local-engine-runtime.js`（约 475 行）。`adoptionPromise` 改为 `engineState.adoptionPromise` 以便跨模块重赋值，其余共享 Map/Set 仍为模块级单例；24 个公开导出由入口继续导出，四个新模块按实测值新增地板。
+- **拆分上下文管理层**：`lib/context-management.js` 从 1,819 行降到约 1,377 行，仍保留 `installContextManagement` 的事件编排；`planPrefixReset`/`selectTurnsByEmbedding` 移到 `context-reset-plan.js`（约 226 行），本地引擎的按回合启停、空闲释放与 active-turn 记账抽成 `createEngineLifecycle` 工厂放在 `context-engine.js`（约 263 行）。工厂返回 `activeTurns` 与 `ensure/schedule/clear/bump/dispose`，原闭包中的可变状态留在工厂内部；`turnGeneration += 1` 改为 `bumpTurnGeneration()`，安装函数不再直接持有定时器。两个公开函数仍从入口重导出，`runtime.activeTurns` 语义不变。
 
 ## 0.7.1（2026-12-06）
 

@@ -82,6 +82,8 @@ index.js                  # 插件入口：apply() 与工具注册（约 200 行
 lib/tools.js              # 八个 aim_* 工具定义（createTools/selectTools）
 lib/tool-core.js          # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
 lib/context-management.js # 上下文清理、恢复、自动整理与锚点
+lib/context-engine.js     # 本地引擎启停与空闲释放
+lib/context-reset-plan.js # 前缀重置规划与按主题选择轮次
 lib/config.js             # 默认值、配置校验、能力令牌与审计
 lib/schema.js             # 工具/MCP 参数的 JSON Schema 校验
 client.js                 # Web 面板
