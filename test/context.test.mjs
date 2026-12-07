@@ -293,6 +293,52 @@ test('context tool search returns the archive id before restore', async () => {
   }
 });
 
+test('aim_search falls back to archived context when knowledge is empty', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const registered = [];
+    const ctx = {
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    };
+    apply(ctx, { root: memoryRoot });
+    const contextTool = registered.find((tool) => tool.name === 'aim_context');
+    const searchTool = registered.find((tool) => tool.name === 'aim_search');
+    assert.ok(contextTool && searchTool);
+    const exec = {
+      agent: {
+        session: {
+          id: 'session-search-fallback',
+          header: { cwd: root },
+          ownEvents: () => [
+            { type: 'turn/start', data: { turn: 1 } },
+            { type: 'user/message', data: { content: [{ type: 'text', text: '数据库迁移失败时先停写，再检查 binlog 位点' }] } },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先停写，避免位点继续推进' }] } } },
+            { type: 'turn/end', data: { turn: 1 } },
+          ],
+        },
+        inject: async () => {},
+      },
+    };
+    await contextTool.execute({ action: 'save', name: 'db-fallback' }, exec);
+    const found = await searchTool.execute({
+      query: '迁移失败 停写 binlog 位点',
+      route: 'vector',
+      scope: 'session',
+      mode: 'bm25',
+    }, exec);
+    assert.match(found, /知识库没有命中/);
+    assert.match(found, /上下文\/过程记录/);
+    assert.match(found, /context_/);
+    assert.match(found, /aim_context restore/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('context search handles empty stores and old text-only archives', () => {
   const root = tempRoot();
   try {

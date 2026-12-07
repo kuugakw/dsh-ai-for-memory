@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **上下文层可检索（episodic search）**：`aim_context` 新增 `search`，把 `contexts/` 的轮次和 `staging/` 的过程记录建成独立于知识库的原文索引，返回 `context_id`、轮次和片段，支持 `scope=session/all/shared`、`top_k`、`detail`。这样清出窗口的原文不必先知道存档 id 就能按问题定位，再走 `restore` 按预算注入；索引最多覆盖最新 4000 条轮次/过程记录，更老的存档仍可按 id 恢复。`archive/` 是 `staging/` 的派生视图，不重复索引。
+- **上下文层可检索（episodic search）**：`aim_context` 新增 `search`，把 `contexts/` 的轮次和 `staging/` 的过程记录建成独立于知识库的原文索引，返回 `context_id`、轮次和片段，支持 `scope=session/all/shared`、`top_k`、`detail`。这样清出窗口的原文不必先知道存档 id 就能按问题定位，再走 `restore` 按预算注入；`aim_search` 在知识库空命中时也会自动回退到这一层，避免“知识没提炼到就等于没有记忆”。索引最多覆盖最新 4000 条轮次/过程记录，更老的存档仍可按 id 恢复。`archive/` 是 `staging/` 的派生视图，不重复索引。
 
 ### 修复
 
