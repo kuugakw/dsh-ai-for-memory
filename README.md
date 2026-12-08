@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.7.3-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.3-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.4-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.4-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.3 是 SQL/RAG 混合检索与安全修复补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、八个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版统一 SQL 与 RAG/BM25 的 category、标签、来源硬过滤，SQL 列表文档不再在补充段重复；COUNT/GROUP 聚合会按范围补列最新文档并标注覆盖数，带主题词的统计不会误列整个范围；统计意图明确但无数字的问法会自动进入 hybrid。RRF 按实际命中通道数做 `sqrt(n)` 归一化，usage/confidence 先验回到通道内，并披露过期向量与索引缺口。同时修复 SQL 来源映射、分组误判、最近主题保留与空结果、时间序活动时间、记忆边界/面板会话/能力门/SSRF/文件锁等问题。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.4 是上下文预算、本地引擎与答案基准补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、八个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版让压力硬重置在最近保留轮次本身超预算时也能清出，用逐节点 token 估算而不是被截断的显示字符，并保留当前请求与最近步骤；上下文存档统计改为按会话汇总，面板带 `session` 打开时优先当前会话的记忆根。设置页可选择本地 Embedding/Rerank 默认模型与每类自动启动数量，目录里有多个同类 GGUF 时只启动一个；自动提炼出的知识会像手动 promote 一样触发回环 RAG 刷新。新增端到端答案基准，closed / BM25 / hybrid / oracle 分别 5% / 65% / 70% / 100%（Strata qwen4 实测）。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.3）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.4）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -128,7 +128,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.3
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.4
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -220,10 +220,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.3**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.4**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.4**：上下文预算、本地引擎与答案基准补丁——压力硬重置在最近保留轮次本身超 `contextMaxTokens` 时会临时减少保护轮数，用逐节点 token 估算决定清出范围，任务中仍保留当前请求与最近步骤；上下文存档统计改为按 `sessions/*/<layer>` 汇总，面板带 `session` 打开时优先该会话所在记忆根；本地引擎新增默认 Embedding/Rerank 模型与每类启动数量，多个同类 GGUF 时只启动一个；自动提炼知识会触发回环 RAG 刷新；新增端到端答案基准（closed/BM25/hybrid/oracle 实测 5%/65%/70%/100%）；
 - **0.7.3**：SQL/RAG 混合检索与安全修复补丁——SQL 与 RAG/BM25 共用 category/标签/来源硬过滤；SQL 列表文档不再在补充段重复；COUNT/GROUP 聚合按范围补列最新文档并标注覆盖数，带主题词时不做全范围误列；统计意图明确但无数字的问法自动进 hybrid；RRF 按实际命中通道数归一化，usage/confidence 先验回到通道内，并披露过期向量与索引缺口；修复 SQL 来源映射、分组误判、最近主题保留、空结果参数化、时间序活动时间，以及记忆边界、面板会话、能力门、SSRF IPv6 和文件锁问题；
 - **0.7.2**：上下文检索与记忆读取补丁——新增 `aim_context search` 原文层检索（`contexts/` 的轮次和 `staging/` 的过程记录，最多 4000 条，支持 `scope` / `top_k` / `detail` / `detail=count`），知识库空命中时 `aim_search` 自动回退；上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25，RAG 同步复用；`promote` 补一般 user/project fact；全角数字与前导零分词归一化；修复文件锁活锁抢占、Windows 原子替换重试、SSRF 过渡地址和指代补词噪声；
 - **0.7.1**：检索精度与 token 预算补丁——新增可选的**本地 Rerank 精排**（`localRerank`：本地 BM25 前 24 条交给已配置的 Rerank 模型重排，未配置/失败/退化分数自动退回）与**结果监督的 LLM 查询改写**（`llmRewrite`：只在原查询命中不足 `top_k` 时触发，只把查询本身发给 Chat 模型，按每条改写实际检索到的 BM25 证据打分、最多保留 2 条、半权重追加），以及指代短句的确定性补词（`queryExpand`，本地、原文优先）；三项默认关闭，本地模式不产生外部请求。默认预算同步收紧：上下文清出阈值 70%→**50%**、新增绝对上限 `contextMaxTokens`（默认 60000）、`toolsMode: core` 只注册四个工具（`aim_memory_admin` 等需 `full`）；时间序权重 `recencyWeight` 默认 0.35→**0.02**；`sweep` 增加 TTL 仅作用于模型自述、宽限期与单次上限三道闸；修复 RPD 耗尽无限等待、限流监听无条件挂载、面板设置项缺失与文档默认值不一致；
