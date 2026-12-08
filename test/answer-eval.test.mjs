@@ -10,12 +10,18 @@ import {
   judgeAnswer,
   summarizeAnswerRows,
 } from '../scripts/answer-eval.mjs';
+import { buildChatBody, normalizeExternal } from '../lib/external.js';
 
 test('answer rubric accepts a negated distractor and rejects the wrong value', () => {
   const rubric = ANSWER_RUBRICS['q-port-exact'];
   assert.equal(judgeAnswer('服务端口是 8081，不是 9090。', rubric).correct, true);
   assert.equal(judgeAnswer('端口是 9090。', rubric).correct, false);
   assert.equal(judgeAnswer('端口是 8081。', rubric).correct, true);
+});
+
+test('a refusal that echoes query numbers is still incorrect', () => {
+  const rubric = ANSWER_RUBRICS['q-port-exact'];
+  assert.equal(judgeAnswer('不知道，没有资料，无法回答端口 8081。', rubric).correct, false);
 });
 
 test('answer rubric requires positive evidence for a negative question', () => {
@@ -63,6 +69,19 @@ test('answer prompt labels memory as data and distinguishes no-context runs', ()
   assert.match(closed[1].content, /没有提供记忆上下文/);
   assert.equal(isUnknownAnswer('不知道，资料里没有。'), true);
   assert.equal(isUnknownAnswer('服务端口是 8081。'), false);
+});
+
+test('chat body forwards an explicit reasoning effort without changing the default body', () => {
+  const config = normalizeExternal({ baseUrl: 'http://127.0.0.1:8080', model: 'qwen4' });
+  const plain = buildChatBody(config, { messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(Object.hasOwn(plain, 'reasoning_effort'), false);
+  const off = buildChatBody(config, {
+    messages: [{ role: 'user', content: 'hi' }],
+    reasoningEffort: 'off',
+    enableThinking: false,
+  });
+  assert.equal(off.reasoning_effort, 'off');
+  assert.equal(off.enable_thinking, false);
 });
 
 test('formatted answer context includes traceable ids and category flags', () => {

@@ -88,8 +88,12 @@ export function judgeAnswer(answer, rubric) {
     matcher.lastIndex = 0;
   }
 
+  // A refusal that merely repeats the question's numbers ("不知道 8081") is
+  // still a refusal, not an answer. Without this guard the closed-book baseline
+  // gets credit for echoing the query vocabulary.
+  const refused = text === '' || isUnknownAnswer(text);
   return {
-    correct: text !== '' && missing.length === 0 && forbiddenHits.length === 0,
+    correct: !refused && missing.length === 0 && forbiddenHits.length === 0,
     missing,
     forbidden: forbiddenHits,
   };

@@ -73,7 +73,50 @@ node scripts/bench-answer.mjs --chat-base=... --chat-model=... \
 
 npm 快捷入口：`npm run bench:answer -- --chat-base=... --chat-model=...`。
 
+思考模型建议显式关掉思考或给小预算，否则 `max_tokens` 可能被推理内容吃满、`content` 为空。例如 Strata：
+
+```bash
+npm run bench:answer -- \
+  --chat-base=http://127.0.0.1:8080 \
+  --chat-model=qwen4-35b-a3b-compact \
+  --reasoning-effort=off --max-tokens=128
+```
+
 温度固定为 `0`（可用 `--temperature` 覆盖，但不建议用于回归比较），`max_tokens` 默认 256，超时可调 `--chat-timeout-ms`。`--json` 输出每题答案、缺失的 key fact、命中的 forbidden、检索 rank、上下文 doc_id 和 token 用量。
+
+## 本机实测（2026-12-08）
+
+模型是 Strata 的本地 `qwen4-35b-a3b-compact`，通过 Strata 的 OpenAI 兼容端点调用；`reasoning_effort=off`（否则思考会吃满输出预算）、`temperature=0`、`max_tokens=128`、`topk=5`。20 题全部跑完，无接口错误。
+
+| 模式 | 答对率 | hit@5 | 命中时答对率 | 不知道 | 平均耗时 | tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| `closed` | **0.0%** | — | — | 100% | 1.8 s | 2,611 |
+| `retrieved`（BM25） | **65.0%** | 95.0% | 63.2% | 5% | 3.7 s | 6,517 |
+| `retrieved`（hybrid） | **70.0%** | 95.0% | 68.4% | 5% | 3.7 s | 6,569 |
+| `oracle` | **100.0%** | 100% | 100% | 0% | 2.7 s | 3,615 |
+
+BM25 检索按题型：
+
+| 类型 | 答对率 | hit@5 |
+|---|---:|---:|
+| exact | 62.5% | 100% |
+| paraphrase | 66.7% | 83.3% |
+| trap | 100% | 100% |
+| provenance | 33.3% | 100% |
+
+这组数字最值得看的是 **hit@5 95% 对答对率 65%**：目标记忆几乎都进了上下文，但模型仍在 7 题上答错；其中只有 `q-engine-para` 是真正的检索 miss，其余 6 题是“看得到正确证据，但仍然答错/答成干扰项”。`oracle` 100% 说明答题器本身能用目标文档答对，差距主要来自上下文里的已验证干扰项和未确认冲突，而不是模型不会答。
+
+具体失败模式：
+
+- `q-mcp-exact`：目标是“MCP 默认关闭”，模型答“默认开启，本机不需要 Bearer”，复述了 `k_mcp_open` 干扰项。
+- `q-engine-prov`：目标是 127.0.0.1，模型答 `0.0.0.0:8080`，采信了未确认说法。
+- `q-cross-prov`：目标在上下文里，模型看到两条相反规则后拒答“无法确定”。
+- `q-conflict-para`：模型把 `k_conflict_confirm` 和 `k_conflict_overwrite` 并列成“两种策略，取决于配置”。
+- `q-engine-exact`：主体正确，但补了一句“若需局域网访问，可绑定 0.0.0.0”，被 forbidden 判错。
+- `q-cleanup-exact` / `q-cleanup-para`：主体正确，但补了“restore 整份存档、不受预算”或“只能恢复最近一次归档”的错误说法，被 forbidden 判错。
+- `q-cleanup-exact` 等“主体正确 + 补一句错误断言”的判错是刻意的：答案基准不奖励“说对了七成但附带危险错误”。
+
+hybrid 70% 比 BM25 65% 高 5pp，只差一题，样本太小，**不能据此改默认检索**；召回基准里 hybrid 也没有稳定胜出。这里的用途是给出端到端回归基线，不是给产品选默认权重。
 
 ## 结果怎么读
 

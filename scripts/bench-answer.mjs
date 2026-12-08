@@ -62,6 +62,7 @@ const TEMPERATURE = Number(argValue('temperature', '0'));
 const TIMEOUT_MS = Math.max(1000, Number(argValue('chat-timeout-ms', '120000')) || 120000);
 const PRICE_IN = Math.max(0, Number(argValue('price-in-per-m', '0')) || 0);
 const PRICE_OUT = Math.max(0, Number(argValue('price-out-per-m', '0')) || 0);
+const REASONING_EFFORT = argValue('reasoning-effort', '').trim();
 const VALID_RETRIEVAL = new Set(['bm25', 'vector', 'hybrid']);
 const VALID_MODES = new Set(['closed', 'retrieved', 'oracle']);
 
@@ -72,6 +73,7 @@ if (HELP) {
   console.log('  --modes=closed,retrieved,oracle  default all three');
   console.log('  --limit=N                        evaluate only the first N queries');
   console.log('  --dry-run                        validate the dataset and print prompts, no network');
+  console.log('  --reasoning-effort=off           pass reasoning_effort to a thinking model');
   console.log('  --json                           machine-readable output');
   console.log('  --price-in-per-m=N --price-out-per-m=N   optional USD cost estimate');
   process.exit(0);
@@ -168,6 +170,7 @@ try {
           messages,
           temperature: Number.isFinite(TEMPERATURE) ? TEMPERATURE : 0,
           maxTokens: MAX_TOKENS,
+          ...(REASONING_EFFORT !== '' ? { reasoningEffort: REASONING_EFFORT } : {}),
         });
         if (result.ok !== true) {
           error = result.error ?? 'chat failed';

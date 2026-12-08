@@ -25,7 +25,10 @@ export const ANSWER_RUBRICS = {
   'q-cleanup-exact': {
     reference: '上下文清理会先把整轮压成存档，再从上下文清出；清出的内容可以 restore 调回。',
     required: [['存档|归档']],
-    forbidden: [{ pattern: '直接丢弃|不生成存档', allowNegated: true }],
+    forbidden: [
+      { pattern: '直接丢弃|不生成存档', allowNegated: true },
+      { pattern: '整份存档|一次性注入|不受预算限制', allowNegated: true },
+    ],
   },
   'q-redact-exact': {
     reference: '写入知识库前会脱敏 GitHub token、API key 和 Authorization 头，明文不落盘。',
@@ -80,7 +83,10 @@ export const ANSWER_RUBRICS = {
   'q-cleanup-para': {
     reference: '能拿回来：清理前会压成存档，之后可以用 restore 调回。',
     required: [['restore|恢复|调回|拿回'], ['(?<!不)(?:能|可以|会)']],
-    forbidden: [{ pattern: '直接丢弃|不能恢复', allowNegated: false }],
+    forbidden: [
+      { pattern: '直接丢弃|不能恢复', allowNegated: false },
+      { pattern: '只能恢复最近一次归档|只能恢复最近', allowNegated: false },
+    ],
   },
   'q-cleanup-para2': {
     reference: '清理前先把历史压成存档，再从上下文清出。',
