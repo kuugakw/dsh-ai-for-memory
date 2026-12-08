@@ -300,6 +300,8 @@ test('tools are registered and executable against the session workspace', async 
     }, exec);
     assert.match(hybrid, /category=errors_fixes/);
     assert.match(hybrid, /补充检索/);
+    // COUNT has no doc_id; the range listing must still expose the counted doc.
+    assert.match(hybrid, /err_1/);
     // Local fallback must not look like a semantic supplement.
     assert.match(hybrid, /未启用 RAG/);
 
@@ -326,6 +328,13 @@ test('tools are registered and executable against the session workspace', async 
       query: '最近2条错误修复记录，相关文档有哪些', route: 'hybrid',
     }, exec);
     assert.match(listed, /不再在补充检索中重复/);
+    // A statistics verb plus a scope and an open-document request is hybrid
+    // even without a count token; the COUNT plan's range listing exposes docs.
+    const statsHybrid = await searchTool.execute({
+      query: '统计错误修复并给出相关文档', route: 'auto',
+    }, exec);
+    assert.match(statsHybrid, /检索路由：SQL/);
+    assert.match(statsHybrid, /err_1/);
 
     const decision = await decideTool.execute({
       decision: '删除全部文件', risk: 'high', thesis: '空间不足', antithesis: '可能丢失数据',

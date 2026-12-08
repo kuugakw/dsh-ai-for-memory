@@ -6,7 +6,7 @@
 
 ### 变更
 
-- **SQL/RAG 混合路由一致性（未发布）**：`aim_search` 的 `category` 过滤（参数或问题中解析）以及问题里写出的标签/来源，现在同时作用于 SQL 派生视图和 RAG/BM25 补充通道，不再出现 SQL 算全库、补充只给分类文档的矛盾；混合回答会披露范围、RAG 未启用/索引过期/回退本地等状态，并明确“统计/精确事实以 SQL 为准”。此前 hybrid 组合会丢掉 `fallbackNote`，RAG 失败后的本地结果看起来像语义补充。SQL 列表已返回的 doc_id 不会再在补充段重复；无法稳定解析的标签/来源仍应改用 `route=sql`。
+- **SQL/RAG 混合路由一致性（未发布）**：`aim_search` 的 `category` 过滤（参数或问题中解析）以及问题里写出的标签/来源，现在同时作用于 SQL 派生视图和 RAG/BM25 补充通道，不再出现 SQL 算全库、补充只给分类文档的矛盾；混合回答会披露范围、RAG 未启用/索引过期/回退本地等状态，并明确“统计/精确事实以 SQL 为准”。此前 hybrid 组合会丢掉 `fallbackNote`，RAG 失败后的本地结果看起来像语义补充。SQL 列表已返回的 doc_id 不会再在补充段重复；COUNT 聚合没有 doc_id 时，hybrid 会按同一范围按更新时间列出最多 `top_k` 篇文档，避免“统计有 2 条、补充只出现 1 条”。`统计X并给出相关文档` 这类没有数字但统计意图明确的问法现在也会生成 COUNT 计划并进入 hybrid，不再只走 vector。无法稳定解析的标签/来源仍应改用 `route=sql`。
 - **RAG 融合准确性（未发布）**：RRF 改为按实际命中通道数做 `sqrt(n)` 归一化，单通道强命中不再必然输给两个通道都平庸的文档；usage/confidence/unverified 先验统一放回通道内，融合后不再重复惩罚；RAG 会披露过期向量、超过 `maxDocs` 未索引的文档，以及各来源的索引缺口。语义去重的索引层仍不删除 JSON/BM25 数据。
 - **SQL 准确性（未发布）**：来源文案映射到真实 source id（网页→web、本地→user 等），未知来源拒绝生成 SQL；分组维度与已识别过滤值相同时不再返回全域分布；最近 N 条的主题保留数字（8080/2FA/100%）并用 `instr` 做精确子串而非 LIKE 通配；ASCII 分类别名按单词边界匹配（quickstart 不再命中 ui）；SQL 输出带参数，空结果明确是“该过滤下 0 行”而不是全库为空；分组结果加确定性 `LIMIT`/次级排序。
 - **时间序通道改用最近活动时间**：之前只按 `updated_at` 排名，上个月写下、刚才刚被检索使用的旧记忆会被排除在 72 小时窗口之外。现在时间取 `updated_at` 与 `_usage.json` 中最近使用时间的较新者，`recency_rank` / `recencyGapFill` 都按这个活动时间排序；命中新增 `recency_at`，能看出时间来自写入还是读取。搜索结果缓存把 `_usage.json` 的文件状态纳入键，`recordKnowledgeUsage()` 之后立即搜索不会复用旧顺序；相同时间戳按 `doc_id` 稳定排序，避免同一查询在等价文档之间来回翻转。直接调用 `search()` 且不传 `recencyAt` 时行为不变。超过当前时间 5 分钟的时间戳视为损坏数据，不再永久占据时间序 rank 1；缓存键改用本次调用实际生效的 `recencyWeight` / `recencyWindowHours` / `recencyGapFill`，`recencyWeight: 0` 的覆盖不会命中旧缓存。
