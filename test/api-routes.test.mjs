@@ -528,6 +528,21 @@ test('state and session settings enforce conversation visibility', async () => {
     assert.equal(res.statusCode, 403, res.body);
     assert.equal(scopes.readMeta(hiddenKey).public, false);
 
+    // A public row is readable, but bulk open/close changes its metadata, so
+    // it must still require write ownership.
+    res = await call(routes, '/ai-for-memory/api/conversations/bulk', {
+      body: { root, action: 'close', keys: [publicKey] },
+    });
+    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(scopes.readMeta(publicKey).public, true);
+
+    // Building a RAG index writes derived vectors into the target conversation;
+    // a hidden/public row is not a write grant.
+    res = await call(routes, '/ai-for-memory/api/rag/index', {
+      body: { root, session: 'hidden-panel-session' },
+    });
+    assert.equal(res.statusCode, 403, res.body);
+
     // Public means readable, not writable: a caller cannot rename another
     // conversation just because it is visible in the panel.
     res = await call(routes, '/ai-for-memory/api/session', {

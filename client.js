@@ -3535,7 +3535,10 @@ window.__ModuleLoader__.load({
             method: 'POST',
             body: {
               root: selectedRoot,
-              session: panelSession,
+              // Injection happens into the live conversation, not into the
+              // archive's source. The context id may live in any visible
+              // conversation; the write target is still the current chat.
+              session: data?.currentSessionId || panelSession,
               context_id: row.context_id,
               scope: 'all',
             },
