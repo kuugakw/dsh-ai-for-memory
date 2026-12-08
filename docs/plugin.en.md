@@ -275,6 +275,8 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | --- | --- | --- |
 | `toolsMode` | `core` | `core` (4 tools) or `full` (8 tools) |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
+| `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
+| `engineStartCount` | `1` | Models auto-started per kind (0–20; 0 disables auto-start) |
 | `localModelsRoot` / `localLlamaServer` | empty | Custom model directory / llama-server binary |
 | `capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` | `false` | Destructive capabilities, all off by default |
 | `mcpEnabled` | `false` | MCP endpoint |

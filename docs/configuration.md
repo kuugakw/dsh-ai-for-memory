@@ -85,6 +85,9 @@
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
+| `enginePreferredEmbedding` | 空 | 常开/每轮开关时优先启动的 Embedding 模型 id（如 `Loose/xxx.gguf` 或 `Embedding/<folder>`）；空=已运行优先，否则按目录 |
+| `enginePreferredRerank` | 空 | 同上，针对 Rerank 模型 |
+| `engineStartCount` | 1 | 每类（Embedding、Rerank）最多自动启动几个模型；`0`=不自动启动（仍可手动启动），`1`=只启动默认模型，范围 0–20 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |

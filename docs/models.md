@@ -97,7 +97,7 @@ Rerank 示例：
 | `always` | 常开 | 插件加载时启动可运行模型，并在每轮开始前确保它们在运行；不会在轮末停止。面板手动停止后，下一次轮开始会重新拉起。 |
 | `turn` | 每轮开关 | 每轮第一个模型请求前启动可运行模型；轮末进入空闲计时，约 2 分钟没有新的主对话轮次后，停止**由这个模式启动**的实例。手动启动（或插件重载后接管）的引擎不在停止范围内。 |
 
-`always` / `turn` 只在每一类（Embedding、Rerank）里选一个模型启动：优先已经 ready/starting 的实例（不重复拉起），否则优先 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。目录里同时放多个同类型 GGUF 时，不会每个都占一份显存。
+`always` / `turn` 默认只在每一类（Embedding、Rerank）里选一个模型启动：面板里的 `enginePreferredEmbedding` / `enginePreferredRerank` 优先；没有显式默认时才优先已经 ready/starting 的实例，再回退到 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。面板「每类自动启动数量」可改为 0–20：0 不自动启动（仍可手动），1 只启动默认模型；大于 1 时会按同样的优先级继续启动同类型备用 GGUF。每类仍只解析一个推理端点，多启动的实例主要用于预热/切换。
 
 说明：
 

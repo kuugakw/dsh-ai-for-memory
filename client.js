@@ -408,11 +408,17 @@ window.__ModuleLoader__.load({
         engineLifecycleAlways: '常开',
         engineLifecycleTurn: '每轮开关',
         engineLifecycleManualHint: '只在你点击「启动/停止」时改变；插件不会自动启动或停止任何本地模型。',
-        engineLifecycleAlwaysHint: '插件加载时启动所有可运行的本地模型，并在每轮开始前确保它们在运行；不会在轮末停止。已配置的对应端点能连上时跳过，不会重复拉起本地进程。',
-        engineLifecycleTurnHint: '检测到可运行的模型时，每轮第一个模型请求前启动；轮末不立即杀进程，空闲约 2 分钟后停止由这个模式启动的实例。短轮次不会把仍在加载的模型记成启动失败；手动启动的保持不动。已配置端点可达时同样跳过。',
+        engineLifecycleAlwaysHint: '插件加载时启动选中的本地模型，并在每轮开始前确保它们在运行；不会在轮末停止。已配置的对应端点能连上时跳过，不会重复拉起本地进程。',
+        engineLifecycleTurnHint: '检测到可运行的模型时，每轮第一个模型请求前启动选中的模型；轮末不立即杀进程，空闲约 2 分钟后停止由这个模式启动的实例。短轮次不会把仍在加载的模型记成启动失败；手动启动的保持不动。已配置端点可达时同样跳过。',
         engineLifecycleDetected: '已检测到可运行的本地模型，该模式会在保存后生效。',
         engineLifecycleNone: '未检测到可运行的本地模型；该模式会在模型就绪后自动生效。',
         engineLifecycleSaveNote: '切换后点上方「保存设置」生效。',
+        enginePreferredEmbedding: '默认 Embedding 模型',
+        enginePreferredRerank: '默认 Rerank 模型',
+        enginePreferredAuto: '自动（已运行优先，否则按目录）',
+        enginePreferredHint: '只影响常开/每轮开关模式；手动启动不受限。选中的模型不在当前目录时会保留配置，暂时按自动处理。已运行的旧同类模型不会自动停止，可在模型卡手动停止。',
+        engineStartCount: '每类自动启动数量',
+        engineStartCountHint: '0 = 不自动启动（仍可手动启动），1 = 只启动默认模型。只有常开/每轮开关模式会使用这个数量；每类仍只解析一个推理端点。',
         localModelStale: '模型配置已变更，旧引擎不再复用；请先停止引擎，再重新启动。',
         localModelDiagnostics: '启动失败诊断（llama-server stderr）',
         localModelApplied: '已填入模型地址；确认后点「保存设置」。',
@@ -1114,11 +1120,17 @@ window.__ModuleLoader__.load({
         engineLifecycleAlways: 'Always on',
         engineLifecycleTurn: 'Per turn',
         engineLifecycleManualHint: 'Engines only change when you press Start/Stop; the plugin never starts or stops one by itself.',
-        engineLifecycleAlwaysHint: 'Start every runnable local model at plugin load, and make sure it stays up at the start of each turn. Never stopped at turn end. Skipped when the configured endpoint answers, so a second process is not spawned.',
+        engineLifecycleAlwaysHint: 'Start the selected local model(s) at plugin load, and make sure they stay up at the start of each turn. Never stopped at turn end. Skipped when the configured endpoint answers, so a second process is not spawned.',
         engineLifecycleTurnHint: 'When a runnable model is detected, start it before the first model request of a turn; do not kill it at turn end, and stop only the engines this mode started after about two idle minutes. Short turns never record a still-loading model as a startup failure. Engines started by hand are left running. A reachable configured endpoint also suppresses the start.',
         engineLifecycleDetected: 'A runnable local model was detected; the mode applies after saving.',
         engineLifecycleNone: 'No runnable local model detected yet; the mode will take effect once one is ready.',
         engineLifecycleSaveNote: 'Click "Save settings" above after switching.',
+        enginePreferredEmbedding: 'Default embedding model',
+        enginePreferredRerank: 'Default rerank model',
+        enginePreferredAuto: 'Auto (running first, then catalog order)',
+        enginePreferredHint: 'Applies only to Always on / Per turn; manual starts are unaffected. A saved model that is not currently discoverable is kept and treated as Auto until it returns. Other already-running models of the same kind are not stopped automatically; stop them from the model card.',
+        engineStartCount: 'Models to auto-start per kind',
+        engineStartCountHint: '0 = no automatic starts (manual starts still work), 1 = only the default model. Only Always on / Per turn use this count; each kind still resolves a single inference endpoint.',
         localModelStale: 'The model configuration changed, so the old engine was not reused. Stop it and start again.',
         localModelDiagnostics: 'Startup diagnostics (llama-server stderr)',
         localModelApplied: 'Model address filled; click "Save settings" to apply.',
@@ -2057,6 +2069,9 @@ window.__ModuleLoader__.load({
       const [formDir, setFormDir] = React.useState('.ai-for-memory');
       const [formMode, setFormMode] = React.useState('manual');
       const [formEngineLifecycle, setFormEngineLifecycle] = React.useState('manual');
+      const [formEnginePreferredEmbedding, setFormEnginePreferredEmbedding] = React.useState('');
+      const [formEnginePreferredRerank, setFormEnginePreferredRerank] = React.useState('');
+      const [formEngineStartCount, setFormEngineStartCount] = React.useState(1);
       const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
       const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
       const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
@@ -2253,6 +2268,9 @@ window.__ModuleLoader__.load({
           if (typeof payload.autoEnabled === 'boolean') setFormMode(payload.autoEnabled ? 'auto' : 'manual');
           else if (payload.mode === 'manual' || payload.mode === 'auto') setFormMode(payload.mode);
           if (['manual', 'always', 'turn'].includes(payload.engineLifecycle)) setFormEngineLifecycle(payload.engineLifecycle);
+          if (typeof payload.enginePreferredEmbedding === 'string') setFormEnginePreferredEmbedding(payload.enginePreferredEmbedding);
+          if (typeof payload.enginePreferredRerank === 'string') setFormEnginePreferredRerank(payload.enginePreferredRerank);
+          if (Number.isInteger(payload.engineStartCount)) setFormEngineStartCount(payload.engineStartCount);
           if (typeof payload.localModelsRoot === 'string') setFormLocalModelsRoot(payload.localModelsRoot);
           if (typeof payload.localLlamaServer === 'string') setFormLocalLlamaServer(payload.localLlamaServer);
           if (Number.isInteger(payload.autoEveryRounds)) setFormRounds(payload.autoEveryRounds);
@@ -2384,6 +2402,21 @@ window.__ModuleLoader__.load({
         if (['Embedding', 'Rerank'].includes(model.category)) return String(model.modelPath ?? '') !== '';
         return model.category === 'Loose' && String(model.modelPath ?? '').toLowerCase().endsWith('.gguf');
       });
+      const engineModelOptions = (kind, current) => {
+        const value = String(current ?? '').trim();
+        const rows = llamaModels.filter((model) => llamaModelKind(model) === kind);
+        const hasCurrent = value !== '' && rows.some((model) => model.id === value);
+        return [
+          h('option', { key: 'auto', value: '' }, t.enginePreferredAuto),
+          ...rows.map((model) => h('option', { key: model.id, value: model.id },
+            `${model.label}（${model.kind || t.localModelKindUnknown}）`)),
+          // Keep a saved id visible when the model directory is not mounted right
+          // now. Saving it again must not silently erase the preference.
+          ...(value !== '' && !hasCurrent
+            ? [h('option', { key: 'current', value }, `${value}（当前配置）`)]
+            : []),
+        ];
+      };
       const llamaSelected = llamaModels.find((model) => model.id === llamaModelId) ?? null;
       React.useEffect(() => {
         if (llamaModelId === '' && llamaModels.length > 0) setLlamaModelId(llamaModels[0].id);
@@ -2738,6 +2771,9 @@ window.__ModuleLoader__.load({
           autoEnabled: formMode === 'auto',
           autoEveryRounds: Number(formRounds) || 5,
           engineLifecycle: formEngineLifecycle,
+          enginePreferredEmbedding: formEnginePreferredEmbedding.trim(),
+          enginePreferredRerank: formEnginePreferredRerank.trim(),
+          engineStartCount: Math.max(0, Math.min(20, Math.floor(Number(formEngineStartCount)) || 0)),
           localModelsRoot: formLocalModelsRoot.trim(),
           localLlamaServer: formLocalLlamaServer.trim(),
           autoSnapshot: formAutoSnapshot,
@@ -2811,6 +2847,9 @@ window.__ModuleLoader__.load({
           && payload.autoEnabled === body.autoEnabled
           && payload.autoEveryRounds === body.autoEveryRounds
           && payload.engineLifecycle === body.engineLifecycle
+          && payload.enginePreferredEmbedding === body.enginePreferredEmbedding
+          && payload.enginePreferredRerank === body.enginePreferredRerank
+          && payload.engineStartCount === body.engineStartCount
           && payload.localModelsRoot === body.localModelsRoot
           && payload.localLlamaServer === body.localLlamaServer
           && payload.autoSnapshot === body.autoSnapshot
@@ -6429,6 +6468,32 @@ window.__ModuleLoader__.load({
               h('p', { style: { ...styles.hint, margin: '2px 0 0' } },
                 llamaModels.length > 0 ? t.engineLifecycleDetected : t.engineLifecycleNone),
               h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, t.engineLifecycleSaveNote)),
+            h('div', {
+              style: {
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
+                gap: '8px', marginTop: '10px',
+              },
+            },
+            h('label', { style: styles.label }, t.enginePreferredEmbedding,
+              h('select', {
+                style: styles.input,
+                value: formEnginePreferredEmbedding,
+                onChange: (event) => setFormEnginePreferredEmbedding(event.target.value),
+              }, engineModelOptions('embedding', formEnginePreferredEmbedding))),
+            h('label', { style: styles.label }, t.enginePreferredRerank,
+              h('select', {
+                style: styles.input,
+                value: formEnginePreferredRerank,
+                onChange: (event) => setFormEnginePreferredRerank(event.target.value),
+              }, engineModelOptions('rerank', formEnginePreferredRerank))),
+            h('label', { style: styles.label }, t.engineStartCount,
+              h('input', {
+                style: styles.input, type: 'number', min: 0, max: 20, step: 1,
+                value: formEngineStartCount,
+                onChange: (event) => setFormEngineStartCount(event.target.value),
+              }))),
+            h('p', { style: { ...styles.hint, margin: '4px 0 0' } }, t.enginePreferredHint),
+            h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, t.engineStartCountHint),
             h('label', { style: styles.label },
               t.llamaSelectModel,
               h('select', {

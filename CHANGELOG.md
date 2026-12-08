@@ -7,6 +7,7 @@
 ### 新增
 
 - **端到端答案基准（模型答对率）**：新增 `scripts/bench-answer.mjs`，在同一批 41 条记忆、20 条查询上跑 `closed`（无上下文）、`retrieved`（本地检索 top-K）和 `oracle`（只给已验证目标）三种上下文，用确定性的 key-fact rubric 判分；同时报告 hit-rate、命中/未命中条件下的答对率、unknown 率、按题型拆分的准确率与 token/延迟，可选按每百万 token 价格估算成本。判分不调用第二个模型，参考答案自检由 `test/answer-eval.test.mjs` 覆盖；真实模型分数必须连 OpenAI 兼容端点后运行，不提交未跑过的数字。本机用 Strata 的 `qwen4-35b-a3b-compact`（`reasoning_effort=off`）实测：`closed` 5%、BM25 `retrieved` 65%、hybrid `retrieved` 70%、`oracle` 100%，hit@5 95%——目标几乎都进上下文，但答案仍有 7 题错（含 1 题检索 miss）；详见 `docs/answer-benchmark.md`。
+- **本地引擎默认模型与启动数量**：设置 → llama.cpp 新增「默认 Embedding 模型」「默认 Rerank 模型」和「每类自动启动数量」。目录里有多个同类型 GGUF 时，可以选择只启动 Qwen3-Reranker 等指定模型；数量 0 表示不自动启动（仍可手动），1 表示只启动默认模型，范围 0–20。常开/每轮开关按「默认模型/配置端点同名模型 → 已运行 → 目录顺序」选择；每类仍只解析一个推理端点。
 
 ### 修复
 

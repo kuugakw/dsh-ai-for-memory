@@ -462,6 +462,9 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.minClearChars, 200);
   assert.equal(defaults.externalBaseUrl, '');
   assert.equal(defaults.engineLifecycle, 'manual');
+  assert.equal(defaults.enginePreferredEmbedding, '');
+  assert.equal(defaults.enginePreferredRerank, '');
+  assert.equal(defaults.engineStartCount, 1);
   assert.equal(defaults.localModelsRoot, '');
   assert.equal(defaults.localLlamaServer, '');
   const validator = Config['~standard'].validate;
@@ -471,6 +474,16 @@ test('config validator bounds auto settings', () => {
   assert.ok(validator({ engineLifecycle: 'auto' }).issues);
   assert.ok(validator({ engineLifecycle: true }).issues);
   assert.equal(normalizeConfig({ engineLifecycle: 'nope' }).engineLifecycle, 'manual');
+  assert.equal(validator({ enginePreferredEmbedding: ' Loose/a.gguf ' }).value.enginePreferredEmbedding, 'Loose/a.gguf');
+  assert.equal(validator({ enginePreferredRerank: 'Rerank/b' }).value.enginePreferredRerank, 'Rerank/b');
+  assert.ok(validator({ enginePreferredEmbedding: 1 }).issues);
+  assert.ok(validator({ enginePreferredRerank: 'x'.repeat(301) }).issues);
+  assert.equal(validator({ engineStartCount: 0 }).value.engineStartCount, 0);
+  assert.equal(validator({ engineStartCount: 20 }).value.engineStartCount, 20);
+  assert.ok(validator({ engineStartCount: -1 }).issues);
+  assert.ok(validator({ engineStartCount: 21 }).issues);
+  assert.equal(normalizeConfig({ enginePreferredRerank: ' Rerank/b ' }).enginePreferredRerank, 'Rerank/b');
+  assert.equal(normalizeConfig({ engineStartCount: 99 }).engineStartCount, 1);
   assert.equal(validator({ defaultPublic: false }).value.defaultPublic, false);
   assert.equal(validator({ keepRecentTurns: 3 }).value.keepRecentTurns, 3);
   assert.equal(validator({ similarityThreshold: 0.12 }).value.similarityThreshold, 0.12);

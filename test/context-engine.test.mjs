@@ -55,13 +55,22 @@ test('engine selection keeps one model per kind and prefers the configured model
   assert.equal(selected.find((model) => model.kind === 'Rerank').id, 'Loose/jina-reranker-v3.5-BF16.gguf');
   assert.equal(selected.find((model) => model.kind === 'Embedding').id, 'Loose/Qwen3-Embedding-4B-Q4_K_M.gguf');
 
-  // An already running alternate wins over a configured model that is down:
-  // starting a second reranker would duplicate VRAM, and the running one is
-  // the endpoint the plugin is actually using.
+  const two = selectEngineModels(models, {
+    embedding: 'Qwen3-Embedding-4B-Q4_K_M',
+    rerank: 'jina-reranker-v3.5-BF16',
+  }, new Map(), 2);
+  assert.equal(two.length, 3);
+  assert.deepEqual(two.filter((model) => model.kind === 'Rerank').map((model) => model.id),
+    ['Loose/jina-reranker-v3.5-BF16.gguf', 'Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf']);
+  assert.equal(selectEngineModels(models, {}, new Map(), 0).length, 0);
+
+  // An explicit default wins over an already-running alternate; otherwise
+  // changing the panel preference could never take effect while the old
+  // engine is still up.
   const ready = selectEngineModels(models, {
     rerank: 'jina-reranker-v3.5-BF16',
   }, new Map([['Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf', { ready: true }]]));
-  assert.equal(ready.find((model) => model.kind === 'Rerank').id, 'Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf');
+  assert.equal(ready.find((model) => model.kind === 'Rerank').id, 'Loose/jina-reranker-v3.5-BF16.gguf');
 });
 
 test('the lifecycle starts at most one embedding and one rerank', async () => {
@@ -75,6 +84,24 @@ test('the lifecycle starts at most one embedding and one rerank', async () => {
   await flush();
   assert.equal(calls.started.length, 2);
   assert.deepEqual(calls.started.map((call) => call.modelId).sort(), ['Embedding/a', 'Rerank/a']);
+
+  const two = makeLifecycle({
+    models,
+    config: { engineStartCount: 2 },
+  });
+  await two.lifecycle.ensure('turn');
+  await flush();
+  assert.equal(two.calls.started.length, 3);
+  assert.deepEqual(two.calls.started.map((call) => call.modelId).sort(),
+    ['Embedding/a', 'Rerank/a', 'Rerank/b']);
+
+  const none = makeLifecycle({
+    models,
+    config: { engineStartCount: 0 },
+  });
+  await none.lifecycle.ensure('turn');
+  await flush();
+  assert.equal(none.calls.started.length, 0);
 });
 
 test('engine lifecycle ignores unsupported modes and empty model sets', async () => {
