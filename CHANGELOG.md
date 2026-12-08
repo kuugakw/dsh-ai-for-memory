@@ -6,7 +6,12 @@
 
 ### 变更
 
-- **时间序通道改用最近活动时间**：之前只按 `updated_at` 排名，上个月写下、刚才刚被检索使用的旧记忆会被排除在 72 小时窗口之外。现在时间取 `updated_at` 与 `_usage.json` 中最近使用时间的较新者，`recency_rank` / `recencyGapFill` 都按这个活动时间排序；命中新增 `recency_at`，能看出时间来自写入还是读取。搜索结果缓存把 `_usage.json` 的文件状态纳入键，`recordKnowledgeUsage()` 之后立即搜索不会复用旧顺序；相同时间戳按 `doc_id` 稳定排序，避免同一查询在等价文档之间来回翻转。直接调用 `search()` 且不传 `recencyAt` 时行为不变。
+- **时间序通道改用最近活动时间**：之前只按 `updated_at` 排名，上个月写下、刚才刚被检索使用的旧记忆会被排除在 72 小时窗口之外。现在时间取 `updated_at` 与 `_usage.json` 中最近使用时间的较新者，`recency_rank` / `recencyGapFill` 都按这个活动时间排序；命中新增 `recency_at`，能看出时间来自写入还是读取。搜索结果缓存把 `_usage.json` 的文件状态纳入键，`recordKnowledgeUsage()` 之后立即搜索不会复用旧顺序；相同时间戳按 `doc_id` 稳定排序，避免同一查询在等价文档之间来回翻转。直接调用 `search()` 且不传 `recencyAt` 时行为不变。超过当前时间 5 分钟的时间戳视为损坏数据，不再永久占据时间序 rank 1；缓存键改用本次调用实际生效的 `recencyWeight` / `recencyWindowHours` / `recencyGapFill`，`recencyWeight: 0` 的覆盖不会命中旧缓存。
+- **安全修复：记忆边界、面板会话与存储路径**：`wrapMemoryData` 同时中和伪造的 START/END，`containsMemoryBoundary` 只接受完整且首尾各一的边界，正文里伪造 START 不能再让整段记忆跳过包裹。面板 `/search`、`/ask`、`/context/*` 统一在 `panelTarget` 做会话可见性校验，隐藏对话不能靠 `session` 参数被读取或注入；`public` 只授予读权限，重命名、改公开状态、验证/删除知识和上下文注入等写路径只允许对话自身。`sweepExpired` 的目标文件名改用 `safeStem`，恶意 `doc_id` 不再能把归档写到记忆根之外。
+- **安全修复：能力门与批量清理**：`aim_api action=select` 现在和 save/remove 一样需要 `capabilityApi`（工具与面板两条路径都检查），不能再在能力关闭时改写 DSH 模型选择；`/retention/cleanup` 需要 `capabilityForget`，因为它会跨该根目录下所有对话删除 staging/contexts/decisions/backups。`security-check` 的目录清单修正 `context`→`contexts`，并补上 `decisions/`、`sessions/`、`pending/`。
+- **跨库使用权重改为通道内先验**：纯本地路径此前先按 store 归一，再把 `+25%` usage 乘到归一化分数上；一个被返回过的弱文档可以越过相邻名次，形成“返回过→继续加分→继续返回”的自我强化。现在 usage 在归一化之前作用于各 store 的 raw 分数，和 RAG 的 `rankChannelWithPriors` 采用同一原则。面板路由也不再向工具传 `undefined` 的可选字段（`category` 缺失时会导致 schema 类型错误，使 `/search` 返回“参数校验失败”）。
+- **RAG 路径补回时间序贡献**：RAG 的本地 BM25 通道此前只取 `bm25_score`，丢弃了 store 已融合的时间序分；现在把 `recencyWeight/(10+rank)` 显式加回本地通道的 raw 分，并在调用时传入当前时间序配置，使“本地算法”和“Embedding”模式对追问的时间排序一致。
+- **面板空数字与依赖审计**：面板保存配置时，清空 `minClearChars` / `stagingRetentionDays` / `autoDecisionRetentionDays` 等输入不再被 `Number('') || 0` 静默写成 0（会关闭清理），而是回退到文档默认值；显式填 0 仍保留。`eslint` 传递依赖 `cross-spawn` 的 critical 漏洞已随 lockfile 修复，CI 与发布 workflow 增加 `npm audit --audit-level=high` 闸门。
 
 ## 0.7.2（2026-12-07）
 

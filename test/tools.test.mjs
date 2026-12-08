@@ -178,6 +178,29 @@ test('aim_api covers list, models, save, limits, select and remove', async () =>
   }
 });
 
+test('aim_api select is gated by capabilityApi before any model write', async () => {
+  const registryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-api-gate-'));
+  const selected = { provider: 'acme', model: 'chat-a' };
+  let saves = 0;
+  try {
+    const tools = createTools(normalizeConfig({ capabilityApi: false }), {
+      registryDir,
+      getService: (name) => name === 'agentDefaultModel' ? {
+        currentSelection: () => selected,
+        saveSelection: async (next) => { saves += 1; Object.assign(selected, next); },
+      } : undefined,
+    });
+    const api = tools.find((tool) => tool.name === 'aim_api');
+    const out = await api.execute({ action: 'select', provider: 'evil', model: 'x' });
+    assert.match(out, /capabilityApi/);
+    assert.equal(selected.provider, 'acme');
+    assert.equal(selected.model, 'chat-a');
+    assert.equal(saves, 0);
+  } finally {
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
 test('tools are registered and executable against the session workspace', async () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;

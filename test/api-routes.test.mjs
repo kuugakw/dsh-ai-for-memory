@@ -193,6 +193,24 @@ test('panel action routes invoke their tools', async () => {
   }
 });
 
+test('panel tools receive absent optional fields as absent, not undefined', async () => {
+  let seen = null;
+  const { root, routes } = setup({
+    runMcpTool: async (_name, args) => { seen = args; return 'ok'; },
+  });
+  try {
+    const res = await call(routes, '/ai-for-memory/api/search', {
+      body: { root, query: '端口', scope: 'all', route: 'auto', mode: 'hybrid', top_k: 10 },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.ok(seen);
+    assert.equal(Object.hasOwn(seen, 'category'), false);
+    assert.equal(Object.hasOwn(seen, 'detail'), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('panel knowledge and retention routes use the real store', async () => {
   const { root, routes, left, right } = setup();
   try {
@@ -382,6 +400,9 @@ test('panel destructive and export routes require their capability grant', async
       ['/ai-for-memory/api/session-logs/repair', {
         body: { session: 'some-session', apply: true },
       }],
+      ['/ai-for-memory/api/retention/cleanup', {
+        body: { root },
+      }],
     ]) {
       const res = await call(routes, route, options);
       assert.equal(res.statusCode, 403, `${route}: ${res.body}`);
@@ -437,10 +458,27 @@ test('state and session settings enforce conversation visibility', async () => {
     assert.equal(res.statusCode, 403, res.body);
     assert.equal(scopes.readMeta(hiddenKey).public, false);
 
+    // Public means readable, not writable: a caller cannot rename another
+    // conversation just because it is visible in the panel.
     res = await call(routes, '/ai-for-memory/api/session', {
       body: { root, session: 'public-panel-session', label: 'renamed' },
     });
-    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.statusCode, 403, res.body);
+
+    // The same rule applies before a panel tool can resolve a live session:
+    // hidden conversations must not be reachable through /search or /ask.
+    res = await call(routes, '/ai-for-memory/api/search', {
+      body: { root, session: 'hidden-panel-session', query: '秘密' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.match(String(json(res).error ?? ''), /无权|未登记/);
+
+    // A public conversation is readable, but its knowledge cannot be verified
+    // or otherwise mutated by another conversation.
+    res = await call(routes, '/ai-for-memory/api/knowledge/verify', {
+      body: { root, scope: 'session', session: 'public-panel-session', doc_id: 'k_fact' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -502,6 +540,11 @@ test('cloud provider route gates writes and edits the DSH pi-ai map', async () =
     });
     assert.equal(blockedProbe.statusCode, 403, blockedProbe.body);
     assert.equal(json(blockedProbe).ok, false);
+    const blockedSelect = await call(blockedSetup.routes, '/ai-for-memory/api/cloud-providers', {
+      method: 'POST',
+      body: { action: 'select', provider: 'evil', model: 'x' },
+    });
+    assert.equal(blockedSelect.statusCode, 403, blockedSelect.body);
     fs.rmSync(blockedSetup.root, { recursive: true, force: true });
     fs.rmSync(blockedSetup.registryDir, { recursive: true, force: true });
     const saved = await call(routes, '/ai-for-memory/api/cloud-providers', {

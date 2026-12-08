@@ -220,7 +220,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 | `save` | `provider`、`base_url`、`models`；可选 `display_name`、`api`、`api_key` | 新建或更新 provider；`models` 至少一个 |
 | `remove` | `provider` | 从 DSH 配置删除 provider，并删除其所有模型限额与 Key |
 | `limits` | `provider`、`model`；可选 `enabled`、`rpm`、`rpd`、`tpm`、`tpd`、`itpm`、`otpm`、`concurrency`、`qps`、`context_window` | 设置**一个精确模型**的限额；默认 `enabled=false`，不影响其他模型 |
-| `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步；下一条用户输入前强制执行一次上下文交接 |
+| `select` | `provider`、`model` | 切换 DSH 默认模型，与本体模型栏同步；下一条用户输入前强制执行一次上下文交接。需要 `capabilityApi`（和 save/remove 一样会写 DSH 配置） |
 | `test` | `base_url`；可选 `api`、`api_key` | `GET {base_url}/models` 探测端点；需要 `capabilityApi`，只探测公网地址 |
 
 **凭据绑定在服务器上。** `api_key` 存进 DSH 凭据库后，只对保存时的 **scheme + host + 端口** 有效：已保存 Key 的 provider 换到另一个 origin 时，`save` 必须重新提供 `api_key`，否则直接拒绝写入（配置和 Key 都不动）。只改路径（`/v1` → `/v2`）仍复用原 Key。这条规则是给模型设的闸：`save` 能被模型调用，如果允许「沿用旧凭据、只换地址」，一段被注入的网页就能把用户的 Key 指向攻击者的服务器。

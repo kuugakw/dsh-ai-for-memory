@@ -58,6 +58,9 @@ jobs:
       - name: Install dev dependencies
         run: npm ci
 
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
       - name: Lint, type and metadata checks
         run: npm run check
 

@@ -347,6 +347,19 @@ test('follow-up gap fill picks the just-used document over the merely-newer one'
   assert.equal(after[0].recency_at, usedAt);
 });
 
+test('a far-future timestamp cannot pin the recency channel', () => {
+  const iso = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+  const doc = (id, hoursAgo) => ({
+    doc_id: id, category: 'errors_fixes', text: '部署脚本端口冲突', updated_at: iso(hoursAgo),
+    confidence: 0.9, provenance: 'user', verified: true,
+  });
+  const hits = search([doc('old', 30 * 24), doc('future', -24)], '端口冲突', {
+    mode: 'hybrid', recencyWeight: 2,
+  });
+  assert.equal(hits.find((hit) => hit.doc_id === 'future').recency_rank, null);
+  assert.equal(hits.find((hit) => hit.doc_id === 'old').recency_rank, null);
+});
+
 test('localRerank reorders local BM25 only when explicitly enabled', async () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;

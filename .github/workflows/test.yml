@@ -26,6 +26,11 @@ jobs:
           cache: npm
       - name: Install dev dependencies
         run: npm ci
+      - name: Dependency audit
+        # Runtime has no dependencies; this catches a vulnerable dev tool before
+        # it runs in CI. One job is enough because the lockfile is shared.
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm audit --audit-level=high
       - name: Run tests
         run: npm test
       - name: Lint, type and metadata checks

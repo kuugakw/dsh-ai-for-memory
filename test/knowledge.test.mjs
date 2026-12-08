@@ -382,6 +382,90 @@ test('the store time channel sees usage without a knowledge write and invalidate
   }
 });
 
+test('store search cache keys the effective per-call recency options', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'k_new', text: '端口冲突新的记录，先检查监听进程', category: 'errors_fixes' });
+    store.remember({ doc_id: 'k_old', text: '端口冲突旧的记录，netstat 查看占用进程', category: 'errors_fixes' });
+    const oldPath = path.join(root, 'knowledge', 'k_old.json');
+    const oldDoc = JSON.parse(fs.readFileSync(oldPath, 'utf8'));
+    oldDoc.updated_at = new Date(Date.now() - 30 * 86400000).toISOString();
+    fs.writeFileSync(oldPath, `${JSON.stringify(oldDoc)}\n`);
+    const reader = new MemoryStore(root);
+    const withRecency = reader.search('端口冲突', { mode: 'hybrid', recencyWeight: 2 });
+    assert.ok(withRecency.some((hit) => hit.recency_rank === 1));
+    // Same query within the cache TTL, but explicitly pure relevance: the
+    // result must not reuse the recency-enabled cache entry.
+    const pure = reader.search('端口冲突', { mode: 'hybrid', recencyWeight: 0 });
+    assert.ok(pure.every((hit) => hit.recency_rank === null));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a hand-edited body invalidates the trustedRevision token cache', () => {
+  const root = tempRoot();
+  try {
+    const seed = new MemoryStore(root).init();
+    seed.remember({ doc_id: 'k_edit', text: '旧正文：监听进程', category: 'errors_fixes' });
+    const reader = new MemoryStore(root);
+    assert.equal(reader.search('旧正文', { mode: 'bm25' }).length, 1);
+    const file = path.join(root, 'knowledge', 'k_edit.json');
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    doc.text = '新正文：句柄释放';
+    // Deliberately keep updated_at and revision unchanged: this is the manual
+    // edit the JSON-canonical design invites.
+    fs.writeFileSync(file, `${JSON.stringify(doc)}\n`);
+    // The shared root view caches by mtime/size; make the edit visible to the
+    // same process before constructing the reader.
+    fs.utimesSync(file, new Date(Date.now() + 1000), new Date(Date.now() + 1000));
+    reader._bumpEpoch();
+    const after = new MemoryStore(root);
+    const hits = after.search('句柄释放', { mode: 'bm25' });
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].doc_id, 'k_edit');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('sweep keeps a malicious doc_id inside the archive directory', () => {
+  const root = tempRoot();
+  const escaped = path.join(root, '..', `aim-sweep-escape-${process.pid}.json`);
+  try {
+    const store = new MemoryStore(root, { ttlDays: 1, sweepGraceDays: 0 });
+    const docId = `../../../aim-sweep-escape-${process.pid}`;
+    store.remember({ doc_id: docId, text: '过期知识的归档路径测试', category: 'project_facts' });
+    const knowledgeDir = path.join(root, 'knowledge');
+    const file = fs.readdirSync(knowledgeDir)
+      .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
+      .map((name) => path.join(knowledgeDir, name))
+      .find((candidate) => {
+        try {
+          return JSON.parse(fs.readFileSync(candidate, 'utf8')).doc_id === docId;
+        } catch {
+          return false;
+        }
+      });
+    assert.ok(file, 'the stored document must be findable');
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    doc.expires_at = '2020-01-01T00:00:00.000Z';
+    fs.writeFileSync(file, JSON.stringify(doc));
+    store._bumpEpoch();
+
+    const result = store.sweepExpired({ apply: true, force: true });
+    assert.equal(result.moved, 1);
+    const archived = fs.readdirSync(path.join(root, 'archive', 'knowledge-expired'));
+    assert.equal(archived.length, 1);
+    assert.ok(fs.existsSync(path.join(root, 'archive', 'knowledge-expired', archived[0])));
+    assert.equal(fs.existsSync(escaped), false, 'doc_id must not escape the archive');
+  } finally {
+    fs.rmSync(escaped, { force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('endpoint probe success cache expires so a dead endpoint can fall back', async () => {
   let calls = 0;
   const gate = createEndpointGate({

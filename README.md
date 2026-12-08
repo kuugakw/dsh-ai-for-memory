@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.7.2-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.2 是上下文检索与记忆读取补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、七个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版新增**上下文层原文检索**（`aim_context search`，覆盖最新 4000 条轮次/过程记录；知识库空命中时 `aim_search` 自动回退），上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25；`promote` 补一般 user/project fact 提炼；分词归一化全角数字与前导零。同时修复文件锁按年龄抢活锁、Windows 共享冲突下的原子替换、SSRF 的 IPv6 过渡地址和指代补词噪声。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.2 是上下文检索与记忆读取补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、八个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版新增**上下文层原文检索**（`aim_context search`，覆盖最新 4000 条轮次/过程记录；知识库空命中时 `aim_search` 自动回退），上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25；`promote` 补一般 user/project fact 提炼；分词归一化全角数字与前导零。同时修复文件锁按年龄抢活锁、Windows 共享冲突下的原子替换、SSRF 的 IPv6 过渡地址和指代补词噪声。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
 > **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.2）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
@@ -96,7 +96,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 ## 依赖与边界
 
-- **需要 DSH 才成立。** 插件是 DSH bundle，七个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
+- **需要 DSH 才成立。** 插件是 DSH bundle，八个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
 - **会话日志体检依赖 DSH 的私有格式。** `aim_repair` 读的是 DSH 的 `session.v4.jsonl.zstd`（zstd 帧 + 它自己的校验器），这套格式是逆向实现的，不是公开 API。DSH 改日志结构时，工具会报「版本不支持」并拒绝写入——不会拿旧规则去改不认识的文件，等插件升级后再修。
 - **`engines.dsh` 不设上限。** 0.2.x 是验证过的版本；更高版本仍可安装（不被版本检查拦住），但日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
 

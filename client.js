@@ -2704,6 +2704,13 @@ window.__ModuleLoader__.load({
       const saveConfig = async () => {
         setSaving(true);
         setNotice(null);
+        // `Number('')` is 0, which is a valid value for several fields but not
+        // the intended meaning of an emptied input. Treat blank as "use the
+        // documented default"; an explicit 0 still survives.
+        const numberOrDefault = (value, fallback) => {
+          const text = String(value ?? '').trim();
+          return text === '' ? fallback : Number(text);
+        };
         const body = {
           root: formRoot.trim(),
           directoryName: formDir.trim(),
@@ -2747,17 +2754,17 @@ window.__ModuleLoader__.load({
           reviewHighRiskOnly: formReviewHighRiskOnly,
           maxContentChars: Number(formMaxContent) || 20000,
           maxSnapshotBytes: Number(formMaxSnapshotBytes) || 262144,
-          maxClearTurns: Number(formMaxClearTurns) || 8,
-          minClearChars: Number(formMinClearChars) || 0,
-          maxClearChars: Number(formMaxClearChars) || 120000,
+          maxClearTurns: numberOrDefault(formMaxClearTurns, 8),
+          minClearChars: numberOrDefault(formMinClearChars, 200),
+          maxClearChars: numberOrDefault(formMaxClearChars, 120000),
           autoKnowledge: formAutoKnowledge,
           autoKnowledgeLimit: Number(formAutoKnowledgeLimit) || 10,
           autoDecisionLog: formAutoDecisionLog,
-          stagingRetentionDays: Number(formStagingRetention) || 0,
-          contextRetentionDays: Number(formContextRetention) || 0,
-          decisionRetentionDays: Number(formDecisionRetention) || 0,
-          autoDecisionRetentionDays: Number(formAutoDecisionRetention) || 0,
-          backupRetentionDays: Number(formBackupRetention) || 0,
+          stagingRetentionDays: numberOrDefault(formStagingRetention, 30),
+          contextRetentionDays: numberOrDefault(formContextRetention, 0),
+          decisionRetentionDays: numberOrDefault(formDecisionRetention, 0),
+          autoDecisionRetentionDays: numberOrDefault(formAutoDecisionRetention, 30),
+          backupRetentionDays: numberOrDefault(formBackupRetention, 0),
           requestAnchor: formRequestAnchor,
           externalBaseUrl: formExternalBase.trim(),
           externalModel: formExternalModel.trim(),
