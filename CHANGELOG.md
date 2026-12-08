@@ -2,6 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 新增
+
+- **端到端答案基准（模型答对率）**：新增 `scripts/bench-answer.mjs`，在同一批 41 条记忆、20 条查询上跑 `closed`（无上下文）、`retrieved`（本地检索 top-K）和 `oracle`（只给已验证目标）三种上下文，用确定性的 key-fact rubric 判分；同时报告 hit-rate、命中/未命中条件下的答对率、unknown 率、按题型拆分的准确率与 token/延迟，可选按每百万 token 价格估算成本。判分不调用第二个模型，参考答案自检由 `test/answer-eval.test.mjs` 覆盖；真实模型分数必须连 OpenAI 兼容端点后运行，不提交未跑过的数字。
+
 ## 0.7.3（2026-12-08）
 
 ### 变更

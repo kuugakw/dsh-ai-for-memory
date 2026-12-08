@@ -53,6 +53,7 @@
     "coverage": "node scripts/check-coverage.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "bench:recall": "node scripts/bench-recall.mjs",
+    "bench:answer": "node scripts/bench-answer.mjs",
     "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
     "bench:beir": "node scripts/bench-beir.mjs",
     "bench:cmteb": "node scripts/bench-cmteb.mjs",

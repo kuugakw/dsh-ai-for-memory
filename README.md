@@ -204,6 +204,8 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 详见 [检索与 RAG](docs/search.md) 和 [知识库](docs/knowledge.md)。
 
+评测分三层：规模压测看“多快”，[记忆召回基准](docs/recall-benchmark.md) 看“找不找得到”，[端到端答案基准](docs/answer-benchmark.md) 看“模型最后答不答对”。
+
 ---
 
 ## 数据、配置与安全
