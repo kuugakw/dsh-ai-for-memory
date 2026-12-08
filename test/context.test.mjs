@@ -1211,6 +1211,54 @@ test('raw restore renders tool calls, developer messages, and caps tool results'
   assert.doesNotMatch(restored, /RESULT_TAIL/);
 });
 
+test('pressure trim drops protected recent turns when they alone exceed the budget', async () => {
+  const root = tempRoot();
+  try {
+    const { session, log, nodes } = fakeSession(onTopicEvents());
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => {
+        if (service === 'agents') {
+          return { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) };
+        }
+        if (service === 'tokenMeter') {
+          return { contextPressure: () => ({ pressureTokens: 70000, contextWindow: 100000 }) };
+        }
+        return undefined;
+      },
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: true,
+      autoEveryRounds: 100,
+      contextUsagePercent: 50,
+      contextMaxTokens: 10,
+      keepRecentTurns: 2,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+
+    const before = nodes.length;
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.ok(nodes.length < before);
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    const status = store.readCompactionStatus();
+    assert.equal(status.state, 'reset');
+    assert.equal(status.kept, 0);
+    const keptText = nodes.map((seq) => log[seq])
+      .flatMap((event) => event.data?.content ?? event.data?.message?.content ?? [])
+      .map((block) => block.text ?? '')
+      .join('\n');
+    assert.doesNotMatch(keptText, /上下文清理要按相似度保留高相似度的轮次/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('usage pressure resets the whole window instead of keeping topic-similar turns', async () => {
   const root = tempRoot();
   try {

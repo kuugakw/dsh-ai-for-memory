@@ -13,6 +13,8 @@
 
 - **自动整理后的 RAG 索引新鲜度**：`autoKnowledge` 自动提炼新增/合并文档后，现在与手动 `aim_memory action=promote` 一样调用 `scheduleLocalRagRefresh`，只对已建索引、回环 Embedding 端点生效；云端端点仍不会因自动整理上传记忆。修复前自动提炼的文档要等下一次手动写入或手动 `index` 才进入语义索引。
 - **本地引擎按类型去重**：`engineLifecycle` 为 `always` / `turn` 时，每一类（Embedding、Rerank）只启动一个模型；优先已经 ready/starting 的实例，其次优先 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。此前目录里有两个 Rerank GGUF 时会同时拉起两个进程，白占一份显存和端口。
+- **上下文压力重置不再被固定保留轮次卡死**：当最近 `keepRecentTurns` 轮本身超过 `contextMaxTokens` 时，压力重置会临时减少保护轮数，任务进行中仍保留当前请求和最近步骤；此前两轮超大对话会让每次 pre-step 都触发但 `planPrefixReset` 返回 `null`，402k tokens 的窗口一直降不下来。保留门槛仍按安全步骤边界执行。
+- **面板存储统计与当前会话根**：`storageSummary` 现在把 `sessions/*/` 下的每层也计入，`contexts` 不再显示 0；带 `session` 打开面板时优先解析该会话所在的记忆根，不再默认跳到最近更新的另一个工作区。
 
 ## 0.7.3（2026-12-08）
 

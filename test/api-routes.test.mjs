@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { installApi } from '../lib/api.js';
+import { storageSummary } from '../lib/api-core.js';
 import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { normalizeConfig } from '../lib/config.js';
@@ -120,6 +121,60 @@ function setup(overrides = {}) {
   };
   return { root, registryDir, store, deps, routes: captureRoutes(deps), left, right };
 }
+
+test('storage summary counts session-scoped context layers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-storage-root-'));
+  try {
+    const store = new MemoryScopes(root).sessionStoreFor('session-storage', {}).store;
+    store.init();
+    store.saveContext({
+      label: 'storage',
+      sessionId: 'session-storage',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [{ turn: 1, user: '上下文', assistant: '已保存', text: '用户：上下文\n助手：已保存', chars: 16 }],
+      text: '用户：上下文\n助手：已保存',
+      chars: 16,
+    });
+    const summary = storageSummary(root);
+    assert.ok(summary.bytes.contexts > 0);
+    assert.ok(summary.totalBytes >= summary.bytes.contexts);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('GET state prefers the root that owns the requested session', async () => {
+  const rootA = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-state-root-a-'));
+  const rootB = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-state-root-b-'));
+  const registryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-state-reg-'));
+  try {
+    new MemoryScopes(rootA).sessionStoreFor('session-a', { public: true }).store.init();
+    new MemoryScopes(rootB).sessionStoreFor('session-b', {}).store.init();
+    rememberRoot(rootA, rootA, registryDir);
+    // B is newer, so the old default would select it; the requested session
+    // must still resolve to A.
+    rememberRoot(rootB, rootB, registryDir);
+    const routes = captureRoutes({
+      config: normalizeConfig({}),
+      registryDir,
+      runtime: {},
+      entry: {},
+      editor: null,
+      runMcpTool: async () => '',
+    });
+    const res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: '?scope=session&session=session-a',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).selectedRoot, rootA);
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
 
 test('API startup prunes a leaked test root before serving state', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-routes-root-'));
