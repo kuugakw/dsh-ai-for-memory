@@ -179,6 +179,23 @@ test('panel action routes invoke their tools', async () => {
       assert.match(json(res).text, /^tool:/);
     }
     assert.ok(deps.runMcpTool);
+    // snapshot/promote/restore are admin actions after the schema split; the
+    // panel must route them to aim_memory_admin even in toolsMode=core.
+    const routed = [];
+    deps.runMcpTool = async (name) => {
+      routed.push(name);
+      return `tool:${name}`;
+    };
+    for (const [route, body] of [
+      ['/ai-for-memory/api/memory/action', { root, action: 'snapshot', name: 'panel' }],
+      ['/ai-for-memory/api/memory/action', { root, action: 'promote' }],
+      ['/ai-for-memory/api/snapshot/restore', { root, snapshot_id: 's1' }],
+    ]) {
+      const res = await call(routes, route, { body });
+      assert.equal(res.statusCode, 200, `${route}: ${res.body}`);
+      assert.equal(json(res).ok, true);
+    }
+    assert.deepEqual(routed, ['aim_memory_admin', 'aim_memory_admin', 'aim_memory_admin']);
     for (const [route, body, status] of [
       ['/ai-for-memory/api/memory/action', { root, action: 'nope' }, 400],
       ['/ai-for-memory/api/context/action', { root, action: 'nope' }, 400],
@@ -250,6 +267,12 @@ test('panel knowledge and retention routes use the real store', async () => {
     });
     assert.equal(res.statusCode, 200, res.body);
     assert.equal(json(res).left.snapshot_id, left.snapshot_id);
+
+    res = await call(routes, '/ai-for-memory/api/snapshot/compare', {
+      body: { root, scope: 'all', left: left.snapshot_id, right: right.snapshot_id },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).right.snapshot_id, right.snapshot_id);
 
     res = await call(routes, '/ai-for-memory/api/snapshot/compare', {
       body: { root, scope: 'shared', left: 'missing', right: 'missing' },

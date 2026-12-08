@@ -128,6 +128,28 @@ test('session doctor: reports a seq gap and truncates it only when asked', { ski
   }
 });
 
+test('session doctor: an active/current conversation is never repaired in batch', { skip: skipZstd }, async () => {
+  const home = tempHome();
+  try {
+    const id = 'session-active';
+    const log = blankLog(id);
+    log.events.push({ type: 'session/end-seed', seq: 99, time: 1700000000000, data: {} });
+    const file = writeLog(home, id, log);
+    const report = await doctorSessions({
+      env: { DSH_HOME: home },
+      repairLogs: true,
+      apply: true,
+      skipRepairIds: [id],
+    });
+    assert.equal(report.actions[0].kind, 'skip');
+    assert.equal(report.counts.gap, 1);
+    const untouched = await readSessionLog(file);
+    assert.equal(untouched.events.length, 4);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('session doctor: a gap log uses its max seq for projection freshness', { skip: skipZstd }, async () => {
   const home = tempHome();
   try {

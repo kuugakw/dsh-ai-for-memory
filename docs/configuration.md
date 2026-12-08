@@ -54,7 +54,7 @@
 - **迁移是同步且幂等的**：v1→v2 在 `Store.init()` 里同步执行并持锁，期间事件循环暂停、第二个 DSH 窗口会在锁上等待；自 0.5.12 起内容没有变化的文件不再重写（绝大多数字库没有密钥），JSONL 也改走 temp→fsync→rename，不会因中途被杀留下半截行。备份目录与记忆根一样是 0700。
 - **新数据拒绝降级**：`schema.json` 的版本比当前插件新时（例如从 0.6 回到 0.5），初始化直接报「数据由更新版本的插件写入」，宁可打不开也不按旧规则改写。
 - **没有 `schema.json` 的旧目录**：视为 v1（已知最早布局）并跑完整条迁移链，而不是当成最新版——迁移是幂等的，跳过才可能留下旧布局。
-- **加新迁移**：在 `lib/migrate.js` 的 `MIGRATIONS` 里追加 `{ from, to, description, files(store), run(store) }`，把 `SCHEMA_VERSION` 加一，并补一个用 v1 fixture 跑通迁移的测试（参考 `test/core.test.mjs` 的 migration 用例）。
+- **加新迁移**：在 `lib/migrate.js` 的 `MIGRATIONS` 里追加 `{ from, to, description, files(store), run(store) }`，把 `SCHEMA_VERSION` 加一，并补一个用 v1 fixture 跑通迁移的测试（参考 `test/store.test.mjs` 的 migration 用例）。
 
 
 ---
@@ -75,7 +75,6 @@
 | `knowledgeBackend` | `json` | `json` 或 `sqlite` |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
-| `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` / `always` / `turn` |
 | `retrievalMode` | `auto` | 全局检索方式：`auto`（默认；有本地模型时自动利用，没有则本地）/ `local`（强制轻量）/ `embedding`（真实语义，需索引）/ `hybrid`（+重排，最高成本） |
 | `retrievalOverrides` | `{}` | 按功能覆盖：`knowledge`、`context`；空字符串=跟随全局 |
 | `ragMode` / `ragMount` | 派生 | 旧版字段；由 `retrievalMode` / `retrievalOverrides.knowledge` 派生，保留兼容 |

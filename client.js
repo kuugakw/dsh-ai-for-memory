@@ -244,6 +244,7 @@ window.__ModuleLoader__.load({
         emptyArchive: '还没有归档记录。',
         emptySnapshots: '还没有快照。',
         emptyKnowledge: '知识库还是空的。',
+    emptyKnowledgeSearch: '没有匹配这次搜索的知识；可以清空搜索或换关键词。',
         knowledgePending: '待提炼',
         pendingUpdates: '旧版本待确认知识更新',
         pendingUpdatesHint: '旧版本提炼入队、想改写已有事实但没有写入；核对后再决定是否覆盖。新提炼不再入队。',
@@ -322,6 +323,7 @@ window.__ModuleLoader__.load({
         exportFormat: '知识库格式',
         exportRun: '导出所选',
         exportPick: '至少选择一种导出类型',
+        exportDisabled: '导出能力未开启：请先在设置 → 安全中允许导出记忆。',
         exportStarted: '已开始下载 {n} 个文件。',
         exportHint: '勾选任意组合：知识库（可选 JSON 无损 / Markdown 可读）、SQL 镜像（完整 .sqlite）、RAG 索引（向量文件）。导出是完整副本，不裁剪、不遗忘，浏览器直接下载到你选定的位置。',
         externalTitle: '外部模型（检索、归档、提炼、清理）',
@@ -946,6 +948,7 @@ window.__ModuleLoader__.load({
         emptyArchive: 'Nothing archived yet.',
         emptySnapshots: 'No snapshots yet.',
         emptyKnowledge: 'The knowledge base is still empty.',
+    emptyKnowledgeSearch: 'No knowledge matched this search. Clear the search or try another term.',
         knowledgePending: 'To distill',
         pendingUpdates: 'Legacy knowledge updates awaiting confirmation',
         pendingUpdatesHint: 'Queued by older versions when mining wanted to rewrite an existing fact; nothing was written. New mining no longer queues; review before overwriting.',
@@ -1024,6 +1027,7 @@ window.__ModuleLoader__.load({
         exportFormat: 'Knowledge format',
         exportRun: 'Export selected',
         exportPick: 'Pick at least one export type',
+        exportDisabled: 'Export capability is off: enable memory export in Settings → Security first.',
         exportStarted: 'Started downloading {n} file(s).',
         exportHint: 'Pick any combination: knowledge base (JSON lossless / Markdown readable), SQL mirror (full .sqlite), RAG index (vector file). The export is a complete copy — nothing trimmed or forgotten — and the browser saves it where you choose.',
         externalTitle: 'External model (search, archive, extraction, cleanup)',
@@ -1927,6 +1931,7 @@ window.__ModuleLoader__.load({
         head: [
           row.kind ? h('span', { key: 'kind', style: badgeStyle('pending') }, row.kind) : null,
           row.risk ? h('span', { key: 'risk', style: badgeStyle(row.risk) }, `${t.risk}: ${row.risk}`) : null,
+          row.verify ? h('span', { key: 'verify', style: badgeStyle(row.verify) }, `verify: ${row.verify}`) : null,
           row.category ? h('span', { key: 'category', style: badgeStyle('pending') }, row.category) : null,
           props.showSession && row.session_label
             ? h('span', { key: 'session', style: badgeStyle('pending') }, row.session_label)
@@ -3071,9 +3076,11 @@ window.__ModuleLoader__.load({
               root: selectedRoot,
               full: full === true,
               scope: scope?.kind === 'shared' ? 'shared' : 'session',
-              session: data?.currentSessionId
-                || data?.selectedSession?.session_id
+              // The scope picker is the authorization target; the process-wide
+              // currentSessionId may still point at another conversation.
+              session: data?.selectedSession?.session_id
                 || (scope?.kind === 'session' ? scope?.key : '')
+                || data?.currentSessionId
                 || '',
             },
           });
@@ -3120,13 +3127,18 @@ window.__ModuleLoader__.load({
         const params = new URLSearchParams();
         if (selectedRoot) params.set('root', selectedRoot);
         params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
-        const session = data?.currentSessionId
-          || data?.selectedSession?.session_id
-          || (scope?.kind === 'session' ? scope?.key : '');
+        const session = data?.selectedSession?.session_id
+          || (scope?.kind === 'session' ? scope?.key : '')
+          || data?.currentSessionId
+          || '';
         if (session) params.set('session', session);
         return `${apiBase()}/ai-for-memory/api/memory/export?${params.toString()}`;
       };
       const exportSelected = () => {
+        if (data?.capabilityExport !== true) {
+          setNotice({ kind: 'err', text: t.exportDisabled });
+          return;
+        }
         if (exportTypes.length === 0) {
           setNotice({ kind: 'err', text: t.exportPick });
           return;
@@ -3134,9 +3146,10 @@ window.__ModuleLoader__.load({
         const params = new URLSearchParams();
         if (selectedRoot) params.set('root', selectedRoot);
         params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
-        const session = data?.currentSessionId
-          || data?.selectedSession?.session_id
-          || (scope?.kind === 'session' ? scope?.key : '');
+        const session = data?.selectedSession?.session_id
+          || (scope?.kind === 'session' ? scope?.key : '')
+          || data?.currentSessionId
+          || '';
         if (session) params.set('session', session);
         params.set('format', exportFormat);
         const base = apiBase();
@@ -3257,11 +3270,16 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const panelSession = data?.currentSessionId
-        || data?.selectedSession?.session_id
-        || scope?.key
+      // The panel scope is the target. `currentSessionId` is only the most
+      // recently active conversation in the process, which can differ when the
+      // user picks another conversation in the scope selector.
+      const panelSession = data?.selectedSession?.session_id
+        || (scope?.kind === 'session' ? scope?.key : '')
+        || data?.currentSessionId
         || '';
-      const panelScope = scope?.kind === 'shared' ? 'shared' : 'session';
+      const panelScope = scope?.kind === 'shared'
+        ? 'shared'
+        : scope?.kind === 'all' ? 'all' : 'session';
       const showTool = (title, text) => {
         setToolTitle(title);
         setToolText(String(text ?? ''));
@@ -3359,6 +3377,7 @@ window.__ModuleLoader__.load({
       };
       const stopLlamaModel = async (model = llamaSelected) => {
         if (!model) return;
+        if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
         setLocalModelBusy(model.id);
         try {
           const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
@@ -3792,6 +3811,12 @@ window.__ModuleLoader__.load({
         style: styles.button,
         onClick: () => setListLimit((value) => value + 8),
       }, `${t.showMore}（${Math.min(listLimit, total)}/${total}）`);
+      // `/state` caps some layers before the client's listLimit is reached. Tell
+      // the user instead of letting a capped feed look like the whole history.
+      const cappedNote = (shown, total) => (total > shown
+        ? h('p', { style: { ...styles.hint, margin: '0 0 6px' } },
+          `${t.loadedOf}: ${shown}/${total}｜${t.cappedNotice.replace('{n}', String(shown))}`)
+        : null);
 
       // Every row key of the current tab, for "expand all".
       const tabKeys = tab === 'staging'
@@ -3811,7 +3836,9 @@ window.__ModuleLoader__.load({
         const rows = data?.staging ?? [];
         content = rows.length === 0
           ? h(Empty, { text: t.emptyStaging })
-          : h('div', { style: styles.list },
+          : h('div', null,
+            cappedNote(rows.length, counts.staging),
+            h('div', { style: styles.list },
             ...rows.slice(0, listLimit).map((row) => {
               const key = keyOf(row.session_key, row.dedup_id);
               return h(EntryRow, {
@@ -3823,7 +3850,7 @@ window.__ModuleLoader__.load({
                 showSession,
               });
             }),
-            rows.length > listLimit ? moreRow('more-staging', rows.length) : null);
+            rows.length > listLimit ? moreRow('more-staging', rows.length) : null));
       } else if (tab === 'archive') {
         const groups = data?.archive ?? [];
         content = groups.length === 0
@@ -3885,14 +3912,18 @@ window.__ModuleLoader__.load({
               disabled: snapshotCompare.left === '' || snapshotCompare.right === '',
               onClick: async () => {
                 try {
+                  const leftRow = rows.find((item) => item.snapshot_id === snapshotCompare.left);
+                  const compareScope = scope?.kind === 'all'
+                    ? 'all'
+                    : leftRow?.session_scope === 'shared' ? 'shared' : 'session';
                   const result = await callApi('/snapshot/compare', {
                     method: 'POST',
                     body: {
                       root: selectedRoot,
-                      scope: 'session',
-                      session: rows.find((item) => item.snapshot_id === snapshotCompare.left)?.session_id
-                        || rows.find((item) => item.snapshot_id === snapshotCompare.left)?.session_key
-                        || panelSession,
+                      scope: compareScope,
+                      session: compareScope === 'session'
+                        ? (leftRow?.session_id || leftRow?.session_key || panelSession)
+                        : undefined,
                       left: snapshotCompare.left,
                       right: snapshotCompare.right,
                     },
@@ -3915,6 +3946,7 @@ window.__ModuleLoader__.load({
             : null);
         content = h('div', null,
           rows.length > 1 ? comparePanel : null,
+          cappedNote(rows.length, counts.snapshots),
           rows.length === 0
             ? h(Empty, { text: t.emptySnapshots })
             : h('div', { style: styles.list },
@@ -4035,10 +4067,16 @@ window.__ModuleLoader__.load({
               onClick: () => setExportOpen((current) => !current),
             }, exportOpen ? t.exportClose : t.exportButton),
             h('a', {
-              href: snapshotHref(),
+              href: data?.capabilityExport === true ? snapshotHref() : '#',
               title: t.exportSnapshotHint,
               className: 'aim-btn',
               style: { ...styles.button, textDecoration: 'none' },
+              onClick: (event) => {
+                if (data?.capabilityExport !== true) {
+                  event.preventDefault();
+                  setNotice({ kind: 'err', text: t.exportDisabled });
+                }
+              },
             }, t.exportSnapshot)),
           h('div', { style: styles.actions },
             h('select', {
@@ -4270,7 +4308,7 @@ window.__ModuleLoader__.load({
             )))
             : null,
           knowledge.length === 0
-            ? h(Empty, { text: t.emptyKnowledge })
+            ? h(Empty, { text: query.trim() === '' ? t.emptyKnowledge : t.emptyKnowledgeSearch })
             : h('div', { style: styles.list },
               ...knowledge.slice(0, listLimit).map((doc) => {
                 const key = keyOf(doc.session_key, doc.doc_id);
@@ -4440,7 +4478,11 @@ window.__ModuleLoader__.load({
               }),
               knowledge.length > listLimit ? moreRow('more-knowledge', knowledge.length) : null));
       } else if (tab === 'decisions') {
-        const rows = data?.decisions ?? [];
+        // /state keeps review rows and the automatic activity log in separate
+        // arrays so the list endpoint stays bounded. The page needs both:
+        // using only `decisions` made the Routine section permanently empty.
+        const rows = [...(data?.decisions ?? []), ...(data?.decisionsAuto ?? [])]
+          .sort((left, right) => String(right.timestamp ?? '').localeCompare(String(left.timestamp ?? '')));
         const outcomeSummary = Object.entries(data?.decisionsByOutcome ?? {})
           .map(([outcome, count]) => `${outcome}=${count}`).join('｜');
         // Routine records are observed turn activity; risk records are the
@@ -4449,8 +4491,8 @@ window.__ModuleLoader__.load({
         const isRoutine = (row) => row.outcome === 'observed' || row.kind === 'turn-activity';
         const routineRows = rows.filter(isRoutine);
         const riskRows = rows.filter((row) => !isRoutine(row));
-        const routineTotal = data?.decisionsByOutcome?.observed ?? routineRows.length;
-        const riskTotal = Math.max(0, (data?.counts?.decisions ?? rows.length) - routineTotal);
+        const routineTotal = data?.counts?.decisionsAuto ?? routineRows.length;
+        const riskTotal = data?.counts?.decisions ?? riskRows.length;
         const decisionCard = (row) => {
           const key = keyOf(row.session_key, row.decision_id);
           return h(LogRow, {
@@ -4520,6 +4562,7 @@ window.__ModuleLoader__.load({
               disabled: toolBusy === 'context:clear',
               onClick: () => runContextAction('clear'),
             }, contextClearArmed ? t.contextClearConfirm : t.contextClear)),
+          cappedNote(rows.length, counts.contexts),
           rows.length === 0
           ? h(Empty, { text: t.emptyContexts })
           : h('div', { style: styles.list },
@@ -5192,9 +5235,21 @@ window.__ModuleLoader__.load({
               disabled: snapshotCompare.left === '' || snapshotCompare.right === '',
               onClick: async () => {
                 try {
+                  const leftRow = (data?.snapshots ?? []).find((row) => row.snapshot_id === snapshotCompare.left);
+                  const compareScope = scope?.kind === 'all'
+                    ? 'all'
+                    : leftRow?.session_scope === 'shared' ? 'shared' : 'session';
                   const result = await callApi('/snapshot/compare', {
                     method: 'POST',
-                    body: { root: selectedRoot, scope: 'session', session: panelSession, left: snapshotCompare.left, right: snapshotCompare.right },
+                    body: {
+                      root: selectedRoot,
+                      scope: compareScope,
+                      session: compareScope === 'session'
+                        ? (leftRow?.session_id || leftRow?.session_key || panelSession)
+                        : undefined,
+                      left: snapshotCompare.left,
+                      right: snapshotCompare.right,
+                    },
                   });
                   setSnapshotCompare((prev) => ({ ...prev, result, error: '' }));
                 } catch (compareError) {

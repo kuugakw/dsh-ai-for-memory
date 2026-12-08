@@ -26,6 +26,7 @@ import { splitSentenceDetails } from '../lib/knowledge.js';
 import { readRoots } from '../lib/registry.js';
 import { decodeSeqRanges, decodeZstdLog, DEFAULT_MAX_DECODED_BYTES, encodeSeqRanges, encodeZstdLog, formatRepairReport, formatScanReport, repairSessionLog, resolveSessionLogTarget, scanSessionLogs, scanZstdFrames, validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported } from '../lib/session-repair.js';
 import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, installContextManagement, normalizeConfig, selectTools, workspaceOf } from '../index.js';
+import { toRegistrableTool } from '../lib/tool-core.js';
 import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice } from './helpers.mjs';
 
 test('turn activity becomes one observed decision with tools, failures and files', () => {
@@ -170,6 +171,17 @@ test('aim_api covers list, models, save, limits, select and remove', async () =>
     assert.equal(readModelContextWindow(registryDir, 'acme', 'chat-a'), 128000);
     assert.equal(readModelLimit(registryDir, 'acme', 'chat-a'), null);
     assert.match(await api.execute({ action: 'models' }), /上下文上限 128000/);
+    // The documented `128k` / `1m` form survives schema validation and the same
+    // parser used by the panel.
+    assert.match(await api.execute({
+      action: 'limits', provider: 'acme', model: 'chat-a', enabled: false, context_window: '1m',
+    }), /上下文上限 1000000 tokens/);
+    assert.equal(readModelContextWindow(registryDir, 'acme', 'chat-a'), 1000000);
+    // Turning throttling off must not clear the independent window override.
+    assert.match(await api.execute({
+      action: 'limits', provider: 'acme', model: 'chat-a', enabled: false,
+    }), /上下文上限 1000000 tokens/);
+    assert.equal(readModelContextWindow(registryDir, 'acme', 'chat-a'), 1000000);
     assert.match(await api.execute({ action: 'select', provider: 'acme', model: 'chat-a' }), /已切换/);
     assert.equal(selected.model, 'chat-a');
     assert.match(await api.execute({ action: 'remove', provider: 'acme' }), /已从 DSH 移除/);
@@ -198,6 +210,23 @@ test('aim_api select is gated by capabilityApi before any model write', async ()
     assert.equal(saves, 0);
   } finally {
     fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
+test('compiled memory/admin schemas split the admin actions', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-admin-schema-'));
+  try {
+    const compiled = createTools(normalizeConfig({ root }), {}).map(toRegistrableTool);
+    const memory = compiled.find((tool) => tool.name === 'aim_memory');
+    const admin = compiled.find((tool) => tool.name === 'aim_memory_admin');
+    const exec = fakeExec(root);
+    assert.ok(memory && admin);
+    const rejected = await memory.execute({ action: 'snapshot', name: 'x' }, exec);
+    assert.match(rejected, /参数校验失败/);
+    const created = await admin.execute({ action: 'snapshot', name: 'x', state: { a: 1 } }, exec);
+    assert.match(created, /已创建快照/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -2379,6 +2408,34 @@ test('session repair: a log appended after the planning read is not overwritten'
       false,
       'a conflict detected before the backup must not leave one',
     );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('session repair: compact refuses a corrupt log instead of repairing it', async (t) => {
+  if (!zstdAvailable) { t.skip('node:zlib zstd is unavailable on this Node'); return; }
+  const root = tempRoot();
+  try {
+    const header = {
+      type: 'session', version: 4, id: 'session-corrupt', createdAt: 1,
+      cwd: 'C:\\work', isSeeded: false, delegationDepth: 0,
+    };
+    const events = [
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      { type: 'step/start', seq: 1, time: 1, data: { turn: 1, step: 1 } },
+      { type: 'session/end-seed', seq: 99, time: 2, data: {} },
+    ];
+    const lines = [`${JSON.stringify(header)}\n`].concat(events.map((event) => `${JSON.stringify(event)}\n`));
+    const dir = path.join(root, '--C-work--', 'session-corrupt');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'session.v4.jsonl.zstd');
+    fs.writeFileSync(file, encodeZstdLog(lines));
+    const before = fs.readFileSync(file);
+    const report = await repairSessionLog(file, { compact: true, apply: true });
+    assert.equal(report.ok, false);
+    assert.match(report.error, /compact 只重排有效日志/);
+    assert.deepEqual(fs.readFileSync(file), before, 'compact must not write a corrupt log');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

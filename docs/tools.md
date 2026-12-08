@@ -4,7 +4,7 @@
 
 ## 八个工具
 
-> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：核心四个约 5k 字符，全部八个约 10.7k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器，面板和脚本直接调用任一个动作都能工作。
+> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：核心四个约 5k 字符，全部八个约 10.7k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -99,8 +99,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 
 `search` 是原文层的召回入口：它不把存档变成知识，也不代替 `aim_search`。典型链路是
 `aim_context search query=...` 找到 `context_id` 和轮次，再 `aim_context restore context_id=...`
-把相关存档按预算注入；也可以直接引用命中片段回答。检索范围默认本对话，`scope=all/shared`
-仍只遍历已授权对话。过程记录按 `staging/` 原文检索，`archive/` 是它的派生视图，不重复索引。
+把相关存档按预算注入；也可以直接引用命中片段回答。检索/列表默认本对话；`restore` 默认按 id 查本对话及已授权对话，`scope=shared` 只查共享层；`scope=all/shared` 仍只遍历已授权对话。过程记录按 `staging/` 原文检索，`archive/` 是它的派生视图，不重复索引。
 `hybrid` 检索模式下，原文 BM25 前 24 条会交给已配置的 Rerank 模型（含本地 llama.cpp）重排；
 主模型分数退化时会尝试同机另一个 ready 的 Rerank 引擎，再退回 BM25。`detail=count` 不返回片段，
 只返回匹配条数、上下文存档数和过程记录数；计数覆盖可检索的最新 4000 条轮次/过程记录，适合
@@ -243,7 +242,7 @@ DSH 把每个对话写成 `~/.dsh/sessions/<工作区分桶>/<会话>/session.v<
 |---|---|---|
 | `scan` | 可选 `deep` | 列出所有会话日志：物理/逻辑大小、事件数、结构状态、异常膨胀标记。`deep=true` 会解压并逐个事件校验（含消息身份，大日志较慢） |
 | `repair` | `session` 必填；可选 `strategy`（`auto`/`identity`/`salvage`/`truncate`）、`apply` | 修复一份日志。默认只预演；`apply=true` 才写回 |
-| `compact` | `session` 必填；可选 `apply` | 对结构有效的日志重排 zstd 帧（DSH 每次追加一批就写一个帧，长对话会积累上万个碎帧）；事件一个不改，只缩小物理体积 |
+| `compact` | `session` 必填；可选 `apply` | 只对结构有效的日志重排 zstd 帧（DSH 每次追加一批就写一个帧，长对话会积累上万个碎帧）；事件一个不改，只缩小物理体积；结构损坏时拒绝，要求先用 `repair` |
 | `doctor` | 可选 `apply`、`ghosts`、`cache`、`repairLogs` | 跨「日志 / `workspace.json` 索引 / 投影缓存」三处体检并修复：序号断层、缺日志、投影比日志新、回合没写成收尾 |
 
 `session` 接受 `session-<uuid>`、裸 uuid、唯一前缀，或 `.zstd` 的绝对路径。

@@ -141,7 +141,7 @@ sessions/s_<hash>/
 | `restore` | 按 `snapshot_id` 恢复快照 |
 | `restorepoints` | 统一列出快照 + 上下文归档（时间倒序） |
 | `list` | 列出快照 |
-| `promote` | 从过程记录、归档、上下文中提炼知识 |
+| `promote` | 从过程记录、归档、上下文和决策中提炼知识 |
 | `forget` | 删除一条错误知识 |
 | `index` | 为当前范围建立/更新 RAG 索引 |
 | `export` | 导出 knowledge / SQL / RAG |
@@ -187,6 +187,7 @@ verified: false
 | `save` | 把当前已完成轮次整理进上下文存档 |
 | `clear` | 按策略清理当前对话上下文 |
 | `restore` | 把存档重新注入当前对话 |
+| `search` | 检索上下文存档和过程记录原文，返回 `context_id` / 轮次 |
 | `list` | 列出上下文存档 |
 | `status` | 查看清理策略、占用、最近状态 |
 | `sessions` | 列出所有对话及记忆规模 |
@@ -241,7 +242,8 @@ verified: false
 | `rerank` | 按 query 给候选文档打分排序 |
 | `models` | 列出服务端模型 |
 | `probe` | 连通性检查；`deep=true` 顺带探测 embed/rerank |
-| `sources` | chat 可带编号来源，结果附来源对照和调用记录 |
+
+`chat` 可通过参数 `sources` 带编号来源，结果附来源对照和调用记录；`sources` 不是 action。
 
 它主要服务于 Embedding / Rerank：
 
@@ -259,7 +261,8 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 |---|---|
 | `scan` | 扫描会话日志；默认只读头部 |
 | `repair` | 备份后修复一份日志 |
-| `compact` | 重排 zstd 帧，缩小物理体积；事件不改 |
+| `compact` | 只重排**结构有效**日志的 zstd 帧，缩小物理体积；事件不改 |
+| `doctor` | 跨日志 / workspace 索引 / 投影缓存体检，可选批量修复 |
 
 修复策略：
 
@@ -289,7 +292,7 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 ### 4.7 `aim_api`
 
-管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` / `select` 可直接用，`save` / `remove` / `limits` / `test` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。同一行还能填**上下文上限**（tokens，默认 0 = 跟随 DSH）：不同模型的最大上下文不一样，而自定义 provider 往往没有模型目录条目，DSH 报告的窗口可能是默认值；填了就以它作为本插件判断上下文占用的分母（达到 `contextUsagePercent` 时清出并载入任务续接包）。它和限流互相独立——填它不会开始限流，关掉限流也不会丢。切换模型时走当前会话的 `agent.model.select()`，不写部署默认值；下一条用户输入前强制走一次与 50% 上下文相同的硬重置 + 任务简报重载，把当前任务交给新模型，即使压力条件未满足也执行。面板「设置 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
+管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` 只读可直接用，`save` / `remove` / `limits` / `select` / `test` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。同一行还能填**上下文上限**（tokens，默认 0 = 跟随 DSH）：不同模型的最大上下文不一样，而自定义 provider 往往没有模型目录条目，DSH 报告的窗口可能是默认值；填了就以它作为本插件判断上下文占用的分母（达到 `contextUsagePercent` 时清出并载入任务续接包）。它和限流互相独立——填它不会开始限流，关掉限流也不会丢。切换模型时走当前会话的 `agent.model.select()`，不写部署默认值；下一条用户输入前强制走一次与 50% 上下文相同的硬重置 + 任务简报重载，把当前任务交给新模型，即使压力条件未满足也执行。面板「设置 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
 
 ## 5. 上下文清理与恢复
 
