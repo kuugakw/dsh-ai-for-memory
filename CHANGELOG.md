@@ -2,13 +2,13 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 0.7.3（2026-12-08）
 
 ### 变更
 
-- **SQL/RAG 混合路由一致性（未发布）**：`aim_search` 的 `category` 过滤（参数或问题中解析）以及问题里写出的标签/来源，现在同时作用于 SQL 派生视图和 RAG/BM25 补充通道，不再出现 SQL 算全库、补充只给分类文档的矛盾；混合回答会披露范围、RAG 未启用/索引过期/回退本地等状态，并明确“统计/精确事实以 SQL 为准”。此前 hybrid 组合会丢掉 `fallbackNote`，RAG 失败后的本地结果看起来像语义补充。SQL 列表已返回的 doc_id 不会再在补充段重复；COUNT/GROUP 聚合没有 doc_id 时，hybrid 会按同一范围按更新时间列出最多 `top_k` 篇文档，并标注“列了几篇/SQL 统计几篇”，避免“统计有 2 条、补充只出现 1 条”；问题里若有“端口冲突”这类主题词，则不做全范围列表，交给排序后的补充检索。`统计X并给出相关文档` 这类没有数字但统计意图明确的问法现在也会生成 COUNT 计划并进入 hybrid，不再只走 vector。无法稳定解析的标签/来源仍应改用 `route=sql`。
-- **RAG 融合准确性（未发布）**：RRF 改为按实际命中通道数做 `sqrt(n)` 归一化，单通道强命中不再必然输给两个通道都平庸的文档；usage/confidence/unverified 先验统一放回通道内，融合后不再重复惩罚；RAG 会披露过期向量、超过 `maxDocs` 未索引的文档，以及各来源的索引缺口。语义去重的索引层仍不删除 JSON/BM25 数据。
-- **SQL 准确性（未发布）**：来源文案映射到真实 source id（网页→web、本地→user 等），未知来源拒绝生成 SQL；分组维度与已识别过滤值相同时不再返回全域分布；最近 N 条的主题保留数字（8080/2FA/100%）并用 `instr` 做精确子串而非 LIKE 通配；ASCII 分类别名按单词边界匹配（quickstart 不再命中 ui）；SQL 输出带参数，空结果明确是“该过滤下 0 行”而不是全库为空；分组结果加确定性 `LIMIT`/次级排序。
+- **SQL/RAG 混合路由一致性**：`aim_search` 的 `category` 过滤（参数或问题中解析）以及问题里写出的标签/来源，现在同时作用于 SQL 派生视图和 RAG/BM25 补充通道，不再出现 SQL 算全库、补充只给分类文档的矛盾；混合回答会披露范围、RAG 未启用/索引过期/回退本地等状态，并明确“统计/精确事实以 SQL 为准”。此前 hybrid 组合会丢掉 `fallbackNote`，RAG 失败后的本地结果看起来像语义补充。SQL 列表已返回的 doc_id 不会再在补充段重复；COUNT/GROUP 聚合没有 doc_id 时，hybrid 会按同一范围按更新时间列出最多 `top_k` 篇文档，并标注“列了几篇/SQL 统计几篇”，避免“统计有 2 条、补充只出现 1 条”；问题里若有“端口冲突”这类主题词，则不做全范围列表，交给排序后的补充检索。`统计X并给出相关文档` 这类没有数字但统计意图明确的问法现在也会生成 COUNT 计划并进入 hybrid，不再只走 vector。无法稳定解析的标签/来源仍应改用 `route=sql`。
+- **RAG 融合准确性**：RRF 改为按实际命中通道数做 `sqrt(n)` 归一化，单通道强命中不再必然输给两个通道都平庸的文档；usage/confidence/unverified 先验统一放回通道内，融合后不再重复惩罚；RAG 会披露过期向量、超过 `maxDocs` 未索引的文档，以及各来源的索引缺口。语义去重的索引层仍不删除 JSON/BM25 数据。
+- **SQL 准确性**：来源文案映射到真实 source id（网页→web、本地→user 等），未知来源拒绝生成 SQL；分组维度与已识别过滤值相同时不再返回全域分布；最近 N 条的主题保留数字（8080/2FA/100%）并用 `instr` 做精确子串而非 LIKE 通配；ASCII 分类别名按单词边界匹配（quickstart 不再命中 ui）；SQL 输出带参数，空结果明确是“该过滤下 0 行”而不是全库为空；分组结果加确定性 `LIMIT`/次级排序。
 - **时间序通道改用最近活动时间**：之前只按 `updated_at` 排名，上个月写下、刚才刚被检索使用的旧记忆会被排除在 72 小时窗口之外。现在时间取 `updated_at` 与 `_usage.json` 中最近使用时间的较新者，`recency_rank` / `recencyGapFill` 都按这个活动时间排序；命中新增 `recency_at`，能看出时间来自写入还是读取。搜索结果缓存把 `_usage.json` 的文件状态纳入键，`recordKnowledgeUsage()` 之后立即搜索不会复用旧顺序；相同时间戳按 `doc_id` 稳定排序，避免同一查询在等价文档之间来回翻转。直接调用 `search()` 且不传 `recencyAt` 时行为不变。超过当前时间 5 分钟的时间戳视为损坏数据，不再永久占据时间序 rank 1；缓存键改用本次调用实际生效的 `recencyWeight` / `recencyWindowHours` / `recencyGapFill`，`recencyWeight: 0` 的覆盖不会命中旧缓存。
 - **安全修复：记忆边界、面板会话与存储路径**：`wrapMemoryData` 同时中和伪造的 START/END，`containsMemoryBoundary` 只接受完整且首尾各一的边界，正文里伪造 START 不能再让整段记忆跳过包裹。面板 `/search`、`/ask`、`/context/*` 统一在 `panelTarget` 做会话可见性校验，隐藏对话不能靠 `session` 参数被读取或注入；`public` 只授予读权限，重命名、改公开状态、验证/删除知识和上下文注入等写路径只允许对话自身。`sweepExpired` 的目标文件名改用 `safeStem`，恶意 `doc_id` 不再能把归档写到记忆根之外。
 - **安全修复：能力门与批量清理**：`aim_api action=select` 现在和 save/remove 一样需要 `capabilityApi`（工具与面板两条路径都检查），不能再在能力关闭时改写 DSH 模型选择；`/retention/cleanup` 需要 `capabilityForget`，因为它会跨该根目录下所有对话删除 staging/contexts/decisions/backups。`security-check` 的目录清单修正 `context`→`contexts`，并补上 `decisions/`、`sessions/`、`pending/`。
@@ -19,11 +19,11 @@
 - **Windows 安全体检补真实 ACL 检查**：根目录、各记忆子目录和知识文件样本通过 `icacls` 检查 Users/Everyone/Authenticated Users 的宽泛写 ACE；普通继承的只读 ACE 不会被误报，Windows 不再简单跳过目录权限。
 - **发布依赖固定到 commit SHA**：所有 GitHub Actions 改为固定 SHA（保留 `# v4`/`# v7` 注释），market 在 main 上重建前验证 main 包含发布的 commit 且版本与 tag 一致，避免从其它分支发布的 tag 部署错误索引。
 - **保留期清理默认收窄到当前对话**：`/retention/cleanup` 不再在裸调用时清理整个根目录；不带 `all:true` 只处理共享层和当前对话，面板的“全局清理”按钮显式传 `all:true` 并在确认文案里写明范围。能力门仍在最前面。
-- **面板功能闭环（未发布）**：`/memory/action` 的 `snapshot`/`promote` 与 `/snapshot/restore` 改走 `aim_memory_admin`，不再被 core schema 拒绝后仍报成功；决策页合并 `decisions` 与 `decisionsAuto`，常规栏不再恒空；导出/快照/RAG/面板工具改用 scope 选中的会话，而不是进程内最近活跃对话；“全部对话”检索真正传 `scope=all`；共享层/指定会话的快照对比按行 scope 解析；过程记录显示 verify，停止引擎二次确认，截断列表显示“当前显示 x/总数”，知识搜索空结果不再误报“知识库还是空的”，导出在能力关闭时给出提示。
-- **路由写权限收口（未发布）**：`/conversations/bulk` 的开放/关闭现在是写操作，public/viewers 只能读不能改；批量操作先校验全部 key 再写入，避免半批生效。`/rag/index` 为目标对话建索引时要求写归属，`scope=all` 明确拒绝；隐藏对话不能通过建索引读取或写入派生数据。面板恢复上下文时注入目标是当前活动对话，而不是被浏览的存档来源。
-- **全部对话导出与结构化命中（未发布）**：`/knowledge/export` 在 `scope=all` 下合并可见对话 + 共享层（每篇知识带 `conversation_key/label/scope`），`/memory/export` 输出 `conversations[]`，每项保留自己的六层原始记录；SQL/RAG 仍按对话导出并明确提示。新增只读 `/search/hits`，知识页提交搜索后用命中文档键过滤表格，不再只做本地子串匹配。
-- **外部提炼四源轮转（未发布）**：外部模型 `promote` 把 staging/archive/contexts/decisions 分成四组，各取有界块轮转拼接，避免前两类吃满 12k 输入预算后两类永远读不到；staging/archive 按 dedup_id 去重。面板在“全部对话”范围下对导出/一键快照/RAG 建索引明确提示不支持，不再悄悄操作选中的单对话。
-- **工具行为修正（未发布）**：`compact` 遇到损坏日志直接拒绝（不再悄悄走 repair/truncate 丢事件）；`doctor apply+repairLogs` 跳过当前/仍在运行的对话；外部模型 `promote` 补上 contexts/decisions 并遵守 `limit`；`aim_search route=vector` 在未显式给 mode 时真正切到 vector；`aim_memory_admin` 不再暴露无效的 `category`/`confirm`；`aim_api limits` 改为只覆盖显式传入字段，关掉限流不会清零 `context_window` 等旧值，`128k`/`1m` 字符串通过 schema 校验；模型切换后的强制上下文交接不再依赖 `autoEnabled`。
+- **面板功能闭环**：`/memory/action` 的 `snapshot`/`promote` 与 `/snapshot/restore` 改走 `aim_memory_admin`，不再被 core schema 拒绝后仍报成功；决策页合并 `decisions` 与 `decisionsAuto`，常规栏不再恒空；导出/快照/RAG/面板工具改用 scope 选中的会话，而不是进程内最近活跃对话；“全部对话”检索真正传 `scope=all`；共享层/指定会话的快照对比按行 scope 解析；过程记录显示 verify，停止引擎二次确认，截断列表显示“当前显示 x/总数”，知识搜索空结果不再误报“知识库还是空的”，导出在能力关闭时给出提示。
+- **路由写权限收口**：`/conversations/bulk` 的开放/关闭现在是写操作，public/viewers 只能读不能改；批量操作先校验全部 key 再写入，避免半批生效。`/rag/index` 为目标对话建索引时要求写归属，`scope=all` 明确拒绝；隐藏对话不能通过建索引读取或写入派生数据。面板恢复上下文时注入目标是当前活动对话，而不是被浏览的存档来源。
+- **全部对话导出与结构化命中**：`/knowledge/export` 在 `scope=all` 下合并可见对话 + 共享层（每篇知识带 `conversation_key/label/scope`），`/memory/export` 输出 `conversations[]`，每项保留自己的六层原始记录；SQL/RAG 仍按对话导出并明确提示。新增只读 `/search/hits`，知识页提交搜索后用命中文档键过滤表格，不再只做本地子串匹配。
+- **外部提炼四源轮转**：外部模型 `promote` 把 staging/archive/contexts/decisions 分成四组，各取有界块轮转拼接，避免前两类吃满 12k 输入预算后两类永远读不到；staging/archive 按 dedup_id 去重。面板在“全部对话”范围下对导出/一键快照/RAG 建索引明确提示不支持，不再悄悄操作选中的单对话。
+- **工具行为修正**：`compact` 遇到损坏日志直接拒绝（不再悄悄走 repair/truncate 丢事件）；`doctor apply+repairLogs` 跳过当前/仍在运行的对话；外部模型 `promote` 补上 contexts/decisions 并遵守 `limit`；`aim_search route=vector` 在未显式给 mode 时真正切到 vector；`aim_memory_admin` 不再暴露无效的 `category`/`confirm`；`aim_api limits` 改为只覆盖显式传入字段，关掉限流不会清零 `context_window` 等旧值，`128k`/`1m` 字符串通过 schema 校验；模型切换后的强制上下文交接不再依赖 `autoEnabled`。
 
 ## 0.7.2（2026-12-07）
 
