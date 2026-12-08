@@ -303,6 +303,30 @@ test('tools are registered and executable against the session workspace', async 
     // Local fallback must not look like a semantic supplement.
     assert.match(hybrid, /未启用 RAG/);
 
+    await memory.execute({
+      action: 'remember', doc_id: 'tag_1', text: '端口冲突修复步骤', category: 'errors_fixes',
+      tags: ['端口冲突'], source: 'web',
+    }, exec);
+    // The tag/source scope is a hard filter on both SQL and the supplement, not
+    // just a text hint for the semantic channel.
+    const tagged = await searchTool.execute({
+      query: '标签为端口冲突 有多少条，相关文档有哪些', route: 'hybrid',
+    }, exec);
+    assert.match(tagged, /标签=端口冲突/);
+    assert.match(tagged, /tag_1/);
+    assert.doesNotMatch(tagged, /err_1/);
+    const sourced = await searchTool.execute({
+      query: '来源为网页 端口冲突 有多少条，相关文档有哪些', route: 'hybrid',
+    }, exec);
+    assert.match(sourced, /来源=web/);
+    assert.match(sourced, /tag_1/);
+    assert.doesNotMatch(sourced, /fact_1/);
+    // SQL listing rows are not repeated by the supplement.
+    const listed = await searchTool.execute({
+      query: '最近2条错误修复记录，相关文档有哪些', route: 'hybrid',
+    }, exec);
+    assert.match(listed, /不再在补充检索中重复/);
+
     const decision = await decideTool.execute({
       decision: '删除全部文件', risk: 'high', thesis: '空间不足', antithesis: '可能丢失数据',
       irreversible: true,
