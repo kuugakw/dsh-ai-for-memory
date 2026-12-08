@@ -40,7 +40,7 @@ DSH 的一次任务不是「一问一答」，而是「一条用户请求 + 很�
 
 1. **判定**：轮数计数 +1；达到 `autoEveryRounds`，或上下文占用达到 `contextUsagePercent`，就进入整理。
 2. **轮次摘要**：`collectTurnDigest` 取最近 `autoEveryRounds` 轮的文本，写成一条 `digest` 过程记录并归档——这是「刚才做了什么」的流水账。
-3. **自动提炼知识**：`autoKnowledge` 不为 `false` 时，`promoteKnowledge` 从三层里提炼：用户给过的规则、明确的自述/项目事实、错误→修复、带理由的决策。提炼只收 `verify=pass` 的过程记录和用户原话，问题、命令和代码块不会入库；模型自述会标注为未确认。
+3. **自动提炼知识**：`autoKnowledge` 不为 `false` 时，`promoteKnowledge` 从三层里提炼：用户给过的规则、明确的自述/项目事实、错误→修复、带理由的决策。提炼只收 `verify=pass` 的过程记录和用户原话，问题、命令和代码块不会入库；模型自述会标注为未确认。有新增/合并时，自动整理也会像手动 `aim_memory action=promote` 一样安排本地 RAG 防抖刷新（只对已建索引、回环端点生效）。
 4. **保留策略**：`pruneRetention` 清掉超过保留期的、整份已归档的过程记录文件；上下文存档默认**不**自动删（`contextRetentionDays: 0`），因为它是 restore 的来源。
 5. **话题清理**：按第 4 节的相似度算法决定哪些轮次清出。
 6. **存档**：清出前 `saveContext` 写入 `contexts/`，label 规则是：

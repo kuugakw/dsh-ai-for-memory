@@ -14,11 +14,11 @@
 - 上下文占用达到 `contextUsagePercent`（默认 50%）触发；或
 - 实测输入超过 `contextMaxTokens`（默认 60000 tokens）触发——大窗口模型上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求，绝对上限才是真预算。
 
-两个条件任一满足，本轮只整理一次：
+三个条件任一满足，本轮只整理一次：
 
 1. 生成轮次摘要，写入过程记录；
 2. 执行归档；
-3. 如果 `autoKnowledge !== false`，顺带提炼知识。
+3. 如果 `autoKnowledge !== false`，顺带提炼知识；有新增/合并时，按同一套本地 RAG 规则安排防抖索引刷新（要求已经建过索引且端点在回环地址，云端仍不会自动上传）。
 
 **上下文超过预算时走硬重置**（占用 ≥ `contextUsagePercent` 或输入 > `contextMaxTokens`）：
 

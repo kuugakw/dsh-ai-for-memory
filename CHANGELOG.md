@@ -8,6 +8,11 @@
 
 - **端到端答案基准（模型答对率）**：新增 `scripts/bench-answer.mjs`，在同一批 41 条记忆、20 条查询上跑 `closed`（无上下文）、`retrieved`（本地检索 top-K）和 `oracle`（只给已验证目标）三种上下文，用确定性的 key-fact rubric 判分；同时报告 hit-rate、命中/未命中条件下的答对率、unknown 率、按题型拆分的准确率与 token/延迟，可选按每百万 token 价格估算成本。判分不调用第二个模型，参考答案自检由 `test/answer-eval.test.mjs` 覆盖；真实模型分数必须连 OpenAI 兼容端点后运行，不提交未跑过的数字。本机用 Strata 的 `qwen4-35b-a3b-compact`（`reasoning_effort=off`）实测：`closed` 5%、BM25 `retrieved` 65%、hybrid `retrieved` 70%、`oracle` 100%，hit@5 95%——目标几乎都进上下文，但答案仍有 7 题错（含 1 题检索 miss）；详见 `docs/answer-benchmark.md`。
 
+### 修复
+
+- **自动整理后的 RAG 索引新鲜度**：`autoKnowledge` 自动提炼新增/合并文档后，现在与手动 `aim_memory action=promote` 一样调用 `scheduleLocalRagRefresh`，只对已建索引、回环 Embedding 端点生效；云端端点仍不会因自动整理上传记忆。修复前自动提炼的文档要等下一次手动写入或手动 `index` 才进入语义索引。
+- **本地引擎按类型去重**：`engineLifecycle` 为 `always` / `turn` 时，每一类（Embedding、Rerank）只启动一个模型；优先已经 ready/starting 的实例，其次优先 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。此前目录里有两个 Rerank GGUF 时会同时拉起两个进程，白占一份显存和端口。
+
 ## 0.7.3（2026-12-08）
 
 ### 变更

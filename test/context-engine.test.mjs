@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createEngineLifecycle } from '../lib/context-engine.js';
+import { createEngineLifecycle, selectEngineModels } from '../lib/context-engine.js';
 
 /**
  * Build a lifecycle with an injected engine API and a fixed model list, so the
@@ -39,6 +39,43 @@ function makeLifecycle(options = {}) {
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test('engine selection keeps one model per kind and prefers the configured model', () => {
+  const models = [
+    { id: 'Loose/jina-reranker-v3.5-BF16.gguf', kind: 'Rerank' },
+    { id: 'Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf', kind: 'Rerank' },
+    { id: 'Loose/Qwen3-Embedding-4B-Q4_K_M.gguf', kind: 'Embedding' },
+  ];
+  const selected = selectEngineModels(models, {
+    embedding: 'Qwen3-Embedding-4B-Q4_K_M',
+    rerank: 'jina-reranker-v3.5-BF16',
+  });
+  assert.equal(selected.length, 2);
+  assert.deepEqual(selected.map((model) => model.kind).sort(), ['Embedding', 'Rerank']);
+  assert.equal(selected.find((model) => model.kind === 'Rerank').id, 'Loose/jina-reranker-v3.5-BF16.gguf');
+  assert.equal(selected.find((model) => model.kind === 'Embedding').id, 'Loose/Qwen3-Embedding-4B-Q4_K_M.gguf');
+
+  // An already running alternate wins over a configured model that is down:
+  // starting a second reranker would duplicate VRAM, and the running one is
+  // the endpoint the plugin is actually using.
+  const ready = selectEngineModels(models, {
+    rerank: 'jina-reranker-v3.5-BF16',
+  }, new Map([['Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf', { ready: true }]]));
+  assert.equal(ready.find((model) => model.kind === 'Rerank').id, 'Loose/Qwen3-Reranker-4B-Q4_K_M (1).gguf');
+});
+
+test('the lifecycle starts at most one embedding and one rerank', async () => {
+  const models = [
+    { id: 'Embedding/a', kind: 'embedding', modelsRoot: '/models' },
+    { id: 'Rerank/a', kind: 'rerank', modelsRoot: '/models' },
+    { id: 'Rerank/b', kind: 'rerank', modelsRoot: '/models' },
+  ];
+  const { lifecycle, calls } = makeLifecycle({ models });
+  await lifecycle.ensure('turn');
+  await flush();
+  assert.equal(calls.started.length, 2);
+  assert.deepEqual(calls.started.map((call) => call.modelId).sort(), ['Embedding/a', 'Rerank/a']);
+});
 
 test('engine lifecycle ignores unsupported modes and empty model sets', async () => {
   const { lifecycle, calls } = makeLifecycle({ models: [] });

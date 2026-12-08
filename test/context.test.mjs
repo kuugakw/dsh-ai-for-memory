@@ -134,6 +134,63 @@ test('turn digest stays within the configured maxContentChars budget', () => {
   assert.match(digest, /第 1-100 轮/);
 });
 
+test('automatic tidy schedules a local RAG refresh after it writes knowledge', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const sessionId = 'session-auto-rag';
+    const scopes = new MemoryScopes(memoryRoot);
+    const seed = scopes.sessionStoreFor(sessionId, {}).store;
+    seed.init();
+    const text = '用户：记住：以后统一用 0.1 版本号\n助手：好';
+    seed.saveContext({
+      label: 'seed',
+      sessionId,
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [{ turn: 1, user: '记住：以后统一用 0.1 版本号', assistant: '好', text, chars: text.length }],
+      text,
+      chars: text.length,
+    });
+
+    const { session } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续做当前任务' }] } },
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '好' }] } } },
+      { type: 'turn/end', data: { turn: 1 } },
+    ], sessionId);
+
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'agents'
+        ? { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) }
+        : undefined),
+    };
+    const refreshed = [];
+    const config = normalizeConfig({
+      root: memoryRoot,
+      autoEveryRounds: 1,
+      autoSnapshot: false,
+      autoDecisionLog: false,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, {
+      registryDir: path.join(root, 'registry'),
+      getService: ctx.get,
+      scheduleRagRefresh: (cfg, store) => refreshed.push(store.root),
+    }, runtime);
+
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 1 } });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(refreshed.length, 1);
+    assert.equal(refreshed[0], seed.root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('chat source prompt keeps pasted sources inside the memory boundary', () => {
   const prompt = buildChatSourcePrompt([{
     id: 'S1',
