@@ -433,7 +433,7 @@ text_truncated 是否截断
 - 混合问题用 SQL 出统计、向量补相关文档；
 - SQL 翻译失败回退向量，向量零命中可反向用 SQL 兜底。
 
-JSON 仍是底座，SQL 只是派生视图。
+输出会带 SQL 参数，空结果明确写“该过滤条件下 0 行”，不把参数写错伪装成“知识库为空”。来源过滤把网页/本地等文案映射到真实 `source` id（web/user…），未知来源不生成 SQL；分组按实际维度加确定性 `LIMIT`。最近 N 条的主题保留数字，用 `instr` 精确匹配而不是 LIKE 通配。JSON 仍是底座，SQL 只是派生视图。
 
 ### 6.5 RAG
 
@@ -442,7 +442,7 @@ RAG 索引建立在知识库上：
 - 四种检索方式：本地算法（BM25 + 哈希向量）、Embedding 语义（单模型）、Embedding + Rerank（双模型）、自动（按本机模型选择）；全局默认，知识库/上下文清理可单独覆盖；
 - 分片存储，只在内容变化时重写对应分片；
 - 支持 Embedding + Rerank；
-- 启用 RAG 时（真实 Embedding/Rerank 模型）默认用 RRF 与本地 BM25 融合；无模型默认 BM25，不走 RRF。外部基准显示 dense-only 更好，但把 RAG 改成 dense-only 尚未接线，不能把基准结论当成线上默认；
+- 启用 RAG 时（真实 Embedding/Rerank 模型）默认用 RRF 与本地 BM25 融合；每个文档按实际命中通道数做平方根归一化，避免单通道强命中被双通道平庸命中压掉；usage/confidence/unverified 先验在通道内应用。无模型默认 BM25，不走 RRF。外部基准的旧等权 RRF 数字不能直接套到当前实现，dense-only 仍未接线；
 - 索引按 embedding 空间记录模型与地址，避免混用不同模型/维度的向量；
 - 本地 Embedding 使用稳定的 `local:<model>` 身份，llama-server 重启换临时端口不会让索引失效；
 - 超过 600 字符的长文档按 360 字符切块（相邻块重叠 80 字符，优先段落/句子边界），每个块单独嵌入；

@@ -6,6 +6,8 @@
 
 ### 变更
 
+- **RAG 融合准确性（未发布）**：RRF 改为按实际命中通道数做 `sqrt(n)` 归一化，单通道强命中不再必然输给两个通道都平庸的文档；usage/confidence/unverified 先验统一放回通道内，融合后不再重复惩罚；RAG 会披露过期向量、超过 `maxDocs` 未索引的文档，以及各来源的索引缺口。语义去重的索引层仍不删除 JSON/BM25 数据。
+- **SQL 准确性（未发布）**：来源文案映射到真实 source id（网页→web、本地→user 等），未知来源拒绝生成 SQL；分组维度与已识别过滤值相同时不再返回全域分布；最近 N 条的主题保留数字（8080/2FA/100%）并用 `instr` 做精确子串而非 LIKE 通配；ASCII 分类别名按单词边界匹配（quickstart 不再命中 ui）；SQL 输出带参数，空结果明确是“该过滤下 0 行”而不是全库为空；分组结果加确定性 `LIMIT`/次级排序。
 - **时间序通道改用最近活动时间**：之前只按 `updated_at` 排名，上个月写下、刚才刚被检索使用的旧记忆会被排除在 72 小时窗口之外。现在时间取 `updated_at` 与 `_usage.json` 中最近使用时间的较新者，`recency_rank` / `recencyGapFill` 都按这个活动时间排序；命中新增 `recency_at`，能看出时间来自写入还是读取。搜索结果缓存把 `_usage.json` 的文件状态纳入键，`recordKnowledgeUsage()` 之后立即搜索不会复用旧顺序；相同时间戳按 `doc_id` 稳定排序，避免同一查询在等价文档之间来回翻转。直接调用 `search()` 且不传 `recencyAt` 时行为不变。超过当前时间 5 分钟的时间戳视为损坏数据，不再永久占据时间序 rank 1；缓存键改用本次调用实际生效的 `recencyWeight` / `recencyWindowHours` / `recencyGapFill`，`recencyWeight: 0` 的覆盖不会命中旧缓存。
 - **安全修复：记忆边界、面板会话与存储路径**：`wrapMemoryData` 同时中和伪造的 START/END，`containsMemoryBoundary` 只接受完整且首尾各一的边界，正文里伪造 START 不能再让整段记忆跳过包裹。面板 `/search`、`/ask`、`/context/*` 统一在 `panelTarget` 做会话可见性校验，隐藏对话不能靠 `session` 参数被读取或注入；`public` 只授予读权限，重命名、改公开状态、验证/删除知识和上下文注入等写路径只允许对话自身。`sweepExpired` 的目标文件名改用 `safeStem`，恶意 `doc_id` 不再能把归档写到记忆根之外。
 - **安全修复：能力门与批量清理**：`aim_api action=select` 现在和 save/remove 一样需要 `capabilityApi`（工具与面板两条路径都检查），不能再在能力关闭时改写 DSH 模型选择；`/retention/cleanup` 需要 `capabilityForget`，因为它会跨该根目录下所有对话删除 staging/contexts/decisions/backups。`security-check` 的目录清单修正 `context`→`contexts`，并补上 `decisions/`、`sessions/`、`pending/`。

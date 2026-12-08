@@ -14,6 +14,7 @@ import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/r
 import { buildKnowledgeExport, exportArtifact, knowledgeExportPayload, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeKnowledgeExport } from '../lib/export.js';
 import { knowledgeDatabasePath, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
+import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, writeJson } from '../lib/util.js';
@@ -1805,6 +1806,12 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   const categoryCount = translateToSql('错误修复有几条');
   assert.equal(categoryCount.kind, 'count');
   assert.deepEqual(categoryCount.params, ['errors_fixes']);
+  // ASCII aliases are whole words: `ui` must not turn quickstart into a
+  // ui_facts filter, while a real `ui` mention still classifies.
+  assert.equal(categoryOf('最近5条 quickstart 记录'), null);
+  assert.equal(stripCategoryWords('quickstart build').includes('qckstart'), false);
+  assert.equal(categoryOf('ui 相关的记录'), 'ui_facts');
+  assert.equal(categoryOf('api 调用失败'), 'tools_apis');
   const tagCount = translateToSql('标签 端口冲突 有几条');
   assert.equal(tagCount.kind, 'count');
   assert.deepEqual(tagCount.params, ['端口冲突']);
@@ -1819,7 +1826,8 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.match(tagScoped.sql, /GROUP BY category/);
   const sourceScoped = translateToSql('来源为网页 按标签统计');
   assert.equal(sourceScoped.kind, 'group');
-  assert.deepEqual(sourceScoped.params, ['网页']);
+  // The source column stores ids (`web`), not the Chinese UI label.
+  assert.deepEqual(sourceScoped.params, ['web']);
   assert.match(sourceScoped.sql, /source = \?/);
   const categoryInTag = translateToSql('标签项目事实有多少条');
   // The alias inside the tag name is not also a category filter.
@@ -1948,7 +1956,15 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
   assert.equal(routeKnowledgeQuery('最近5条关于数据库端口冲突在不同环境下的处理方案和回滚策略以及监控告警配置的完整记录').route, 'vector');
   const categoryTopic = translateToSql('最近5条错误处理与重试策略记录');
   assert.equal(categoryTopic.kind, 'recent');
-  assert.deepEqual(categoryTopic.params, ['errors_fixes', '%处理重试策略%', '%处理重试策略%', 5]);
+  assert.deepEqual(categoryTopic.params, ['errors_fixes', '处理重试策略', '处理重试策略', 5]);
+  assert.match(categoryTopic.sql, /instr\(tags, \?\)/);
+  // The subject's digits are part of the topic, not the row count.
+  const numericSubject = translateToSql('最近5条 8080 端口的记录');
+  assert.equal(numericSubject.kind, 'recent');
+  assert.ok(numericSubject.params.includes('8080端口'));
+  const percentSubject = translateToSql('最近5条 100% 覆盖的记录');
+  assert.equal(percentSubject.kind, 'recent');
+  assert.ok(percentSubject.params.includes('100%覆盖'));
   // "的" and "最新" are the same request as "最近5条".
   for (const question of ['最近的5条端口冲突', '最新5条端口冲突']) {
     const plan = translateToSql(question);
@@ -1967,6 +1983,15 @@ test('SQL routing keeps a content guard when a category or tag is present', () =
     assert.deepEqual(scoped.rows.map((row) => [row.label, row.n]), [['端口冲突', 1]]);
     const top = runSqlQuery(scopedDocs, '错误修复里最多的标签是什么');
     assert.deepEqual(top.rows.map((row) => [row.label, row.n]), [['端口冲突', 1]]);
+    const sourceDocs = [
+      { doc_id: 'k_w1', category: 'external_sources', source: 'web', text: 'a' },
+      { doc_id: 'k_u1', category: 'project_facts', source: 'user', text: 'b' },
+    ];
+    const sourceCount = runSqlQuery(sourceDocs, '来源为网页的有多少条');
+    assert.deepEqual(sourceCount.rows.map((row) => [row.n]), [[1]]);
+    assert.match(formatSqlResult('来源为网页的有多少条', sourceCount), /参数：\["web"\]/);
+    const unknownSource = translateToSql('来源为火星资料库的有多少条');
+    assert.equal(unknownSource, null);
   } else {
     assert.match(String(scoped.error), /node:sqlite/, String(scoped.error));
   }

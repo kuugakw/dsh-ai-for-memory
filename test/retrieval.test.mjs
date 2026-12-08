@@ -1653,7 +1653,8 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   assert.deepEqual(recentCategory.params, ['errors_fixes', 5]);
   const recentSubject = translateToSql('最近 5 条端口冲突记录');
   assert.equal(recentSubject.kind, 'recent');
-  assert.deepEqual(recentSubject.params, ['%端口冲突%', '%端口冲突%', 5]);
+  assert.deepEqual(recentSubject.params, ['端口冲突', '端口冲突', 5]);
+  assert.match(recentSubject.sql, /instr\(tags, \?\)/);
 
   // Arabic and Chinese numerals must reach the same channel with the same limit;
   // `最近三条` used to land on the vector channel while its digits twin used SQL.
