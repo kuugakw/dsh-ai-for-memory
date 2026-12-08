@@ -15,6 +15,7 @@
 - **时间序有界 top-K**：检索先构造 postings 候选集；零候选且非追问直接返回。追问的 gap-fill 只维护 `recencyGapFill` 大小的 top-K 数组，时间序 rank 也只排“实际参与打分的候选”，不再对 72 小时窗口整库 `O(N log N)` 排序；大库冷查询不再为时间通道付全量排序成本。
 - **Windows 安全体检补真实 ACL 检查**：根目录、各记忆子目录和知识文件样本通过 `icacls` 检查 Users/Everyone/Authenticated Users 的宽泛写 ACE；普通继承的只读 ACE 不会被误报，Windows 不再简单跳过目录权限。
 - **发布依赖固定到 commit SHA**：所有 GitHub Actions 改为固定 SHA（保留 `# v4`/`# v7` 注释），market 在 main 上重建前验证 main 包含发布的 commit 且版本与 tag 一致，避免从其它分支发布的 tag 部署错误索引。
+- **保留期清理默认收窄到当前对话**：`/retention/cleanup` 不再在裸调用时清理整个根目录；不带 `all:true` 只处理共享层和当前对话，面板的“全局清理”按钮显式传 `all:true` 并在确认文案里写明范围。能力门仍在最前面。
 
 ## 0.7.2（2026-12-07）
 

@@ -114,7 +114,7 @@
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
 | `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
 | `capabilityExport` | `false` | 允许 `aim_memory action=export` 与面板的 knowledge/memory 导出；默认关闭，只有显式设为 `true` 才生效 |
-| `capabilityForget` | `false` | 允许 `aim_memory action=forget`、面板删除知识，以及按保留期批量清理（`/retention/cleanup`，会跨该根目录下所有对话删除 staging/contexts/decisions/backups）；默认关闭 |
+| `capabilityForget` | `false` | 允许 `aim_memory action=forget`、面板删除知识，以及按保留期批量清理（`/retention/cleanup`；默认只清当前对话，面板的全局清理显式传 `all:true`，会跨该根目录下所有对话删除 staging/contexts/decisions/backups）；默认关闭 |
 | `capabilityRepair` | `false` | 允许 `aim_repair` 与面板会话日志修复在 `apply=true` 时写回（`scan` 与预演不受限）；默认关闭 |
 | `capabilityMcp` | `false` | 允许真正开启 MCP 出口；`mcpEnabled=true` 但未授权时 MCP 保持关闭并在日志说明 |
 | `capabilityApi` | `false` | 允许 `aim_api` 的 save/remove/test/select 与面板「API（云端模型）」写入 DSH 的 `llm-pi-ai` 配置、凭据或当前模型选择；`list` / `models` 只读不受限。`test` 会向调用方给出的地址发请求，因此和写入一样需要授权 |

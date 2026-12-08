@@ -581,7 +581,7 @@ window.__ModuleLoader__.load({
         storageContexts: '上下文存档',
         storageBackups: '迁移备份',
         retentionCleanup: '立即执行保留清理',
-        retentionConfirm: '立即删除超过保留期的存档？此操作不可撤销（已归档的过程记录会先确认已归档）。',
+        retentionConfirm: '立即删除当前记忆目录下所有对话中超过保留期的存档？此操作不可撤销（已归档的过程记录会先确认已归档）。',
         retentionCleaning: '清理中…',
         retentionDone: '保留清理完成',
         retentionFailed: '保留清理失败',
@@ -1283,7 +1283,7 @@ window.__ModuleLoader__.load({
         storageContexts: 'Context archives',
         storageBackups: 'Migration backups',
         retentionCleanup: 'Run retention cleanup now',
-        retentionConfirm: 'Delete archives older than the retention window now? This cannot be undone (process records are only removed after archival).',
+        retentionConfirm: 'Delete archives older than the retention window across every conversation in this memory root? This cannot be undone (process records are only removed after archival).',
         retentionCleaning: 'Cleaning…',
         retentionDone: 'Retention cleanup finished',
         retentionFailed: 'Retention cleanup failed',
@@ -3618,7 +3618,7 @@ window.__ModuleLoader__.load({
         try {
           const payload = await callApi('/retention/cleanup', {
             method: 'POST',
-            body: { root: selectedRoot },
+            body: { root: selectedRoot, all: true },
           });
           showTool(t.retentionDone, JSON.stringify(payload, null, 2));
           setNotice({ kind: 'ok', text: t.retentionDone });
