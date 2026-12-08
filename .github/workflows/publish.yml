@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # The tag object (and its SSH signature) must be present for
           # `git verify-tag`; the default shallow checkout only has the commit.
@@ -47,7 +47,7 @@ jobs:
           git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"
           git verify-tag "$GITHUB_REF_NAME"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
@@ -73,7 +73,7 @@ jobs:
         run: npm pack
 
       - name: Attest the release tarball (GitHub artifact provenance)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: dsh-ai-for-memory-*.tgz
 

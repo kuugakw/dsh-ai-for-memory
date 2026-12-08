@@ -89,7 +89,7 @@
 ### P2（已完成，0.5.19 / 0.5.20）
 
 - **能力令牌（已实现）**：`capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` 五个布尔能力默认全部关闭。删除知识（含面板按保留期批量清理）、导出记忆、`aim_repair` 写回、开启 MCP、写入 DSH 云端模型配置或切换模型都要先显式授权；未授权时工具返回带能力名的说明，拒绝事件写审计（`capability.denied`，带能力 id），放行事件写 `capability.granted`。面板「设置 → 破坏性能力」可开关，配置里直接改同样生效；`mcpEnabled=true` 但缺 `capabilityMcp` 时 MCP 保持关闭并写明原因。
-- **启动自检（已实现）**：新增 `lib/security-check.js`，只读检查记忆根/知识/快照/上下文/决策/会话/导出目录的 0700、知识文件抽样 0600、`audit.jsonl` 0600、迁移备份的存在与数量、schema 版本、MCP 能力与 token 文件是否匹配。插件启动时若配置了固定 `root` 就检查一次并写日志；面板「诊断」页新增「安全体检」区显示每条结果（不通过标明原因），也可直接 `GET /ai-for-memory/api/security/check`。自检永不阻塞操作。0.5.19 补齐 token 文件的 0600 检查、自定义 `mcpToken` 不要求自动 token 文件、Windows 上不再把不存在的 POSIX mode 报成失败。
+- **启动自检（已实现）**：新增 `lib/security-check.js`，只读检查记忆根/知识/快照/上下文/决策/会话/导出目录的 0700、知识文件抽样 0600、`audit.jsonl` 0600、迁移备份的存在与数量、schema 版本、MCP 能力与 token 文件是否匹配；Windows 上对根目录、各子目录和知识文件样本额外解析 `icacls`，报告 Users/Everyone/Authenticated Users 的宽泛写 ACE，不再只把 POSIX 检查标成“不适用”。插件启动时若配置了固定 `root` 就检查一次并写日志；面板「诊断」页新增「安全体检」区显示每条结果（不通过标明原因），也可直接 `GET /ai-for-memory/api/security/check`。自检永不阻塞操作。0.5.19 补齐 token 文件的 0600 检查、自定义 `mcpToken` 不要求自动 token 文件、Windows 上不再把不存在的 POSIX mode 报成失败。
 
 ### P3（进行中）
 - **P3-1 覆盖率抬升（已完成，0.5.22）**：补上面板 `state` / `diagnostics` / `session-logs` / `config` 的载荷用例后，`lib/api.js` 行覆盖从 31.00% 升到 51.07%（Node 22/26 一致），全局行覆盖 86%+；按文件地板把 `api.js` 从 27% 提到 48%（行）/40%（分支）/45%（函数），只升不降。

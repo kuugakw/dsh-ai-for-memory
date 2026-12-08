@@ -550,11 +550,19 @@ test('security self-check: Windows mode checks are not-applicable, custom MCP to
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-seccheck-'));
   try {
     fs.mkdirSync(path.join(root, 'knowledge'));
+    fs.writeFileSync(path.join(root, 'knowledge', 'k.json'), '{}\n');
     const result = runSecurityCheck({ root, config: {}, registryDir: '' });
     if (process.platform === 'win32') {
       const rootCheck = result.checks.find((check) => check.id === 'root-mode');
       assert.equal(rootCheck.ok, true, 'a synthetic Windows mode must not fail the check');
       assert.match(rootCheck.detail, /Windows|NTFS/);
+      const aclCheck = result.checks.find((check) => check.id === 'root-acl');
+      assert.ok(aclCheck, 'Windows should run a real ACL check');
+      assert.equal(aclCheck.ok, true, 'a temp user directory should not grant broad write');
+      assert.match(aclCheck.detail, /ACE|ACL/);
+      const fileAcl = result.checks.find((check) => check.id === 'knowledge-file-acl');
+      assert.ok(fileAcl, 'Windows should check sampled knowledge-file ACLs');
+      assert.equal(fileAcl.ok, true);
     }
     const configured = runSecurityCheck({
       root,
