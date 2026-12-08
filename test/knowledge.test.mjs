@@ -353,6 +353,35 @@ test('a fresh note that shares one term cannot displace relevant older knowledge
   assert.ok(tooStrong < byDefault);
 });
 
+test('the store time channel sees usage without a knowledge write and invalidates its cache', async () => {
+  const root = tempRoot();
+  try {
+    const seed = new MemoryStore(root);
+    seed.remember({ doc_id: 'k_old', text: '端口冲突先检查监听进程', category: 'errors_fixes' });
+    seed.remember({ doc_id: 'k_new', text: '先检查监听进程端口冲突', category: 'errors_fixes' });
+    // Same tokens and length: BM25 ties. Make the old document old enough to
+    // fall outside the 72-hour window unless its usage log is consulted.
+    const oldPath = path.join(root, 'knowledge', 'k_old.json');
+    const oldDoc = JSON.parse(fs.readFileSync(oldPath, 'utf8'));
+    oldDoc.updated_at = new Date(Date.now() - 30 * 86400000).toISOString();
+    fs.writeFileSync(oldPath, `${JSON.stringify(oldDoc)}\n`);
+
+    const store = new MemoryStore(root, { recencyWeight: 2 });
+    const before = store.search('端口冲突', { mode: 'hybrid', topK: 5 });
+    const beforeOld = before.find((hit) => hit.doc_id === 'k_old');
+    assert.equal(beforeOld.recency_rank, null);
+    assert.equal(beforeOld.recency_at, null);
+
+    await store.recordKnowledgeUsage(['k_old']);
+    const after = store.search('端口冲突', { mode: 'hybrid', topK: 5 });
+    const afterOld = after.find((hit) => hit.doc_id === 'k_old');
+    assert.equal(afterOld.recency_rank, 1);
+    assert.ok(afterOld.recency_at);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('endpoint probe success cache expires so a dead endpoint can fall back', async () => {
   let calls = 0;
   const gate = createEndpointGate({

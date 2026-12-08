@@ -296,6 +296,57 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
   }
 });
 
+test('the recency channel uses the conversation usage time, not only write time', () => {
+  const iso = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+  const doc = (id, text, hoursAgo) => ({
+    doc_id: id, category: 'errors_fixes', text, updated_at: iso(hoursAgo),
+    confidence: 0.9, provenance: 'user', verified: true,
+  });
+  // The old document was written a month ago but is the one the conversation
+  // just read. A time channel that only looks at `updated_at` excludes it and
+  // keeps the merely-newer document first forever.
+  const docs = [doc('new', '部署脚本端口冲突', 1), doc('old', '部署脚本端口冲突', 30 * 24)];
+  const usedAt = new Date().toISOString();
+  const hits = search(docs, '端口冲突', {
+    mode: 'hybrid', recencyWeight: 2, recencyAt: new Map([['old', usedAt]]),
+  });
+  assert.equal(hits[0].doc_id, 'old');
+  assert.equal(hits[0].recency_rank, 1);
+  assert.equal(hits[0].recency_at, usedAt);
+
+  const withoutUsage = search(docs, '端口冲突', { mode: 'hybrid', recencyWeight: 2 });
+  assert.equal(withoutUsage[0].doc_id, 'new');
+  assert.equal(withoutUsage[0].recency_rank, 1);
+  assert.equal(withoutUsage.find((hit) => hit.doc_id === 'old').recency_rank, null);
+});
+
+test('follow-up gap fill picks the just-used document over the merely-newer one', () => {
+  const iso = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+  const doc = (id, text, hoursAgo) => ({
+    doc_id: id, category: 'errors_fixes', text, updated_at: iso(hoursAgo),
+    confidence: 0.9, provenance: 'user', verified: true,
+  });
+  const docs = [
+    doc('written', '今天天气不错', 1),
+    doc('used', '服务起不来，3000 被占用', 30 * 24),
+  ];
+  const usedAt = new Date().toISOString();
+  // One gap-fill slot, two recent candidates: before the usage log the channel
+  // can only see the newer write and returns the unrelated note. Activity time
+  // makes the just-read document the newest one and returns it instead.
+  const before = search(docs, '刚才那个', {
+    mode: 'hybrid', recencyWeight: 0.02, recencyGapFill: 1,
+  });
+  assert.equal(before[0].doc_id, 'written');
+  const after = search(docs, '刚才那个', {
+    mode: 'hybrid', recencyWeight: 0.02, recencyGapFill: 1,
+    recencyAt: new Map([['used', usedAt]]),
+  });
+  assert.equal(after[0].doc_id, 'used');
+  assert.equal(after[0].recency_only, true);
+  assert.equal(after[0].recency_at, usedAt);
+});
+
 test('localRerank reorders local BM25 only when explicitly enabled', async () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;

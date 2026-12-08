@@ -14,7 +14,9 @@ recencyWeight=0.35  新笔记 rank=4    displaced 9/12   ← 0.7.0 的默认值�
 recencyWeight=0.02  新笔记 rank=12   displaced 1/12   ← 当前默认
 ```
 
-原因是权重和 BM25 同在 `1/(10+rank)` 尺度：0.35 在 rank 1 贡献 ≈0.032，约等于 21 个 BM25 名次；0.02 只贡献 ≈0.0018，小于头部相邻名次的差距，只能挪动本来接近的文档。回归测试：`test/core.test.mjs` 的 `a fresh note that shares one term cannot displace relevant older knowledge`。
+原因是权重和 BM25 同在 `1/(10+rank)` 尺度：0.35 在 rank 1 贡献 ≈0.032，约等于 21 个 BM25 名次；0.02 只贡献 ≈0.0018，小于头部相邻名次的差距，只能挪动本来接近的文档。回归测试：`test/knowledge.test.mjs` 的 `a fresh note that shares one term cannot displace relevant older knowledge`。
+
+追问补召回也按**活动时间**选：`updated_at` 与 `_usage.json` 中最近使用时间的较新者。一个 1 小时前写下但无关的笔记，不会比一个月前写下、刚刚被检索使用过的旧记忆更「近」；`recencyGapFill=1` 时后者被补回、前者不会。回归测试在 `test/retrieval.test.mjs` 的 `follow-up gap fill picks the just-used document over the merely-newer one`。
 
 ```bash
 node scripts/bench-recall.mjs
