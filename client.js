@@ -324,7 +324,8 @@ window.__ModuleLoader__.load({
         exportRun: '导出所选',
         exportPick: '至少选择一种导出类型',
         exportDisabled: '导出能力未开启：请先在设置 → 安全中允许导出记忆。',
-        scopeAllUnavailable: '“全部对话”范围暂不支持这个操作；请选择单个对话或共享层。',
+        ragAllUnavailable: 'RAG 索引按对话构建；“全部对话”范围请选择单个对话或共享层。',
+        exportAllKnowledgeOnly: '“全部对话”导出目前只支持知识库（JSON / Markdown）；SQL / RAG 请选择单个对话或共享层。',
         exportStarted: '已开始下载 {n} 个文件。',
         exportHint: '勾选任意组合：知识库（可选 JSON 无损 / Markdown 可读）、SQL 镜像（完整 .sqlite）、RAG 索引（向量文件）。导出是完整副本，不裁剪、不遗忘，浏览器直接下载到你选定的位置。',
         externalTitle: '外部模型（检索、归档、提炼、清理）',
@@ -1029,7 +1030,8 @@ window.__ModuleLoader__.load({
         exportRun: 'Export selected',
         exportPick: 'Pick at least one export type',
         exportDisabled: 'Export capability is off: enable memory export in Settings → Security first.',
-        scopeAllUnavailable: 'This action is not supported for "All conversations"; pick one conversation or the shared scope.',
+        ragAllUnavailable: 'RAG indexes are per conversation; for "All conversations" pick one conversation or the shared scope.',
+        exportAllKnowledgeOnly: '"All conversations" export currently supports only knowledge (JSON / Markdown); use one conversation or shared for SQL / RAG.',
         exportStarted: 'Started downloading {n} file(s).',
         exportHint: 'Pick any combination: knowledge base (JSON lossless / Markdown readable), SQL mirror (full .sqlite), RAG index (vector file). The export is a complete copy — nothing trimmed or forgotten — and the browser saves it where you choose.',
         externalTitle: 'External model (search, archive, extraction, cleanup)',
@@ -1988,6 +1990,11 @@ window.__ModuleLoader__.load({
       const [view, setView] = React.useState('overview');
       const [settingsSection, setSettingsSection] = React.useState('general');
       const [query, setQuery] = React.useState('');
+      // Document keys returned by /search/hits for the last submitted query.
+      // `null` means "no structured result yet": fall back to the local
+      // substring filter while the user is typing.
+      const [searchHitKeys, setSearchHitKeys] = React.useState(null);
+      const [searchHitQuery, setSearchHitQuery] = React.useState('');
       // Overview search is a shortcut into the knowledge layer, not a second
       // independent filter: pressing Enter opens the same filtered list.
       const [overviewQuery, setOverviewQuery] = React.useState('');
@@ -2362,6 +2369,13 @@ window.__ModuleLoader__.load({
       }, [data]);
 
       const selectedRoot = data?.selectedRoot ?? '';
+
+      // A scope/root switch invalidates document keys from the previous store.
+      React.useEffect(() => {
+        setSearchHitKeys(null);
+        setSearchHitQuery('');
+      }, [scope?.kind, scope?.key, selectedRoot]);
+
       const localModelRows = (data?.localModels?.categories ?? [])
         .flatMap((category) => (category.models ?? []).map((model) => ({ ...model, category: category.name })));
       const llamaModelKind = (model) => String(model?.kind ?? '').toLowerCase();
@@ -3070,7 +3084,7 @@ window.__ModuleLoader__.load({
       /** Build/refresh the RAG index for the currently visible scope. */
       const buildRag = async (full = false) => {
         if (scope?.kind === 'all') {
-          setNotice({ kind: 'err', text: t.scopeAllUnavailable });
+          setNotice({ kind: 'err', text: t.ragAllUnavailable });
           return;
         }
         setRagBusy(true);
@@ -3130,22 +3144,17 @@ window.__ModuleLoader__.load({
           : [...current, type]));
       };
       const snapshotHref = () => {
-        if (scope?.kind === 'all') return '#';
         const params = new URLSearchParams();
         if (selectedRoot) params.set('root', selectedRoot);
-        params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
+        params.set('scope', scope?.kind === 'shared' ? 'shared' : scope?.kind === 'all' ? 'all' : 'session');
         const session = data?.selectedSession?.session_id
           || (scope?.kind === 'session' ? scope?.key : '')
           || data?.currentSessionId
           || '';
-        if (session) params.set('session', session);
+        if (scope?.kind !== 'all' && session) params.set('session', session);
         return `${apiBase()}/ai-for-memory/api/memory/export?${params.toString()}`;
       };
       const exportSelected = () => {
-        if (scope?.kind === 'all') {
-          setNotice({ kind: 'err', text: t.scopeAllUnavailable });
-          return;
-        }
         if (data?.capabilityExport !== true) {
           setNotice({ kind: 'err', text: t.exportDisabled });
           return;
@@ -3154,14 +3163,18 @@ window.__ModuleLoader__.load({
           setNotice({ kind: 'err', text: t.exportPick });
           return;
         }
+        if (scope?.kind === 'all' && exportTypes.some((type) => type !== 'knowledge')) {
+          setNotice({ kind: 'err', text: t.exportAllKnowledgeOnly });
+          return;
+        }
         const params = new URLSearchParams();
         if (selectedRoot) params.set('root', selectedRoot);
-        params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
+        params.set('scope', scope?.kind === 'shared' ? 'shared' : scope?.kind === 'all' ? 'all' : 'session');
         const session = data?.selectedSession?.session_id
           || (scope?.kind === 'session' ? scope?.key : '')
           || data?.currentSessionId
           || '';
-        if (session) params.set('session', session);
+        if (scope?.kind !== 'all' && session) params.set('session', session);
         params.set('format', exportFormat);
         const base = apiBase();
         exportTypes.forEach((type, index) => {
@@ -3320,7 +3333,35 @@ window.__ModuleLoader__.load({
             },
           });
           showTool(route === 'sql' ? t.sqlResult : t.searchResult, payload.text ?? '');
+          if (route === 'sql') {
+            setSearchHitKeys(null);
+            setSearchHitQuery('');
+          } else {
+            try {
+              const structured = await callApi('/search/hits', {
+                method: 'POST',
+                body: {
+                  root: selectedRoot,
+                  session: panelSession,
+                  query: next,
+                  scope: panelScope,
+                  mode: 'hybrid',
+                  top_k: 10,
+                },
+              });
+              setSearchHitKeys(Array.isArray(structured?.hits)
+                ? structured.hits.map((hit) => `${String(hit.session_key ?? '')}:${String(hit.doc_id ?? '')}`)
+                : []);
+              setSearchHitQuery(next);
+            } catch {
+              // The text result is still useful; fall back to the local filter.
+              setSearchHitKeys(null);
+              setSearchHitQuery('');
+            }
+          }
         } catch (searchError) {
+          setSearchHitKeys(null);
+          setSearchHitQuery('');
           showTool(t.searchResult, `${t.searchFailed}: ${String(searchError?.message ?? searchError)}`);
         } finally {
           setToolBusy('');
@@ -3783,6 +3824,8 @@ window.__ModuleLoader__.load({
         String(doc.source ?? 'unknown'),
         String(doc.provenance ?? ''),
       ]).filter(Boolean))].sort();
+      const useStructuredHits = query.trim() !== '' && searchHitQuery === query.trim() && searchHitKeys !== null;
+      const structuredHitSet = new Set(useStructuredHits ? searchHitKeys : []);
       const knowledge = knowledgeRows
         .filter((doc) => {
           if (knowledgeCategory !== 'all' && String(doc.category ?? '') !== knowledgeCategory) return false;
@@ -3791,6 +3834,9 @@ window.__ModuleLoader__.load({
           if (knowledgeStatus === 'verified' && doc.verified !== true) return false;
           if (knowledgeStatus === 'unverified' && doc.verified === true) return false;
           if (query.trim() === '') return true;
+          if (useStructuredHits) {
+            return structuredHitSet.has(`${String(doc.session_key ?? '')}:${String(doc.doc_id)}`);
+          }
           const needle = query.trim().toLowerCase();
           return String(doc.doc_id).toLowerCase().includes(needle)
             || String(doc.category ?? '').toLowerCase().includes(needle)
@@ -4083,11 +4129,6 @@ window.__ModuleLoader__.load({
               className: 'aim-btn',
               style: { ...styles.button, textDecoration: 'none' },
               onClick: (event) => {
-                if (scope?.kind === 'all') {
-                  event.preventDefault();
-                  setNotice({ kind: 'err', text: t.scopeAllUnavailable });
-                  return;
-                }
                 if (data?.capabilityExport !== true) {
                   event.preventDefault();
                   setNotice({ kind: 'err', text: t.exportDisabled });

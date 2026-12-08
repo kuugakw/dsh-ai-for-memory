@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { encodeZstdLog, readSessionLog, validateSessionEvents, zstdAvailable } from '../lib/session-repair.js';
+import { noteLiveSession } from '../lib/activity.js';
 import {
   DOCTOR_LOG_NAME, doctorSessions, formatDoctorReport, placeholderArtifact, readProjection, readWorkspaceIndex,
 } from '../lib/session-doctor.js';
@@ -135,17 +136,18 @@ test('session doctor: an active/current conversation is never repaired in batch'
     const log = blankLog(id);
     log.events.push({ type: 'session/end-seed', seq: 99, time: 1700000000000, data: {} });
     const file = writeLog(home, id, log);
+    noteLiveSession(id, true);
     const report = await doctorSessions({
       env: { DSH_HOME: home },
       repairLogs: true,
       apply: true,
-      skipRepairIds: [id],
     });
     assert.equal(report.actions[0].kind, 'skip');
     assert.equal(report.counts.gap, 1);
     const untouched = await readSessionLog(file);
     assert.equal(untouched.events.length, 4);
   } finally {
+    noteLiveSession('session-active', false);
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

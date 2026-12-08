@@ -394,6 +394,8 @@ form = notice
 - **RRF**：两路结果按排名融合，而不是把不同量纲的分数直接相加；
 - 置信度、来源确认状态、最近使用权重作为有界修正。
 
+面板另有只读 `/search/hits`：返回命中文档的 `session_key`、`doc_id`、分数和分类，供知识表格按结构化命中过滤；模型工具 `/search` 仍返回带披露和来源说明的文本。
+
 ### 6.2 渐进披露
 
 默认只返回查询附近的摘要：
@@ -526,9 +528,9 @@ snapshots
 - 可多选；
 - 可导出到另一块盘的目录，避免磁盘满时先写本机。
 
-JSON 导出是无损副本，保留证据、来源、确认、变更等全部字段。
+JSON 导出是无损副本，保留证据、来源、确认、变更等全部字段。面板的“全部对话”范围可合并导出所有可见对话 + 共享层：知识文件每篇带 `conversation_key/label/scope`；SQL/RAG 仍要求单个对话或共享层。
 
-**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的六层原始 JSON/JSONL：`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`，外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
+**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的六层原始 JSON/JSONL：`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`，外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
 
 ### 7.7 SQLite 镜像
 

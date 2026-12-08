@@ -283,6 +283,27 @@ test('panel knowledge and retention routes use the real store', async () => {
   }
 });
 
+test('structured search hits identify the visible documents for the table', async () => {
+  const { root, routes } = setup();
+  try {
+    let res = await call(routes, '/ai-for-memory/api/search/hits', {
+      body: { root, query: '面板路由测试事实', scope: 'shared', mode: 'bm25', top_k: 10 },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const payload = json(res);
+    assert.equal(payload.ok, true);
+    assert.ok(Array.isArray(payload.hits));
+    assert.ok(payload.hits.some((hit) => hit.doc_id === 'k_fact'));
+
+    res = await call(routes, '/ai-for-memory/api/search/hits', {
+      body: { root, query: '' },
+    });
+    assert.equal(res.statusCode, 400, res.body);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('dangerous panel routes reject missing targets before side effects', async () => {
   const { root, routes } = setup();
   try {
@@ -338,6 +359,32 @@ test('dangerous panel routes reject missing targets before side effects', async 
     assert.ok(snapshot.counts.contexts > 0);
     assert.match(res.body, /\n {2}"format": "ai-for-memory-snapshot"/);
     assert.match(String(res.headers['content-disposition'] ?? ''), /memory-snapshot-/);
+
+    res = await call(routes, '/ai-for-memory/api/knowledge/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=all&type=knowledge&format=json`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const mergedKnowledge = json(res);
+    assert.equal(mergedKnowledge.scope, 'all');
+    assert.ok(mergedKnowledge.docs.length > 0);
+    assert.ok(Array.isArray(mergedKnowledge.conversations));
+
+    res = await call(routes, '/ai-for-memory/api/knowledge/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=all&type=sql`,
+    });
+    assert.equal(res.statusCode, 400, res.body);
+
+    res = await call(routes, '/ai-for-memory/api/memory/export', {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(root)}&scope=all`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const mergedSnapshot = json(res);
+    assert.equal(mergedSnapshot.scope, 'all');
+    assert.ok(Array.isArray(mergedSnapshot.conversations));
+    assert.ok(mergedSnapshot.conversations.length >= 1);
 
     res = await call(routes, '/ai-for-memory/api/memory/export', { method: 'POST' });
     assert.equal(res.statusCode, 405, res.body);
