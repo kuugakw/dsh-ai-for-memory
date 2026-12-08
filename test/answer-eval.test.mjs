@@ -67,6 +67,8 @@ test('answer prompt labels memory as data and distinguishes no-context runs', ()
   assert.match(withContext[1].content, /<memory>[\s\S]*k_port_fixed[\s\S]*<\/memory>/);
   const closed = buildAnswerMessages('端口是多少', '');
   assert.match(closed[1].content, /没有提供记忆上下文/);
+  const prior = buildAnswerMessages('端口是多少', '', { allowPrior: true });
+  assert.match(prior[0].content, /已有的知识/);
   assert.equal(isUnknownAnswer('不知道，资料里没有。'), true);
   assert.equal(isUnknownAnswer('服务端口是 8081。'), false);
 });

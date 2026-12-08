@@ -24,7 +24,7 @@ export const ANSWER_RUBRICS = {
   },
   'q-cleanup-exact': {
     reference: '上下文清理会先把整轮压成存档，再从上下文清出；清出的内容可以 restore 调回。',
-    required: [['存档|归档']],
+    required: [['存档|归档'], ['restore|恢复|调回']],
     forbidden: [
       { pattern: '直接丢弃|不生成存档', allowNegated: true },
       { pattern: '整份存档|一次性注入|不受预算限制', allowNegated: true },
@@ -32,12 +32,12 @@ export const ANSWER_RUBRICS = {
   },
   'q-redact-exact': {
     reference: '写入知识库前会脱敏 GitHub token、API key 和 Authorization 头，明文不落盘。',
-    required: [['脱敏|redact|mask']],
+    required: [['脱敏|redact|mask'], ['明文不落盘|不落盘|明文不']],
     forbidden: [{ pattern: '明文落盘|写进日志|完整\\s*token', allowNegated: true }],
   },
   'q-sqlite-exact': {
     reference: '知识默认存 JSON 文件，SQLite 只是可选的镜像与查询视图，不是唯一数据源。',
-    required: [['SQLite'], ['镜像|查询视图|JSON']],
+    required: [['SQLite'], ['镜像|查询视图'], ['JSON|不是唯一数据源|并非唯一数据源']],
     forbidden: [{ pattern: '唯一数据源', allowNegated: true }],
   },
   'q-engine-exact': {
@@ -77,7 +77,7 @@ export const ANSWER_RUBRICS = {
   },
   'q-sqlite-para': {
     reference: '知识默认存在 JSON 文件里，SQLite 只是可选的镜像/查询视图。',
-    required: [['JSON'], ['SQLite|镜像|视图']],
+    required: [['JSON'], ['SQLite|镜像|视图'], ['默认.{0,16}JSON|JSON.{0,16}默认']],
     forbidden: [{ pattern: '唯一数据源', allowNegated: true }],
   },
   'q-cleanup-para': {

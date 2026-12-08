@@ -152,7 +152,7 @@ try {
         : [];
       const docsForContext = mode === 'oracle' ? oracleHits : hits;
       const context = contextFor(query, docsForContext, mode);
-      const messages = buildAnswerMessages(query.text, context);
+      const messages = buildAnswerMessages(query.text, context, { allowPrior: mode === 'closed' });
 
       if (DRY_RUN && rows.length === 0) {
         console.log(`[dry-run] mode=${mode} query=${query.id} kind=${query.kind}`);
