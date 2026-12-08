@@ -276,8 +276,32 @@ test('tools are registered and executable against the session workspace', async 
     await memory.execute({
       action: 'remember', doc_id: 'err_1', text: '超时后重试三次', category: 'errors_fixes',
     }, exec);
+    await memory.execute({
+      action: 'remember', doc_id: 'fact_1', text: '项目使用 PostgreSQL', category: 'project_facts',
+    }, exec);
     const hits = await searchTool.execute({ query: '超时', mode: 'hybrid' }, exec);
     assert.match(hits, /err_1/);
+
+    // The SQL view must obey the same category filter as the supplement. A
+    // global count next to category-only documents is a contradictory hybrid.
+    const scopedSql = await searchTool.execute({
+      query: '有多少条知识', category: 'errors_fixes', route: 'sql',
+    }, exec);
+    assert.match(scopedSql, /category=errors_fixes/);
+    assert.match(scopedSql, /- n=1/);
+    // A category named only in the question must filter the SQL view too.
+    const questionScopedSql = await searchTool.execute({
+      query: '错误修复有多少条', route: 'sql',
+    }, exec);
+    assert.match(questionScopedSql, /category=errors_fixes/);
+    assert.match(questionScopedSql, /- n=1/);
+    const hybrid = await searchTool.execute({
+      query: '错误修复有多少条，相关文档有哪些', category: 'errors_fixes', route: 'hybrid',
+    }, exec);
+    assert.match(hybrid, /category=errors_fixes/);
+    assert.match(hybrid, /补充检索/);
+    // Local fallback must not look like a semantic supplement.
+    assert.match(hybrid, /未启用 RAG/);
 
     const decision = await decideTool.execute({
       decision: '删除全部文件', risk: 'high', thesis: '空间不足', antithesis: '可能丢失数据',
