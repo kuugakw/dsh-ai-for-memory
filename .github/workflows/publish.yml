@@ -53,7 +53,7 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Use npm with OIDC trusted publishing
-        run: npm install -g npm@^11.5.1
+        run: npm install -g npm@11.5.1
 
       - name: Install dev dependencies
         run: npm ci

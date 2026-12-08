@@ -23,7 +23,12 @@ const result = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.json', '--noImp
   maxBuffer: 128 * 1024 * 1024,
 });
 const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-const errors = output.split(/\r?\n/).filter((line) => /error TS\d+/.test(line));
+const allErrors = output.split(/\r?\n/).filter((line) => /error TS\d+/.test(line));
+// Only TS7006 (parameter), TS7031 (binding element) and TS7053 (implicit any
+// index) are the implicit-any family. Counting every tsc error as debt points
+// the maintainer at the wrong fix; report the rest separately and fail.
+const errors = allErrors.filter((line) => /error TS(?:7006|7031|7053)/.test(line));
+const otherErrors = allErrors.filter((line) => !/error TS(?:7006|7031|7053)/.test(line));
 const byFile = new Map();
 for (const line of errors) {
   const match = /^([^(]+)\(/.exec(line);
@@ -36,6 +41,11 @@ console.log(`noImplicitAny errors: ${errors.length}（budget ${BUDGET}）`);
 const top = [...byFile.entries()].sort((left, right) => right[1] - left[1]).slice(0, 6);
 for (const [file, count] of top) console.log(`  ${String(count).padStart(4)}  ${file}`);
 
+if (otherErrors.length > 0) {
+  console.error(`其他 TypeScript 错误 ${otherErrors.length} 个（不计入 noImplicitAny 预算）：`);
+  for (const line of otherErrors.slice(0, 10)) console.error(`  ${line}`);
+  process.exit(1);
+}
 if (errors.length > BUDGET) {
   console.error(`noImplicitAny grew by ${errors.length - BUDGET}: annotate the new callbacks or lower the change`);
   process.exit(1);

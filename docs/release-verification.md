@@ -23,7 +23,7 @@ node scripts/verify-release.mjs 0.6.0
 
 0.5.26 起发布的是 `npm pack` 的 tarball，registry 的 `gitHead` 可能为空；验证脚本会从 SLSA provenance 里读取 `gitCommit`，并核对 provenance subject 的 sha512 与 registry integrity 一致，因此不依赖 `gitHead` 字段也能绑定提交与字节。
 
-registry 的 attestation 在 `npm publish` 返回后可能还有短暂传播窗口；publish workflow 会最多重试 18 次、每次间隔 20 秒，再判定失败，避免把“还查不到”误报成“没有 provenance”。
+registry 的 attestation 在 `npm publish` 返回后可能还有短暂传播窗口；publish workflow 会最多重试 30 次、每次间隔 20 秒，再判定失败，避免把“还查不到”误报成“没有 provenance”。
 
 ## 签名 tag
 

@@ -32,7 +32,7 @@ Release 标题**只写版本号**（如 `0.1.1`），不写「第 N 个正式版
 1. 本地跑全部门禁：`npm ci && npm test && npm run check && npm run coverage`；
 2. 按重大/功能/修复位更新 `package.json`，并同步 README 的两个徽章、安装命令与“当前版本”行，`docs/features.md` 的对应版本，`docs/installation.md` 的安装命令，以及 `CHANGELOG.md` 的当前版本小节；再跑 `npm install --package-lock-only` 让 lockfile 根版本跟上（元数据检查会校验它）；
 3. 再跑一次 `npm run check`，提交发布改动，用 `git tag -s` 打签名 `v*` tag（0.6.0 起强制）；
-4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后在 tagged commit 上重建索引并部署 Pages（失败不会部署旧索引），本地再把生成的 `market/index.json` 提交一次。
+4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后基于 `main` 重建索引、部署 Pages，并由 bot 自动把 `market/index.json` 提交回 `main`；不需要本地再手工提交（失败不会部署旧索引）。
 
 ### npm 发布
 

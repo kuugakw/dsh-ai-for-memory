@@ -12,6 +12,7 @@
 - **跨库使用权重改为通道内先验**：纯本地路径此前先按 store 归一，再把 `+25%` usage 乘到归一化分数上；一个被返回过的弱文档可以越过相邻名次，形成“返回过→继续加分→继续返回”的自我强化。现在 usage 在归一化之前作用于各 store 的 raw 分数，和 RAG 的 `rankChannelWithPriors` 采用同一原则。面板路由也不再向工具传 `undefined` 的可选字段（`category` 缺失时会导致 schema 类型错误，使 `/search` 返回“参数校验失败”）。
 - **RAG 路径补回时间序贡献**：RAG 的本地 BM25 通道此前只取 `bm25_score`，丢弃了 store 已融合的时间序分；现在把 `recencyWeight/(10+rank)` 显式加回本地通道的 raw 分，并在调用时传入当前时间序配置，使“本地算法”和“Embedding”模式对追问的时间排序一致。
 - **面板空数字与依赖审计**：面板保存配置时，清空 `minClearChars` / `stagingRetentionDays` / `autoDecisionRetentionDays` 等输入不再被 `Number('') || 0` 静默写成 0（会关闭清理），而是回退到文档默认值；显式填 0 仍保留。`eslint` 传递依赖 `cross-spawn` 的 critical 漏洞已随 lockfile 修复，CI 与发布 workflow 增加 `npm audit --audit-level=high` 闸门。
+- **时间序候选集提前返回**：检索先构造 postings 候选集，再决定是否需要时间序；零候选且非追问的查询不再先对整库做时间窗口排序。这样生僻词/空白查询不会为一个必定为空的结果付 `O(N log N)` 成本（整窗候选的排序仍保留，下一步可做有界 top-K）。
 
 ## 0.7.2（2026-12-07）
 

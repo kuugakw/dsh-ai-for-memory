@@ -19,6 +19,7 @@ import { buildUiState } from '../lib/ui-state.js';
 import { materialChange } from '../lib/knowledge.js';
 import { apply, normalizeConfig, searchWithRag } from '../index.js';
 import { __normalizedAcrossStores } from '../lib/tools.js';
+import { localRrfRows } from '../lib/tool-core.js';
 import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
@@ -895,6 +896,28 @@ test('cross-store hits are merged by rank, not by raw BM25', async () => {
     restoreDshHome(previousHome);
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('RAG local channel keeps the time contribution instead of dropping it', () => {
+  let searchOptions = null;
+  const source = {
+    label: '测试对话',
+    key: 'k',
+    scope: 'session',
+    store: {
+      search(_query, options) {
+        searchOptions = options;
+        return [
+          { doc_id: 'old', text: '端口冲突的旧记录', bm25_score: 10, recency_rank: 2 },
+          { doc_id: 'new', text: '端口冲突的新记录', bm25_score: 10, recency_rank: 1 },
+        ];
+      },
+    },
+  };
+  const rows = localRrfRows([source], '端口冲突', { recencyWeight: 0.2 });
+  assert.equal(searchOptions.recencyWeight, 0.2);
+  assert.equal(rows[0].doc_id, 'new');
+  assert.ok(rows[0].local_score > rows[1].local_score);
 });
 
 test('blocked writes are logged and a confirmed rewrite resolves the report', () => {

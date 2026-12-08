@@ -2456,9 +2456,11 @@ test('export refuses to write through a symlinked target file', (t) => {
     try {
       fs.symlinkSync(outsideFile, path.join(root, 'exports', 'kb.md'));
     } catch (error) {
-      // Windows needs developer mode (or admin) to create file symlinks; the
-      // exact error code differs between runners, so skip on any Windows failure.
-      if (process.platform === 'win32') {
+      // Windows needs developer mode (or admin) to create file symlinks. Skip
+      // only the documented permission/unsupported errors; a bug such as an
+      // existing path or a broken filesystem must still fail the test.
+      const unavailable = new Set(['EPERM', 'EACCES', 'EINVAL', 'ENOSYS']);
+      if (process.platform === 'win32' && unavailable.has(error?.code)) {
         t.skip(`当前 Windows 会话不允许创建文件符号链接（${error?.code ?? error?.message}）`);
         return;
       }
