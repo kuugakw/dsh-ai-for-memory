@@ -323,6 +323,13 @@ test('tools are registered and executable against the session workspace', async 
     assert.match(sourced, /来源=web/);
     assert.match(sourced, /tag_1/);
     assert.doesNotMatch(sourced, /fact_1/);
+    // A topical COUNT must not fall back to a broad recency listing; the
+    // ranked supplement is the relevant channel.
+    const topical = await searchTool.execute({
+      query: '错误修复有多少条关于端口冲突的，相关文档有哪些', route: 'hybrid',
+    }, exec);
+    assert.match(topical, /tag_1/);
+    assert.doesNotMatch(topical, /范围文档/);
     // SQL listing rows are not repeated by the supplement.
     const listed = await searchTool.execute({
       query: '最近2条错误修复记录，相关文档有哪些', route: 'hybrid',
