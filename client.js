@@ -324,6 +324,7 @@ window.__ModuleLoader__.load({
         exportRun: '导出所选',
         exportPick: '至少选择一种导出类型',
         exportDisabled: '导出能力未开启：请先在设置 → 安全中允许导出记忆。',
+        scopeAllUnavailable: '“全部对话”范围暂不支持这个操作；请选择单个对话或共享层。',
         exportStarted: '已开始下载 {n} 个文件。',
         exportHint: '勾选任意组合：知识库（可选 JSON 无损 / Markdown 可读）、SQL 镜像（完整 .sqlite）、RAG 索引（向量文件）。导出是完整副本，不裁剪、不遗忘，浏览器直接下载到你选定的位置。',
         externalTitle: '外部模型（检索、归档、提炼、清理）',
@@ -1028,6 +1029,7 @@ window.__ModuleLoader__.load({
         exportRun: 'Export selected',
         exportPick: 'Pick at least one export type',
         exportDisabled: 'Export capability is off: enable memory export in Settings → Security first.',
+        scopeAllUnavailable: 'This action is not supported for "All conversations"; pick one conversation or the shared scope.',
         exportStarted: 'Started downloading {n} file(s).',
         exportHint: 'Pick any combination: knowledge base (JSON lossless / Markdown readable), SQL mirror (full .sqlite), RAG index (vector file). The export is a complete copy — nothing trimmed or forgotten — and the browser saves it where you choose.',
         externalTitle: 'External model (search, archive, extraction, cleanup)',
@@ -3067,6 +3069,10 @@ window.__ModuleLoader__.load({
       };
       /** Build/refresh the RAG index for the currently visible scope. */
       const buildRag = async (full = false) => {
+        if (scope?.kind === 'all') {
+          setNotice({ kind: 'err', text: t.scopeAllUnavailable });
+          return;
+        }
         setRagBusy(true);
         setNotice(null);
         try {
@@ -3124,6 +3130,7 @@ window.__ModuleLoader__.load({
           : [...current, type]));
       };
       const snapshotHref = () => {
+        if (scope?.kind === 'all') return '#';
         const params = new URLSearchParams();
         if (selectedRoot) params.set('root', selectedRoot);
         params.set('scope', scope?.kind === 'shared' ? 'shared' : 'session');
@@ -3135,6 +3142,10 @@ window.__ModuleLoader__.load({
         return `${apiBase()}/ai-for-memory/api/memory/export?${params.toString()}`;
       };
       const exportSelected = () => {
+        if (scope?.kind === 'all') {
+          setNotice({ kind: 'err', text: t.scopeAllUnavailable });
+          return;
+        }
         if (data?.capabilityExport !== true) {
           setNotice({ kind: 'err', text: t.exportDisabled });
           return;
@@ -4072,6 +4083,11 @@ window.__ModuleLoader__.load({
               className: 'aim-btn',
               style: { ...styles.button, textDecoration: 'none' },
               onClick: (event) => {
+                if (scope?.kind === 'all') {
+                  event.preventDefault();
+                  setNotice({ kind: 'err', text: t.scopeAllUnavailable });
+                  return;
+                }
                 if (data?.capabilityExport !== true) {
                   event.preventDefault();
                   setNotice({ kind: 'err', text: t.exportDisabled });

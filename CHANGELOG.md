@@ -17,6 +17,7 @@
 - **发布依赖固定到 commit SHA**：所有 GitHub Actions 改为固定 SHA（保留 `# v4`/`# v7` 注释），market 在 main 上重建前验证 main 包含发布的 commit 且版本与 tag 一致，避免从其它分支发布的 tag 部署错误索引。
 - **保留期清理默认收窄到当前对话**：`/retention/cleanup` 不再在裸调用时清理整个根目录；不带 `all:true` 只处理共享层和当前对话，面板的“全局清理”按钮显式传 `all:true` 并在确认文案里写明范围。能力门仍在最前面。
 - **面板功能闭环（未发布）**：`/memory/action` 的 `snapshot`/`promote` 与 `/snapshot/restore` 改走 `aim_memory_admin`，不再被 core schema 拒绝后仍报成功；决策页合并 `decisions` 与 `decisionsAuto`，常规栏不再恒空；导出/快照/RAG/面板工具改用 scope 选中的会话，而不是进程内最近活跃对话；“全部对话”检索真正传 `scope=all`；共享层/指定会话的快照对比按行 scope 解析；过程记录显示 verify，停止引擎二次确认，截断列表显示“当前显示 x/总数”，知识搜索空结果不再误报“知识库还是空的”，导出在能力关闭时给出提示。
+- **外部提炼四源轮转（未发布）**：外部模型 `promote` 把 staging/archive/contexts/decisions 分成四组，各取有界块轮转拼接，避免前两类吃满 12k 输入预算后两类永远读不到；staging/archive 按 dedup_id 去重。面板在“全部对话”范围下对导出/一键快照/RAG 建索引明确提示不支持，不再悄悄操作选中的单对话。
 - **工具行为修正（未发布）**：`compact` 遇到损坏日志直接拒绝（不再悄悄走 repair/truncate 丢事件）；`doctor apply+repairLogs` 跳过当前/仍在运行的对话；外部模型 `promote` 补上 contexts/decisions 并遵守 `limit`；`aim_search route=vector` 在未显式给 mode 时真正切到 vector；`aim_memory_admin` 不再暴露无效的 `category`/`confirm`；`aim_api limits` 改为只覆盖显式传入字段，关掉限流不会清零 `context_window` 等旧值，`128k`/`1m` 字符串通过 schema 校验；模型切换后的强制上下文交接不再依赖 `autoEnabled`。
 
 ## 0.7.2（2026-12-07）
