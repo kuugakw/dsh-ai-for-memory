@@ -335,6 +335,14 @@ test('tools are registered and executable against the session workspace', async 
     }, exec);
     assert.match(statsHybrid, /检索路由：SQL/);
     assert.match(statsHybrid, /err_1/);
+    // GROUP BY also has no doc_id; the range listing must not disappear just
+    // because the SQL part returned a distribution instead of a single count.
+    const grouped = await searchTool.execute({
+      query: '按分类统计知识数量，并列出相关文档', route: 'hybrid',
+    }, exec);
+    assert.match(grouped, /范围文档/);
+    assert.match(grouped, /fact_1/);
+    assert.match(grouped, /errors_fixes/);
 
     const decision = await decideTool.execute({
       decision: '删除全部文件', risk: 'high', thesis: '空间不足', antithesis: '可能丢失数据',
