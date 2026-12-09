@@ -201,7 +201,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
-| `aim_user` | User layer (opt-in, off by default; not one of the six layers): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; a short block is injected once per conversation when enabled | `core` |
+| `aim_user` | User layer (opt-in, off by default; not one of the six layers): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`. Model-written rows stay pending; only the panel's confirm action makes them injectable (confirmed entries only) | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -230,7 +230,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
-| `userProfileInject` | `false` | Master switch for the user layer. When on: registers `aim_user` and injects the profile once per conversation (again after it changes or after a clear). Off by default because a profile accumulated while drafting/reviewing PRs is easy to mistake for a standing rule |
+| `userProfileInject` | `false` | Master switch for the user layer. When on: registers `aim_user` and injects the profile once per conversation (again after it changes or after a clear), **confirmed entries only**. Off by default because a profile accumulated while drafting/reviewing PRs is easy to mistake for a standing rule |
 | `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |
 | `similarityThreshold` | internal default | Topical-clear similarity threshold |

@@ -23,16 +23,18 @@
 
 ### `aim_user`：用户层（默认关闭，不属于六层）
 
-给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。存放在 `user/profile.json`，同一记忆根下的所有对话共享；它不参与知识检索和六层统计，只用于调整回答方式。**默认不注册**，`userProfileInject: true` 后才可用并注入；每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
+给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。存放在 `user/profile.json`，同一记忆根下的所有对话共享；它不参与知识检索和六层统计，只用于调整回答方式。**默认不注册**，`userProfileInject: true` 后才可用并注入；每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」，只包含**用户已确认**的条目（画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `show` | — | 列出全部条目（含 id、类别、置信度、是否用户确认） |
-| `remember` | `entries[]`：每条 `{text, category?, confidence?, verified?}` | 写入或合并（同一句话按规范化文本去重；用户确认过的条目不会被推断条目降级） |
-| `update` | `doc_id`；可选 `text`、`category`、`confidence`、`verified` | 纠正措辞或确认状态 |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?}` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证） |
+| `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态 |
 | `forget` | `doc_id` | 删除条目（需要 `capabilityForget`） |
 
-写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）；模型推断的条目默认 `verified=false`，自动注入和 `show` 都会标注「模型推断（未确认）」。
+确认流程：模型写入后条目是「待确认」，不会注入；用户在面板「用户画像」里改正并点「确认」后才生效。`verified` 不是工具参数——只能由面板的用户操作设置（路由 `POST /ai/api/user/profile/action`，action=`verify`）。
+
+写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）；待确认条目在 `show` 里标注「模型推断（待确认）」。
 
 ### `aim_memory_admin`：记忆管理动作（`toolsMode: 'full'`）
 

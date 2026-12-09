@@ -129,6 +129,16 @@ window.__ModuleLoader__.load({
         liveProfileOff: '默认关闭（在「设置 → 高级策略与保留」里开启后才注入）',
         liveProfileOffCount: '已关闭 · 存了 {n} 条，开启后才注入',
         liveProfileEmpty: '还没记录：用 aim_user 写入，或直接在对话里告诉我你的偏好',
+        userProfileTitle: '用户画像（用户层）',
+        userProfileHint: '模型写入的条目默认「待确认」；确认（可先改正）后才注入生效。',
+        userProfileEmpty: '还没有条目。需要时用 aim_user 写入，或在对话里提出偏好；模型写入后在这里确认。',
+        userProfileVerified: '已确认',
+        userProfilePending: '待确认',
+        userProfileVerify: '确认',
+        userProfileEdit: '改正',
+        userProfileSave: '保存',
+        userProfileCancel: '取消',
+        userProfileForget: '删除',
         overviewUserProfile: '用户画像',
         overviewRecent: '最近活动',
         overviewRemembered: '最近记住',
@@ -918,6 +928,16 @@ window.__ModuleLoader__.load({
         liveProfileOff: 'Off by default (enable under Settings → Advanced policy & retention)',
         liveProfileOffCount: 'Off · {n} stored; injected only after you enable it',
         liveProfileEmpty: 'Nothing recorded yet: write with aim_user or tell me your preferences in chat',
+        userProfileTitle: 'User profile (user layer)',
+        userProfileHint: 'Rows written by the model stay pending; only a confirmation (after editing if needed) makes them injectable.',
+        userProfileEmpty: 'No entries yet. Write them with aim_user or state a preference in chat; confirm them here afterwards.',
+        userProfileVerified: 'Confirmed',
+        userProfilePending: 'Pending',
+        userProfileVerify: 'Confirm',
+        userProfileEdit: 'Fix',
+        userProfileSave: 'Save',
+        userProfileCancel: 'Cancel',
+        userProfileForget: 'Delete',
         overviewUserProfile: 'User profile',
         overviewRecent: 'Recent activity',
         overviewRemembered: 'Recently remembered',
@@ -2195,6 +2215,11 @@ window.__ModuleLoader__.load({
       // Overview search is a shortcut into the knowledge layer, not a second
       // independent filter: pressing Enter opens the same filtered list.
       const [overviewQuery, setOverviewQuery] = React.useState('');
+      // User layer: the only place a user confirms what the model inferred.
+      const [userProfileEntries, setUserProfileEntries] = React.useState([]);
+      const [userProfileBusy, setUserProfileBusy] = React.useState('');
+      const [userProfileEditing, setUserProfileEditing] = React.useState('');
+      const [userProfileDraft, setUserProfileDraft] = React.useState({ text: '', category: 'preferences' });
       // Server-side retrieval / debug / maintenance output. `toolText` is a
       // shared result card so search, SQL and memory actions do not need four
       // different inline renderers.
@@ -2634,6 +2659,45 @@ window.__ModuleLoader__.load({
       }, [data]);
 
       const selectedRoot = data?.selectedRoot ?? '';
+
+      // User layer: load entries only when the layer is on. The list is where a
+      // person confirms (or corrects) what the model wrote; the model-facing
+      // goal tool can only add pending rows.
+      const loadUserProfile = React.useCallback(async () => {
+        if (selectedRoot === '' || data?.userProfileInject !== true) {
+          setUserProfileEntries([]);
+          return;
+        }
+        try {
+          const payload = await callApi(`/user/profile?root=${encodeURIComponent(selectedRoot)}`);
+          setUserProfileEntries(Array.isArray(payload?.entries) ? payload.entries : []);
+        } catch {
+          setUserProfileEntries([]);
+        }
+      }, [selectedRoot, data?.userProfileInject]);
+
+      React.useEffect(() => {
+        if (view !== 'overview') return;
+        void loadUserProfile();
+      }, [view, loadUserProfile]);
+
+      const userProfileAction = async (action, entry, patch) => {
+        if (selectedRoot === '') return;
+        setUserProfileBusy(entry.id);
+        try {
+          await callApi('/user/profile/action', {
+            method: 'POST',
+            body: { root: selectedRoot, action, id: entry.id, ...(patch ?? {}) },
+          });
+          setUserProfileEditing('');
+          await loadUserProfile();
+          void load(selectedRoot);
+        } catch (error) {
+          setNotice({ kind: 'err', text: String(error?.message ?? error) });
+        } finally {
+          setUserProfileBusy('');
+        }
+      };
 
       // A scope/root switch invalidates document keys from the previous store.
       React.useEffect(() => {
@@ -5497,6 +5561,62 @@ window.__ModuleLoader__.load({
             liveItem(t.liveTrigger, liveTriggerText),
             liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
             liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),
+
+        data?.userProfileInject === true
+          ? h('section', { style: styles.card },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+              h('h3', { style: styles.cardTitle }, t.userProfileTitle),
+              h('span', { style: styles.hint }, t.userProfileHint)),
+            userProfileEntries.length === 0
+              ? h(Empty, { text: t.userProfileEmpty })
+              : h('div', { style: styles.list }, userProfileEntries.slice(0, 12).map((entry) => {
+                const editing = userProfileEditing === entry.id;
+                return h('div', { key: entry.id, style: { ...styles.row, padding: '7px 9px' } },
+                  h('div', { style: styles.rowHead },
+                    h('span', { style: badgeStyle(entry.verified ? 'pass' : 'pending') },
+                      entry.verified ? t.userProfileVerified : t.userProfilePending),
+                    entry.category_label ? h('span', { style: badgeStyle('pending') }, entry.category_label) : null,
+                    h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(entry.updated_at))),
+                  editing
+                    ? h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+                      h('input', {
+                        style: { ...styles.input, flex: '1 1 260px' },
+                        value: userProfileDraft.text,
+                        onChange: (event) => setUserProfileDraft({ ...userProfileDraft, text: event.target.value }),
+                      }),
+                      h('button', {
+                        type: 'button', className: 'aim-btn', style: styles.button,
+                        disabled: userProfileBusy === entry.id || userProfileDraft.text.trim() === '',
+                        onClick: () => userProfileAction('update', entry, { text: userProfileDraft.text, category: userProfileDraft.category }),
+                      }, t.userProfileSave),
+                      h('button', {
+                        type: 'button', className: 'aim-btn', style: styles.button,
+                        onClick: () => setUserProfileEditing(''),
+                      }, t.userProfileCancel))
+                    : h('p', { style: styles.logPreview }, entry.text),
+                  h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' } },
+                    entry.verified
+                      ? null
+                      : h('button', {
+                        type: 'button', className: 'aim-btn', style: styles.button,
+                        disabled: userProfileBusy === entry.id,
+                        onClick: () => userProfileAction('verify', entry),
+                      }, t.userProfileVerify),
+                    h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button,
+                      disabled: userProfileBusy === entry.id,
+                      onClick: () => {
+                        setUserProfileEditing(entry.id);
+                        setUserProfileDraft({ text: entry.text, category: entry.category });
+                      },
+                    }, t.userProfileEdit),
+                    h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button,
+                      disabled: userProfileBusy === entry.id,
+                      onClick: () => userProfileAction('forget', entry),
+                    }, t.userProfileForget)));
+              })))
+          : null,
 
         h('section', { style: styles.card },
           h('h3', { style: styles.cardTitle }, t.overviewSearchTitle),
