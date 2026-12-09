@@ -740,6 +740,18 @@ window.__ModuleLoader__.load({
         modeToolsCore: 'core（省 token，4 个）',
         modeToolsFull: 'full（含管理工具，7 个）',
         modeBudgetHint: '两条预算任一超限即清理：窗口百分比 + 绝对 token 上限。大窗口模型（如 100 万）上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求；绝对上限才是。core 只注册 aim_memory / aim_search / aim_context / aim_decide，需要 aim_api / aim_ask / aim_repair 时切到 full。',
+        prefetchTitle: '热层预取',
+        prefetchHint: '开启后，在下一轮读取之前先把「这个对话大概率还会用的数据」解析进内存：最近读过的知识文档、最近写过的上下文存档。同一根目录的预热会合并，行为文件没变化且不到 5 分钟时跳过，不消耗模型 token。',
+        prefetchDocs: '每次预取知识（篇）',
+        prefetchContexts: '每次预取上下文存档（份）',
+        prefetchMiB: '单次预算（MiB，0=关闭）',
+        triggerTitle: '记忆触发',
+        triggerHint: '不依赖模型主动调工具的确定性读取时刻：请求里出现「上次 / 之前 / 为什么 / 怎么修 / 约定 / 不许改」这类线索时；上一步失败时；即将改某个文件、而约定与旧决策按该文件归档时。只注入已确认的条目，每条带预算和去抖，没命中就不付 token。',
+        triggerCue: '线索触发',
+        triggerError: '报错触发',
+        triggerWrite: '改动前查约定',
+        triggerMaxHits: '每次注入条数（条）',
+        triggerBudget: '每次注入预算（字符）',
         snapshotTitle: '自动快照',
         snapshotHint: '默认开启：每 N 轮把最近的上下文窗口存成快照，默认每 5 轮、最多 10 个。超过上限时按相似度清理——相似度高的旧快照先删，差异大的保留；快照与自动整理开关互相独立，关掉整理仍会留快照。',
         snapshotEvery: '快照间隔（轮）',
@@ -1477,6 +1489,18 @@ window.__ModuleLoader__.load({
         modeToolsCore: 'core (cheap, 4 tools)',
         modeToolsFull: 'full (includes admin tools, 7)',
         modeBudgetHint: 'Either budget triggers a clear: percentage of the window plus an absolute token cap. On a 1M-token model the percentage is not a budget (50% is still 500k tokens per request); the cap is. core registers aim_memory / aim_search / aim_context / aim_decide only; switch to full for aim_api / aim_ask / aim_repair.',
+        prefetchTitle: 'Hot-layer prefetch',
+        prefetchHint: 'When on, the data this conversation is likely to read again is parsed into memory before the next read: recently read knowledge documents and recently written context archives. Warm-ups on one root coalesce, and a run is skipped when the behaviour files did not change and less than five minutes passed. No model tokens are spent.',
+        prefetchDocs: 'Knowledge docs per run',
+        prefetchContexts: 'Context archives per run',
+        prefetchMiB: 'Run budget (MiB, 0 = off)',
+        triggerTitle: 'Memory triggers',
+        triggerHint: 'Deterministic read points that do not wait for the model to call a search tool: when the request carries a cue ("last time", "why", "how to fix", "convention", "never change"); when the previous step failed; and when a file is about to change and conventions or past decisions are filed under it. Only confirmed entries are injected, each run is budgeted and debounced, and a miss costs no tokens.',
+        triggerCue: 'Cue in request',
+        triggerError: 'After a failed step',
+        triggerWrite: 'Before a file change',
+        triggerMaxHits: 'Entries per injection',
+        triggerBudget: 'Injection budget (chars)',
         snapshotTitle: 'Automatic snapshots',
         snapshotHint: 'On by default: every N turns the recent context window is saved as a snapshot (5 turns / 10 snapshots by default). Above the cap, near-duplicates are removed first by similarity, while distinct snapshots are kept. Snapshotting is independent of automatic tidying: turning tidying off still keeps checkpoints.',
         snapshotEvery: 'Snapshot every N turns',
@@ -2168,6 +2192,20 @@ window.__ModuleLoader__.load({
       // Which tool schemas are registered for the model: 'core' (4 tools) or
       // 'full' (8). Schemas ride on every request, so this is a real cost knob.
       const [formToolsMode, setFormToolsMode] = React.useState('core');
+      // Hot-layer prefetch: parse what this conversation is likely to read again
+      // before the next read. The byte budget is edited in MiB in the panel and
+      // stored in bytes, matching the config key.
+      const [formPrefetchEnabled, setFormPrefetchEnabled] = React.useState(true);
+      const [formPrefetchDocs, setFormPrefetchDocs] = React.useState(24);
+      const [formPrefetchContexts, setFormPrefetchContexts] = React.useState(2);
+      const [formPrefetchMiB, setFormPrefetchMiB] = React.useState(8);
+      // Deterministic memory recall: read points that do not wait for the model
+      // to decide to call a search tool (cue / failed step / pending write).
+      const [formTriggerCue, setFormTriggerCue] = React.useState(true);
+      const [formTriggerError, setFormTriggerError] = React.useState(true);
+      const [formTriggerWrite, setFormTriggerWrite] = React.useState(true);
+      const [formTriggerMaxHits, setFormTriggerMaxHits] = React.useState(3);
+      const [formTriggerBudget, setFormTriggerBudget] = React.useState(480);
       // Expand a referential short question with terms from the preceding turns
       // ("上次那个 bug"). Deterministic, local, fill-only.
       const [formQueryExpand, setFormQueryExpand] = React.useState(true);
@@ -2358,6 +2396,17 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
         if (Number.isInteger(payload.contextMaxTokens)) setFormMaxTokens(payload.contextMaxTokens);
         if (payload.toolsMode === 'core' || payload.toolsMode === 'full') setFormToolsMode(payload.toolsMode);
+          if (typeof payload.prefetchEnabled === 'boolean') setFormPrefetchEnabled(payload.prefetchEnabled);
+          if (Number.isInteger(payload.prefetchMaxDocs)) setFormPrefetchDocs(payload.prefetchMaxDocs);
+          if (Number.isInteger(payload.prefetchMaxContexts)) setFormPrefetchContexts(payload.prefetchMaxContexts);
+          if (Number.isInteger(payload.prefetchMaxBytes)) {
+            setFormPrefetchMiB(Math.max(0, Math.round(payload.prefetchMaxBytes / 1048576)));
+          }
+          if (typeof payload.triggerOnCue === 'boolean') setFormTriggerCue(payload.triggerOnCue);
+          if (typeof payload.triggerOnError === 'boolean') setFormTriggerError(payload.triggerOnError);
+          if (typeof payload.triggerOnWrite === 'boolean') setFormTriggerWrite(payload.triggerOnWrite);
+          if (Number.isInteger(payload.triggerMaxHits)) setFormTriggerMaxHits(payload.triggerMaxHits);
+          if (Number.isInteger(payload.triggerBudgetChars)) setFormTriggerBudget(payload.triggerBudgetChars);
           if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
           if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
           if (typeof payload.retrievalModeConfigured === 'string') setFormRetrievalMode(payload.retrievalModeConfigured);
@@ -2864,6 +2913,16 @@ window.__ModuleLoader__.load({
             ? 60000
             : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
           toolsMode: formToolsMode === 'full' ? 'full' : 'core',
+          prefetchEnabled: formPrefetchEnabled,
+          prefetchMaxDocs: numberOrDefault(formPrefetchDocs, 24),
+          prefetchMaxContexts: numberOrDefault(formPrefetchContexts, 2),
+          // The panel edits MiB; the config key counts bytes.
+          prefetchMaxBytes: Math.max(0, Math.round(numberOrDefault(formPrefetchMiB, 8) * 1048576)),
+          triggerOnCue: formTriggerCue,
+          triggerOnError: formTriggerError,
+          triggerOnWrite: formTriggerWrite,
+          triggerMaxHits: numberOrDefault(formTriggerMaxHits, 3),
+          triggerBudgetChars: numberOrDefault(formTriggerBudget, 480),
           defaultPublic: formDefaultPublic,
           topicalClear: formTopical,
           retrievalMode: formRetrievalMode,
@@ -2937,6 +2996,15 @@ window.__ModuleLoader__.load({
           && payload.contextUsagePercent === body.contextUsagePercent
           && payload.contextMaxTokens === body.contextMaxTokens
           && payload.toolsMode === body.toolsMode
+          && payload.prefetchEnabled === body.prefetchEnabled
+          && payload.prefetchMaxDocs === body.prefetchMaxDocs
+          && payload.prefetchMaxContexts === body.prefetchMaxContexts
+          && payload.prefetchMaxBytes === body.prefetchMaxBytes
+          && payload.triggerOnCue === body.triggerOnCue
+          && payload.triggerOnError === body.triggerOnError
+          && payload.triggerOnWrite === body.triggerOnWrite
+          && payload.triggerMaxHits === body.triggerMaxHits
+          && payload.triggerBudgetChars === body.triggerBudgetChars
           && payload.defaultPublic === body.defaultPublic
           && payload.topicalClear === body.topicalClear
           && payload.retrievalModeConfigured === body.retrievalMode
@@ -6886,6 +6954,115 @@ window.__ModuleLoader__.load({
                 h('option', { value: 'full' }, t.modeToolsFull))))
             : null,
           h('p', { style: styles.hint }, t.modeBudgetHint),
+          // Hot-layer prefetch. Same switch shape as the snapshot row so the
+          // panel reads consistently; the byte budget is edited in MiB.
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.prefetchTitle),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': formPrefetchEnabled,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formPrefetchEnabled ? styles.switchOptionOn : {}) },
+              onClick: () => setFormPrefetchEnabled(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': !formPrefetchEnabled,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(!formPrefetchEnabled ? styles.switchOptionOn : {}) },
+              onClick: () => setFormPrefetchEnabled(false),
+            }, t.switchOff)),
+          h('p', { style: styles.hint }, t.prefetchHint),
+          formPrefetchEnabled
+            ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+              h('label', { style: { ...styles.label, maxWidth: '200px' } },
+                t.prefetchDocs,
+                h('input', {
+                  style: styles.input,
+                  type: 'number',
+                  min: 0,
+                  max: 500,
+                  value: formPrefetchDocs,
+                  onChange: (event) => setFormPrefetchDocs(event.target.value),
+                })),
+              h('label', { style: { ...styles.label, maxWidth: '200px' } },
+                t.prefetchContexts,
+                h('input', {
+                  style: styles.input,
+                  type: 'number',
+                  min: 0,
+                  max: 20,
+                  value: formPrefetchContexts,
+                  onChange: (event) => setFormPrefetchContexts(event.target.value),
+                })),
+              h('label', { style: { ...styles.label, maxWidth: '220px' } },
+                t.prefetchMiB,
+                h('input', {
+                  style: styles.input,
+                  type: 'number',
+                  min: 0,
+                  max: 256,
+                  value: formPrefetchMiB,
+                  onChange: (event) => setFormPrefetchMiB(event.target.value),
+                })))
+            : null,
+          // Deterministic read triggers: each one is an on/off choice plus one
+          // shared per-injection budget, so a trigger can never flood a turn.
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.triggerTitle)),
+          h('p', { style: styles.hint }, t.triggerHint),
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+            h('label', { style: { ...styles.label, maxWidth: '200px' } },
+              t.triggerCue,
+              h('select', {
+                style: styles.input,
+                value: formTriggerCue ? 'on' : 'off',
+                onChange: (event) => setFormTriggerCue(event.target.value === 'on'),
+              },
+              h('option', { value: 'on' }, t.switchOn),
+              h('option', { value: 'off' }, t.switchOff))),
+            h('label', { style: { ...styles.label, maxWidth: '200px' } },
+              t.triggerError,
+              h('select', {
+                style: styles.input,
+                value: formTriggerError ? 'on' : 'off',
+                onChange: (event) => setFormTriggerError(event.target.value === 'on'),
+              },
+              h('option', { value: 'on' }, t.switchOn),
+              h('option', { value: 'off' }, t.switchOff))),
+            h('label', { style: { ...styles.label, maxWidth: '200px' } },
+              t.triggerWrite,
+              h('select', {
+                style: styles.input,
+                value: formTriggerWrite ? 'on' : 'off',
+                onChange: (event) => setFormTriggerWrite(event.target.value === 'on'),
+              },
+              h('option', { value: 'on' }, t.switchOn),
+              h('option', { value: 'off' }, t.switchOff)))),
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+            h('label', { style: { ...styles.label, maxWidth: '220px' } },
+              t.triggerMaxHits,
+              h('input', {
+                style: styles.input,
+                type: 'number',
+                min: 1,
+                max: 5,
+                value: formTriggerMaxHits,
+                onChange: (event) => setFormTriggerMaxHits(event.target.value),
+              })),
+            h('label', { style: { ...styles.label, maxWidth: '240px' } },
+              t.triggerBudget,
+              h('input', {
+                style: styles.input,
+                type: 'number',
+                min: 160,
+                max: 2000,
+                step: 40,
+                value: formTriggerBudget,
+                onChange: (event) => setFormTriggerBudget(event.target.value),
+              }))),
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.snapshotTitle),
             h('button', {

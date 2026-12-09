@@ -217,6 +217,28 @@ test('GET state does not write the root registry', async () => {
   }
 });
 
+test('state exposes the prefetch and trigger knobs the panel edits', async () => {
+  const { root, routes } = setup();
+  try {
+    const res = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
+    assert.equal(res.statusCode, 200, res.body);
+    const body = json(res);
+    // The panel loads these from /state; a missing key would silently reset the
+    // switch to its initializer on every refresh.
+    assert.equal(body.prefetchEnabled, true);
+    assert.equal(body.prefetchMaxDocs, 24);
+    assert.equal(body.prefetchMaxContexts, 2);
+    assert.equal(body.prefetchMaxBytes, 8 * 1024 * 1024);
+    assert.equal(body.triggerOnCue, true);
+    assert.equal(body.triggerOnError, true);
+    assert.equal(body.triggerOnWrite, true);
+    assert.equal(body.triggerMaxHits, 3);
+    assert.equal(body.triggerBudgetChars, 480);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('panel action routes invoke their tools', async () => {
   const { root, routes, deps } = setup();
   try {
@@ -742,6 +764,34 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(edited.merge.queryExpand, false);
     assert.equal(edited.merge.localRerank, true);
     assert.equal(edited.merge.llmRewrite, true);
+    const knobs = await call(routes, '/ai-for-memory/api/config', {
+      body: {
+        root,
+        prefetchEnabled: false,
+        prefetchMaxDocs: 40,
+        prefetchMaxContexts: 5,
+        prefetchMaxBytes: 4 * 1024 * 1024,
+        triggerOnCue: false,
+        triggerOnError: false,
+        triggerOnWrite: false,
+        triggerMaxHits: 2,
+        triggerBudgetChars: 600,
+      },
+    });
+    assert.equal(knobs.statusCode, 200, knobs.body);
+    assert.equal(edited.merge.prefetchEnabled, false);
+    assert.equal(edited.merge.prefetchMaxDocs, 40);
+    assert.equal(edited.merge.prefetchMaxContexts, 5);
+    assert.equal(edited.merge.prefetchMaxBytes, 4 * 1024 * 1024);
+    assert.equal(edited.merge.triggerOnCue, false);
+    assert.equal(edited.merge.triggerOnError, false);
+    assert.equal(edited.merge.triggerOnWrite, false);
+    assert.equal(edited.merge.triggerMaxHits, 2);
+    assert.equal(edited.merge.triggerBudgetChars, 600);
+    const badHits = await call(routes, '/ai-for-memory/api/config', { body: { root, triggerMaxHits: 9 } });
+    assert.equal(badHits.statusCode, 400, badHits.body);
+    const badBudget = await call(routes, '/ai-for-memory/api/config', { body: { root, triggerBudgetChars: 10 } });
+    assert.equal(badBudget.statusCode, 400, badBudget.body);
     const badMode = await call(routes, '/ai-for-memory/api/config', { body: { toolsMode: 'all' } });
     assert.equal(badMode.statusCode, 400, badMode.body);
     const badExpand = await call(routes, '/ai-for-memory/api/config', { body: { queryExpand: 'yes' } });

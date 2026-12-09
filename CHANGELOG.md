@@ -2,6 +2,13 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 新增
+
+- **热层预取（按对话行为预热数据热层）**：数据热层此前只按需填充，进程刚启动或条目刚被换出时，第一次检索仍要逐份解析 JSON。`lib/prefetch.js` 现在按本对话的实际使用记录提前把最可能被再读到的数据解析进内存：本对话**真正读过**的知识文档（按 `knowledge/_usage.json` 排序，越近越优先、重复读的排在只读一次的前面，频次因子最多 3×）与**最近写过**的上下文存档（续接任务时最可能被 restore 的几份），绝不预取全库。预热有两个时机——`turn/start` 后约 1 秒、`turn/end` 后约 1.5 秒（且没有别的轮次在跑），同一根目录的排程合并，不按工具步骤跑；行为指纹（用量文件与 `context-ranges.json` 的 `mtime + size`）没变且距上次不到 5 分钟时跳过。单次有预算：`prefetchMaxBytes`（默认 8 MiB，0=关闭）、`prefetchMaxDocs`（默认 24）、`prefetchMaxContexts`（默认 2），单条超过 2 MiB 跳过；缓存容量与正确性都不变，预热用 `peek()` 判断是否已热、不计命中/未命中、不刷新 LRU，命中条目仍按 `mtime + size` 校验，猜错只多一次解析。`hotPrefetchStatus()` / `flushHotPrefetch()` / `cancelHotPrefetch()` 供诊断、测试与卸载清理；面板「热层预取」一组可改开关与三项预算（字节预算按 MiB 编辑，保存时换算），`test/prefetch.test.mjs` 覆盖排序、预算、跳过与调度去抖。
+- **确定性记忆触发（线索 / 报错 / 改动）**：新增 `lib/trigger.js`，在三个不依赖模型主动调工具的读取时刻自动检索并把结论注入下一步——① 新一轮第一步的请求带回忆线索（`上次/上回/之前/为什么/怎么修/约定/不许改/记得/忘了/教训`…），检索这段请求本身；② 上一步 `tool/result` 是失败（`[exit code: N]`、`Error:`、`ENOENT`、`Traceback`、`失败：`…），重试前检索错误记忆；③ **改动触发**：上一步 `tool/call` 改了某个文件（只读工具名与参数，不读结果；`edit`、`write_file`、`apply_patch`、`mcp__fs__write_file` 等都能识别），本步按文件 basename 与父目录依次查 `workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes`，在「第二次编辑把错误形状固定下来」之前先看到约定与旧决策。触发条目只收已确认或置信度 ≥ 0.6 的命中，`recency_only` 一律不进；单次最多 `triggerMaxHits` 条、`triggerBudgetChars` 字符；同一签名 5 分钟内只注入一次，改动意图记录后只消费一次（`maxPending` 上限 + 10 分钟过期），长编辑循环不会变成每步一次检索。注入便条复用 `source.kind=ai-for-memory` 的数据载体，不会被当成新的用户请求；命中同时记账 `count` 与 `inject`，日志为 `[ai-for-memory] 记忆触发（线索…/报错…/改动：<文件>）向上下文注入 N 条：k_…`。总开关 `memoryTrigger` 与三类开关 `triggerOnCue` / `triggerOnError` / `triggerOnWrite`、两项预算都可以在面板「记忆触发」一组里改；`test/trigger.test.mjs` 覆盖线索/失败/改动三种端到端注入、去抖、预算与注入记账。
+
 ## 0.7.6（2026-12-09）
 
 ### 变更

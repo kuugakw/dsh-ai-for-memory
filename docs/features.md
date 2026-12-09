@@ -117,12 +117,13 @@ sessions/s_<hash>/
 
 分层、衰减、锚点管的都是「读得好不好」；「什么时候一定会读」是另一件事。没有触发时，使用权重可以一整周是零——库很完整，但没有任何时刻会翻它，它就是档案馆。
 
-插件因此有两个确定性触发器，都不依赖模型主动调工具：
+插件因此有三个确定性触发器，都不依赖模型主动调工具：
 
 | 触发器 | 时机 | 检索用什么 |
 |---|---|---|
 | 线索触发 | 新一轮的第一步，请求里带回忆线索（`上次/上回/之前/为什么/怎么修/约定/不许改/记得/忘了/教训`…） | 这段请求本身 |
 | 报错触发 | 上一步 `tool/result` 是失败（`[exit code: N]`、`Error:`、`ENOENT`、`Traceback`、`失败：`…） | 失败结果的头几行（去掉堆栈） |
+| 改动触发 | 上一步写了某个文件，本步继续做（`tool/call` 只记参数、不记结果） | 该文件路径，依次查 `workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes` |
 
 规则：
 
@@ -134,7 +135,9 @@ sessions/s_<hash>/
 
 注入同时记账：`knowledge/_usage.json` 的 `count` 增加，`inject` 也增加。这是「被真正用上」该有的口径——文档每轮都被读进上下文、计数却一直是 0，是记账漏了注入这条路，不是内容没人用。
 
-日志：`[ai-for-memory] 记忆触发（线索：时间指代）向上下文注入 2 条：k_…, k_…`。要关：`memoryTrigger: false`，或只关一类（`triggerOnCue` / `triggerOnError`）。
+日志：`[ai-for-memory] 记忆触发（线索：时间指代）向上下文注入 2 条：k_…, k_…`。要关：`memoryTrigger: false`，或只关一类（`triggerOnCue` / `triggerOnError` / `triggerOnWrite`）；三类开关和注入预算（`triggerMaxHits` / `triggerBudgetChars`）都在面板「记忆触发」一组里。
+
+热层预取的开关与预算（`prefetchEnabled` / `prefetchMaxDocs` / `prefetchMaxContexts` / `prefetchMaxBytes`）同样在面板「热层预取」一组里，预算按 MiB 编辑。
 
 ---
 

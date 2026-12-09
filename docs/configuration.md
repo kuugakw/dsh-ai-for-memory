@@ -135,6 +135,7 @@
 | `memoryTrigger` | `true` | 记忆触发总开关：命中回忆线索或上一步工具失败时，自动检索并把结论注入本步（不经过模型决定）。详见[记忆触发](features.md#34-记忆触发什么时候必须读一次) |
 | `triggerOnCue` | `true` | 本次请求自带回忆线索（“上次/为什么/约定/不许改”）时触发检索 |
 | `triggerOnError` | `true` | 上一步工具调用失败时，在重试前检索相关错误记忆 |
+| `triggerOnWrite` | `true` | 上一步改动了文件、本步即将读或改它时，按该文件检索约定与旧决策（`workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes`） |
 | `triggerMaxHits` | 3 | 单次触发最多注入几条（1–5） |
 | `triggerBudgetChars` | 480 | 单次触发注入的字符预算（160–2000）；只收已确认或高置信度条目 |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
@@ -143,6 +144,6 @@
 | `externalRerankModel` | 空 | Rerank 模型 |
 | `externalTimeoutMs` | 60000 | 真实外部请求超时；探活固定上限 5000ms |
 
-完整配置可以直接编辑插件配置；面板会覆盖最常用的设置。
+完整配置可以直接编辑插件配置；面板会覆盖最常用的设置，其中「热层预取」「记忆触发」两组开关和预算也可以直接在面板里改（预取预算在面板里按 MiB 编辑，保存时换算成 `prefetchMaxBytes` 的字节数）。
 
 ---
