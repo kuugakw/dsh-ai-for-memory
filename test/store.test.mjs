@@ -727,6 +727,41 @@ test('a window archived again updates one file instead of adding a near copy', (
   }
 });
 
+test('disjoint partial-reset batches in one turn stay in the archive', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const batch = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => ({
+      type: 'assistant/message',
+      seq: from + index,
+      data: { text: `event ${from + index}` },
+    }));
+    const window = {
+      label: 'auto-pressure', sessionId: 's-part', turnFrom: 1, turnTo: 1, chars: 10,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }],
+    };
+    // A partial (mid-turn) pressure reset clears steps 100..129; the next clear
+    // in the same turn clears the *next* steps 130..149. The turn bounds are
+    // identical, so counting rows treated the new batch as "no new content" and
+    // dropped it.
+    const first = store.saveContext({ ...window, text: 'first', raw_events: batch(100, 129) });
+    const second = store.saveContext({ ...window, text: 'second', raw_events: batch(130, 149) });
+    assert.equal(second.context_id, first.context_id);
+    assert.equal(store.listContexts().length, 1);
+    const merged = store.loadContext(first.context_id);
+    assert.deepEqual(merged.raw_events.map((event) => event.seq),
+      Array.from({ length: 50 }, (_, index) => 100 + index));
+
+    // Re-clearing only the older batch must not replace the newer one either.
+    const third = store.saveContext({ ...window, text: 'third', raw_events: batch(100, 119) });
+    assert.equal(third.context_id, first.context_id);
+    assert.deepEqual(store.loadContext(first.context_id).raw_events.map((event) => event.seq),
+      Array.from({ length: 50 }, (_, index) => 100 + index));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a context listing reads bodies only when mtime+size changed', () => {
   const root = tempRoot();
   try {
