@@ -126,6 +126,8 @@ window.__ModuleLoader__.load({
         liveToolsRecent: '最近 {tool} {action} · {t}',
         liveProfile: '用户画像（用户层）',
         liveProfileCount: '共 {n} 条 · 用户确认 {v}',
+        liveProfileOff: '默认关闭（在「设置 → 高级策略与保留」里开启后才注入）',
+        liveProfileOffCount: '已关闭 · 存了 {n} 条，开启后才注入',
         liveProfileEmpty: '还没记录：用 aim_user 写入，或直接在对话里告诉我你的偏好',
         overviewUserProfile: '用户画像',
         overviewRecent: '最近活动',
@@ -647,7 +649,7 @@ window.__ModuleLoader__.load({
         requestAnchor: '系统检查点请求锚点',
         userProfileInject: '用户层画像注入',
         userProfileInjectChars: '每轮注入字符上限（0=关闭）',
-        userProfileInjectHint: '新用户消息的第一步，把 user/profile.json 里的偏好（最多这么多字符）作为「用户画像 · 仅作参考」注入一次；同一对话只注入一次，画像更新或清理后再次注入。用户当前要求优先。',
+        userProfileInjectHint: '默认关闭。开启后：新用户消息的第一步把 user/profile.json 里的偏好（最多这么多字符）作为「用户画像 · 仅作参考」注入一次；同一对话只注入一次，画像更新或清理后再次注入。频繁折腾 PR/起草时，积累的偏好容易变成噪声，用不到就别开。',
         retentionNever: '0 = 永不自动删除',
         storageUsed: '当前记忆目录占用',
         storageContexts: '上下文存档',
@@ -913,6 +915,8 @@ window.__ModuleLoader__.load({
         liveToolsRecent: 'last {tool} {action} · {t}',
         liveProfile: 'User profile (user layer)',
         liveProfileCount: '{n} entries · {v} user-confirmed',
+        liveProfileOff: 'Off by default (enable under Settings → Advanced policy & retention)',
+        liveProfileOffCount: 'Off · {n} stored; injected only after you enable it',
         liveProfileEmpty: 'Nothing recorded yet: write with aim_user or tell me your preferences in chat',
         overviewUserProfile: 'User profile',
         overviewRecent: 'Recent activity',
@@ -1434,7 +1438,7 @@ window.__ModuleLoader__.load({
         requestAnchor: 'Harness checkpoint request anchor',
         userProfileInject: 'Inject user-layer profile',
         userProfileInjectChars: 'Per-turn character budget (0 = off)',
-        userProfileInjectHint: 'On the first step of a new user message, inject the preferences in user/profile.json once, as "user profile · reference only"; once per conversation, again after the profile changes or the context is cleared. The current request always wins.',
+        userProfileInjectHint: 'Off by default. When enabled: on the first step of a new user message, inject the preferences in user/profile.json once as "user profile · reference only"; once per conversation, again after the profile changes or the context is cleared. A profile accumulated while juggling PR drafts can turn into noise, so leave it off unless you want it.',
         retentionNever: '0 = never auto-delete',
         storageUsed: 'Current memory directory usage',
         storageContexts: 'Context archives',
@@ -2340,8 +2344,9 @@ window.__ModuleLoader__.load({
       const [formAutoDecisionRetention, setFormAutoDecisionRetention] = React.useState(90);
       const [formBackupRetention, setFormBackupRetention] = React.useState(0);
       const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
-      // User layer injection: a bounded profile block on each new user turn.
-      const [formUserProfileInject, setFormUserProfileInject] = React.useState(true);
+      // User layer injection: opt-in, because an accumulated profile can steer
+      // ordinary work with stale preferences.
+      const [formUserProfileInject, setFormUserProfileInject] = React.useState(false);
       const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
@@ -5336,7 +5341,9 @@ window.__ModuleLoader__.load({
         `${t.overviewGitignore}: ${gitignoreText}`,
         `${t.overviewLimits}: ${data?.maxContentChars ?? 30000} 字符`,
         `${t.overviewClear}: ${data?.contextUsagePercent ?? 50}%`,
-        `${t.overviewUserProfile}: ${data?.userProfile?.count ?? 0} 条`,
+        `${t.overviewUserProfile}: ${data?.userProfileInject === true
+          ? `${data?.userProfile?.count ?? 0} 条`
+          : '关'}`,
         `${t.overviewSessions}: ${data?.sessionsTotal ?? sessions.length} 个`,
         `${t.overviewNetwork}: ${formNetworkEnabled ? t.overviewOn : t.overviewOff}`,
       ];
@@ -5393,12 +5400,17 @@ window.__ModuleLoader__.load({
             : '')
         : t.liveNone;
       const profileRun = data?.userProfile ?? null;
-      const liveProfileText = profileRun && Number(profileRun.count) > 0
-        ? `${t.liveProfileCount
-          .replace('{n}', String(profileRun.count ?? 0))
-          .replace('{v}', String(profileRun.verified ?? 0))}`
-          + (profileRun.top?.[0]?.text ? ` · ${clipPreview(profileRun.top[0].text, 40)}` : '')
-        : t.liveProfileEmpty;
+      const profileEnabled = data?.userProfileInject === true;
+      const liveProfileText = !profileEnabled
+        ? (profileRun && Number(profileRun.count) > 0
+          ? t.liveProfileOffCount.replace('{n}', String(profileRun.count ?? 0))
+          : t.liveProfileOff)
+        : profileRun && Number(profileRun.count) > 0
+          ? `${t.liveProfileCount
+            .replace('{n}', String(profileRun.count ?? 0))
+            .replace('{v}', String(profileRun.verified ?? 0))}`
+            + (profileRun.top?.[0]?.text ? ` · ${clipPreview(profileRun.top[0].text, 40)}` : '')
+          : t.liveProfileEmpty;
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('section', { style: styles.card },
           h('div', { style: styles.overviewToolbar },

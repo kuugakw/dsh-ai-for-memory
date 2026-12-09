@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers only the five everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers only the four everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`. `aim_user` (the user layer) is opt-in and off by default: it joins `core` only when `userProfileInject: true`. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The six layers
 
@@ -201,7 +201,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
-| `aim_user` | User layer (not one of the six layers): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; a short block is injected at the start of each new user turn | `core` |
+| `aim_user` | User layer (opt-in, off by default; not one of the six layers): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; a short block is injected once per conversation when enabled | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -230,7 +230,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
-| `userProfileInject` | `true` | Inject the user layer (`user/profile.json`) as "user profile · reference only" on the first step of a new user turn (once per conversation; again after the profile changes or the context is cleared) |
+| `userProfileInject` | `false` | Master switch for the user layer. When on: registers `aim_user` and injects the profile once per conversation (again after it changes or after a clear). Off by default because a profile accumulated while drafting/reviewing PRs is easy to mistake for a standing rule |
 | `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |
 | `similarityThreshold` | internal default | Topical-clear similarity threshold |
@@ -279,7 +279,7 @@ API keys are stored only in the local config. The panel shows whether a key is s
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `toolsMode` | `core` | `core` (5 tools: memory/search/context/decide/user) or `full` (9 tools) |
+| `toolsMode` | `core` | `core` (4 tools: memory/search/context/decide; 5 with the user layer enabled) or `full` (8 tools; 9 with the user layer) |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Models auto-started per kind (0–20; 0 disables auto-start) |

@@ -285,7 +285,8 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     assert.equal(body.userProfile.count, 0);
     assert.equal(body.userProfile.verified, 0);
 
-    // The same root's user/profile.json is what the overview preview reads.
+    // The same root's user/profile.json is what the overview preview reads;
+    // while the layer is off (the default) only counts leave the store.
     new UserProfile(root).remember([
       { text: '用户喜欢先给结论', category: 'style', verified: true },
     ], { source: 'user' });
@@ -293,7 +294,11 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     const profileBody = json(profileRes);
     assert.equal(profileBody.userProfile.count, 1);
     assert.equal(profileBody.userProfile.verified, 1);
-    assert.equal(profileBody.userProfile.top[0].text, '用户喜欢先给结论');
+    assert.equal(profileBody.userProfile.top.length, 0);
+    deps.config.userProfileInject = true;
+    const enabledRes = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
+    const enabledBody = json(enabledRes);
+    assert.equal(enabledBody.userProfile.top[0].text, '用户喜欢先给结论');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

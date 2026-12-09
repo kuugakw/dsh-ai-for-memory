@@ -274,7 +274,9 @@ function fakeSession(workspace) {
 }
 
 test('every action is classified for the memory-data boundary', () => {
-  const tools = createTools(normalizeConfig({}), {}, {
+  // The user layer is opt-in; classify its actions with the layer enabled so a
+  // new action cannot be added without a boundary decision.
+  const tools = createTools(normalizeConfig({ userProfileInject: true }), {}, {
     counters: new Map(), pending: new Map(), activity: new Map(),
   });
   const found = [];
