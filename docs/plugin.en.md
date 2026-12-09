@@ -1,6 +1,6 @@
 # AI for Memory — layered project memory for DeepSeek Harness
 
-> Current line: **0.7.4**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current line: **0.7.5**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -26,7 +26,7 @@
 Install from the plugin market or by package name:
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.4
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.5
 ```
 
 Load a local checkout instead:
@@ -158,7 +158,7 @@ When over budget, the plugin performs a **hard reset by step**, not just by turn
 - when the turn ends with no next request, the same path keeps the newest `keepRecentTurns` turns and clears the rest;
 - manual `clear` still uses topical similarity, not a forced wipe.
 
-Context archives (`aim_context save`) are stored in full. `restore` does not replay the whole archive: it renders the newest content under `restoreMaxChars` (default 12000), keeps the tail when the budget is tight, renders each tool result at most 8 KiB, and injects the text as a `user/message` with `source.kind = ai-for-memory`, `source.form = notice` — visibly a restored archive, not a new user request.
+Context archives (`aim_context save`) are stored in full. `restore` does not replay the whole archive: it renders the newest content under `restoreMaxChars` (default 12000), keeps the tail when the budget is tight, renders each tool result at most 8 KiB, and injects the text as a `user/message` with `source.kind = ai-for-memory`, `source.form = notice` — visibly a restored archive, not a new user request. A truncated restore names the first rendered turn and suggests `before=<turn>`; passing it re-renders only strictly older turns, so an archive larger than the budget can be recovered page by page without duplicating a turn. When the archive itself starts at a later turn (an earlier clear), the note points at the predecessor archive id.
 
 Other automatic behaviour:
 

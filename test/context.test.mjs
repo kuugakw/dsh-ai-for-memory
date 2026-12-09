@@ -13,7 +13,7 @@ import { expandQueryWithContext, queryContextTerms } from '../lib/query-understa
 import { readModelContextWindow, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { resolveModel, updateModelConfig, autoStartSkips, clearAutoStartSkip, noteAutoStartSkip } from '../lib/local-engine.js';
 import { collectTurnDigest } from '../lib/auto.js';
-import { buildContextSnapshot, collectTurns, formatContextMarkdown, formatRestoreContext, snapshotOfTurns } from '../lib/context.js';
+import { buildContextSnapshot, collectTurns, earlierArchiveOf, formatContextMarkdown, formatRestoreContext, snapshotOfTurns } from '../lib/context.js';
 import { taggedText } from '../lib/egress.js';
 import { contentTokens, lexicalOverlap, selectTurnsByTopic, topicSimilarity } from '../lib/similarity.js';
 import { exceedsUsageThreshold, formatPressure, usagePercentOf } from '../lib/pressure.js';
@@ -132,6 +132,108 @@ test('turn digest stays within the configured maxContentChars budget', () => {
   assert.ok(digest.length <= 2000, `digest=${digest.length}`);
   assert.match(digest, /自动记忆/);
   assert.match(digest, /第 1-100 轮/);
+});
+
+test('conversation archives cap raw_events to the configured byte budget', () => {
+  const root = tempRoot();
+  try {
+    const budget = 32 * 1024;
+    const store = new MemoryStore(root, { contextRawBudgetBytes: budget });
+    store.init();
+    const huge = 'x'.repeat(400 * 1024);
+    const events = [];
+    for (let seq = 1; seq <= 20; seq += 1) {
+      events.push({ type: 'tool/result', data: { seq, output: `${seq}:${huge}` }, seq });
+    }
+    const saved = store.saveContext({
+      label: 'big',
+      sessionId: 's1',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [],
+      text: 't',
+      chars: 1,
+      raw_events: events,
+    });
+    const file = path.join(root, 'contexts', `${saved.context_id}.json`);
+    const bytes = fs.statSync(file).size;
+    assert.ok(bytes < budget * 1.5, `archive ${bytes} bytes must stay near ${budget}`);
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(record.raw_events.length, 20, 'every event keeps a table-of-contents row');
+    // The newest row is clipped only as far as the budget requires; the marker
+    // still names the original length, so restore never claims to be complete.
+    assert.match(JSON.stringify(record.raw_events.at(-1)), /存档省略/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a single huge tool result no longer becomes a huge archive file', () => {
+  const root = tempRoot();
+  try {
+    const budget = 8 * 1024;
+    const store = new MemoryStore(root, { contextRawBudgetBytes: budget });
+    store.init();
+    const saved = store.saveContext({
+      label: 'one',
+      sessionId: 's1',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [],
+      text: 't',
+      chars: 1,
+      raw_events: [{ type: 'tool/result', seq: 1, data: { content: [{ type: 'text', text: 'y'.repeat(2 * 1024 * 1024) }] } }],
+    });
+    const file = path.join(root, 'contexts', `${saved.context_id}.json`);
+    assert.ok(fs.statSync(file).size < budget * 2, 'one huge event must not blow up the archive');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('many short-string events cannot inflate the archive past the budget', () => {
+  // Regression: clipping a string to "…（存档省略）" can be longer than the
+  // string itself. Thousands of small events (the shape of a long-running
+  // session's journal) used to bloat a 42 MB field into an 87 MB archive.
+  const root = tempRoot();
+  try {
+    const budget = 64 * 1024;
+    const store = new MemoryStore(root, { contextRawBudgetBytes: budget });
+    store.init();
+    const events = [];
+    for (let seq = 1; seq <= 3000; seq += 1) {
+      events.push({
+        type: seq % 3 === 0 ? 'tool/call' : 'assistant/message',
+        seq,
+        data: {
+          turn: Math.ceil(seq / 10),
+          step: seq % 10,
+          name: 'shell',
+          message: { role: 'assistant', content: [{ type: 'text', text: `第 ${seq} 段短消息` }] },
+        },
+      });
+    }
+    const saved = store.saveContext({
+      label: 'inflate',
+      sessionId: 's1',
+      turnFrom: 1,
+      turnTo: 300,
+      turns: [],
+      text: 't',
+      chars: 1,
+      raw_events: events,
+    });
+    const file = path.join(root, 'contexts', `${saved.context_id}.json`);
+    const bytes = fs.statSync(file).size;
+    assert.ok(bytes < budget * 2, `archive ${bytes} bytes must stay near ${budget}`);
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const kept = record.raw_events;
+    assert.ok(kept.length > 0 && kept.length <= events.length);
+    // The newest row still carries the real text: restore renders the tail.
+    assert.match(JSON.stringify(kept.at(-1)), /第 3000 段短消息/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('automatic tidy schedules a local RAG refresh after it writes knowledge', async () => {
@@ -726,6 +828,68 @@ test('context snapshot captures completed turns and restores text', () => {
   }
 });
 
+function longLog(turnCount) {
+  const events = [];
+  for (let turn = 1; turn <= turnCount; turn += 1) {
+    events.push({ type: 'turn/start', data: { turn } });
+    events.push({ type: 'user/message', data: { content: [{ type: 'text', text: `问题${turn}`.repeat(30) }] } });
+    events.push({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text: `回答${turn}`.repeat(180) }] } } });
+    events.push({ type: 'turn/end', data: { turn } });
+  }
+  events.push({ type: 'turn/start', data: { turn: turnCount + 1 } });
+  events.push({ type: 'user/message', data: { content: [{ type: 'text', text: '进行中的问题' }] } });
+  return events;
+}
+
+test('snapshot from the tail picks the same window as a full walk', () => {
+  const events = longLog(400);
+  const complete = collectTurns(events).filter((turn) => turn.text);
+  const referenceWindow = (maxChars) => {
+    const selected = [];
+    let total = 0;
+    for (let index = complete.length - 1; index >= 0; index -= 1) {
+      const turn = complete[index];
+      const size = turn.chars ?? 0;
+      if (selected.length > 0 && total + size > maxChars) break;
+      selected.unshift(turn);
+      total += size;
+      if (total >= maxChars) break;
+    }
+    return selected;
+  };
+  for (const maxChars of [2000, 30000, 900000]) {
+    const snapshot = buildContextSnapshot(events, { maxChars });
+    const reference = snapshotOfTurns(referenceWindow(maxChars), { maxChars });
+    assert.equal(snapshot.text, reference.text, `window text matches a full walk at maxChars=${maxChars}`);
+    assert.equal(snapshot.turnFrom, reference.turnFrom);
+    assert.equal(snapshot.turnCount, reference.turnCount);
+    assert.equal(snapshot.turnTo, complete.length, 'the open turn is still counted');
+    assert.match(snapshot.text, /进行中的问题/);
+  }
+});
+
+test('digest reads only the newest rounds', () => {
+  const events = longLog(120);
+  const digest = collectTurnDigest(events, 3, 20000);
+  assert.match(digest, /第 118-120 轮/);
+  assert.doesNotMatch(digest, /问题1[^0-9]/);
+  assert.match(digest, /回答120/);
+
+  const holes = [];
+  for (let turn = 1; turn <= 6; turn += 1) {
+    holes.push({ type: 'turn/start', data: { turn } });
+    if (turn !== 4 && turn !== 5) {
+      holes.push({ type: 'user/message', data: { content: [{ type: 'text', text: `问题${turn}` }] } });
+      holes.push({ type: 'assistant/message', data: { message: { content: [{ type: 'text', text: `回答${turn}` }] } } });
+    }
+    holes.push({ type: 'turn/end', data: { turn } });
+  }
+  const holed = collectTurnDigest(holes, 3, 20000);
+  assert.match(holed, /第 2-6 轮/);
+  assert.match(holed, /回答6/);
+  assert.doesNotMatch(holed, /问题1[^0-9]/);
+});
+
 test('restore keeps the newest turns within the restore budget', () => {
   const record = {
     context_id: 'context_budget',
@@ -825,6 +989,11 @@ test('context archives stay per conversation and restore can cross', async () =>
     assert.match(injected.content[0].text, /A 对话里的重要上下文/);
     assert.equal(injected.role, 'user', '跨对话恢复同样要注入完整 UserMessage');
     assert.ok(typeof injected.id === 'string' && injected.id !== '', '跨对话恢复的注入消息需要稳定 id');
+
+    // `before` pages strictly older material: past the first turn nothing is left.
+    const pagedPast = await contextTool.execute({ action: 'restore', context_id: match[0], before: 1 }, execB);
+    assert.match(pagedPast, /将在下一步生效/);
+    assert.match(injected.content[0].text, /第 1 轮之前没有可恢复的内容/);
 
     const status = await contextTool.execute({ action: 'status' }, execB);
     assert.match(status, /对话数量：2 个/);
@@ -1249,6 +1418,95 @@ test('a single truncated restore line still says it was truncated', () => {
   const restored = taggedText(formatRestoreContext(record, { maxChars: 40 }));
   assert.match(restored, /已截断|预算/);
   assert.match(restored, /TAIL_MARKER/);
+});
+
+test('a truncated raw restore names the first hidden turn so paging can reach it', () => {
+  const events = [1, 2, 3, 4].map((turn) => ({
+    type: 'user/message',
+    seq: turn,
+    data: {
+      turn,
+      content: [{ type: 'text', text: `TURN_${turn}_MARKER ${'x'.repeat(150)}` }],
+    },
+  }));
+  const record = { context_id: 'c-page', turn_from: 1, turn_to: 4, raw_events: events };
+  const page = taggedText(formatRestoreContext(record, { maxChars: 200 }));
+  const match = /可用 before=(\d+) 继续往前恢复/.exec(page);
+  assert.ok(match, `a truncated page must tell how to page further: ${page}`);
+  const before = Number(match[1]);
+  assert.ok(before > 1 && before <= 4, `before=${before}`);
+  const older = taggedText(formatRestoreContext(record, { maxChars: 100000, beforeTurn: before }));
+  assert.match(older, /TURN_1_MARKER/);
+  assert.doesNotMatch(older, new RegExp(`TURN_${before}_MARKER`));
+});
+
+test('a budgeted archive still restores turns whose raw events became stubs', () => {
+  const root = tempRoot();
+  try {
+    const budget = 16 * 1024;
+    const store = new MemoryStore(root, { contextRawBudgetBytes: budget });
+    store.init();
+    const events = [];
+    for (let turn = 1; turn <= 6; turn += 1) {
+      events.push({ type: 'turn/start', seq: events.length + 1, data: { turn } });
+      events.push({
+        type: 'user/message',
+        seq: events.length + 1,
+        data: { turn, content: [{ type: 'text', text: `OLD_TURN_${turn} ${'u'.repeat(4000)}` }] },
+      });
+    }
+    const turns = Array.from({ length: 6 }, (_, index) => ({
+      turn: index + 1,
+      user: `TURN_${index + 1}_TEXT`,
+      assistant: `ANSWER_${index + 1}`,
+    }));
+    const saved = store.saveContext({
+      label: 'stubs', sessionId: 's1', turnFrom: 1, turnTo: 6,
+      turns, text: 't', chars: 1, raw_events: events,
+    });
+    const record = JSON.parse(fs.readFileSync(path.join(root, 'contexts', `${saved.context_id}.json`), 'utf8'));
+    assert.ok(record.raw_events.some((event) => event.clipped === true), 'the byte budget must compact some events');
+    const out = taggedText(formatRestoreContext(record, { maxChars: 100000 }));
+    // A stub has no body; its turn text still lives in `turns`, so a restore
+    // that skipped it would silently drop the oldest turns of the archive.
+    assert.match(out, /TURN_1_TEXT/);
+    assert.match(out, /ANSWER_1/);
+    assert.doesNotMatch(out, /第 \? 轮/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('earlierArchiveOf follows the archive chain and ignores self/later rows', () => {
+  const record = { context_id: 'c_now', turn_from: 9, turn_to: 12 };
+  const rows = [
+    { context_id: 'c_now', turn_from: 9, turn_to: 12 },
+    { context_id: 'c_newer', turn_from: 13, turn_to: 16 },
+    { context_id: 'c_prev', turn_from: 5, turn_to: 8 },
+    { context_id: 'c_oldest', turn_from: 1, turn_to: 4 },
+  ];
+  assert.deepEqual(earlierArchiveOf(record, rows), rows[2]);
+  assert.equal(earlierArchiveOf({ context_id: 'c_first', turn_from: 1 }, rows), null);
+  assert.equal(earlierArchiveOf(record, []), null);
+});
+
+test('a restore that starts mid-conversation points at the previous archive', () => {
+  const record = {
+    context_id: 'c_mid',
+    turn_from: 5,
+    turn_to: 6,
+    turns: [{ turn: 5, user: '本轮请求', assistant: '本轮回答' }],
+  };
+  const withPrev = taggedText(formatRestoreContext(record, {
+    maxChars: 1000,
+    earlierArchive: { context_id: 'c_prev', turn_from: 1, turn_to: 4 },
+  }));
+  assert.match(withPrev, /本存档从第 5 轮开始/);
+  assert.match(withPrev, /c_prev/);
+  assert.match(withPrev, /第 1-4 轮/);
+  assert.match(withPrev, /context_id=c_prev/);
+  const generic = taggedText(formatRestoreContext(record, { maxChars: 1000 }));
+  assert.match(generic, /更早内容在更早的存档里/);
 });
 
 test('raw restore renders tool calls, developer messages, and caps tool results', () => {
@@ -2269,6 +2527,123 @@ test('a long running turn is cleared mid-task and continues from a resume brief'
     const before = nodes.length;
     await preStep({ agent: { session }, step: 9, turn: 1, messages: [], signal }, () => {});
     assert.equal(nodes.length, before);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a resume brief inherits only confirmed memory and keeps the anchor across resets', async () => {
+  const root = tempRoot();
+  try {
+    const seed = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    seed.remember({
+      text: '当前任务：把存储层迁移到新 schema，迁移脚本在 scripts/migrate.mjs',
+      category: 'project',
+      provenance: 'user',
+      source: 'user-confirmed',
+      verified: true,
+    });
+    seed.remember({
+      text: '当前任务：把存储层迁移到新 schema 时顺手升级 Strata 镜像',
+      category: 'ops',
+      provenance: 'model',
+    });
+    const events = [
+      { type: 'system/message', data: { turn: 0, step: 0, message: { role: 'system', content: [{ type: 'text', text: 'SYSTEM PROMPT' }] } } },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '当前任务：把存储层迁移到新 schema' }] } },
+      {
+        type: 'assistant/message',
+        data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '正在迁移存储层' }] } },
+      },
+      {
+        type: 'tool/result',
+        data: {
+          turn: 1,
+          step: 1,
+          message: { role: 'tool', toolCallId: 'call-1', content: [{ type: 'text', text: '迁移失败：schema 版本不兼容' }] },
+        },
+      },
+      { type: 'turn/end', data: { turn: 1 } },
+      { type: 'turn/start', data: { turn: 2 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续' }] } },
+      {
+        type: 'assistant/message',
+        data: { turn: 2, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '已修复 schema 版本' }] } },
+      },
+      { type: 'turn/end', data: { turn: 2 } },
+    ];
+    const { session, log, nodes } = fakeSession(events);
+    let pressure = { pressureTokens: 90000, contextWindow: 100000 };
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'tokenMeter' ? { contextPressure: () => pressure } : undefined),
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: true,
+      autoEveryRounds: 100,
+      contextUsagePercent: 50,
+      keepRecentTurns: 1,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+    const preStep = handlers.get('agent/pre-step');
+    const signal = new AbortController().signal;
+
+    await preStep({ agent: { session }, step: 3, turn: 3, messages: [], signal }, () => {});
+    const first = log.find((event) => event.surfaceOp?.op === 'replace');
+    assert.ok(first, 'the pressure reset replaced the window');
+    const firstBrief = String(first.data.content[0].text);
+    // A user-confirmed fact from the session store travels with the request…
+    assert.match(firstBrief, /scripts\/migrate\.mjs/);
+    // …while a model-written note is a claim, not related memory, so it must
+    // not be restated as background in the next window.
+    assert.doesNotMatch(firstBrief, /Strata 镜像/);
+    assert.match(firstBrief, /当前任务：把存储层迁移到新 schema/);
+
+    // A second reset must keep the task anchor instead of replacing it with the
+    // new, shorter request: by then the window holds only the brief plus the
+    // turns completed after the first reset, and the next clear replaces the
+    // brief itself.
+    pressure = { pressureTokens: 96000, contextWindow: 100000 };
+    session.append('turn/start', { turn: 3 });
+    session.append('user/message', { role: 'user', content: [{ type: 'text', text: '继续' }] });
+    session.append('assistant/message', {
+      turn: 3,
+      step: 1,
+      message: { role: 'assistant', content: [{ type: 'text', text: '继续做迁移' }] },
+    });
+    session.append('turn/end', { turn: 3 });
+    session.append('turn/start', { turn: 4 });
+    session.append('assistant/message', {
+      turn: 4,
+      step: 1,
+      message: { role: 'assistant', content: [{ type: 'text', text: '开始验证' }] },
+    });
+    await preStep({ agent: { session }, step: 2, turn: 4, messages: [], signal }, () => {});
+    const resets = log.filter((event) => event.surfaceOp?.op === 'replace');
+    assert.ok(resets.length >= 2, 'the second pressure reset also fired');
+    // The second reset replaces the old brief itself, so its anchor has to be
+    // read back out of that brief before the new one is generated.
+    const second = resets[resets.length - 1];
+    const replaced = log[second.surfaceOp.startSeq];
+    assert.equal(replaced.data.source?.kind, 'ai-for-memory');
+    const lastBrief = String(second.data.content[0].text);
+    assert.match(lastBrief, /当前任务：把存储层迁移到新 schema/);
+    assert.match(lastBrief, /scripts\/migrate\.mjs/);
+
+    // The archives are the exact-text escape hatch: the first reset's archive
+    // still holds the failure and the user request verbatim, so "drift" in the
+    // brief never destroys what a reader can restore.
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    const archived = store.listContexts()
+      .map((meta) => store.loadContext(meta.context_id))
+      .find((ctx) => String(JSON.stringify(ctx)).includes('迁移失败：schema 版本不兼容'));
+    assert.ok(archived, 'the earliest failure stays in an exact archive');
+    assert.ok(nodes.length > 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

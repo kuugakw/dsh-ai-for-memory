@@ -73,6 +73,39 @@ test('engine selection keeps one model per kind and prefers the configured model
   assert.equal(ready.find((model) => model.kind === 'Rerank').id, 'Loose/jina-reranker-v3.5-BF16.gguf');
 });
 
+test('chat models are opt-in for engine selection and automatic starts', async () => {
+  const models = [
+    { id: 'Chat/Qwen3-4B.gguf', kind: 'chat' },
+    { id: 'Embedding/a', kind: 'embedding' },
+  ];
+  // A chat GGUF sitting in the models root must never be started on its own.
+  assert.deepEqual(selectEngineModels(models, {}).map((model) => model.kind), ['embedding']);
+  assert.deepEqual(selectEngineModels(models, { chat: '' }).map((model) => model.kind), ['embedding']);
+  const on = selectEngineModels(models, { chat: 'Qwen3-4B' });
+  assert.deepEqual(on.map((model) => model.kind).sort(), ['chat', 'embedding']);
+
+  const off = makeLifecycle({
+    models: [
+      { id: 'Chat/a', kind: 'chat', modelsRoot: '/models' },
+      { id: 'Embedding/a', kind: 'embedding', modelsRoot: '/models' },
+    ],
+  });
+  await off.lifecycle.ensure('turn');
+  await flush();
+  assert.deepEqual(off.calls.started.map((call) => call.modelId), ['Embedding/a']);
+
+  const chat = makeLifecycle({
+    models: [
+      { id: 'Chat/a', kind: 'chat', modelsRoot: '/models' },
+      { id: 'Embedding/a', kind: 'embedding', modelsRoot: '/models' },
+    ],
+    config: { enginePreferredChat: 'Chat/a' },
+  });
+  await chat.lifecycle.ensure('turn');
+  await flush();
+  assert.deepEqual(chat.calls.started.map((call) => call.modelId).sort(), ['Chat/a', 'Embedding/a']);
+});
+
 test('the lifecycle starts at most one embedding and one rerank', async () => {
   const models = [
     { id: 'Embedding/a', kind: 'embedding', modelsRoot: '/models' },

@@ -4,7 +4,7 @@
 >
 > 它不替代主 [README](../README.md)，也不替代安装、工具参数、面板操作、本地模型等专门文档。需要精确操作时，请以对应文档和面板为准。
 >
-> 对应版本：**0.7.4**。
+> 对应版本：**0.7.5**。
 
 ---
 
@@ -249,7 +249,7 @@ verified: false
 
 - 三层记忆的“外部模型”模式靠 embed + rerank 工作；
 - RAG 也靠它们；
-- `chat` 只是附带能力，不会用 Embedding/Rerank 冒充 chat。
+- `chat` 默认走外部端点；若在面板显式选中了本地 Chat 模型，也可由本地 `llama-server` 提供，但不会为它自动下载或启动模型。
 
 ### 4.6 `aim_repair`
 
@@ -581,9 +581,14 @@ models/
 ├── Rerank/bge-reranker/
 │   ├── model.json
 │   └── reranker.gguf
+├── Chat/qwen3-8b-instruct/
+│   ├── model.json
+│   └── qwen3-8b-instruct.gguf
 └── Loose/
     └── some-model.gguf
 ```
+
+`Vision`、`OCR`、`Speech`、`Sparse`、`Classifier`、`Draft`、`Routing` 以及任意自定义目录都是**预留占位分类**：可以提前建目录、放 `model.json` 或 `.gguf` 占位，扫描器和面板会显示，但当前没有调用方消费，插件不会为它们启动推理，也不影响 Embedding / Rerank / Chat 的解析与可用性。
 
 ### 8.2 本地引擎
 
@@ -591,8 +596,9 @@ models/
 
 - Embedding：`--embeddings --pooling cls`；
 - Rerank：`--reranking --pooling rank`；
+- Chat（可选）：不传 `--embeddings` / `--reranking` / `--pooling`，按因果模型生成文本；
 - 支持 `ctxSize`、`port`、`binary`、`startupTimeoutMs`、`extraArgs`；
-- `ctxSize` 默认 2048，可在面板调整；过大的 ctx 会白占常驻 KV cache；
+- `ctxSize` 默认 2048（Chat 默认 8192，因为要生成文本），可在面板调整；过大的 ctx 会白占常驻 KV cache；
 - 自动端口冲突时换端口重试最多 3 次；显式端口不重试；
 - 启动前写 `.engine.lock/<model>.json`（含本 profile 的 `owner`），插件重启后只接管本 profile 的锁；锁文件丢失时只扫描当前 DSH 进程直接 spawn 的 `llama-server` 重新接管，用户手起或别的 profile 启动的进程不会被认领；停止会先核对命令行里的模型路径和端口，PID 被系统回收时只清理过期锁、不杀无关进程；确认身份后才 SIGTERM / SIGKILL，只有确认死亡才删锁；
 - 面板「llama.cpp → 高级设置（model.json）」可改模型类型、权重相对路径、ctx-size、端口、pooling、启动超时、binary 和 `extraArgs`，不用手写配置文件；
@@ -607,7 +613,7 @@ models/
 - 两个本地模型都运行、且没有配置外部端点时，自动模式使用 RAG；只有 Embedding 运行时用单模型语义通道；
 - `aim_ask`、RAG、promote/archive 等走 Embedding/Rerank 的路径都会使用这套路由。
 
-本地模型是 Embedding/Rerank，不冒充 chat；`aim_ask chat` 仍需要单独的 chat 端点。
+本地模型可以是 Embedding、Rerank 或 Chat，三者互不冒充：Embedding/Rerank 引擎不会被当成 chat 端点，chat 引擎也不会被当成向量服务。Chat 是显式开启项——在「llama.cpp」设置页选中「默认 Chat 模型」之前，磁盘上的 Chat GGUF 不会被自动拉起，`aim_ask chat` 仍走外部端点。
 
 ### 8.4 会话日志修复的 Node 要求
 

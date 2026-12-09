@@ -2,13 +2,28 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 0.7.5（2026-12-09）
 
 ### 新增
 
+- **本地模型占位分类**：Vision、OCR、Speech、Sparse、Classifier、Draft、Routing 以及任意自定义目录现在有正式的占位说明（各目录自带 README.md）：可以提前建目录、放 model.json 或 .gguf，扫描器和面板会显示，但当前没有调用方消费——不会自动启动，点启动只会提示「该分类仅预留」，也不影响 Embedding / Rerank / Chat 的解析与可用性。将来接入时沿用同一模式：显式选择才启动、默认关闭、能本地就本地，云端只是可选项。
+- **本地 Chat 模型（第三类引擎）**：本地引擎此前只认 Embedding/Rerank 两类，检索能离线但 `llmRewrite` 这类需要生成文本的能力只能走外部端点。现在 `models/Chat/*.gguf`（或文件名/面板标记为 Chat）可以像另外两类一样启动 llama-server：`localEngineKind`、`inferModelKind`（`chat`/`chatglm`/`instruct` 按词边界匹配，`instructor-xl` 不会被误判）、模型目录扫描、面板「标记类型」下拉、`model.json` 的 `kind` 都接受 Chat；`buildServerArgs` 对 Chat 不传 `--embeddings`/`--reranking`/`--pooling`，并按 `DEFAULT_CHAT_CTX_SIZE`（8192）而非 2048 开窗。Chat 是**显式开启**：新增 `enginePreferredChat`（默认空），为空时 `selectEngineModels` 生命周期不会因为磁盘上有 chat GGUF 就自动拉起，`localModelRouting` 也不路由，现有安装的 `externalBaseUrl`/`externalModel` 行为不变；设置里指定后，`effectivePluginConfig` 才把主端点和模型切到本地 Chat 引擎。`engine-gate` 对 chat 用 `/props` 的 `has_embeddings`/`has_reranking` 反向判定（因果模型两者都不报），再回退 `GET /v1/models`，不会把 embedding/rerank 服务当成 chat。面板、`api-core` 的模型状态（`chat` 通道）和 `test/context-engine.test.mjs` 同步覆盖：未配置不启动、配置后只启动指定模型、语言分类映射正确。
 - **检索数据内存热层**：上下文清理后频繁访问的知识/归档不再每次读盘。`fileJsonCache`/`fileJsonlCache` 改为 `HotSwapCache`（32 MB、常驻下限 8/2 条），并新增 64 MB 的 `hotDataCache` 缓存解析后的知识文档、上下文归档行/正文、`episodeDocuments()` 语料；所有条目用文件 `mtime+size` 校验，变更即重建，换出/断电只丢加速副本，JSON/JSONL 仍是权威数据。命中同一篇文档或同一批归档时只做 `stat`，不重新解析 JSON；新增 `__hotDataCacheStats()` 诊断。对应测试覆盖“文档缓存过期后仍不重读文件”和“只解析新写入的归档”。
 
 - **库级索引内存热交换层**：把 `INDEX_CACHE` / `LIBRARY_VECTOR_CACHE` 从散落的 LRU 辅助函数收拢为 `HotSwapCache`，统一管理条数/字节上限、常驻下限、换出统计和可注入的换出钩子。当前热库始终保留（默认 `minEntries=1`），即使单个库超过 64 MB 预算也不换出；需要更大工作集时可提高 `minEntries`/`minBytes`，下限优先于预算。换出只丢内存对象，JSON 仍是权威源，下一次检索按增量重建。`__retrievalCacheStats()` 增加 `minEntries`、`minBytes`、`swaps` 与逐层统计，`__setLibraryCacheFloor()` 供测试/诊断；新增 `test/hot-swap-cache.test.mjs` 和库级集成用例。
+
+### 修复
+
+- **每轮 hook 的全量事件扫描**：`summarizeTurnActivity` 在每个 `turn/end` 都从事件 0 扫到底，只为取最新一轮的调用与失败；在测试会话（87k 事件、57.6MB 日志）上实测 9.1ms/轮。会话日志只追加、turn 单调递增，所以先从尾部找到第一个更早 turn 的位置再向后扫，最新一轮的调用/失败两趟都只覆盖尾部，实测降到 ~0.1ms/轮，长会话不再随历史线性变慢。
+- **自动快照与自动整理的日志全量重读**：`buildContextSnapshot`（每 N 轮自动快照）和 `collectTurnDigest`（自动整理摘要）原来每次都从事件 0 完整 `collectTurns` 一遍，只为取最新窗口/最近几轮，成本随对话长度单调增长。现在两者都先从尾部定位最新的 `turn/end` 再向前回走：快照只解析到 `maxChars` 预算（窗口外的事件不碰），摘要只收集需要的轮数。`collectRecentTurns` 与 `collectTurns` 的窗口选择逐字一致（测试覆盖 400 轮日志、3 档预算、行中/段落缺 text 与进行中回合）。同机对比（1.2k–4k 轮、6 万事件日志）：快照 1.8ms → 4.5ms 的线性增长变成 0.09–0.13ms 基本不变，摘要 1.2ms → 3.0ms 降到 0.01–0.02ms。
+- **`session.ownEvents()` 每轮多次复制**：一轮里留存、锚点、决策、整理等几个 hook 各调一次 `ownEvents()`，每次都要把内存尾部与落盘日志拼一份新数组（实测 17ms × 2 次/轮）。新增 `lib/own-events.js` 的 `ownEventsOf()`：用 `WeakMap` 按“事件数组长度”做快照缓存，长度不变直接复用；长度是安全键，因为插件自身不原地改事件数组。`context-management` 的 5 处调用统一走它，每轮只复制 1 次。
+- **面板存储统计的重复目录走查**：`storageSummary` 原先对根目录做一次 `directoryBytes(root)`，再对 7 个层各走一遍，且每个对话目录下同样 7 层各走一遍——2481 个会话目录要读约 1.7 万次目录，面板刷新一次 90.5ms。改为单次显式栈遍历整棵记忆根，一次 `readdirSync` 把文件按「根层 / `sessions/<key>/<层>`」归属，其余（rag、cache 等）只计入总量；实测 43.4ms，且统计口径与旧实现一致（`contexts` 仍包含会话内归档）。
+- **上下文存档无上限（磁盘增长 + 读档变慢）**：`clear` 把「上次清理以来的全部事件」原样写进存档的 `raw_events`，单个存档曾到 ~100MB（pretty-print 后约翻倍），之后每次读 `contexts` 目录都要解析它。现在写入前按 `contextRawBudgetBytes`（默认 512KiB，可配）裁剪：最新事件原样保留，更早的压成 ~80 字节目录行（type/seq/turn/step/name/bytes），最新行自身超预算时逐级截断长字符串并注明原长度；`restore` 只渲染最新 `maxChars`，尾部不受影响。`store-context.js` 在脱敏深拷贝之前先裁剪，避免对大对象做全量拷贝。
+- **中段裁剪丢结论**：`clip` 只保留开头，长助手回复/工具输出的结论偏偏在结尾，清理后写进续接包的「最近进展」只剩前 420 字。新增 `clipBoth`（开头 60% + 结尾 40%，中间标注省略字符数），`collectTurns` 的用户/助手消息、`collectTurnDigest` 的行摘要、续接包的「最近进展」都改用它。
+- **任务续接包的锚点漂移**：每次硬重置都从当前窗口重算任务请求，长任务经过若干次清理后，窗口里最新的用户消息往往只是「继续」「好的」，任务锚点于是退化成一句口头禅——续接包的「当前请求」写错、「相关记忆」按无意义的关键词召回，模型越走越偏。现在任务锚点按 `TASK_ANCHOR_MIN`（12 字符）粘滞：新的实质请求才覆盖它，短后续不覆盖，被清掉窗口里的历史用户请求仍可作锚点；`loadPrefixNote`/`savePrefixNote` 让续接包在锚点未变时逐字复用，只有锚点变化才重写「最近进展」，连续多次重置后模型看到的仍是同一句任务描述。`context-reset-plan` 中段裁剪、以行进中请求为边界的保留和「相同内容不重复写入」同批落地，`test/context.test.mjs` 覆盖锚点跨重置保持、续接包复用与免重复写入。
+- **回归护栏**：新增 `test/perf-bounds.test.mjs`，用 36 万事件（300 轮 × 1201 事件）固定「每轮成本只与保留窗口成正比」这条性质。阈值按实测开销的约 10 倍设定，只拦意外退回全量扫描，不拦正常抖动；在真实 91k 事件 / 309 轮日志上实测：`summarizeTurnActivity` 0.13ms、`collectTurnDigest` 0.17ms、`buildContextSnapshot` 0.62ms，全量 `collectTurns`（清理/兜底路径，非每轮）17.5ms。
+- **截断的恢复看不出从哪一轮开始、也无法往前翻页**：`restore` 按 `restoreMaxChars` 从尾部取内容，截断时只写「按预算恢复最近 N 段」，既不说是从第几轮开始的，也没法再取更早的——一次 40 轮存档恢复只看到最近 5 轮，看起来像存档本身缺了内容。现在把渲染出的每一行映射回来源段/轮次，标题里直接写「第 N-M 轮」，截断时追加「更早还有第 X-Y 轮，可用 before=N 继续往前恢复」；`restore` 新增 `before` 参数，只渲染严格早于该轮的轮次/原始事件，同一轮不会被重复注入。存档若从第 N>1 轮开始（清了不止一次），说明里点名前一个存档 id，避免把「从第 N 轮开始」误读成对话开头。`formatRestoreContext` 的 raw-events 与 turns 两条渲染路径共用同一套页码计算。
+- **按预算压缩后的存档在恢复时缺段**：存档的 `raw_events` 被压成 stub 后，`restore` 直接跳过 stub，于是更早的轮次整段消失——档里 `turns` 明明还有正文，恢复却只从 stub 之后的一轮开始；stub 的 `turn` 又放在顶层而非 `data` 里，标题会冒出 `[第 ? 轮]`。现在 stub 按轮次从 `turns` 补齐正文、完全缺失的轮次按序插回，`turn` 同时兼容顶层与 `data`，分页（`before`）也作用于补齐结果，恢复覆盖范围与存档一致。
 
 ## 0.7.4（2026-12-08）
 

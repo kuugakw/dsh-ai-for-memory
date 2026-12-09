@@ -2171,6 +2171,9 @@ test('local model folders are discovered by category without loading weights', (
     fs.writeFileSync(path.join(future, 'model.json'), JSON.stringify({
       name: 'future', baseUrl: '', model: '', apiKey: 'also-secret',
     }));
+    // A placeholder category may already hold weights; they must stay inert.
+    fs.writeFileSync(path.join(routing, 'router-Q4_K_M.gguf'), '');
+    fs.writeFileSync(path.join(future, 'thing-Q4_K_M.gguf'), '');
 
     const catalog = listLocalModels(path.join(root, 'models'));
     assert.deepEqual(catalog.categories.map((item) => item.name), ['Embedding', 'Rerank', 'Routing', 'Future']);
@@ -2181,10 +2184,13 @@ test('local model folders are discovered by category without loading weights', (
     assert.equal(embed.configured, true);
     assert.equal(Object.hasOwn(embed, 'apiKey'), false);
     assert.equal(catalog.categories[1].models[0].configured, false);
-    assert.equal(catalog.categories[2].models[0].configured, false);
-    assert.match(catalog.categories[2].models[0].error, /预留/);
-    assert.equal(catalog.categories[3].models[0].configured, false);
-    assert.match(catalog.categories[3].models[0].error, /预留/);
+    for (const reserved of [catalog.categories[2], catalog.categories[3]]) {
+      const model = reserved.models[0];
+      assert.equal(model.configured, false);
+      assert.equal(model.kind, '');
+      assert.equal(model.runnable, false);
+      assert.match(model.error, /预留/);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

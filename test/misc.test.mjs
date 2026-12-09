@@ -11,7 +11,7 @@ import { isDestructiveShellCommand, summarizeTurnActivity } from '../lib/turn-ac
 import { embed, normalizeExternal, resolveBaseUrl } from '../lib/external.js';
 import { evaluateDecision } from '../lib/decision.js';
 import { applyDisclosure } from '../lib/retrieval.js';
-import { listJsonFiles } from '../lib/util.js';
+import { listJsonFiles, clipBoth } from '../lib/util.js';
 import { listLocalModels } from '../lib/model-catalog.js';
 import { createCloudLimiter } from '../lib/cloud-rate-limit.js';
 import { buildServerArgs, resolveModel, updateModelConfig } from '../lib/local-engine.js';
@@ -268,6 +268,21 @@ test('turn digest keeps the last completed turns', () => {
   assert.match(digest, /第二轮回答/);
   assert.equal(collectTurnDigest(events, 1).includes('第一轮问题'), false);
   assert.equal(collectTurnDigest([], 2), null);
+});
+
+test('a clipped digest keeps the conclusion, not just the opening', () => {
+  // Long assistant messages put the answer at the end; head-only truncation is
+  // exactly how a long conversation "forgets" what was decided last.
+  const tail = '【最终结论】已把记忆库改为惰性加载。';
+  const long = `${'过程记录'.repeat(500)}${tail}`;
+  assert.ok(long.length > 400);
+  const clipped = clipBoth(long, 400);
+  assert.ok(clipped.length <= 400, `clipped=${clipped.length}`);
+  assert.ok(clipped.startsWith('过程记录'));
+  assert.ok(clipped.endsWith(tail), 'the conclusion at the end survives');
+  assert.ok(clipped.includes('中段省略'));
+  assert.equal(clipBoth('短文本', 400), '短文本');
+  assert.ok(clipBoth(long, 400).length <= clipBoth(long, 200).length + 200);
 });
 
 test('a changed value is an update, not a silent merge', () => {

@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.7.4-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.4-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.5-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.5-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.4 是上下文预算、本地引擎与答案基准补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、八个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版让压力硬重置在最近保留轮次本身超预算时也能清出，用逐节点 token 估算而不是被截断的显示字符，并保留当前请求与最近步骤；上下文存档统计改为按会话汇总，面板带 `session` 打开时优先当前会话的记忆根。设置页可选择本地 Embedding/Rerank 默认模型与每类自动启动数量，目录里有多个同类 GGUF 时只启动一个；自动提炼出的知识会像手动 promote 一样触发回环 RAG 刷新。新增端到端答案基准，closed / BM25 / hybrid / oracle 分别 5% / 65% / 70% / 100%（Strata qwen4 实测）。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.5 是性能与本地模型补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、八个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把每轮 hook 从全量事件扫描改为从日志尾部定位（长会话不再随历史线性变慢），知识文档、上下文归档与库级索引读取加了内存热交换层，上下文存档按 `contextRawBudgetBytes` 裁剪上限；续接包改用首尾双端裁剪，任务锚点按 `TASK_ANCHOR_MIN` 粘滞，连续清理后不会再退化成「继续」「好的」。本地引擎新增第三类 Chat 模型（显式开启，可按需驱动 `llmRewrite`）与 Vision/OCR/Speech 等占位分类，设置里可指定默认 Embedding/Rerank 模型与每类启动数量。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.4）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.5）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -128,7 +128,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.4
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.5
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -171,6 +171,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - BGE-M3 Embedding：`--embeddings --pooling cls`；
 - Qwen3-Embedding：`--embeddings --pooling last`（模型名含 `qwen3` + `embedding` 且未显式配置时，插件默认就是 `last`；不要写 `cls`）；
 - Rerank：`--reranking --pooling rank`；
+- Chat（可选）：普通文本生成，不加 `--embeddings` / `--reranking`，默认不启动；只有面板选中「默认 Chat 模型」后才用于可选的查询改写，未配置外部地址时调用走本机，不产生云端往返；
 - 启动后由既有 OpenAI 兼容客户端调用。
 
 参考资源：Qwen3-Embedding-4B Q4 模型约 **2.33GB**；100,001 条中文段落建索引约 **73 分钟**、进程峰值内存约 **4.6GB**、向量缓存约 **1.024GB**。这是 CPU/内存实测，未单独测独显 VRAM；低配机器建议保持本地 BM25，不要为了“默认自动”去下载这些权重。
@@ -179,7 +180,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ### 感谢 llama.cpp
 
-本地推理引擎建立在 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server` 之上。感谢 **ggml-org** 以及所有 llama.cpp 贡献者：他们让普通机器上的本地 Embedding 和 Rerank 成为可能，也让这个插件可以坚持“不下载模型、不依赖云服务”的选择。
+本地推理引擎建立在 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server` 之上。感谢 **ggml-org** 以及所有 llama.cpp 贡献者：他们让普通机器上的本地 Embedding、Rerank 和可选的 Chat 成为可能，也让这个插件可以坚持“不下载模型、不依赖云服务”的选择。
 
 ---
 
@@ -220,10 +221,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.4**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.5**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.5**：性能与本地模型补丁——每轮 hook 从全量事件扫描改为尾部定位（`summarizeTurnActivity` 9.1ms→0.1ms，快照 1.8ms→0.1ms 基本不随历史增长），新增 `HotSwapCache` 承载知识文档/上下文归档/库级索引热层，`ownEvents()` 每轮只复制一次，`storageSummary` 单次遍历整棵记忆根；上下文存档按 `contextRawBudgetBytes`（默认 512KiB）裁剪，`clipBoth` 首尾双端保留、任务锚点按 12 字符粘滞，清理后不再丢结论或漂移；本地引擎新增 Chat 第三类（显式开启）与 Vision/OCR/Speech 等占位分类；新增 `test/perf-bounds.test.mjs` 回归护栏；
 - **0.7.4**：上下文预算、本地引擎与答案基准补丁——压力硬重置在最近保留轮次本身超 `contextMaxTokens` 时会临时减少保护轮数，用逐节点 token 估算决定清出范围，任务中仍保留当前请求与最近步骤；上下文存档统计改为按 `sessions/*/<layer>` 汇总，面板带 `session` 打开时优先该会话所在记忆根；本地引擎新增默认 Embedding/Rerank 模型与每类启动数量，多个同类 GGUF 时只启动一个；自动提炼知识会触发回环 RAG 刷新；新增端到端答案基准（closed/BM25/hybrid/oracle 实测 5%/65%/70%/100%）；
 - **0.7.3**：SQL/RAG 混合检索与安全修复补丁——SQL 与 RAG/BM25 共用 category/标签/来源硬过滤；SQL 列表文档不再在补充段重复；COUNT/GROUP 聚合按范围补列最新文档并标注覆盖数，带主题词时不做全范围误列；统计意图明确但无数字的问法自动进 hybrid；RRF 按实际命中通道数归一化，usage/confidence 先验回到通道内，并披露过期向量与索引缺口；修复 SQL 来源映射、分组误判、最近主题保留、空结果参数化、时间序活动时间，以及记忆边界、面板会话、能力门、SSRF IPv6 和文件锁问题；
 - **0.7.2**：上下文检索与记忆读取补丁——新增 `aim_context search` 原文层检索（`contexts/` 的轮次和 `staging/` 的过程记录，最多 4000 条，支持 `scope` / `top_k` / `detail` / `detail=count`），知识库空命中时 `aim_search` 自动回退；上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25，RAG 同步复用；`promote` 补一般 user/project fact；全角数字与前导零分词归一化；修复文件锁活锁抢占、Windows 原子替换重试、SSRF 过渡地址和指代补词噪声；

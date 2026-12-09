@@ -1,6 +1,6 @@
 {
   "name": "dsh-ai-for-memory",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "type": "module",
   "description": "面向 DSH 的项目级记忆插件：按对话隔离的六层项目记忆、共享层、可检索知识库、可恢复上下文、风险决策审查，以及可选的 SQL/RAG/本地 llama.cpp 检索增强。",
   "exports": {
@@ -17,7 +17,14 @@
     "models/README.md",
     "models/Embedding/README.md",
     "models/Rerank/README.md",
+    "models/Chat/README.md",
     "models/Routing/README.md",
+    "models/Vision/README.md",
+    "models/OCR/README.md",
+    "models/Speech/README.md",
+    "models/Sparse/README.md",
+    "models/Classifier/README.md",
+    "models/Draft/README.md",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

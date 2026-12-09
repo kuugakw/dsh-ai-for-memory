@@ -371,10 +371,13 @@ window.__ModuleLoader__.load({
         localModelKindByName: '按名称识别',
         localModelMarkEmbedding: '标为 Embedding',
         localModelMarkRerank: '标为 Rerank',
+        localModelMarkChat: '标为 Chat',
         localModelKindSaved: '模型类型已保存。',
-        llamaColumns: '两类本地模型',
+        llamaColumns: '本地模型',
         llamaEmbeddingColumn: 'Embedding 模型',
         llamaRerankColumn: 'Rerank 模型',
+        llamaChatColumn: 'Chat 模型（可选）',
+        llamaChatHint: 'Chat 模型只用于可选的查询改写，默认不启动；在上面「默认 Chat 模型（可选）」选中后才会自动启动。',
         llamaNoModels: '没有识别出这一类模型。',
         llamaTuneTitle: 'llama.cpp 调参',
         llamaAdvancedTitle: '高级设置（model.json）',
@@ -415,6 +418,7 @@ window.__ModuleLoader__.load({
         engineLifecycleSaveNote: '切换后点上方「保存设置」生效。',
         enginePreferredEmbedding: '默认 Embedding 模型',
         enginePreferredRerank: '默认 Rerank 模型',
+        enginePreferredChat: '默认 Chat 模型（可选）',
         enginePreferredAuto: '自动（已运行优先，否则按目录）',
         enginePreferredHint: '只影响常开/每轮开关模式；手动启动不受限。选中的模型不在当前目录时会保留配置，暂时按自动处理。已运行的旧同类模型不会自动停止，可在模型卡手动停止。',
         engineStartCount: '每类自动启动数量',
@@ -423,6 +427,7 @@ window.__ModuleLoader__.load({
         localModelDiagnostics: '启动失败诊断（llama-server stderr）',
         localModelApplied: '已填入模型地址；确认后点「保存设置」。',
         localModelReserved: '预留分类，尚未接入调用。',
+        localModelChatApplied: '已填入默认 Chat 模型；保存设置后才会用于可选的模型改写。',
         localModelFuture: '其他目录会按名字显示，插件不限制未来的能力类型。',
         networkTitle: '网络同步（Git，默认关闭）',
         networkHint: '用于多人项目：每台设备是一个 Git 工作副本，主机提供 SSH/HTTP remote，其他设备推送到主机或从主机拉取。默认不联网；请先手动启用。冲突时只报告，不自动覆盖。',
@@ -1083,10 +1088,13 @@ window.__ModuleLoader__.load({
         localModelKindByName: 'inferred from name',
         localModelMarkEmbedding: 'Mark as Embedding',
         localModelMarkRerank: 'Mark as Rerank',
+        localModelMarkChat: 'Mark as Chat',
         localModelKindSaved: 'Model type saved.',
-        llamaColumns: 'Local model columns',
+        llamaColumns: 'Local models',
         llamaEmbeddingColumn: 'Embedding models',
         llamaRerankColumn: 'Rerank models',
+        llamaChatColumn: 'Chat models (optional)',
+        llamaChatHint: 'Chat models only serve the optional query rewrite and are never started implicitly; pick one under "Default chat model (optional)" above to auto-start it.',
         llamaNoModels: 'No model of this type detected.',
         llamaTuneTitle: 'llama.cpp tuning',
         llamaAdvancedTitle: 'Advanced settings (model.json)',
@@ -1127,6 +1135,7 @@ window.__ModuleLoader__.load({
         engineLifecycleSaveNote: 'Click "Save settings" above after switching.',
         enginePreferredEmbedding: 'Default embedding model',
         enginePreferredRerank: 'Default rerank model',
+        enginePreferredChat: 'Default chat model (optional)',
         enginePreferredAuto: 'Auto (running first, then catalog order)',
         enginePreferredHint: 'Applies only to Always on / Per turn; manual starts are unaffected. A saved model that is not currently discoverable is kept and treated as Auto until it returns. Other already-running models of the same kind are not stopped automatically; stop them from the model card.',
         engineStartCount: 'Models to auto-start per kind',
@@ -1135,6 +1144,7 @@ window.__ModuleLoader__.load({
         localModelDiagnostics: 'Startup diagnostics (llama-server stderr)',
         localModelApplied: 'Model address filled; click "Save settings" to apply.',
         localModelReserved: 'Reserved category; not wired into calls yet.',
+        localModelChatApplied: 'Default chat model filled in; it is used for optional model rewrite only after saving.',
         localModelFuture: 'Other folders are shown by name; future capabilities are not restricted.',
         networkTitle: 'Network sync (Git, off by default)',
         networkHint: 'For multi-person projects: each device is a Git worktree; the host provides an SSH/HTTP remote, peers push/pull from it. No network activity until enabled. Conflicts are reported, never auto-overwritten.',
@@ -2071,6 +2081,9 @@ window.__ModuleLoader__.load({
       const [formEngineLifecycle, setFormEngineLifecycle] = React.useState('manual');
       const [formEnginePreferredEmbedding, setFormEnginePreferredEmbedding] = React.useState('');
       const [formEnginePreferredRerank, setFormEnginePreferredRerank] = React.useState('');
+      // Empty means "no local chat engine": the external endpoint path stays
+      // untouched, so this new kind never changes behaviour for existing users.
+      const [formEnginePreferredChat, setFormEnginePreferredChat] = React.useState('');
       const [formEngineStartCount, setFormEngineStartCount] = React.useState(1);
       const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
       const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
@@ -2270,6 +2283,7 @@ window.__ModuleLoader__.load({
           if (['manual', 'always', 'turn'].includes(payload.engineLifecycle)) setFormEngineLifecycle(payload.engineLifecycle);
           if (typeof payload.enginePreferredEmbedding === 'string') setFormEnginePreferredEmbedding(payload.enginePreferredEmbedding);
           if (typeof payload.enginePreferredRerank === 'string') setFormEnginePreferredRerank(payload.enginePreferredRerank);
+          if (typeof payload.enginePreferredChat === 'string') setFormEnginePreferredChat(payload.enginePreferredChat);
           if (Number.isInteger(payload.engineStartCount)) setFormEngineStartCount(payload.engineStartCount);
           if (typeof payload.localModelsRoot === 'string') setFormLocalModelsRoot(payload.localModelsRoot);
           if (typeof payload.localLlamaServer === 'string') setFormLocalLlamaServer(payload.localLlamaServer);
@@ -2399,7 +2413,7 @@ window.__ModuleLoader__.load({
       const llamaModelKind = (model) => String(model?.kind ?? '').toLowerCase();
       const llamaModels = localModelRows.filter((model) => {
         if (model.engine !== '' && model.engine !== 'llama.cpp') return false;
-        if (['Embedding', 'Rerank'].includes(model.category)) return String(model.modelPath ?? '') !== '';
+        if (['Embedding', 'Rerank', 'Chat'].includes(model.category)) return String(model.modelPath ?? '') !== '';
         return model.category === 'Loose' && String(model.modelPath ?? '').toLowerCase().endsWith('.gguf');
       });
       const engineModelOptions = (kind, current) => {
@@ -2773,6 +2787,7 @@ window.__ModuleLoader__.load({
           engineLifecycle: formEngineLifecycle,
           enginePreferredEmbedding: formEnginePreferredEmbedding.trim(),
           enginePreferredRerank: formEnginePreferredRerank.trim(),
+          enginePreferredChat: formEnginePreferredChat.trim(),
           engineStartCount: Math.max(0, Math.min(20, Math.floor(Number(formEngineStartCount)) || 0)),
           localModelsRoot: formLocalModelsRoot.trim(),
           localLlamaServer: formLocalLlamaServer.trim(),
@@ -2849,6 +2864,7 @@ window.__ModuleLoader__.load({
           && payload.engineLifecycle === body.engineLifecycle
           && payload.enginePreferredEmbedding === body.enginePreferredEmbedding
           && payload.enginePreferredRerank === body.enginePreferredRerank
+          && payload.enginePreferredChat === body.enginePreferredChat
           && payload.engineStartCount === body.engineStartCount
           && payload.localModelsRoot === body.localModelsRoot
           && payload.localLlamaServer === body.localLlamaServer
@@ -3011,6 +3027,14 @@ window.__ModuleLoader__.load({
       const applyLocalModel = async (category, model) => {
         if (!model) return;
         const capability = String(category === 'Loose' ? model.kind : category ?? '').toLowerCase();
+        if (capability.includes('chat')) {
+          // Chat has a consumer (optional LLM rewrite via the local engine), but
+          // "apply" must not overwrite the external chat endpoint: it only sets
+          // the panel preference, and the feature stays off unless saved.
+          setFormEnginePreferredChat(model.id);
+          setNotice({ kind: 'ok', text: t.localModelChatApplied });
+          return;
+        }
         if (!capability.includes('embed') && !capability.includes('rerank')) {
           // Routing and future categories are discovery-only until the plugin
           // has a consumer for them. Do not silently stuff them into the chat
@@ -3456,6 +3480,10 @@ window.__ModuleLoader__.load({
             } else if (llamaModelKind(model) === 'rerank') {
               setFormRerankBase(baseUrl);
               setFormRerankModel(modelName);
+            } else if (llamaModelKind(model) === 'chat') {
+              // Chat is opt-in: starting the engine here only fills the panel
+              // preference. Nothing is routed until the settings are saved.
+              setFormEnginePreferredChat(model.id);
             }
             setNotice({ kind: 'ok', text: t.localModelStarted });
           }
@@ -4962,10 +4990,11 @@ window.__ModuleLoader__.load({
       const recentStaging = (data?.staging ?? []).slice(0, 5);
       const mcpUrl = `${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:PORT'}`
         + `${data?.mcpPath ?? '/ai-for-memory/mcp'}`;
-      const llamaColumnCard = (kind, title) => {
+      const llamaColumnCard = (kind, title, hint = '') => {
         const models = llamaModels.filter((model) => llamaModelKind(model) === kind);
         return h('section', { key: kind, style: styles.card },
           h('h3', { style: styles.cardTitle }, title),
+          hint === '' ? null : h('p', { style: styles.hint }, hint),
           models.length === 0
             ? h('p', { style: styles.hint }, t.llamaNoModels)
             : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px' } },
@@ -5017,7 +5046,10 @@ window.__ModuleLoader__.load({
         style: { ...styles.overviewGrid, marginBottom: '10px' },
       },
       llamaColumnCard('embedding', t.llamaEmbeddingColumn),
-      llamaColumnCard('rerank', t.llamaRerankColumn));
+      llamaColumnCard('rerank', t.llamaRerankColumn),
+      // Listed for discovery; the hint explains why a present chat GGUF stays
+      // stopped unless the user names it as the default chat model.
+      llamaColumnCard('chat', t.llamaChatColumn, t.llamaChatHint));
 
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('div', { style: styles.overviewToolbar },
@@ -5854,7 +5886,14 @@ window.__ModuleLoader__.load({
                     style: { ...styles.button, padding: '1px 7px', fontSize: '11px' },
                     disabled: localModelBusy === model.id,
                     onClick: () => saveLocalKind(model, 'Rerank'),
-                  }, t.localModelMarkRerank))
+                  }, t.localModelMarkRerank),
+                  h('button', {
+                    type: 'button',
+                    className: 'aim-btn',
+                    style: { ...styles.button, padding: '1px 7px', fontSize: '11px' },
+                    disabled: localModelBusy === model.id,
+                    onClick: () => saveLocalKind(model, 'Chat'),
+                  }, t.localModelMarkChat))
                 : null,
               model.runnable
                 ? h('span', { style: { display: 'flex', alignItems: 'center', gap: '4px' } },
@@ -5891,7 +5930,7 @@ window.__ModuleLoader__.load({
                       : (engineSkipFor(data, model.id)?.reason ?? t.localModelGguf))
                   : (model.configured ? t.localModelReady : (model.error || t.localModelUnconfigured))),
               (model.runnable || model.configured)
-                && (['Embedding', 'Rerank'].includes(category.name) || category.name === 'Loose')
+                && (['Embedding', 'Rerank', 'Chat'].includes(category.name) || category.name === 'Loose')
                 ? h('button', {
                   type: 'button',
                   className: 'aim-btn',
@@ -6486,6 +6525,14 @@ window.__ModuleLoader__.load({
                 value: formEnginePreferredRerank,
                 onChange: (event) => setFormEnginePreferredRerank(event.target.value),
               }, engineModelOptions('rerank', formEnginePreferredRerank))),
+            // Optional: empty keeps local chat off, so an external OpenAI-compatible
+            // endpoint (or no rewrite at all) behaves exactly as before.
+            h('label', { style: styles.label }, t.enginePreferredChat,
+              h('select', {
+                style: styles.input,
+                value: formEnginePreferredChat,
+                onChange: (event) => setFormEnginePreferredChat(event.target.value),
+              }, engineModelOptions('chat', formEnginePreferredChat))),
             h('label', { style: styles.label }, t.engineStartCount,
               h('input', {
                 style: styles.input, type: 'number', min: 0, max: 20, step: 1,
@@ -6523,7 +6570,7 @@ window.__ModuleLoader__.load({
                     onChange: (event) => setLlamaKind(event.target.value),
                   },
                   h('option', { value: '' }, t.llamaKindAuto),
-                  ['Embedding', 'Rerank'].map((value) => h('option', { key: value, value }, value)))),
+                  ['Embedding', 'Rerank', 'Chat'].map((value) => h('option', { key: value, value }, value)))),
                 h('label', { style: styles.label }, t.llamaModelPath,
                   h('input', {
                     style: styles.input, value: llamaModelPath,

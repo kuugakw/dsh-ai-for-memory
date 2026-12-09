@@ -24,6 +24,17 @@ $DSH_HOME/ai-for-memory/models/
 │   └── bge-reranker-v2-m3/
 │       ├── model.json
 │       └── bge-reranker-v2-m3-Q8_0.gguf
+├── Chat/
+│   └── qwen3-4b-instruct/
+│       ├── model.json
+│       └── qwen3-4b-instruct-Q4_K_M.gguf
+├── —— 以下为预留占位（当前不消费）——
+├── Vision/            # 视觉多模态
+├── OCR/               # 文字识别
+├── Speech/            # 语音识别 / 合成
+├── Sparse/            # 稀疏检索
+├── Classifier/        # 判别 / NLI / 情感
+├── Draft/             # 草稿模型（投机解码）
 ├── Routing/
 │   └── my-router/
 │       └── model.json
@@ -32,11 +43,15 @@ $DSH_HOME/ai-for-memory/models/
         └── model.json
 ```
 
-`model.json` 里的 `extraArgs`、`ctxSize`、`port`、`binary` 是机器相关配置，必须放在这个用户目录，不要放插件安装目录。用户目录中的同名模型优先于插件自带的 `models/`。启动成功的本地 Embedding / Rerank 引擎会自动成为对应端点的回退：未配置外部 Embedding/Rerank 地址，或地址仍是旧的 loopback 端口时，检索、RAG、promote/archive 等调用会直接使用运行中的本地模型；显式配置的云端地址优先，不会被本地引擎覆盖。
+**预留分类（占位符）**：`Vision`、`OCR`、`Speech`、`Sparse`、`Classifier`、`Draft`、`Routing` 以及任意自定义目录都只是占位——扫描器和面板会显示它们，但当前没有任何调用方消费这些模型：不会被自动启动，「启动」只会得到「该分类仅预留」的提示，也不影响 Embedding / Rerank / Chat 的解析与可用性。每个预留目录里的 `README.md` 写明了将来用途和接入方式；目录留空、或放入 `.gguf` 都不会被消耗，因此可以提前把模型放进去备用。
+
+**原则是能本地就本地**：云端接口只是可选项和后备。已接入的三类都支持「连接已启动的本地服务」或「插件托管 `llama-server`」；未配置外部地址（或地址是 loopback）时，检索、精排、改写都直接走本机。预留类将来接入时也沿用同一模式：显式选择才启动、默认关闭、不改变现有行为。
+
+`model.json` 里的 `extraArgs`、`ctxSize`、`port`、`binary` 是机器相关配置，必须放在这个用户目录，不要放插件安装目录。用户目录中的同名模型优先于插件自带的 `models/`。启动成功的本地 Embedding / Rerank 引擎会自动成为对应端点的回退：未配置外部 Embedding/Rerank 地址，或地址仍是旧的 loopback 端口时，检索、RAG、promote/archive 等调用会直接使用运行中的本地模型；显式配置的云端地址优先，不会被本地引擎覆盖。本地 Chat 同理，但**默认不启用**：只有在面板选中「默认 Chat 模型」后，它才会在「本地规则 | 外部模型」开关切到外部模型时作为主服务端点的回退（未配置外部地址或地址是 loopback 时），用来把改写/提升等调用留在本机、避免云端往返。
 
 `extraArgs` 是**白名单**，只接受 llama-server 的调参参数（如 `--threads`、`--threads-batch`、`--n-gpu-layers`、`--tensor-split`、`--flash-attn`、`--pooling`、`--cache-type-k/v`、`--load-mode`、`--numa`，以及 `-ngl`、`-t`、`-a` 等短名）。未知参数、位置参数、缺少值或类型不对（如 `--n-gpu-layers many`）都会在加载 `model.json` 或面板保存时被拒绝。网络绑定、端口、权重、静态目录、密钥本来就不在白名单里——不是逐个拦住，而是默认不允许。旧参数会先按最新版改名：`--mlock` → `--load-mode mlock`，`--no-mmap` → `--load-mode none`。
 
-也可以把 `.gguf` 直接丢在 `models/` 根目录：面板会把它列在 **Loose** 分类下，按文件名推断类型（`embedding` / `bge-m3` / `jina-embeddings` → Embedding；`rerank` / `reranker` / `cross-encoder` → Rerank）。推断只用于提示，不是事实；识别不出来时面板会显示「未识别」，必须由用户点「标为 Embedding」或「标为 Rerank」。用户标记和根目录模型的 ctx/port 存在 `models/.model-meta.json`，不会改写 GGUF。
+也可以把 `.gguf` 直接丢在 `models/` 根目录：面板会把它列在 **Loose** 分类下，按文件名推断类型（`embedding` / `bge-m3` / `jina-embeddings` → Embedding；`rerank` / `reranker` / `cross-encoder` → Rerank；`instruct` / `chat` / `llm` → Chat）。推断只用于提示，不是事实；识别不出来时面板会显示「未识别」，必须由用户点「标为 Embedding」「标为 Rerank」或「标为 Chat」。用户标记和根目录模型的 ctx/port 存在 `models/.model-meta.json`，不会改写 GGUF。
 
 直接连接已经启动的本地服务：
 
@@ -71,7 +86,7 @@ Rerank 示例：
 }
 ```
 
-- `Embedding` 和 `Rerank` 是插件当前使用的两类；
+- `Embedding`、`Rerank` 和可选的 `Chat` 是插件当前使用的三类；
 - `engine` 目前支持 `llama.cpp`；有 `.gguf` 时默认即为它；
 - `binary` 可指定 PATH 上的 `llama-server`，或模型目录之外的绝对路径；文件名必须以 `llama-server` 开头，且不接受模型包自带的可执行文件（防止下载模型包变成代码执行）。没有填 `binary` 时，先看面板「设置 → 模型」的 `llama-server 路径`（可填可执行文件或 llama.cpp 的 build 目录），再看 `DSH_LLAMA_SERVER` / `LLAMA_SERVER` 环境变量，最后退回 PATH；
 - `modelPath` 相对于模型文件夹；省略时自动找文件夹里的 `.gguf`；面板「llama.cpp → 高级设置」可直接改，不用手写 `model.json`；
@@ -84,12 +99,12 @@ Rerank 示例：
 - 启动失败时插件保留 `llama-server` 的 stderr/stdout 尾部、实际启动命令和按日志识别的修复提示（GGUF 版本、`--reranking`、`--pooling`、OOM、路径问题等），面板的「启动失败诊断」会一直显示，不用去终端手敲参数；
 - 每次启动会把 `{owner, pid, port, model, modelPath, baseUrl, command, startedAt, fingerprint}` 写入 `models/.engine.lock/*.json`；一个模型一个文件（旧版单文件 `.engine.lock` 会在首次保存时自动迁移），并发启动 Embedding/Rerank 不会互相覆盖锁记录；`owner` 是当前 DSH profile 的摘要，两个 profile 共用一个 models 目录时不会互相接管/删锁；插件重新加载/DSH 重载后先探测该端口的 `/health`、`/props`（必要时 `/v1/models`），模型路径或名称对得上就接管进「模型」页，端口已被占用时不会再起第二份；PID 还活着但探测失败时，只有进程命令行仍指向同一模型和端口才保留为可停止状态，否则按过期锁清理且**绝不按旧 PID 杀进程**；停止同样先验证身份，再 SIGTERM，1.5 秒内未退出才 SIGKILL，确认目标消失后才删锁；
 - `model.json` 或 GGUF 的 `mtime+size` 变化后，已在运行的引擎会被标记为 stale，下一次启动返回 `stale: true` 并拒绝复用；先停止旧引擎，再启动新配置；
-- `Routing` 是给后续模型路由预留的分类，目前只显示、不能启动本地引擎、不参与调用；对 `Routing` 调用 `/local-engine/start` 会被拒绝；
+- `Routing`、`Vision`、`OCR`、`Speech`、`Sparse`、`Classifier`、`Draft` 和任意自定义分类都是预留占位：只显示、不能启动本地引擎、不参与调用；对这些分类调用 `/local-engine/start` 会被拒绝；
 - 没有 `model.json` 的文件夹也会显示，但标记为“未配置 API”。
 
 ### 本地引擎运行方式（`engineLifecycle`）
 
-在「设置 → llama.cpp」里选择，保存后立即生效；只对磁盘上能被插件启动的 `Embedding` / `Rerank` 模型生效（有 GGUF、`llama-server` 可执行、分类受支持）。
+在「设置 → llama.cpp」里选择，保存后立即生效；只对磁盘上能被插件启动的 `Embedding` / `Rerank` / `Chat` 模型生效（有 GGUF、`llama-server` 可执行、分类受支持）。
 
 | 取值 | 面板 | 行为 |
 |---|---|---|
@@ -97,20 +112,20 @@ Rerank 示例：
 | `always` | 常开 | 插件加载时启动可运行模型，并在每轮开始前确保它们在运行；不会在轮末停止。面板手动停止后，下一次轮开始会重新拉起。 |
 | `turn` | 每轮开关 | 每轮第一个模型请求前启动可运行模型；轮末进入空闲计时，约 2 分钟没有新的主对话轮次后，停止**由这个模式启动**的实例。手动启动（或插件重载后接管）的引擎不在停止范围内。 |
 
-`always` / `turn` 默认只在每一类（Embedding、Rerank）里选一个模型启动：面板里的 `enginePreferredEmbedding` / `enginePreferredRerank` 优先；没有显式默认时才优先已经 ready/starting 的实例，再回退到 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。面板「每类自动启动数量」可改为 0–20：0 不自动启动（仍可手动），1 只启动默认模型；大于 1 时会按同样的优先级继续启动同类型备用 GGUF。每类仍只解析一个推理端点，多启动的实例主要用于预热/切换。
+`always` / `turn` 默认只在每一类（Embedding、Rerank、Chat）里选一个模型启动：面板里的 `enginePreferredEmbedding` / `enginePreferredRerank` / `enginePreferredChat` 优先；没有显式默认时才优先已经 ready/starting 的实例，再回退到 `externalEmbedModel` / `externalRerankModel` 命中的本地模型，最后按目录顺序取第一个。**Chat 是唯一的例外：没有显式选中「默认 Chat 模型」时，磁盘上存在的 Chat GGUF 永远不会被自动启动。** 面板「每类自动启动数量」可改为 0–20：0 不自动启动（仍可手动），1 只启动默认模型；大于 1 时会按同样的优先级继续启动同类型备用 GGUF。每类仍只解析一个推理端点，多启动的实例主要用于预热/切换。
 
 说明：
 
 - **代价**：`turn` 在长时间空闲后需要一次冷启动（1.5 GB 级模型常见几秒到几十秒），连续对话期间模型保持热；`always` 在插件加载后常驻内存/显存。默认 `manual` 正是为了避免这两笔成本——只有确认显存/内存够、且确实需要本地模型时才切过去。
 - **短轮次不会杀加载中的模型**：轮末不立即停进程，而是等空闲窗口；即使窗口到期时模型还在加载，停止也会等它就绪后再做，不会把 SIGTERM 记成「启动失败」。
-- **检测规则**：模型目录里存在 `.gguf`、`kind` 是 `Embedding`/`Rerank`、`engine` 为空或 `llama.cpp`，才算「可运行」；检测不到时三种模式都只是空转，不会报错。
+- **检测规则**：模型目录里存在 `.gguf`、`kind` 是 `Embedding`/`Rerank`/`Chat`、`engine` 为空或 `llama.cpp`，才算「可运行」；检测不到时三种模式都只是空转，不会报错。`Chat` 还必须先在面板选中「默认 Chat 模型」，否则永远不自动启动。
 - **端点可用时跳过**：对每一类模型先看已配置的端点——`externalEmbedBaseUrl` / `externalRerankBaseUrl`，为空时回退 `externalBaseUrl`。只有在端点**确实提供这一类能力**时才跳过本地启动，显式命名和兜底用同一个判据：llama.cpp 看 `/props` 的 `has_embeddings` / `has_reranking`，其他服务向真实端点发一个最小请求，2xx 才算可用；401/404/500 一律算不可用。因此只配了 chat 端点、或显式端点的 key 配错（返回 401）时都不会压住本地 GGUF，而是拉起本地引擎作为后备。跳过原因会写进 `/state`（`localEngineSkips`）并显示在面板对应模型行；端点不可达（连接失败或超时）或根本没配置时照常拉起本地引擎。探测结果按「kind + 地址 + 模型名 + 凭据」缓存：**成功结果在进程内长期有效**（能力不会自己变，也避免对云端按轮计费），失败仍每 5 秒重试（`ENDPOINT_PROBE_TTL_MS`）；缓存上限 64 条。探测本身是短超时（1.2 秒/路径，`ENDPOINT_PROBE_TIMEOUT_MS`），不会阻塞模型请求；面板「测试连接」用的是另一套 5 秒预算，和每轮探测无关。
-- **启动是异步的**：模型加载可能几秒到几十秒，`turn`/`always` 不会阻塞模型请求；加载完成前的检索/RAG 会退回确定性路径。插件启动的引擎固定带 `--no-webui`，Embedding/Rerank 专用服务不开放内置 Chat UI。
+- **启动是异步的**：模型加载可能几秒到几十秒，`turn`/`always` 不会阻塞模型请求；加载完成前的检索/RAG 会退回确定性路径。插件启动的引擎固定带 `--no-webui`，本地服务只暴露插件实际调用的 API 表面。
 - **失败冷却**：一次启动失败（二进制缺失、GGUF 不兼容、OOM 等）会记一条警告，并在 60 秒内不重试同一个模型，避免每轮反复拉起。
 - **子代理不参与**：子代理的轮次不会触发启动或停止，避免它把父对话正在用的引擎关掉。
 - **退出**：常开/每轮模式启动的引擎仍然是插件自己的子进程，DSH 正常退出时由插件停掉。
 
-**重要：插件不在 Node 进程里做张量推理，也不下载权重。** 本地引擎管理的是 `llama-server` 子进程：Embedding 用 `--embeddings --pooling ...`，Rerank 用 `--reranking --pooling rank`；插件再通过已有的 OpenAI 兼容客户端调用它。请把 GGUF 放在模型文件夹里，不要把大型权重提交到仓库。
+**重要：插件不在 Node 进程里做张量推理，也不下载权重。** 本地引擎管理的是 `llama-server` 子进程：Embedding 用 `--embeddings --pooling ...`，Rerank 用 `--reranking --pooling rank`，Chat 不加这两个参数、走普通的文本生成；插件再通过已有的 OpenAI 兼容客户端调用它。请把 GGUF 放在模型文件夹里，不要把大型权重提交到仓库。
 
 ### llama.cpp 版本兼容
 
@@ -122,7 +137,7 @@ Rerank 示例：
 - `--mlock` / `--no-mmap` 已被 `--load-mode mlock` / `--load-mode none` 取代；加载旧 `model.json` 时会自动改写，不会把过时参数传给新 build（早于 v1.0 的 build 不认识 `--load-mode`，启动失败时会提示升级）；
 - `--numa` 现在需要 `distribute|isolate|numactl` 值；`--cache-type-k/v` 新增 `f8_e4m3`；`--reasoning-format` 新增 `deepseek-legacy`；这些取值已加入白名单；
 - v1.0 移除了 `--defrag-thold`，插件从未把它放进白名单；
-- 新版提供 `--models-dir` / `--models-preset` 的多模型 router 模式，插件仍按“一个模型一个进程”管理 Embedding/Rerank，避免 router 生命周期、端口和 VRAM 回收与插件冲突；
+- 新版提供 `--models-dir` / `--models-preset` 的多模型 router 模式，插件仍按“一个模型一个进程”管理 Embedding/Rerank/Chat，避免 router 生命周期、端口和 VRAM 回收与插件冲突；
 - 面板会显示运行中引擎的 `build_info`（来自 `/props`），便于确认实际使用的 build；`/props` 在最新版默认只读，插件只发 GET，不依赖 POST `/props`；
 - **兼容策略**：白名单只覆盖调参参数；参数改名时优先自动改写旧名，未知/新参数先拒绝并给出 stderr 提示，不直接透传到 `llama-server`。升级 llama.cpp 后先启动一次，看面板的 build 和启动诊断，再决定是否补白名单。
 

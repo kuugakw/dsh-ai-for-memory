@@ -40,4 +40,18 @@ node scripts/bench-scale.mjs --docs=3000 --contexts=20 --json
 
 3k 是当前可接受规模；10k 冷启动已到 5–6 s；**30k 还没有达到可用标准**，hybrid 与 SQL 需要单独定位并优化后再写进“支持规模”。
 
+## 每轮成本与对话长度的关系（2026-12-09）
+
+上面是存储层；这一节是“同一个会话越聊越慢”的那条路径。测量对象是真实会话日志 `session-b9b08a59`（35.4 MB 压缩、91,027 个事件、309 轮），在被测代码里直接调用热路径函数（不经过模型）：
+
+| 每轮会跑的路径 | 91k 事件上一次耗时 |
+|---|---:|
+| `summarizeTurnActivity`（`turn/end`，只扫最新一轮） | 0.13 ms |
+| `collectTurnDigest`（每轮 `agent/pre-step`，最近 5 轮） | 0.17 ms |
+| `buildContextSnapshot`（`maxChars` 窗口内） | 0.62 ms |
+| `ownEvents()` 取整段事件数组 | 0.27 ms |
+| 全量 `collectTurns`（只在清理/兜底路径，不是每轮） | 17.5 ms |
+
+结论：以上热路径都与“保留窗口”成正比、与历史总量脱钩；`test/perf-bounds.test.mjs` 用 36 万事件把这条性质固定下来（越过阈值即失败）。仍会随历史增长的两处都不在每轮热路径上：会话日志首次解析（35.4 MB 约 1.6 s，发生在 agent 启动恢复时）和整段清理时的 `collectTurns`（约 17 ms，每次清理一次）。
+
 未纳入：RAG 索引构建（需要真实 Embedding 模型）、llama.cpp 启停（需要 GGUF 与可执行文件）、多进程并发写（已有锁与并发测试覆盖）。

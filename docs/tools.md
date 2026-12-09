@@ -110,7 +110,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - 最近 `keepRecentTurns` 轮始终保留，当前轮最近 `keepRecentSteps` 步也始终保留；
 - 旧轮次按话题相似度选择，低相似度才清出；
 - 清理前先完整存档，`restore` 可以调回；
-- 恢复不会整份塞回去，按 `restoreMaxChars` 从尾部取最近的轮次/事件段；
+- 恢复不会整份塞回去，按 `restoreMaxChars` 从尾部取最近的轮次/事件段；截断时说明里会点名最前面那轮，并给出 `before=<轮次>`，用它再 `restore` 一次即可往前翻页，同一轮不会被重复注入；
 - 恢复内容作为一条带通知标记的 `user/message` 注入（`role: 'user'`、`source.kind = ai-for-memory`、`source.form = notice`），下一步生效，不是新的用户请求；
 - `clear` 登记后在下一次模型请求前执行，不会等到轮末；
 - 当轮正在进行时，本轮的上下文不会被清掉。
