@@ -96,22 +96,14 @@ test('turn activity becomes one observed decision with tools, failures and files
 });
 
 test('toolsMode core registers only the tools a normal turn uses', () => {
-  // The user layer is opt-in: off by default, `aim_user` is not registered at
-  // all (no schema tax, no writes nobody asked for).
+  // `aim_user` is always available: the user layer is a correction channel for
+  // the knowledge base, and only its automatic injection is opt-in.
   const all = createTools(normalizeConfig({}), {});
-  assert.equal(all.length, 8);
-  assert.ok(!all.some((tool) => tool.name === 'aim_user'));
+  assert.equal(all.length, 9);
   const core = selectTools(all, 'core');
-  assert.equal(core.length, 4);
-  assert.equal(selectTools(all, 'full').length, 8);
-  // With the user layer enabled, `aim_user` joins core (the fifth tool).
-  const enabled = createTools(normalizeConfig({ userProfileInject: true }), {});
-  assert.equal(enabled.length, 9);
-  assert.deepEqual(
-    [...selectTools(enabled, 'core').map((tool) => tool.name)].sort(),
-    [...CORE_TOOL_NAMES].sort(),
-  );
-  assert.equal(selectTools(enabled, 'full').length, 9);
+  assert.deepEqual([...core.map((tool) => tool.name)].sort(), [...CORE_TOOL_NAMES].sort());
+  assert.equal(core.length, 5);
+  assert.equal(selectTools(all, 'full').length, 9);
   // The administrative schemas cost ~2.5k chars (~0.9k tokens) on every
   // request; dropping them in core mode is the cheap default.
   assert.ok(!core.some((tool) => tool.name === 'aim_memory_admin'));
@@ -253,7 +245,7 @@ test('tools are registered and executable against the session workspace', async 
       get: () => undefined,
     };
     apply(ctx, { toolsMode: 'full' });
-    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_memory_admin', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
+    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_memory_admin', 'aim_user', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
     for (const tool of registered) {
       assert.equal(tool.parameters.type, 'object');
       assert.ok(tool.output.render);

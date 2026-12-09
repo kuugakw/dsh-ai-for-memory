@@ -145,7 +145,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 九个工具
 
-> 默认 `toolsMode: 'core'` 只注册前四个；`aim_user` 属于用户层、默认关闭（`userProfileInject: true` 后加入 core）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
+> 默认 `toolsMode: 'core'` 注册前五个（`aim_user` 始终可用；用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
@@ -153,7 +153,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
-| `aim_user` | 用户层：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（默认关闭，`userProfileInject: true` 开启；不属于六层） | [工具参考](docs/tools.md) |
+| `aim_user` | 用户层：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（始终可用；自动注入默认关闭，确认后才注入；不属于六层） | [工具参考](docs/tools.md) |
 | `aim_memory_admin` | 快照、恢复、列表、提炼、删除、导出、索引和清理（`full`） | [工具参考](docs/tools.md) |
 | `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe（`full`） | [工具参考](docs/tools.md) |
 | `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider，`full`） | [工具参考](docs/tools.md) |

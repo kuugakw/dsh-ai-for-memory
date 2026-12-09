@@ -83,7 +83,7 @@
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
-| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide`（用户层开启时再加 `aim_user`）；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 4 个约 5.4k 字符（含 `aim_user` 约 6.6k），full 8 个约 10.7k（含 `aim_user` 约 11.9k） |
+| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 5 个约 6.6k 字符，full 9 个约 11.9k |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
@@ -121,7 +121,7 @@
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
-| `userProfileInject` | `false` | 用户层总开关（默认关）。开启后：注册 `aim_user` 工具，并在新用户消息的第一步注入一次「用户画像 · 仅作参考」——**只注入用户已确认的条目**（模型写入的待确认条目不会注入）。同一对话只注入一次，画像更新或清理后再次注入 |
+| `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 工具始终注册：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」，且**只注入用户已确认的条目**（模型写入的待确认条目不会注入）。同一对话只注入一次，画像更新或清理后再次注入 |
 | `userProfileInjectChars` | 400 | 开启后每次注入的字符上限（0–4000）；`0`=保留画像但不注入 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |

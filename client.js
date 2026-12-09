@@ -131,6 +131,7 @@ window.__ModuleLoader__.load({
         liveProfileEmpty: '还没记录：用 aim_user 写入，或直接在对话里告诉我你的偏好',
         userProfileTitle: '用户画像（用户层）',
         userProfileHint: '模型写入的条目默认「待确认」；确认（可先改正）后才注入生效。',
+        userProfileInjectOff: '注入未开启：这里仍可管理、修正和确认条目，但画像不会自动注入当前对话；需要注入时到「设置 → 高级策略与保留」开启。',
         userProfileEmpty: '还没有条目。需要时用 aim_user 写入，或在对话里提出偏好；模型写入后在这里确认。',
         userProfileVerified: '已确认',
         userProfilePending: '待确认',
@@ -930,6 +931,7 @@ window.__ModuleLoader__.load({
         liveProfileEmpty: 'Nothing recorded yet: write with aim_user or tell me your preferences in chat',
         userProfileTitle: 'User profile (user layer)',
         userProfileHint: 'Rows written by the model stay pending; only a confirmation (after editing if needed) makes them injectable.',
+        userProfileInjectOff: 'Injection is off: you can still review, fix and confirm entries, but the profile is not injected into the conversation. Enable it under Settings → Advanced policy & retention.',
         userProfileEmpty: 'No entries yet. Write them with aim_user or state a preference in chat; confirm them here afterwards.',
         userProfileVerified: 'Confirmed',
         userProfilePending: 'Pending',
@@ -2660,11 +2662,11 @@ window.__ModuleLoader__.load({
 
       const selectedRoot = data?.selectedRoot ?? '';
 
-      // User layer: load entries only when the layer is on. The list is where a
-      // person confirms (or corrects) what the model wrote; the model-facing
-      // goal tool can only add pending rows.
+      // User layer: load entries whenever a root is selected. The layer is
+      // usable while injection is off (it is a correction channel), so pending
+      // rows must remain reviewable.
       const loadUserProfile = React.useCallback(async () => {
-        if (selectedRoot === '' || data?.userProfileInject !== true) {
+        if (selectedRoot === '') {
           setUserProfileEntries([]);
           return;
         }
@@ -2674,7 +2676,7 @@ window.__ModuleLoader__.load({
         } catch {
           setUserProfileEntries([]);
         }
-      }, [selectedRoot, data?.userProfileInject]);
+      }, [selectedRoot]);
 
       React.useEffect(() => {
         if (view !== 'overview') return;
@@ -5407,7 +5409,7 @@ window.__ModuleLoader__.load({
         `${t.overviewClear}: ${data?.contextUsagePercent ?? 50}%`,
         `${t.overviewUserProfile}: ${data?.userProfileInject === true
           ? `${data?.userProfile?.count ?? 0} 条`
-          : '关'}`,
+          : ((data?.userProfile?.count ?? 0) > 0 ? `关（${data.userProfile.count} 条）` : '关')}`,
         `${t.overviewSessions}: ${data?.sessionsTotal ?? sessions.length} 个`,
         `${t.overviewNetwork}: ${formNetworkEnabled ? t.overviewOn : t.overviewOff}`,
       ];
@@ -5562,11 +5564,14 @@ window.__ModuleLoader__.load({
             liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
             liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),
 
-        data?.userProfileInject === true
+        (data?.userProfileInject === true || userProfileEntries.length > 0)
           ? h('section', { style: styles.card },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
               h('h3', { style: styles.cardTitle }, t.userProfileTitle),
               h('span', { style: styles.hint }, t.userProfileHint)),
+            data?.userProfileInject !== true
+              ? h('p', { style: { ...styles.hint, marginTop: 0 } }, t.userProfileInjectOff)
+              : null,
             userProfileEntries.length === 0
               ? h(Empty, { text: t.userProfileEmpty })
               : h('div', { style: styles.list }, userProfileEntries.slice(0, 12).map((entry) => {

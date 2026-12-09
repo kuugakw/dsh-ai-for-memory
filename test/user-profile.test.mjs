@@ -132,7 +132,7 @@ test('seekret-like values are redacted before profile.json is written', () => {
 test('aim_user tool writes, lists, updates and forgets through the user layer', async () => {
   const root = tempRoot();
   try {
-    const tools = createTools(normalizeConfig({ root, capabilityForget: true, userProfileInject: true }), {});
+    const tools = createTools(normalizeConfig({ root, capabilityForget: true }), {});
     const tool = tools.find((row) => row.name === 'aim_user');
     assert.ok(tool, 'aim_user must be part of the tool set');
     const exec = fakeExec(root);
@@ -178,7 +178,7 @@ test('aim_user tool writes, lists, updates and forgets through the user layer', 
 test('aim_user forget respects the capability gate', async () => {
   const root = tempRoot();
   try {
-    const tools = createTools(normalizeConfig({ root, userProfileInject: true }), {});
+    const tools = createTools(normalizeConfig({ root }), {});
     const tool = tools.find((row) => row.name === 'aim_user');
     const exec = fakeExec(root);
     const { added } = profileOf(root).remember([{ text: '一条待删除偏好', verified: true }], { source: 'user' });
