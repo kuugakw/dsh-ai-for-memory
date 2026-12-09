@@ -594,6 +594,20 @@ window.__ModuleLoader__.load({
         restoreReasoning: '其中推理摘录字符（0=关闭）',
         restoreReasoningHint: '存档里留着每步的 reasoning，但以前恢复只渲染用户/助手文本和工具调用，所以“当时为什么那么答”存了却从不注入。现在恢复会按步骤附带 reasoning 摘录（每步最多 200 字符，总数受这一项限制，从最新步骤往回分配），并逐条标注“存档推理，非当前推理”。',
         advancedHint: '这些是 DSH 记忆内核的硬边界：上下文预算、检索条数、归档字符上限、自动提炼和三层保留。留空/0 的保留天数表示不自动删除。',
+        runtimeTitle: '运行参数（高级）',
+        runtimeHint: '这些项此前只在 config.json 里出现，面板不显示：压力重置节流、外部摘要等待上限、存档原始事件字节预算、检索时间衰减、TTL、保留期批量清理的宽限与上限、脱敏与导出上限。留空表示使用默认值；0 的含义见各项标签。',
+        resetCooldown: '压力重置冷却（步，0=关）',
+        resetsPerTurn: '每轮最多重置（次，0=不限）',
+        contextExternalTimeout: '外部摘要等待上限（毫秒）',
+        rawBudgetBytes: '存档原始事件预算（字节）',
+        recencyWeight: '时间衰减权重',
+        recencyGapFill: '指代补词扩散（轮）',
+        ttlLabel: '记忆默认 TTL（天，0=不过期）',
+        sweepGrace: '保留期清理宽限（天）',
+        sweepMax: '单次清理上限（条）',
+        maxExportBytes: '导出上限（字节）',
+        memoryTriggerLabel: '记忆触发总开关',
+        redactSecretsLabel: '写入前脱敏（密钥/令牌）',
         maxContextChars: '上下文窗口总预算（字符）',
         defaultTopK: '默认检索条数 top_k',
         reviewHighRiskOnly: '只审查高风险（medium 自动放行）',
@@ -1346,6 +1360,20 @@ window.__ModuleLoader__.load({
         restoreReasoning: 'of which reasoning excerpts (0 = off)',
         restoreReasoningHint: 'Archives keep each step\'s reasoning, but restore used to render only user/assistant text and tool calls, so "why it answered that way" was stored and never injected. Restore now appends a reasoning excerpt per step (at most 200 characters each, newest steps first within this total) labelled "archived reasoning, not current reasoning".',
         advancedHint: 'Hard bounds of the memory core: context budget, retrieval count, archive size limits, auto-distillation and per-layer retention. A retention of 0 means never auto-delete.',
+        runtimeTitle: 'Runtime parameters (advanced)',
+        runtimeHint: 'These values previously existed only in config.json, invisible to the panel: pressure-reset throttling, external summary wait, archive raw-event byte budget, retrieval time decay, TTL, retention sweep grace/cap, secret redaction and export cap. Blank means the default; see each label for the meaning of 0.',
+        resetCooldown: 'Pressure-reset cooldown (steps, 0 = off)',
+        resetsPerTurn: 'Max resets per turn (0 = unlimited)',
+        contextExternalTimeout: 'External summary wait (ms)',
+        rawBudgetBytes: 'Archive raw-event budget (bytes)',
+        recencyWeight: 'Time-decay weight',
+        recencyGapFill: 'Referential fill span (turns)',
+        ttlLabel: 'Default memory TTL (days, 0 = never)',
+        sweepGrace: 'Retention sweep grace (days)',
+        sweepMax: 'Retention sweep cap (entries)',
+        maxExportBytes: 'Export cap (bytes)',
+        memoryTriggerLabel: 'Memory triggers master switch',
+        redactSecretsLabel: 'Redact secrets before writing',
         maxContextChars: 'Context window budget (chars)',
         defaultTopK: 'Default retrieval top_k',
         reviewHighRiskOnly: 'Review high risk only (auto-pass medium)',
@@ -2239,6 +2267,20 @@ window.__ModuleLoader__.load({
       const [formKeepSteps, setFormKeepSteps] = React.useState(3);
       const [formRestoreMax, setFormRestoreMax] = React.useState(12000);
       const [formRestoreReasoning, setFormRestoreReasoning] = React.useState(2000);
+      // Runtime knobs that used to exist only in config.json. They are grouped in
+      // one "runtime parameters" block so the panel stops hiding them.
+      const [formMemoryTrigger, setFormMemoryTrigger] = React.useState(true);
+      const [formResetCooldown, setFormResetCooldown] = React.useState(20);
+      const [formResetsPerTurn, setFormResetsPerTurn] = React.useState(3);
+      const [formContextExternalTimeout, setFormContextExternalTimeout] = React.useState(20000);
+      const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
+      const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.02);
+      const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
+      const [formTtlDays, setFormTtlDays] = React.useState(0);
+      const [formSweepGrace, setFormSweepGrace] = React.useState(7);
+      const [formSweepMax, setFormSweepMax] = React.useState(50);
+      const [formRedactSecrets, setFormRedactSecrets] = React.useState(true);
+      const [formMaxExportBytes, setFormMaxExportBytes] = React.useState(67108864);
       const [formMaxContext, setFormMaxContext] = React.useState(30000);
       const [formTopK, setFormTopK] = React.useState(5);
       const [formReviewHighRiskOnly, setFormReviewHighRiskOnly] = React.useState(true);
@@ -2455,6 +2497,18 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.keepRecentSteps)) setFormKeepSteps(payload.keepRecentSteps);
           if (Number.isInteger(payload.restoreMaxChars)) setFormRestoreMax(payload.restoreMaxChars);
           if (Number.isInteger(payload.restoreReasoningChars)) setFormRestoreReasoning(payload.restoreReasoningChars);
+          if (typeof payload.memoryTrigger === 'boolean') setFormMemoryTrigger(payload.memoryTrigger);
+          if (Number.isInteger(payload.contextResetCooldownSteps)) setFormResetCooldown(payload.contextResetCooldownSteps);
+          if (Number.isInteger(payload.contextResetsPerTurn)) setFormResetsPerTurn(payload.contextResetsPerTurn);
+          if (Number.isInteger(payload.contextExternalTimeoutMs)) setFormContextExternalTimeout(payload.contextExternalTimeoutMs);
+          if (Number.isInteger(payload.contextRawBudgetBytes)) setFormRawBudgetBytes(payload.contextRawBudgetBytes);
+          if (typeof payload.recencyWeight === 'number') setFormRecencyWeight(payload.recencyWeight);
+          if (Number.isInteger(payload.recencyGapFill)) setFormRecencyGapFill(payload.recencyGapFill);
+          if (Number.isInteger(payload.ttlDays)) setFormTtlDays(payload.ttlDays);
+          if (Number.isInteger(payload.sweepGraceDays)) setFormSweepGrace(payload.sweepGraceDays);
+          if (Number.isInteger(payload.sweepMax)) setFormSweepMax(payload.sweepMax);
+          if (typeof payload.redactSecrets === 'boolean') setFormRedactSecrets(payload.redactSecrets);
+          if (Number.isInteger(payload.maxMemoryExportBytes)) setFormMaxExportBytes(payload.maxMemoryExportBytes);
           if (Number.isInteger(payload.maxContextChars)) setFormMaxContext(payload.maxContextChars);
           if (Number.isInteger(payload.defaultTopK)) setFormTopK(payload.defaultTopK);
         if (typeof payload.queryExpand === 'boolean') setFormQueryExpand(payload.queryExpand);
@@ -2958,6 +3012,18 @@ window.__ModuleLoader__.load({
           // 0 is a valid value ("no excerpts"), so a blank field falls back to the
           // default instead of silently disabling them.
           restoreReasoningChars: Math.max(0, Math.floor(numberOrDefault(formRestoreReasoning, 2000)) || 0),
+          memoryTrigger: formMemoryTrigger,
+          contextResetCooldownSteps: Math.max(0, Math.floor(numberOrDefault(formResetCooldown, 20)) || 0),
+          contextResetsPerTurn: Math.max(0, Math.floor(numberOrDefault(formResetsPerTurn, 3)) || 0),
+          contextExternalTimeoutMs: Math.max(1000, Math.floor(numberOrDefault(formContextExternalTimeout, 20000)) || 20000),
+          contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
+          recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.02)),
+          recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
+          ttlDays: Math.max(0, Math.floor(numberOrDefault(formTtlDays, 0)) || 0),
+          sweepGraceDays: Math.max(0, Math.floor(numberOrDefault(formSweepGrace, 7)) || 0),
+          sweepMax: Math.max(1, Math.floor(numberOrDefault(formSweepMax, 50)) || 50),
+          redactSecrets: formRedactSecrets,
+          maxMemoryExportBytes: Math.max(1048576, Math.floor(numberOrDefault(formMaxExportBytes, 67108864)) || 67108864),
           maxContextChars: Number(formMaxContext) || 30000,
           defaultTopK: Number(formTopK) || 5,
           queryExpand: formQueryExpand,
@@ -3040,6 +3106,18 @@ window.__ModuleLoader__.load({
           && payload.keepRecentSteps === body.keepRecentSteps
           && payload.restoreMaxChars === body.restoreMaxChars
           && payload.restoreReasoningChars === body.restoreReasoningChars
+          && payload.memoryTrigger === body.memoryTrigger
+          && payload.contextResetCooldownSteps === body.contextResetCooldownSteps
+          && payload.contextResetsPerTurn === body.contextResetsPerTurn
+          && payload.contextExternalTimeoutMs === body.contextExternalTimeoutMs
+          && payload.contextRawBudgetBytes === body.contextRawBudgetBytes
+          && payload.recencyWeight === body.recencyWeight
+          && payload.recencyGapFill === body.recencyGapFill
+          && payload.ttlDays === body.ttlDays
+          && payload.sweepGraceDays === body.sweepGraceDays
+          && payload.sweepMax === body.sweepMax
+          && payload.redactSecrets === body.redactSecrets
+          && payload.maxMemoryExportBytes === body.maxMemoryExportBytes
           && payload.maxContextChars === body.maxContextChars
           && payload.defaultTopK === body.defaultTopK
           && payload.queryExpand === body.queryExpand
@@ -6813,6 +6891,69 @@ window.__ModuleLoader__.load({
             h('label', { style: styles.label },
               t.autoKnowledgeLimit,
               h('input', { style: styles.input, type: 'number', min: 1, max: 100, value: formAutoKnowledgeLimit, onChange: (event) => setFormAutoKnowledgeLimit(event.target.value) }))),
+          // Runtime knobs that shipped only in config.json before: keep them
+          // grouped and labelled with their units so the panel matches the code.
+          h('h4', { style: { ...styles.cardTitle, marginTop: '14px' } }, t.runtimeTitle),
+          h('p', { style: styles.hint }, t.runtimeHint),
+          h('div', { style: styles.grid2 },
+            h('label', { style: styles.label },
+              t.resetCooldown,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 2000, value: formResetCooldown, onChange: (event) => setFormResetCooldown(event.target.value) })),
+            h('label', { style: styles.label },
+              t.resetsPerTurn,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 100, value: formResetsPerTurn, onChange: (event) => setFormResetsPerTurn(event.target.value) })),
+            h('label', { style: styles.label },
+              t.contextExternalTimeout,
+              h('input', { style: styles.input, type: 'number', min: 1000, max: 120000, step: 1000, value: formContextExternalTimeout, onChange: (event) => setFormContextExternalTimeout(event.target.value) })),
+            h('label', { style: styles.label },
+              t.rawBudgetBytes,
+              h('input', { style: styles.input, type: 'number', min: 16384, max: 268435456, step: 16384, value: formRawBudgetBytes, onChange: (event) => setFormRawBudgetBytes(event.target.value) })),
+            h('label', { style: styles.label },
+              t.recencyWeight,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 2, step: 0.01, value: formRecencyWeight, onChange: (event) => setFormRecencyWeight(event.target.value) })),
+            h('label', { style: styles.label },
+              t.recencyGapFill,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 10, value: formRecencyGapFill, onChange: (event) => setFormRecencyGapFill(event.target.value) })),
+            h('label', { style: styles.label },
+              t.ttlLabel,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 3650, value: formTtlDays, onChange: (event) => setFormTtlDays(event.target.value) })),
+            h('label', { style: styles.label },
+              t.sweepGrace,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 365, value: formSweepGrace, onChange: (event) => setFormSweepGrace(event.target.value) })),
+            h('label', { style: styles.label },
+              t.sweepMax,
+              h('input', { style: styles.input, type: 'number', min: 1, max: 5000, value: formSweepMax, onChange: (event) => setFormSweepMax(event.target.value) })),
+            h('label', { style: styles.label },
+              t.maxExportBytes,
+              h('input', { style: styles.input, type: 'number', min: 1048576, max: 1073741824, step: 1048576, value: formMaxExportBytes, onChange: (event) => setFormMaxExportBytes(event.target.value) }))),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.memoryTriggerLabel),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': formMemoryTrigger,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formMemoryTrigger ? styles.switchOptionOn : {}) },
+              onClick: () => setFormMemoryTrigger(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': !formMemoryTrigger,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(!formMemoryTrigger ? styles.switchOptionOn : {}) },
+              onClick: () => setFormMemoryTrigger(false),
+            }, t.switchOff)),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.redactSecretsLabel),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': formRedactSecrets,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formRedactSecrets ? styles.switchOptionOn : {}) },
+              onClick: () => setFormRedactSecrets(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': !formRedactSecrets,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(!formRedactSecrets ? styles.switchOptionOn : {}) },
+              onClick: () => setFormRedactSecrets(false),
+            }, t.switchOff)),
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.reviewHighRiskOnly),
             h('button', {
