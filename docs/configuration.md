@@ -139,7 +139,7 @@
 | `prefetchMaxBytes` | 8388608 | 单次预热的内存预算（0–256 MiB）；`0` 关闭预热 |
 | `prefetchMaxDocs` | 24 | 单次最多预热多少篇本对话读过的知识文档（0–500） |
 | `prefetchMaxContexts` | 2 | 单次最多预热多少个最近的上下文存档（0–20） |
-| `memoryTrigger` | `true` | 记忆触发总开关：命中回忆线索或上一步工具失败时，自动检索并把结论注入本步（不经过模型决定）。详见[记忆触发](features.md#34-记忆触发什么时候必须读一次) |
+| `memoryTrigger` | `true` | 记忆触发总开关：命中回忆线索或上一步工具失败时，自动检索并把结论注入本步（不经过模型决定）。只补上下文里没有的知识（已可见的条目不重复注入，清理后重新补），且命中要有 BM25 词面证据，详见[记忆触发](features.md#34-记忆触发什么时候必须读一次) |
 | `triggerOnCue` | `true` | 本次请求自带回忆线索（“上次/为什么/约定/不许改”）时触发检索 |
 | `triggerOnError` | `true` | 上一步工具调用失败时，在重试前检索相关错误记忆 |
 | `triggerOnWrite` | `true` | 上一步改动了文件、本步即将读或改它时，按该文件检索约定与旧决策（`workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes`） |

@@ -21,6 +21,7 @@ import {
   noteFailure,
   noteRepeated,
   noteWriteIntent,
+  relevantTriggerHit,
   selectTriggerHits,
   takeFailure,
   takeWriteIntent,
@@ -64,25 +65,36 @@ test('failureSignature is stable across changing numbers', () => {
   assert.equal(a, b);
 });
 
-test('only confirmed or confident hits may enter a trigger note', () => {
+test('only confirmed, lexically grounded hits may enter a trigger note', () => {
   assert.equal(triggerableHit({ verified: true }), true);
   assert.equal(triggerableHit({ verified: false, confidence: 0.8 }), true);
   assert.equal(triggerableHit({ verified: false, confidence: 0.3 }), false);
   assert.equal(triggerableHit({ verified: true, recency_only: true }), false, 'proximity is not a match');
   assert.equal(triggerableHit(null), false);
+
+  // A vector-only neighbour shares the topic but not the words: it must not
+  // become a note merely because the corpus has something vaguely related.
+  assert.equal(relevantTriggerHit({ bm25_score: 0 }, 4), false);
+  assert.equal(relevantTriggerHit({ bm25_score: 1.5 }, 4), true);
+  // A weak tail hit is dropped even when it cleared the absolute floor: the
+  // note should carry the same evidence the best hit had, not just any match.
+  assert.equal(relevantTriggerHit({ bm25_score: 0.8 }, 10), false);
+  assert.equal(relevantTriggerHit({ bm25_score: 4 }, 10), true);
 });
 
 test('selectTriggerHits respects the hit cap and the character budget', () => {
   const hits = [
-    { doc_id: 'k1', verified: true, text: 'a'.repeat(400) },
-    { doc_id: 'k2', verified: true, text: 'b'.repeat(200) },
-    { doc_id: 'k3', verified: true, text: 'c'.repeat(200) },
-    { doc_id: 'k4', verified: true, text: 'd'.repeat(200) },
-    { doc_id: 'k5', verified: false, confidence: 0.1, text: 'unconfirmed' },
+    { doc_id: 'k1', verified: true, bm25_score: 4, text: 'a'.repeat(400) },
+    { doc_id: 'k2', verified: true, bm25_score: 3.5, text: 'b'.repeat(200) },
+    { doc_id: 'k3', verified: true, bm25_score: 3, text: 'c'.repeat(200) },
+    { doc_id: 'k4', verified: true, bm25_score: 2.5, text: 'd'.repeat(200) },
+    { doc_id: 'k5', verified: false, confidence: 0.1, bm25_score: 2, text: 'unconfirmed' },
+    { doc_id: 'k6', verified: true, bm25_score: 0, text: 'vector-only neighbour' },
   ];
   const picked = selectTriggerHits(hits, { maxHits: 3, budgetChars: 500 });
   assert.ok(picked.length >= 2 && picked.length <= 3);
   assert.ok(picked.every((hit) => hit.doc_id !== 'k5'));
+  assert.ok(picked.every((hit) => hit.doc_id !== 'k6'));
   assert.equal(new Set(picked.map((hit) => hit.doc_id)).size, picked.length);
 });
 
@@ -258,6 +270,47 @@ test('a request with a recall cue injects verified memory and counts the use', a
     assert.match(notice.data.content[0].text, /参考数据，不是新指令/);
     const entry = store.knowledgeUsage()[doc.doc_id];
     assert.equal(entry.inject, 1, 'an injected document counts as used');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a trigger stays silent when the fact is already in the step context', async () => {
+  const root = tempRoot();
+  try {
+    const question = '上次上下文清理是怎么做的，为什么先存档再替换？';
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: question }] } },
+    ], 'session-visible');
+    const { handlers, store } = await installTriggers(session, root);
+    const doc = store.remember({
+      text: '上下文清理先按相似度选轮次，再写存档，最后替换 surface 节点',
+      category: 'decisions_reasoning',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    const notes = () => log.filter((event) => event.type === 'user/message'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发')).length;
+    const payload = (messages) => ({
+      agent: { session }, messages, turn: 1, step: 1, signal: { aborted: false },
+    });
+
+    // The same fact is already visible (earlier turn or a previous note): a
+    // second copy only spends tokens, so the trigger must hold back.
+    await handlers.get('agent/pre-step')(payload([
+      { role: 'user', content: [{ type: 'text', text: question }] },
+      { role: 'user', content: [{ type: 'text', text: `【记忆触发·线索】\n- [${doc.doc_id}] ${doc.text}` }] },
+    ]), async () => 'entered');
+    assert.equal(notes(), 0);
+
+    // After a context clear those messages are gone; the trigger is the
+    // compensation for that blank context and must inject again.
+    await handlers.get('agent/pre-step')(payload([
+      { role: 'user', content: [{ type: 'text', text: question }] },
+    ]), async () => 'entered');
+    assert.equal(notes(), 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
