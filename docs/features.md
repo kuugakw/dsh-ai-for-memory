@@ -219,7 +219,7 @@ verified: false
 | `status` | 查看清理策略、占用、最近状态 |
 | `sessions` | 列出所有对话及记忆规模 |
 
-`save` 是“先存档”；`clear` 是“存档后再清出”；`restore` 不是整份倒回，而是按 `restoreMaxChars` 从尾部取最近的轮次/事件段，避免再次塞满窗口。
+`save` 是“先存档”；`clear` 是“存档后再清出”；`restore` 不是整份倒回，而是按 `restoreMaxChars` 从尾部取最近的轮次/事件段，避免再次塞满窗口。恢复还会按步骤附带存档中的 `reasoning` 摘录（总数由 `restoreReasoningChars` 控制，默认 2000 字符、每步 ≤200、最新步骤优先），逐条标注「存档推理，非当前推理」——那是当时的“为什么”，不是当前推理。
 
 ### 4.4 `aim_decide`
 
@@ -836,6 +836,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `minClearChars` | 200 | 少于这个字符数不清理 |
 | `maxClearChars` | 120000 | 单次清出字符上限 |
 | `restoreMaxChars` | 12000 | 单次 restore 最多注入字符数 |
+| `restoreReasoningChars` | 2000 | 单次 restore 的存档推理摘录总预算（最新步骤优先、每步 ≤200 字符；0=关闭） |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
 | `decisionRetentionDays` | 0 | 决策记录保留天数；0=不自动删 |

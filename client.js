@@ -591,6 +591,8 @@ window.__ModuleLoader__.load({
         llmRewriteTitle: '命中不足时用本地模型改写查询',
         llmRewriteHint: '只有当原查询在本地 BM25 里命中的候选不足 top_k 时才触发：把「查询本身」发给已配置的 Chat 模型生成最多 3 条改写，再按每条改写实际检索到的 BM25 证据筛选、只保留最多 2 条，正文不会发送。失败或没有可用改写时直接按原查询返回。默认关闭。',
         restoreBudget: '恢复时最多注入字符数',
+        restoreReasoning: '其中推理摘录字符（0=关闭）',
+        restoreReasoningHint: '存档里留着每步的 reasoning，但以前恢复只渲染用户/助手文本和工具调用，所以“当时为什么那么答”存了却从不注入。现在恢复会按步骤附带 reasoning 摘录（每步最多 200 字符，总数受这一项限制，从最新步骤往回分配），并逐条标注“存档推理，非当前推理”。',
         advancedHint: '这些是 DSH 记忆内核的硬边界：上下文预算、检索条数、归档字符上限、自动提炼和三层保留。留空/0 的保留天数表示不自动删除。',
         maxContextChars: '上下文窗口总预算（字符）',
         defaultTopK: '默认检索条数 top_k',
@@ -1341,6 +1343,8 @@ window.__ModuleLoader__.load({
         llmRewriteTitle: 'Rewrite thin queries with the chat model',
         llmRewriteHint: 'Only when the original query leaves fewer than top_k local candidates: the query itself (never memory text) is sent to the configured chat model for up to 3 rewrites, then the rewrites are filtered by the BM25 evidence they actually retrieve and at most 2 are kept. On failure or when nothing retrieves, the original query result is returned unchanged. Off by default.',
         restoreBudget: 'Max characters injected by restore',
+        restoreReasoning: 'of which reasoning excerpts (0 = off)',
+        restoreReasoningHint: 'Archives keep each step\'s reasoning, but restore used to render only user/assistant text and tool calls, so "why it answered that way" was stored and never injected. Restore now appends a reasoning excerpt per step (at most 200 characters each, newest steps first within this total) labelled "archived reasoning, not current reasoning".',
         advancedHint: 'Hard bounds of the memory core: context budget, retrieval count, archive size limits, auto-distillation and per-layer retention. A retention of 0 means never auto-delete.',
         maxContextChars: 'Context window budget (chars)',
         defaultTopK: 'Default retrieval top_k',
@@ -2234,6 +2238,7 @@ window.__ModuleLoader__.load({
       const [formKeepRecent, setFormKeepRecent] = React.useState(2);
       const [formKeepSteps, setFormKeepSteps] = React.useState(3);
       const [formRestoreMax, setFormRestoreMax] = React.useState(12000);
+      const [formRestoreReasoning, setFormRestoreReasoning] = React.useState(2000);
       const [formMaxContext, setFormMaxContext] = React.useState(30000);
       const [formTopK, setFormTopK] = React.useState(5);
       const [formReviewHighRiskOnly, setFormReviewHighRiskOnly] = React.useState(true);
@@ -2449,6 +2454,7 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.keepRecentTurns)) setFormKeepRecent(payload.keepRecentTurns);
           if (Number.isInteger(payload.keepRecentSteps)) setFormKeepSteps(payload.keepRecentSteps);
           if (Number.isInteger(payload.restoreMaxChars)) setFormRestoreMax(payload.restoreMaxChars);
+          if (Number.isInteger(payload.restoreReasoningChars)) setFormRestoreReasoning(payload.restoreReasoningChars);
           if (Number.isInteger(payload.maxContextChars)) setFormMaxContext(payload.maxContextChars);
           if (Number.isInteger(payload.defaultTopK)) setFormTopK(payload.defaultTopK);
         if (typeof payload.queryExpand === 'boolean') setFormQueryExpand(payload.queryExpand);
@@ -2949,6 +2955,9 @@ window.__ModuleLoader__.load({
           keepRecentTurns: Number(formKeepRecent) || 2,
           keepRecentSteps: Number(formKeepSteps) || 3,
           restoreMaxChars: Number(formRestoreMax) || 12000,
+          // 0 is a valid value ("no excerpts"), so a blank field falls back to the
+          // default instead of silently disabling them.
+          restoreReasoningChars: Math.max(0, Math.floor(numberOrDefault(formRestoreReasoning, 2000)) || 0),
           maxContextChars: Number(formMaxContext) || 30000,
           defaultTopK: Number(formTopK) || 5,
           queryExpand: formQueryExpand,
@@ -3030,6 +3039,7 @@ window.__ModuleLoader__.load({
           && payload.keepRecentTurns === body.keepRecentTurns
           && payload.keepRecentSteps === body.keepRecentSteps
           && payload.restoreMaxChars === body.restoreMaxChars
+          && payload.restoreReasoningChars === body.restoreReasoningChars
           && payload.maxContextChars === body.maxContextChars
           && payload.defaultTopK === body.defaultTopK
           && payload.queryExpand === body.queryExpand
@@ -7267,17 +7277,30 @@ window.__ModuleLoader__.load({
                   onChange: (event) => setFormKeepSteps(event.target.value),
                 })))
             : null,
-          h('label', { style: styles.label },
-            t.restoreBudget,
-            h('input', {
-              style: styles.input,
-              type: 'number',
-              min: 1000,
-              max: 100000,
-              step: 1000,
-              value: formRestoreMax,
-              onChange: (event) => setFormRestoreMax(event.target.value),
-            })),
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+            h('label', { style: { ...styles.label, maxWidth: '220px' } },
+              t.restoreBudget,
+              h('input', {
+                style: styles.input,
+                type: 'number',
+                min: 1000,
+                max: 100000,
+                step: 1000,
+                value: formRestoreMax,
+                onChange: (event) => setFormRestoreMax(event.target.value),
+              })),
+            h('label', { style: { ...styles.label, maxWidth: '260px' } },
+              t.restoreReasoning,
+              h('input', {
+                style: styles.input,
+                type: 'number',
+                min: 0,
+                max: 20000,
+                step: 200,
+                value: formRestoreReasoning,
+                onChange: (event) => setFormRestoreReasoning(event.target.value),
+              }))),
+          h('p', { style: styles.hint }, t.restoreReasoningHint),
           h('p', { style: styles.hint }, t.storageHint),
           h('div', { style: styles.grid2 },
             h('label', { style: styles.label },

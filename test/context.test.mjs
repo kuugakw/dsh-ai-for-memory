@@ -1592,6 +1592,59 @@ test('raw restore renders tool calls, developer messages, and caps tool results'
   assert.doesNotMatch(restored, /RESULT_TAIL/);
 });
 
+test('restore renders archived reasoning excerpts, labelled and newest first', () => {
+  const longWhy = `WHY_START ${'细节'.repeat(300)} WHY_END`;
+  const events = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { turn: 1, content: [{ type: 'text', text: 'Q_1' }] } },
+    {
+      type: 'assistant/message',
+      data: { turn: 1, message: { role: 'assistant', content: [{ type: 'reasoning', text: 'EARLY_WHY_SENTENCE' }] } },
+    },
+    { type: 'turn/start', data: { turn: 2 } },
+    { type: 'user/message', data: { turn: 2, content: [{ type: 'text', text: 'Q_2' }] } },
+    {
+      type: 'assistant/message',
+      data: {
+        turn: 2,
+        message: {
+          role: 'assistant',
+          content: [{ type: 'reasoning', text: longWhy }, { type: 'text', text: 'A_2' }],
+        },
+      },
+    },
+    // A tool-call-only step carries no text but still carries its reason.
+    {
+      type: 'assistant/message',
+      data: { turn: 2, step: 3, message: { role: 'assistant', content: [{ type: 'reasoning', text: 'ONLY_REASONING_WHY' }] } },
+    },
+  ].map((event, seq) => ({ ...event, seq }));
+  const record = { context_id: 'c-why', turn_from: 1, turn_to: 2, raw_events: events };
+
+  const restored = taggedText(formatRestoreContext(record, { maxChars: 100000 }));
+  assert.match(restored, /思考（存档推理，非当前推理）：/);
+  assert.match(restored, /含存档推理摘录（非当前推理）/);
+  assert.match(restored, /EARLY_WHY_SENTENCE/);
+  assert.match(restored, /ONLY_REASONING_WHY/);
+  // The long excerpt keeps both ends (intent and conclusion) and stays capped.
+  assert.match(restored, /WHY_START/);
+  assert.match(restored, /WHY_END/);
+  assert.match(restored, /中段省略/);
+
+  // The budget is spent newest-first: a tight budget keeps the latest "why"
+  // and drops the older one instead of splitting it.
+  const tight = taggedText(formatRestoreContext(record, { maxChars: 100000, reasoningChars: 150 }));
+  assert.match(tight, /WHY_START/);
+  assert.doesNotMatch(tight, /EARLY_WHY_SENTENCE/);
+
+  // 0 turns excerpts off; the rest of the transcript is untouched.
+  const off = taggedText(formatRestoreContext(record, { maxChars: 100000, reasoningChars: 0 }));
+  assert.doesNotMatch(off, /存档推理/);
+  assert.doesNotMatch(off, /WHY_START/);
+  assert.doesNotMatch(off, /EARLY_WHY_SENTENCE/);
+  assert.match(off, /A_2/);
+});
+
 test('pressure trim drops protected recent turns when they alone exceed the budget', async () => {
   const root = tempRoot();
   try {

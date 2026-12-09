@@ -158,7 +158,7 @@ When over budget, the plugin performs a **hard reset by step**, not just by turn
 - when the turn ends with no next request, the same path keeps the newest `keepRecentTurns` turns and clears the rest;
 - manual `clear` still uses topical similarity, not a forced wipe.
 
-Context archives (`aim_context save`) are stored in full. `restore` does not replay the whole archive: it renders the newest content under `restoreMaxChars` (default 12000), keeps the tail when the budget is tight, renders each tool result at most 8 KiB, and injects the text as a `user/message` with `source.kind = ai-for-memory`, `source.form = notice` — visibly a restored archive, not a new user request. A truncated restore names the first rendered turn and suggests `before=<turn>`; passing it re-renders only strictly older turns, so an archive larger than the budget can be recovered page by page without duplicating a turn. When the archive itself starts at a later turn (an earlier clear), the note points at the predecessor archive id.
+Context archives (`aim_context save`) are stored in full. `restore` does not replay the whole archive: it renders the newest content under `restoreMaxChars` (default 12000), keeps the tail when the budget is tight, renders each tool result at most 8 KiB, and injects the text as a `user/message` with `source.kind = ai-for-memory`, `source.form = notice` — visibly a restored archive, not a new user request. Each assistant step also gets its archived `reasoning` excerpt: spent newest-first within `restoreReasoningChars` (default 2000), at most 200 characters per step, labelled "archived reasoning, not current reasoning". A truncated restore names the first rendered turn and suggests `before=<turn>`; passing it re-renders only strictly older turns, so an archive larger than the budget can be recovered page by page without duplicating a turn. When the archive itself starts at a later turn (an earlier clear), the note points at the predecessor archive id.
 
 Other automatic behaviour:
 
@@ -225,6 +225,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `keepRecentTurns` / `keepRecentSteps` | `2` / `3` | Kept segment after a reset |
 | `maxClearTurns` / `minClearChars` / `maxClearChars` | `8` / `200` / `120000` | Topical clear bounds |
 | `restoreMaxChars` | `12000` | Restore budget, tail-first |
+| `restoreReasoningChars` | `2000` | Total budget for archived reasoning excerpts in a restore (newest steps first, ≤200 chars each; 0 = off) |
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |

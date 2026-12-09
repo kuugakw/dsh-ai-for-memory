@@ -113,6 +113,7 @@
 | `maxClearChars` | 120000 | 单次清出字符上限 |
 | `maxMemoryExportBytes` | 67108864 | 一键完整快照的字节上限（含六层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
 | `restoreMaxChars` | 12000 | 单次 restore 最多注入字符数 |
+| `restoreReasoningChars` | 2000 | 单次 restore 中存档推理摘录的总字符预算（从最新步骤往回分配，每步最多 200 字符；`0` 关闭）。存档里的 `reasoning` 是“当时为什么那么答”的记录，摘录会逐条标注“存档推理，非当前推理” |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
