@@ -762,7 +762,40 @@ test('disjoint partial-reset batches in one turn stay in the archive', () => {
   }
 });
 
-test('a context listing reads bodies only when mtime+size changed', () => {
+test('cache rejects an equal-length rewrite under a coarse clock', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const file = path.join(root, 'coarse.json');
+    fs.writeFileSync(file, JSON.stringify({ text: 'aaaa' }), 'utf8');
+    // A whole-second mtime is what network/synced mounts report; within that
+    // tick an equal-length rewrite keeps mtime and size identical.
+    const coarseTick = Math.floor(Date.now() / 1000) * 1000;
+    fs.utimesSync(file, new Date(coarseTick), new Date(coarseTick));
+    const meta = store._statOf(file);
+    assert.equal(meta.mtimeMs % 1000, 0);
+    const entry = { ...store._cacheMetaOf(file, meta), value: { text: 'aaaa' } };
+
+    fs.writeFileSync(file, JSON.stringify({ text: 'bbbb' }), 'utf8');
+    fs.utimesSync(file, new Date(coarseTick), new Date(coarseTick));
+    const after = store._statOf(file);
+    assert.equal(after.size, meta.size);
+    assert.equal(after.mtimeMs, meta.mtimeMs);
+
+    // On the coarse mount ctime and the write generation are identical too;
+    // only the content digest can tell the two versions apart.
+    const sameMeta = { ...entry, ctimeMs: after.ctimeMs, gen: after.gen };
+    assert.equal(store._cacheEntryFresh(file, after, sameMeta), false,
+      'an equal-length rewrite in one coarse tick must not reuse the old parse');
+    // A rewrite that changes length is already caught by size.
+    fs.writeFileSync(file, JSON.stringify({ text: 'longer' }), 'utf8');
+    assert.equal(store._cacheEntryFresh(file, store._statOf(file), sameMeta), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a context listing detects an equal-length rewrite instead of trusting mtime+size', () => {
   const root = tempRoot();
   try {
     const storeRoot = path.join(root, 'memory');
@@ -778,10 +811,11 @@ test('a context listing reads bodies only when mtime+size changed', () => {
 
     const archive = path.join(storeRoot, 'contexts', `${first.context_id}.json`);
     const stat = fs.statSync(archive);
-    // Same length, still valid JSON, different text: if the listing parsed the
-    // body it would return the new value. It must not, because mtime+size are
-    // unchanged — that is the whole point of the sidecar (a long task leaves
-    // hundreds of archives of ~150 MB, far more than the file cache can hold).
+    // Same length, still valid JSON, different text, and the timestamps are
+    // reset to the old values: mtime+size alone cannot see this rewrite. The
+    // sidecar's ctime/digest comparison must, or the listing would keep serving
+    // a body that no longer exists on disk (a long task leaves hundreds of
+    // archives of ~150 MB, far more than the file cache can hold).
     const body = fs.readFileSync(archive, 'utf8').replace('hello world', 'HELLO WORLD');
     assert.equal(body.length, fs.statSync(archive).size);
     fs.writeFileSync(archive, body, 'utf8');
@@ -795,7 +829,7 @@ test('a context listing reads bodies only when mtime+size changed', () => {
     fs.writeFileSync(indexFile, JSON.stringify(aligned), 'utf8');
 
     const fresh = new MemoryStore(storeRoot);
-    assert.equal(fresh.listContexts()[0].text, 'hello world');
+    assert.equal(fresh.listContexts()[0].text, 'HELLO WORLD');
 
     // A torn index only costs one rebuild: the body is parsed again.
     fs.rmSync(indexFile, { force: true });

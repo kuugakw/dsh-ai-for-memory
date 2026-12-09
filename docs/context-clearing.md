@@ -132,7 +132,7 @@ DSH 的一次任务不是「一问一答」，而是「一条用户请求 + 很�
 
 **同一窗口只留一份**：`(会话, turn_from, turn_to)` 相同的写入会**更新同一份存档**而不是新建一份（`context-ranges.json` 记录窗口到 `context_id` 的映射）。`raw_events` 按事件 `seq` 取并集再写回：partial（任务中途）重置在同一轮里清出的是互不相交的步骤批次，并集保证每一批都还在，重复清出同一批时原地覆盖、不新增文件；没有 `seq` 的旧存档退回按行数判断（内容更少时直接跳过写入）。旧版本每个步骤都新建一份，单会话能积到上千份近似副本。
 
-**列表用索引，不解析正文**：`context-index.json` 按文件的 `mtime + size` 缓存列表行，正文只在文件变化时读一次。242 MB / 1151 份存档的列表从实测 51 秒降到毫秒级；删除存档（保留策略或 `scripts/dedupe-contexts.mjs`）会同步清掉索引项。
+**列表用索引，不解析正文**：`context-index.json` 按文件的 `mtime + size + ctime`（粗粒度时钟下再加内容摘要）缓存列表行，正文只在内容身份变化时读一次。242 MB / 1151 份存档的列表从实测 51 秒降到毫秒级；删除存档（保留策略或 `scripts/dedupe-contexts.mjs`）会同步清掉索引项。
 
 **升级后的预热与清理**：`context-ranges.json` 缺失时会按存档文件头（每份只读前 8 KiB）重建，不会在预检重置里解析全部正文；想提前预热可跑 `node scripts/reindex-contexts.mjs [记忆根]`。旧版本留下的同区间重复存档可以先用 `node scripts/dedupe-contexts.mjs [记忆根]` 预览、确认后加 `--apply` 删除（默认 dry-run，每删一份先写 manifest，被 `context-ranges.json` 引用的文件不删）。
 

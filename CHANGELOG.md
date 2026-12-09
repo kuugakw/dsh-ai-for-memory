@@ -10,6 +10,7 @@
 
 ### 修复
 
+- **热层缓存不再把「同 tick 等长改写」当成没变**：`fileJsonCache` / `fileJsonlCache` / `hotDataCache`（以及 `context-index.json`、归档去重集、云端限流状态）此前只用 `{mtimeMs, size}` 校验。云盘/挂载盘等粗粒度时钟上，同一秒内一次等长改写会让两个字段都不变，缓存继续返回旧解析结果。现在校验指纹增加 `ctimeMs` 与本进程写代数（`writeJson`/`writeJsonl`/`appendJsonLine` 每次写入递增，覆盖同 tick 的本地写入；持久化的 sidecar 忽略写代数、仍跨进程可用），`mtime` 恰好整秒的小文件（≤64 KiB）再加内容摘要，外部进程的等长改写也能识别；细粒度时钟上的常见路径仍只 `stat` 一次。`test/store.test.mjs` 用整秒 mtime + 等长改写覆盖摘要路径，`context-index` 的等长改写用例改为断言返回新正文。
 - **partial 重置的同一轮多批事件在存档去重时互相覆盖**：`saveContext` 按 `(会话, turn_from, turn_to)` 认领存档时只比较新批次与旧批次的行数——partial（任务中途）压力重置在同一轮清出的批次互不相交，批次更小会被当成「无新增」丢弃、更大则整批替换，两个方向都只剩一批，`restore` 能调回的事件不完整。现在读取旧存档后把 `raw_events` 按事件 `seq` 取并集写回：重复清出同一批原地覆盖，后续不相交批次合并进同一份存档（超过 `contextRawBudgetBytes` 时照旧把旧事件压成目录行，不整批丢）；没有 `seq` 的旧存档退回按行数判断。`context-ranges.json` 的 `raw` 按并集计数。`test/store.test.mjs` 覆盖 `100..129 → 130..149 → 再清 100..119` 的序列，三批事件都留在同一份存档里。
 
 ## 0.7.7（2026-12-09）
