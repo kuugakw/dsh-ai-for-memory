@@ -234,6 +234,36 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.triggerOnWrite, true);
     assert.equal(body.triggerMaxHits, 3);
     assert.equal(body.triggerBudgetChars, 480);
+    // Live status card: defaults are "nothing pending, nothing cleared yet".
+    assert.equal(body.live.pending, null);
+    assert.equal(body.live.lastClear, null);
+    assert.equal(body.live.trigger, null);
+    assert.equal(typeof body.live.prefetch, 'object');
+    assert.equal(body.live.prefetch.queued, false);
+    assert.equal(body.live.prefetch.at, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('state exposes live clear, prefetch and trigger status for the overview card', async () => {
+  const { root, store, deps, routes } = setup();
+  try {
+    store.writeCompactionStatus({ state: 'reset', turns: 1, cleared: 2, context: 'c_live' });
+    deps.runtime.triggerStats = {
+      cue: 2, error: 1, write: 0, lastAt: '2026-12-09T00:00:00.000Z', lastKind: 'cue',
+    };
+    const res = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
+    assert.equal(res.statusCode, 200, res.body);
+    const body = json(res);
+    assert.equal(body.live.lastClear.state, 'reset');
+    assert.equal(body.live.lastClear.turns, 1);
+    assert.equal(body.live.lastClear.cleared, 2);
+    assert.equal(body.live.trigger.cue, 2);
+    assert.equal(body.live.trigger.error, 1);
+    assert.equal(body.live.trigger.lastKind, 'cue');
+    assert.equal(body.live.pending, null);
+    assert.equal(body.live.prefetch.queued, false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -89,9 +89,13 @@
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
 | `enginePreferredEmbedding` | 空 | 常开/每轮开关时优先启动的 Embedding 模型 id（如 `Loose/xxx.gguf` 或 `Embedding/<folder>`）；空=已运行优先，否则按目录 |
 | `enginePreferredRerank` | 空 | 同上，针对 Rerank 模型 |
+| `enginePreferredChat` | 空 | 同上，针对 Chat 模型（外部模型改写/提炼时的本地替代） |
 | `engineStartCount` | 1 | 每类（Embedding、Rerank）最多自动启动几个模型；`0`=不自动启动（仍可手动启动），`1`=只启动默认模型，范围 0–20 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项。**它原本是给上下文窗口较小的外部（web/第三方）模型兜底**：大窗口上会先于百分比触发（如 1M 窗口的 80,000 只占 7.6%），只按百分比预算时设为 `0` |
+| `maxContextChars` | 30000 | 单份上下文存档/续接包的最大字符数；超出按尾部截断并标注 |
+| `maxContentChars` | 20000 | 单条知识或记录的最大字符数；超出按尾部截断并标注 |
+| `contextRawBudgetBytes` | 524288 | 单份上下文存档中 `raw_events` 的字节预算；超预算时旧事件压成 stub（轮次正文仍在 `turns`），最新事件优先保留原文 |
 | `contextResetCooldownSteps` | 20 | 同一个轮次（同一请求）内，两次压力重置之间至少间隔多少个步骤；`0` 关闭冷却。任务进行中窗口会持续超预算，没有冷却就会每个步骤都清一次、写一份存档 |
 | `contextResetsPerTurn` | 3 | 同一个轮次最多重置几次；`0` 不限。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
@@ -141,6 +145,14 @@
 | `triggerBudgetChars` | 480 | 单次触发注入的字符预算（160–2000）；只收已确认或高置信度条目 |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
+| `externalModel` | 空 | 外部 Chat 模型 id（改写/路由/提炼时使用） |
+| `externalEmbedBaseUrl` | 空 | Embedding 专用地址；空=跟随 `externalBaseUrl` |
+| `externalRerankBaseUrl` | 空 | Rerank 专用地址；空=跟随 `externalBaseUrl` |
+| `externalApiKey` | 空 | 外部主模型凭据；面板不回显明文，只写不读 |
+| `externalEmbedApiKey` | 空 | Embedding 凭据；空=跟随 `externalApiKey` |
+| `externalRerankApiKey` | 空 | Rerank 凭据；空=跟随 `externalApiKey` |
+| `archiveExternal` | `false` | 归档整理时允许调用外部模型做分类/摘要；默认关闭，保持本地规则 |
+| `knowledgeExternal` | `false` | 知识提炼时允许调用外部模型；默认关闭 |
 | `externalEmbedModel` | 空 | Embedding 模型 |
 | `externalRerankModel` | 空 | Rerank 模型 |
 | `externalTimeoutMs` | 60000 | 真实外部请求超时；探活固定上限 5000ms |

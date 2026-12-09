@@ -110,6 +110,17 @@ window.__ModuleLoader__.load({
         overviewTitle: '记忆总览',
         overviewSubtitle: '当前工作区的记忆规模、运行状态和最近活动。',
         overviewHealth: '运行状态',
+        livePending: '待清理',
+        liveLastClear: '最近清理',
+        livePrefetch: '热层预取',
+        liveTrigger: '记忆触发（本次运行）',
+        liveNone: '无',
+        livePendingImmediate: '是（下一次请求前）',
+        livePendingTurnEnd: '是（轮末）',
+        liveQueued: '已排队（约 1.5 秒后运行）',
+        liveNever: '还没预热过',
+        livePrefetchCounts: '知识 {d} 篇 / 上下文 {c} 份 · {b} · {ms} ms',
+        liveTriggerCounts: '线索 {cue} / 报错 {err} / 改动 {wr}',
         overviewRecent: '最近活动',
         overviewRemembered: '最近记住',
         overviewRememberedEmpty: '还没有记住任何知识。',
@@ -876,6 +887,17 @@ window.__ModuleLoader__.load({
         overviewTitle: 'Memory overview',
         overviewSubtitle: 'Size, runtime health and recent activity for the selected workspace.',
         overviewHealth: 'Runtime status',
+        livePending: 'Pending clear',
+        liveLastClear: 'Last clear',
+        livePrefetch: 'Hot-layer prefetch',
+        liveTrigger: 'Memory triggers (this run)',
+        liveNone: 'None',
+        livePendingImmediate: 'Yes (before the next request)',
+        livePendingTurnEnd: 'Yes (turn end)',
+        liveQueued: 'Queued (runs in about 1.5s)',
+        liveNever: 'Not prefetched yet',
+        livePrefetchCounts: '{d} docs / {c} contexts · {b} · {ms} ms',
+        liveTriggerCounts: 'cue {cue} / error {err} / write {wr}',
         overviewRecent: 'Recent activity',
         overviewRemembered: 'Recently remembered',
         overviewRememberedEmpty: 'No knowledge has been remembered yet.',
@@ -5291,6 +5313,39 @@ window.__ModuleLoader__.load({
       // Overview is a dashboard with three zones: status + shortcuts, the six
       // layers, then recent activity. The session-log repair card lives on the
       // diagnostics page only; it used to dominate this page.
+      // Overview live status: the runtime facts that used to be visible only
+      // through `aim_context status` or the console log.
+      const live = data?.live ?? null;
+      const lastClear = live?.lastClear ?? null;
+      const prefetchRun = live?.prefetch ?? null;
+      const triggerRun = live?.trigger ?? null;
+      const liveItem = (label, value) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+        h('span', { style: styles.hint }, label),
+        h('span', { style: { fontSize: '12.5px' } }, value));
+      const livePendingText = live?.pending
+        ? (live.pending.mode === 'immediate' ? t.livePendingImmediate : t.livePendingTurnEnd)
+        : t.liveNone;
+      const liveLastClearText = lastClear && typeof lastClear === 'object'
+        ? [formatTime(lastClear.at), lastClear.state,
+          lastClear.turns ? `清出 ${lastClear.turns} 轮` : '',
+          lastClear.cleared ? `${lastClear.cleared} 条` : ''].filter(Boolean).join(' · ')
+        : '—';
+      const livePrefetchText = !prefetchRun ? '—'
+        : prefetchRun.queued ? t.liveQueued
+          : prefetchRun.at
+            ? `${formatTime(prefetchRun.at)} · ${t.livePrefetchCounts
+              .replace('{d}', String(prefetchRun.docs ?? 0))
+              .replace('{c}', String(prefetchRun.contexts ?? 0))
+              .replace('{b}', formatBytes(prefetchRun.bytes ?? 0))
+              .replace('{ms}', String(prefetchRun.elapsedMs ?? 0))}`
+            : t.liveNever;
+      const liveTriggerText = triggerRun
+        ? `${t.liveTriggerCounts
+          .replace('{cue}', String(triggerRun.cue ?? 0))
+          .replace('{err}', String(triggerRun.error ?? 0))
+          .replace('{wr}', String(triggerRun.write ?? 0))}`
+          + (triggerRun.lastAt ? ` · ${formatTime(triggerRun.lastAt)}` : '')
+        : t.liveNone;
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('section', { style: styles.card },
           h('div', { style: styles.overviewToolbar },
@@ -5367,6 +5422,14 @@ window.__ModuleLoader__.load({
                 h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(doc.updated_at || doc.created_at))),
               h('p', { style: styles.logPreview }, clipPreview(doc.text, 140)))))),
         ),
+
+        h('section', { style: styles.card },
+          h('h3', { style: styles.cardTitle }, t.overviewHealth),
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' } },
+            liveItem(t.livePending, livePendingText),
+            liveItem(t.liveLastClear, liveLastClearText),
+            liveItem(t.livePrefetch, livePrefetchText),
+            liveItem(t.liveTrigger, liveTriggerText))),
 
         h('section', { style: styles.card },
           h('h3', { style: styles.cardTitle }, t.overviewSearchTitle),
