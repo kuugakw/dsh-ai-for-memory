@@ -1,6 +1,6 @@
 # AI for Memory — layered project memory for DeepSeek Harness
 
-> Current line: **0.7.6**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current line: **0.7.7**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, nine `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -26,7 +26,7 @@
 Install from the plugin market or by package name:
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.6
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.7
 ```
 
 Load a local checkout instead:
