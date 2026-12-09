@@ -10,13 +10,13 @@
 
 ```text
 recencyWeight=0     新笔记 rank=13   displaced 0/12
-recencyWeight=0.35  新笔记 rank=4    displaced 9/12   ← 0.7.0 的默认值，实测过强
-recencyWeight=0.02  新笔记 rank=12   displaced 1/12   ← 当前默认
+recencyWeight=0.35  新笔记 rank=4    displaced 9/12   ← 0.7.0 默认值（当时没有追问门控）
+recencyWeight=0.02  新笔记 rank=12   displaced 1/12   ← 0.7.1–0.7.7 默认值
 ```
 
-原因是权重和 BM25 同在 `1/(10+rank)` 尺度：0.35 在 rank 1 贡献 ≈0.032，约等于 21 个 BM25 名次；0.02 只贡献 ≈0.0018，小于头部相邻名次的差距，只能挪动本来接近的文档。回归测试：`test/knowledge.test.mjs` 的 `a fresh note that shares one term cannot displace relevant older knowledge`。
+这张表只描述「通道对普通查询生效」的情况。0.7.8 起时间序通道**只对追问句生效**，普通查询的等效权重恒为 0（等价上表第一行）；0.35 重新成为默认，但只走追问路径。实测（本轮 `bench-recall` 消融）：`recencyWeight` 默认 0.35 时新笔记 rank=13、displaced 0/12，与关闭通道一致。回归测试：`test/knowledge.test.mjs` 的 `a normal query is time-gated; only a follow-up may use recency`。
 
-追问补召回也按**活动时间**选：`updated_at` 与 `_usage.json` 中最近使用时间的较新者。一个 1 小时前写下但无关的笔记，不会比一个月前写下、刚刚被检索使用过的旧记忆更「近」；`recencyGapFill=1` 时后者被补回、前者不会。回归测试在 `test/retrieval.test.mjs` 的 `follow-up gap fill picks the just-used document over the merely-newer one`。
+追问补召回也按**活动时间**选：`updated_at` 与 `_usage.json` 中**首次**使用时间的较新者（0.7.8 起改首次，最近一次读不再刷新自身时间）。一个 1 小时前写下但无关的笔记，不会比一个月前写下、刚刚第一次被检索使用过的旧记忆更「近」；`recencyGapFill=1` 时后者被补回、前者不会。回归测试在 `test/retrieval.test.mjs` 的 `follow-up gap fill picks the just-used document over the merely-newer one`。
 
 ```bash
 node scripts/bench-recall.mjs
@@ -35,7 +35,7 @@ npm run bench:recall
 
 Node 26、Windows；纯本地零依赖路径（BM25 + 128 维哈希向量 + RRF），未接真实 Embedding。
 
-当前参数：BM25 `k1=1.2`、`b=0.4`；本地 hybrid 的通道权重为 BM25 `1.0` / 哈希向量 `0.1`，本地 RRF `k=10`（跨通道 RAG 的 `RRF_K` 仍是 60，两者不是同一个开关）。这个权重由 BEIR SciFact 决定，不按这 41 条记忆反向拟合。
+当前参数：BM25 `k1=1.2`、`b=0.4`；本地 hybrid 的通道权重为 BM25 `1.0` / 哈希向量 `0.1`，本地 RRF `k=10`，跨通道 RAG 的 `RRF_K` 在 0.7.8 起同样回到 `10`（此前 `60` 只是论文引用值，从没在本基准上跑过；`k=60` 时两通道各排到 26 名都能压过单通道 rank-1，`k=10` 收紧到 5）。这个权重由 BEIR SciFact 决定，不按这 41 条记忆反向拟合。
 
 | 模式 | R@1 | R@3 | R@5 | MRR | nDCG@10 | 平均耗时 |
 |---|---:|---:|---:|---:|---:|---:|

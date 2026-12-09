@@ -237,28 +237,34 @@ test('hybrid search drops hash-collision noise with no shared tokens', () => {
   assert.deepEqual(single.map((hit) => hit.doc_id), ['collision-relevant']);
 });
 
-test('hybrid search fuses a recency channel with the semantic one', () => {
+test('the recency channel only fires for follow-ups, never for a normal query', () => {
   const iso = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString();
   const doc = (id, text, daysAgo) => ({
     doc_id: id, category: 'errors_fixes', text, updated_at: iso(daysAgo),
     confidence: 0.9, provenance: 'user', verified: true,
   });
 
-  // The same match, once fresh and once stale: relevance ties, so the document
-  // the conversation just touched wins. With the channel off the tie falls back
-  // to insertion order, which is the previous behaviour.
+  // The same match, once fresh and once stale: relevance ties, so a follow-up
+  // that points at "what we just discussed" can rely on time.
   const tied = [doc('old', '部署脚本端口冲突', 30), doc('new', '部署脚本端口冲突', 0)];
-  const withRecency = search(tied, '端口冲突', { mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72 });
-  assert.equal(withRecency[0].doc_id, 'new');
-  assert.equal(withRecency[0].recency_rank, 1);
-  const withoutRecency = search(tied, '端口冲突', { mode: 'hybrid', recencyWeight: 0 });
+  const normal = search(tied, '端口冲突', { mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72 });
+  // A normal query is relevance-only: no time channel, no reordering, and no
+  // 0.35/11 tax that could lift a merely-recent document over a better match.
+  assert.equal(normal[0].doc_id, 'old');
+  assert.equal(normal[0].recency_rank, null);
+  // The same corpus with an explicit follow-up cue: now time may decide.
+  const follow = search(tied, '刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 0.35, recencyWindowHours: 72 });
+  assert.equal(follow[0].doc_id, 'new');
+  assert.equal(follow[0].recency_rank, 1);
+  const withoutRecency = search(tied, '刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 0 });
   assert.equal(withoutRecency[0].doc_id, 'old');
   assert.equal(withoutRecency[0].recency_rank, null);
-  // The zero-model path defaults to bm25, so it fuses the recency channel too.
-  assert.equal(search(tied, '端口冲突', { mode: 'bm25', recencyWeight: 0.35 })[0].doc_id, 'new');
-  assert.equal(search(tied, '端口冲突', { mode: 'bm25', recencyWeight: 0 })[0].doc_id, 'old');
+  // The zero-model path defaults to bm25, so it fuses the recency channel too
+  // — again only for a follow-up.
+  assert.equal(search(tied, '刚才那个 端口冲突', { mode: 'bm25', recencyWeight: 0.35 })[0].doc_id, 'new');
+  assert.equal(search(tied, '端口冲突', { mode: 'bm25', recencyWeight: 0.35 })[0].doc_id, 'old');
   // `vector` mode stays a pure semantic read for evaluation.
-  assert.equal(search(tied, '端口冲突', { mode: 'vector', recencyWeight: 0.35 })[0].recency_rank, null);
+  assert.equal(search(tied, '刚才那个 端口冲突', { mode: 'vector', recencyWeight: 0.35 })[0].recency_rank, null);
 
   // A follow-up can name no term from the document it means. The recency
   // channel recalls the newest document anyway, but only on an explicit cue.
@@ -275,10 +281,8 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
   }), []);
   // A strong semantic match still outranks an unrelated recent note.
   const strong = [doc('match', '端口冲突的处理步骤', 30), doc('unrelated', '今天天气不错', 10)];
-  const ranked = search(strong, '端口冲突', { mode: 'hybrid', recencyWeight: 0.35 });
+  const ranked = search(strong, '刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 0.35 });
   assert.equal(ranked[0].doc_id, 'match');
-  assert.ok(ranked.every((hit) => hit.recency_rank === null || hit.doc_id === 'match'
-    || hit.doc_id === 'unrelated'));
   // RRF only credits a channel that actually ranked the row: a gap-filled
   // follow-up hit must not receive a full rank-1 BM25 score.
   const cue = [doc('match', '端口冲突的处理步骤', 30), doc('unrelated', '今天天气不错', 0)];
@@ -287,7 +291,8 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
   const gapOnly = bm25Cue.find((hit) => hit.doc_id === 'unrelated');
   assert.equal(gapOnly.recency_only, true);
   assert.ok(gapOnly.score < bm25Cue[0].score);
-  // A bare store stays pure relevance unless the plugin turns the channel on.
+  // A bare store stays pure relevance unless the plugin turns the channel on,
+  // and even then a normal query is gated.
   const bare = new MemoryStore(tempRoot());
   try {
     bare.remember({ doc_id: 'a', text: '部署脚本端口冲突', category: 'errors_fixes' });
@@ -297,25 +302,25 @@ test('hybrid search fuses a recency channel with the semantic one', () => {
   }
 });
 
-test('the recency channel uses the conversation usage time, not only write time', () => {
+test('the recency channel uses the first read time, not only write time', () => {
   const iso = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
   const doc = (id, text, hoursAgo) => ({
     doc_id: id, category: 'errors_fixes', text, updated_at: iso(hoursAgo),
     confidence: 0.9, provenance: 'user', verified: true,
   });
   // The old document was written a month ago but is the one the conversation
-  // just read. A time channel that only looks at `updated_at` excludes it and
-  // keeps the merely-newer document first forever.
+  // just read for the first time. A time channel that only looks at
+  // `updated_at` excludes it and keeps the merely-newer document first forever.
   const docs = [doc('new', '部署脚本端口冲突', 1), doc('old', '部署脚本端口冲突', 30 * 24)];
   const usedAt = new Date().toISOString();
-  const hits = search(docs, '端口冲突', {
+  const hits = search(docs, '刚才那个 端口冲突', {
     mode: 'hybrid', recencyWeight: 2, recencyAt: new Map([['old', usedAt]]),
   });
   assert.equal(hits[0].doc_id, 'old');
   assert.equal(hits[0].recency_rank, 1);
   assert.equal(hits[0].recency_at, usedAt);
 
-  const withoutUsage = search(docs, '端口冲突', { mode: 'hybrid', recencyWeight: 2 });
+  const withoutUsage = search(docs, '刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 2 });
   assert.equal(withoutUsage[0].doc_id, 'new');
   assert.equal(withoutUsage[0].recency_rank, 1);
   assert.equal(withoutUsage.find((hit) => hit.doc_id === 'old').recency_rank, null);
@@ -641,7 +646,8 @@ test('query understanding keeps the original and adds a few inspectable variants
 });
 
 test('RRF fuses RAG and local ranks without dropping channel-unique documents', () => {
-  assert.equal(RRF_K, 60);  const fused = reciprocalRankFusion([
+  assert.equal(RRF_K, 10);
+  const fused = reciprocalRankFusion([
     {
       name: 'rag',
       rows: [
@@ -660,7 +666,7 @@ test('RRF fuses RAG and local ranks without dropping channel-unique documents', 
   assert.equal(fused[0].doc_id, 'both');
   assert.equal(fused[0].rrf_ranks.rag, 2);
   assert.equal(fused[0].rrf_ranks.local, 1);
-  assert.ok(Math.abs(fused[0].rrf_score - (1 / 62 + 1 / 61)) < 1e-12);
+  assert.ok(Math.abs(fused[0].rrf_score - (1 / 12 + 1 / 11)) < 1e-12);
   const localOnly = fused.find((row) => row.doc_id === 'local_only');
   assert.ok(localOnly);
   assert.equal(localOnly.rrf_ranks.local, 2);
@@ -682,7 +688,7 @@ test('RRF fuses RAG and local ranks without dropping channel-unique documents', 
     { name: 'local', rows: [{ doc_id: 'local_only', text: 'BM25', origin_key: 's1' }] },
   ]);
   assert.equal(weighted[0].doc_id, 'rag_only');
-  assert.ok(Math.abs(weighted[0].rrf_score - 2 / 61) < 1e-12);
+  assert.ok(Math.abs(weighted[0].rrf_score - 2 / 11) < 1e-12);
 });
 
 test('RAG + local BM25 are fused with RRF and the deduped old doc remains visible', async () => {

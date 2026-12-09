@@ -2330,7 +2330,7 @@ window.__ModuleLoader__.load({
       const [formResetsPerTurn, setFormResetsPerTurn] = React.useState(3);
       const [formContextExternalTimeout, setFormContextExternalTimeout] = React.useState(20000);
       const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
-      const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.02);
+      const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.35);
       const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
       const [formTtlDays, setFormTtlDays] = React.useState(0);
       const [formSweepGrace, setFormSweepGrace] = React.useState(7);
@@ -3082,7 +3082,7 @@ window.__ModuleLoader__.load({
           contextResetsPerTurn: Math.max(0, Math.floor(numberOrDefault(formResetsPerTurn, 3)) || 0),
           contextExternalTimeoutMs: Math.max(1000, Math.floor(numberOrDefault(formContextExternalTimeout, 20000)) || 20000),
           contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
-          recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.02)),
+          recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.35)),
           recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
           ttlDays: Math.max(0, Math.floor(numberOrDefault(formTtlDays, 0)) || 0),
           sweepGraceDays: Math.max(0, Math.floor(numberOrDefault(formSweepGrace, 7)) || 0),

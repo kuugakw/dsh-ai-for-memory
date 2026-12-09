@@ -318,10 +318,11 @@ test('a small ttlDays waits for the grace window and a batch cap', () => {
   }
 });
 
-test('a fresh note that shares one term cannot displace relevant older knowledge', () => {
-  // The regression behind the 0.02 default: with the old 0.35 weight this one
-  // note (sharing only 端口) ranked #4, above nine of twelve genuinely relevant
-  // documents. The default must only reorder documents that are already close.
+test('a normal query is time-gated; only a follow-up may use recency', () => {
+  // The regression behind the default: this fresh note shares only 端口 with the
+  // query. With the recency channel ungated, a 0.35 weight ranked it #4 above
+  // nine of twelve genuinely relevant documents. The channel now only fires
+  // for an explicit follow-up, so a normal query is pure relevance.
   const iso = (days) => new Date(Date.now() - days * 86400000).toISOString();
   const doc = (id, text, days, category = 'errors_fixes') => ({
     doc_id: id, category, text, updated_at: iso(days), confidence: 0.9, provenance: 'user', verified: true,
@@ -345,13 +346,16 @@ test('a fresh note that shares one term cannot displace relevant older knowledge
   const rankOf = (hits) => hits.findIndex((hit) => hit.doc_id === 'k_new') + 1;
 
   const off = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0 }));
-  const byDefault = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0.02 }));
-  const tooStrong = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0.35 }));
+  const byDefault = rankOf(search(docs, '端口冲突怎么修复', { mode: 'hybrid', topK: 13, recencyWeight: 0.35 }));
   assert.equal(off, 13, 'without recency the note is last');
-  assert.ok(byDefault >= 11, `default weight must keep the note near the tail, got #${byDefault}`);
-  // The ablation that motivated the change: 0.35 is a rank jump, not a tie-break.
-  assert.ok(tooStrong <= 5, `0.35 used to lift it into the top 5, got #${tooStrong}`);
-  assert.ok(tooStrong < byDefault);
+  // Whatever the configured weight, a normal query must not spend it: the
+  // fresh note stays at the tail instead of jumping into the top 5.
+  assert.equal(byDefault, off, 'a normal query is time-gated');
+  // The same corpus with a follow-up cue: time is allowed to move it.
+  const followUp = rankOf(search(docs, '刚才那个 端口冲突怎么修复', {
+    mode: 'hybrid', topK: 13, recencyWeight: 0.35,
+  }));
+  assert.ok(followUp <= 5, `a follow-up may rank by time, got #${followUp}`);
 });
 
 test('the store time channel sees usage without a knowledge write and invalidates its cache', async () => {
@@ -368,16 +372,24 @@ test('the store time channel sees usage without a knowledge write and invalidate
     fs.writeFileSync(oldPath, `${JSON.stringify(oldDoc)}\n`);
 
     const store = new MemoryStore(root, { recencyWeight: 2 });
-    const before = store.search('端口冲突', { mode: 'hybrid', topK: 5 });
+    const before = store.search('刚才那个 端口冲突', { mode: 'hybrid', topK: 5 });
     const beforeOld = before.find((hit) => hit.doc_id === 'k_old');
     assert.equal(beforeOld.recency_rank, null);
     assert.equal(beforeOld.recency_at, null);
 
-    await store.recordKnowledgeUsage(['k_old']);
-    const after = store.search('端口冲突', { mode: 'hybrid', topK: 5 });
+    const firstRead = new Date(Date.now() - 5 * 60000).toISOString();
+    await store.recordKnowledgeUsage(['k_old'], { at: firstRead });
+    const after = store.search('刚才那个 端口冲突', { mode: 'hybrid', topK: 5 });
     const afterOld = after.find((hit) => hit.doc_id === 'k_old');
     assert.equal(afterOld.recency_rank, 1);
-    assert.ok(afterOld.recency_at);
+    assert.equal(afterOld.recency_at, firstRead);
+
+    // A second read must not refresh the document's own recency: first-use is
+    // the activity time, otherwise every retrieval keeps it on top forever.
+    await store.recordKnowledgeUsage(['k_old']);
+    const reread = store.search('刚才那个 端口冲突', { mode: 'hybrid', topK: 5 })
+      .find((hit) => hit.doc_id === 'k_old');
+    assert.equal(reread.recency_at, firstRead);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -394,11 +406,11 @@ test('store search cache keys the effective per-call recency options', () => {
     oldDoc.updated_at = new Date(Date.now() - 30 * 86400000).toISOString();
     fs.writeFileSync(oldPath, `${JSON.stringify(oldDoc)}\n`);
     const reader = new MemoryStore(root);
-    const withRecency = reader.search('端口冲突', { mode: 'hybrid', recencyWeight: 2 });
+    const withRecency = reader.search('刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 2 });
     assert.ok(withRecency.some((hit) => hit.recency_rank === 1));
     // Same query within the cache TTL, but explicitly pure relevance: the
     // result must not reuse the recency-enabled cache entry.
-    const pure = reader.search('端口冲突', { mode: 'hybrid', recencyWeight: 0 });
+    const pure = reader.search('刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 0 });
     assert.ok(pure.every((hit) => hit.recency_rank === null));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
