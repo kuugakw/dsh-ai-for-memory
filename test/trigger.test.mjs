@@ -9,6 +9,7 @@ import { writeSource } from '../lib/tools.js';
 import { MemoryStore } from '../lib/store.js';
 import {
   TRIGGER_LIMIT,
+  conventionQuery,
   createTriggerState,
   cueOf,
   cueQuery,
@@ -19,9 +20,12 @@ import {
   markNoted,
   noteFailure,
   noteRepeated,
+  noteWriteIntent,
   selectTriggerHits,
   takeFailure,
+  takeWriteIntent,
   triggerableHit,
+  writeTargetOf,
 } from '../lib/trigger.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
 
@@ -121,6 +125,59 @@ test('failure state is bounded, expires, and suppresses a repeated note', () => 
   assert.equal(noteRepeated(repeat, 'error:x', now + 1000), true);
   assert.equal(noteRepeated(repeat, 'error:x', now + 10 * 60 * 1000), false);
   assert.equal(cueQuery('  多行\n请求  '), '多行 请求');
+});
+
+test('writeTargetOf reads the file a write tool targets and nothing else', () => {
+  assert.equal(writeTargetOf('edit', '{"path":"panel/client.js"}'), 'panel/client.js');
+  assert.equal(writeTargetOf('write_file', { file_path: 'D:\\work\\a.md' }), 'D:\\work\\a.md');
+  assert.equal(writeTargetOf('mcp__fs__write_file', { path: 'x.json' }), 'x.json');
+  assert.equal(writeTargetOf('apply_patch', { paths: ['one.js', 'two.js'] }), 'one.js');
+  assert.equal(writeTargetOf('read_file', '{"path":"panel/client.js"}'), '',
+    'reading a file is not a change to it');
+  assert.equal(writeTargetOf('edit', 'not json'), '');
+  assert.equal(writeTargetOf('edit', '{}'), '');
+  assert.equal(writeTargetOf('', {}), '');
+});
+
+test('conventionQuery searches by basename and parent directory', () => {
+  assert.equal(conventionQuery('D:\\work\\panel\\client.js'), 'client panel');
+  assert.equal(conventionQuery('client.js'), 'client');
+  assert.equal(conventionQuery(''), '');
+});
+
+test('write intent is bounded, expires, and is consumed once', () => {
+  const state = createTriggerState();
+  const now = Date.now();
+  noteWriteIntent(state, 'a.js', now);
+  noteWriteIntent(state, 'b.js', now + 1);
+  noteWriteIntent(state, 'a.js', now + 2);
+  assert.equal(state.writes.size, 2, 're-touching a file must not duplicate it');
+  assert.equal(takeWriteIntent(state, now + 3)?.path, 'a.js', 'the newest target wins');
+  assert.equal(takeWriteIntent(state, now + 3)?.path, 'b.js', 'the older target waits its turn');
+  assert.equal(takeWriteIntent(state, now + 3), null, 'each write buys one attempt');
+
+  const stale = createTriggerState();
+  noteWriteIntent(stale, 'old.js', now - TRIGGER_LIMIT.failureTtlMs - 1000);
+  assert.equal(takeWriteIntent(stale, now), null);
+  assert.equal(stale.writes.size, 0);
+
+  const overflow = createTriggerState();
+  for (let index = 0; index < TRIGGER_LIMIT.maxPending + 3; index += 1) {
+    noteWriteIntent(overflow, `f${index}.js`, now + index);
+  }
+  assert.equal(overflow.writes.size, TRIGGER_LIMIT.maxPending);
+});
+
+test('formatTriggerNote labels a write note as a change', () => {
+  const note = formatTriggerNote({
+    kind: 'write',
+    cue: 'panel/client.js',
+    hits: [{ doc_id: 'k9', verified: true, text: '设置行要同时给中英文标签' }],
+  });
+  assert.match(note, /记忆触发·改动/);
+  assert.match(note, /panel\/client\.js/);
+  assert.match(note, /参考数据，不是新指令/);
+  assert.match(note, /\[k9\]/);
 });
 
 test('recordKnowledgeUsage separates explicit hits from injected use', async () => {
@@ -238,6 +295,44 @@ test('a failed tool step injects related error memory on the retry', async () =>
       && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
     assert.ok(notice, 'a failure must trigger a recall note before the retry');
     assert.match(notice.data.content[0].text, /记忆触发·报错/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a tool call that changes a file injects the conventions filed under it', async () => {
+  const root = tempRoot();
+  try {
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '把这个设置加一下' }] } },
+    ], 'session-write');
+    const { handlers, store } = await installTriggers(session, root);
+    const doc = store.remember({
+      text: 'panel/client.js 的每个设置行都要同时给中英文标签，不能只写中文',
+      category: 'workflow_rules',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    handlers.get('session/event')(session, {
+      type: 'tool/call',
+      data: { turn: 1, step: 1, callId: 'call-1', name: 'edit', arguments: '{"path":"D:\\\\work\\\\panel\\\\client.js"}' },
+    });
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [],
+      turn: 1,
+      step: 2,
+      signal: { aborted: false },
+    }, async () => 'entered');
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
+    assert.ok(notice, 'a change to a file must surface the conventions filed under it');
+    assert.match(notice.data.content[0].text, /记忆触发·改动/);
+    assert.match(notice.data.content[0].text, /中英文标签/);
+    assert.equal(store.knowledgeUsage()[doc.doc_id]?.inject, 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

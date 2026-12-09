@@ -114,6 +114,7 @@ lib/knowledge.js                # 知识规范化、冲突、提炼候选
 lib/retrieval.js                # 本地 BM25 / 向量 / RRF
 lib/hot-swap-cache.js           # 库级索引/向量的内存热交换层（LRU + 常驻下限）
 lib/prefetch.js                 # 按对话使用行为预热数据热层（轮次结束、去抖、预算）
+lib/trigger.js                  # 确定性记忆触发：线索/失败/改动的判定、去抖与注入便条
 lib/retrieval-session.js        # 会话检索模式与冻结/清理
 lib/knowledge-query.js          # SQL 路由与只读执行的对外入口
 lib/knowledge-query-parse.js    # 计数/标签/分类/范围解析与查询路由
@@ -177,6 +178,7 @@ test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
 test/context.test.mjs           # 上下文清理/恢复、锚点、预算
 test/hot-swap-cache.test.mjs    # 库级索引内存热交换层与常驻下限
 test/prefetch.test.mjs          # 热层预取：排序、预算、存档、调度去抖
+test/trigger.test.mjs           # 记忆触发：线索/报错/改动、去抖、预算与注入记账
 test/context-engine.test.mjs    # 引擎生命周期工厂（注入式）
 test/retrieval.test.mjs         # BM25/SQL/RAG、RRF、查询理解
 test/tools.test.mjs             # 工具/面板/MCP/外部模型/引擎
