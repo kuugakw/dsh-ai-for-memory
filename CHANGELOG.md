@@ -6,6 +6,8 @@
 
 ### 新增
 
+- **检索数据内存热层**：上下文清理后频繁访问的知识/归档不再每次读盘。`fileJsonCache`/`fileJsonlCache` 改为 `HotSwapCache`（32 MB、常驻下限 8/2 条），并新增 64 MB 的 `hotDataCache` 缓存解析后的知识文档、上下文归档行/正文、`episodeDocuments()` 语料；所有条目用文件 `mtime+size` 校验，变更即重建，换出/断电只丢加速副本，JSON/JSONL 仍是权威数据。命中同一篇文档或同一批归档时只做 `stat`，不重新解析 JSON；新增 `__hotDataCacheStats()` 诊断。对应测试覆盖“文档缓存过期后仍不重读文件”和“只解析新写入的归档”。
+
 - **库级索引内存热交换层**：把 `INDEX_CACHE` / `LIBRARY_VECTOR_CACHE` 从散落的 LRU 辅助函数收拢为 `HotSwapCache`，统一管理条数/字节上限、常驻下限、换出统计和可注入的换出钩子。当前热库始终保留（默认 `minEntries=1`），即使单个库超过 64 MB 预算也不换出；需要更大工作集时可提高 `minEntries`/`minBytes`，下限优先于预算。换出只丢内存对象，JSON 仍是权威源，下一次检索按增量重建。`__retrievalCacheStats()` 增加 `minEntries`、`minBytes`、`swaps` 与逐层统计，`__setLibraryCacheFloor()` 供测试/诊断；新增 `test/hot-swap-cache.test.mjs` 和库级集成用例。
 
 ## 0.7.4（2026-12-08）

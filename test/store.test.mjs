@@ -1759,6 +1759,35 @@ test('library hot-swap floor keeps two resident libraries above budget', () => {
   }
 });
 
+test('knowledge hot layer skips reparsing unchanged document files', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'hot_1', text: '热层缓存测试事实', category: 'project_facts' });
+
+    store._documentsCache = null;
+    const original = store._readJsonCached.bind(store);
+    let reads = 0;
+    store._readJsonCached = (file, meta) => {
+      reads += 1;
+      return original(file, meta);
+    };
+    const first = store.documents();
+    assert.equal(first.length, 1);
+    const firstReads = reads;
+    assert.ok(firstReads > 0);
+
+    store._documentsCache = null;
+    store._fileCache.clear();
+    const second = store.documents();
+    assert.equal(second.length, 1);
+    assert.equal(reads, firstReads, 'unchanged docs come from the hot data layer');
+    assert.equal(second[0], first[0], 'the frozen document instance is reused');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('config validator bounds defaultTopK/maxSnapshotBytes and fallback keeps safe values', () => {
   const validator = Config['~standard'].validate;
   assert.ok(validator({ defaultTopK: -5 }).issues);

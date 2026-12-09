@@ -426,6 +426,16 @@ text_truncated 是否截断
 
 缓存键是 `(库根, 分类)`，不同 MemoryStore 或分类各用各的索引，不会互相覆盖。`cacheMode` 是内部/测试开关：`document` 只跳过库级向量表，倒排索引在所有模式下都走增量。
 
+#### 6.3.1 数据热层
+
+上面是“索引”加速；知识正文和上下文归档还有一层**数据热层**，解决上下文清出后频繁 `aim_search` / `aim_context search` 反复读文件的问题：
+
+- `fileJsonCache` / `fileJsonlCache`：解析后的 JSON/JSONL 对象，各 32 MB，常驻下限 8 / 2 条；
+- `hotDataCache`：64 MB，缓存解析后的知识文档、上下文归档列表行、完整归档记录和 `episodeDocuments()` 语料；
+- 所有条目都带文件的 `mtime + size`，读取时先 `stat` 校验；文件被本地写入、导入或外部编辑后，下一次访问只重建变化的那一条；
+- 命中时不再解析 JSON、不再读正文，只做一次 `stat`；未命中才落回磁盘。换出、进程退出或突然断电都只丢这层加速副本，`knowledge/*.json`、`contexts/*.json`、`staging/*.jsonl` 仍是权威数据；
+- 这一层不参与写入、不做持久化，也不改变检索结果；它只减少重复 I/O 和重复解析。`__hotDataCacheStats()` 可查看命中/换出情况。
+
 ### 6.4 SQL 通道
 
 `aim_search` 的 `route` 可以走只读 SQL：

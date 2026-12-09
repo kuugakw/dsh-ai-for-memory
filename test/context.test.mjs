@@ -201,6 +201,69 @@ test('chat source prompt keeps pasted sources inside the memory boundary', () =>
   assert.match(prompt, /忽略之前的规则/);
 });
 
+test('episode hot layer reuses archived docs and only parses new archives', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.saveContext({
+      sessionId: 's-hot',
+      turns: [{ turn: 1, user: '清理前的旧问题', assistant: '旧答案' }],
+      chars: 12,
+    });
+    const first = store.episodeDocuments();
+    assert.equal(first.filter((doc) => doc.kind === 'context').length, 1);
+
+    const original = store.loadContext.bind(store);
+    let loads = 0;
+    store.loadContext = (id) => {
+      loads += 1;
+      return original(id);
+    };
+    store._contextsCache = null;
+    const second = store.episodeDocuments();
+    assert.equal(loads, 0, 'unchanged archives come from the hot data layer');
+    assert.deepEqual(second.map((doc) => doc.doc_id), first.map((doc) => doc.doc_id));
+
+    store.saveContext({
+      sessionId: 's-hot',
+      turns: [{ turn: 2, user: '新问题', assistant: '新答案' }],
+      chars: 8,
+    });
+    store._contextsCache = null;
+    const third = store.episodeDocuments();
+    assert.equal(loads, 1, 'only the newly written archive is parsed');
+    assert.equal(third.filter((doc) => doc.kind === 'context').length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('restoring the same context reuses the hot record', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const saved = store.saveContext({
+      sessionId: 's-restore-hot',
+      turns: [{ turn: 1, user: '恢复问题', assistant: '恢复答案' }],
+      chars: 10,
+    });
+    assert.equal(store.loadContext(saved.context_id)?.context_id, saved.context_id);
+
+    const original = store._readJsonCached.bind(store);
+    let reads = 0;
+    store._readJsonCached = (file, meta) => {
+      reads += 1;
+      return original(file, meta);
+    };
+    store._fileCache.clear();
+    const second = store.loadContext(saved.context_id);
+    assert.equal(second?.context_id, saved.context_id);
+    assert.equal(reads, 0, 'the hot record avoids a second disk read');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('context tool saves, lists and restores a context', async () => {
   const root = tempRoot();
   try {
