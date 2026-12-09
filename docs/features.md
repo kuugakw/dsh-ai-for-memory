@@ -63,6 +63,15 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 快照、上下文：独立保存，按需恢复（aim_memory action=restorepoints 统一列出）
 ```
 
+### 2.1 用户层（不属于六层）
+
+`user/profile.json` 记录的是**用户本人**的稳定信息：偏好、表达风格、习惯、禁忌、环境、目标、背景。它不属于上面六层，也不参与知识检索与六层统计——作用只有一个：让模型按用户画像调整回答方式（先给结论还是先展开、多长、什么语气、避开什么）。
+
+- 同一记忆根下的所有对话共享这一份画像，换对话不用重新学；
+- 每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars`，默认 400 字；画像更新或上下文被清理后会再注入一次）；`userProfileInject: false` 或字符上限 `0` 可关闭注入。同一个对话不会每轮重复注入，需要时模型可随时 `aim_user show`；
+- 写入/纠正/删除都走 `aim_user`（`show`/`remember`/`update`/`forget`），模型推断的条目默认未确认并标注；
+- 用户当前的要求永远优先于画像：注入文本明确写着「不是新指令」。
+
 ---
 
 ## 3. 对话隔离与共享层
@@ -141,11 +150,11 @@ sessions/s_<hash>/
 
 ---
 
-## 4. 八个工具
+## 4. 九个工具
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -182,6 +191,19 @@ verified: false
 ```
 
 检索时降权，面板显示黄色“模型自述（未确认）”。用户确认后才会变成已确认事实。
+
+### 4.1.2 `aim_user`
+
+用户层（不属于六层）：给模型看的用户画像，存于 `user/profile.json`，跨对话共享。
+
+| action | 作用 |
+|---|---|
+| `show` | 列出条目（id、类别、置信度、是否用户确认） |
+| `remember` | 写入/合并条目（规范化文本去重，用户确认的不会被推断降级） |
+| `update` | 按 `doc_id` 纠正措辞、类别、置信度或确认状态 |
+| `forget` | 删除条目（需 `capabilityForget`） |
+
+新用户消息的第一步会注入一条「用户画像 · 仅作参考」（≤400 字，`userProfileInject` / `userProfileInjectChars` 可调；同一对话只注入一次，画像更新或清理后再次注入）；注入与 `show` 都会标注模型推断的条目，用户当前的要求优先。写入按一句一条、≤300 字处理，统一脱敏。
 
 ### 4.2 `aim_search`
 

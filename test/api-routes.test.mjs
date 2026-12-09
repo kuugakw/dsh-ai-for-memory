@@ -14,6 +14,7 @@ import { storageSummary } from '../lib/api-core.js';
 import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { normalizeConfig } from '../lib/config.js';
+import { UserProfile } from '../lib/user-profile.js';
 import { readRoots, rememberRoot } from '../lib/registry.js';
 
 const HOST = '127.0.0.1:57579';
@@ -280,6 +281,19 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     assert.equal(body.live.tools.lastAction, 'restore');
     assert.equal(body.live.pending, null);
     assert.equal(body.live.prefetch.queued, false);
+    // User layer: an empty root reports zero entries, not a missing field.
+    assert.equal(body.userProfile.count, 0);
+    assert.equal(body.userProfile.verified, 0);
+
+    // The same root's user/profile.json is what the overview preview reads.
+    new UserProfile(root).remember([
+      { text: '用户喜欢先给结论', category: 'style', verified: true },
+    ], { source: 'user' });
+    const profileRes = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
+    const profileBody = json(profileRes);
+    assert.equal(profileBody.userProfile.count, 1);
+    assert.equal(profileBody.userProfile.verified, 1);
+    assert.equal(profileBody.userProfile.top[0].text, '用户喜欢先给结论');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

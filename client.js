@@ -124,6 +124,10 @@ window.__ModuleLoader__.load({
         liveTools: '工具调用（本次运行）',
         liveToolsTotal: '共 {n} 次 · 失败 {f}',
         liveToolsRecent: '最近 {tool} {action} · {t}',
+        liveProfile: '用户画像（用户层）',
+        liveProfileCount: '共 {n} 条 · 用户确认 {v}',
+        liveProfileEmpty: '还没记录：用 aim_user 写入，或直接在对话里告诉我你的偏好',
+        overviewUserProfile: '用户画像',
         overviewRecent: '最近活动',
         overviewRemembered: '最近记住',
         overviewRememberedEmpty: '还没有记住任何知识。',
@@ -641,6 +645,9 @@ window.__ModuleLoader__.load({
         autoDecisionRetentionDays: '自动活动记录保留天数（只删每轮自动记录，0=永不删）',
         backupRetentionDays: '迁移备份保留天数（0=永不清理；备份含迁移前明文）',
         requestAnchor: '系统检查点请求锚点',
+        userProfileInject: '用户层画像注入',
+        userProfileInjectChars: '每轮注入字符上限（0=关闭）',
+        userProfileInjectHint: '新用户消息的第一步，把 user/profile.json 里的偏好（最多这么多字符）作为「用户画像 · 仅作参考」注入一次；同一对话只注入一次，画像更新或清理后再次注入。用户当前要求优先。',
         retentionNever: '0 = 永不自动删除',
         storageUsed: '当前记忆目录占用',
         storageContexts: '上下文存档',
@@ -767,8 +774,8 @@ window.__ModuleLoader__.load({
         modeUsage: '占用到百分之几时清理',
         modeMaxTokens: '单次请求 token 上限（0=关闭）',
         modeToolsMode: '注册给模型的工具',
-        modeToolsCore: 'core（省 token，4 个）',
-        modeToolsFull: 'full（含管理工具，7 个）',
+        modeToolsCore: 'core（省 token，5 个）',
+        modeToolsFull: 'full（含管理工具，9 个）',
         modeBudgetHint: '两条预算任一超限即清理：窗口百分比 + 绝对 token 上限。大窗口模型（如 100 万）上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求；绝对上限才是。core 只注册 aim_memory / aim_search / aim_context / aim_decide，需要 aim_api / aim_ask / aim_repair 时切到 full。',
         modeBudgetNote: '声明：绝对 token 上限按单次请求的输入 token 数计算，与模型窗口大小无关，原本是给上下文窗口较小的外部（web/第三方）模型兜底——它们的窗口不一定是 1M。两条预算谁先到谁清：在 1M 窗口上 80,000 只相当于 7.6%，所以百分比那条会一直轮不到；想只按窗口百分比清理，把上限设为 0，想按比例控制就填「窗口 × 目标百分比」。',
         prefetchTitle: '热层预取',
@@ -904,6 +911,10 @@ window.__ModuleLoader__.load({
         liveTools: 'Tool calls (this run)',
         liveToolsTotal: '{n} calls · {f} failed',
         liveToolsRecent: 'last {tool} {action} · {t}',
+        liveProfile: 'User profile (user layer)',
+        liveProfileCount: '{n} entries · {v} user-confirmed',
+        liveProfileEmpty: 'Nothing recorded yet: write with aim_user or tell me your preferences in chat',
+        overviewUserProfile: 'User profile',
         overviewRecent: 'Recent activity',
         overviewRemembered: 'Recently remembered',
         overviewRememberedEmpty: 'No knowledge has been remembered yet.',
@@ -1421,6 +1432,9 @@ window.__ModuleLoader__.load({
         autoDecisionRetentionDays: 'Auto activity retention days (routine records only, 0 = never)',
         backupRetentionDays: 'Migration backup retention days (0 = keep forever; backups hold pre-redaction plaintext)',
         requestAnchor: 'Harness checkpoint request anchor',
+        userProfileInject: 'Inject user-layer profile',
+        userProfileInjectChars: 'Per-turn character budget (0 = off)',
+        userProfileInjectHint: 'On the first step of a new user message, inject the preferences in user/profile.json once, as "user profile · reference only"; once per conversation, again after the profile changes or the context is cleared. The current request always wins.',
         retentionNever: '0 = never auto-delete',
         storageUsed: 'Current memory directory usage',
         storageContexts: 'Context archives',
@@ -1547,8 +1561,8 @@ window.__ModuleLoader__.load({
         modeUsage: 'Clear at what percent of context',
         modeMaxTokens: 'Per-request token cap (0 = off)',
         modeToolsMode: 'Tool schemas registered for the model',
-        modeToolsCore: 'core (cheap, 4 tools)',
-        modeToolsFull: 'full (includes admin tools, 7)',
+        modeToolsCore: 'core (cheap, 5 tools)',
+        modeToolsFull: 'full (includes admin tools, 9)',
         modeBudgetHint: 'Either budget triggers a clear: percentage of the window plus an absolute token cap. On a 1M-token model the percentage is not a budget (50% is still 500k tokens per request); the cap is. core registers aim_memory / aim_search / aim_context / aim_decide only; switch to full for aim_api / aim_ask / aim_repair.',
         modeBudgetNote: 'Declaration: the absolute token cap counts the input tokens of one request, independent of the model window. It was added to backstop external (web/third-party) models whose context windows may be smaller than 1M. Whichever budget is reached first triggers the clear, so on a 1M window 80,000 is only 7.6% and the percentage budget never gets its turn. Set the cap to 0 to clear by window percentage alone, or fill in "window × target percent" to keep a proportional budget.',
         prefetchTitle: 'Hot-layer prefetch',
@@ -2326,6 +2340,9 @@ window.__ModuleLoader__.load({
       const [formAutoDecisionRetention, setFormAutoDecisionRetention] = React.useState(90);
       const [formBackupRetention, setFormBackupRetention] = React.useState(0);
       const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
+      // User layer injection: a bounded profile block on each new user turn.
+      const [formUserProfileInject, setFormUserProfileInject] = React.useState(true);
+      const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
       const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
@@ -2557,6 +2574,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.autoDecisionRetentionDays)) setFormAutoDecisionRetention(payload.autoDecisionRetentionDays);
           if (Number.isInteger(payload.backupRetentionDays)) setFormBackupRetention(payload.backupRetentionDays);
           if (typeof payload.requestAnchor === 'boolean') setFormRequestAnchor(payload.requestAnchor);
+        if (typeof payload.userProfileInject === 'boolean') setFormUserProfileInject(payload.userProfileInject);
+        if (Number.isInteger(payload.userProfileInjectChars)) setFormUserProfileChars(payload.userProfileInjectChars);
           if (typeof payload.externalBaseUrl === 'string') setFormExternalBase(payload.externalBaseUrl);
           if (typeof payload.externalModel === 'string') setFormExternalModel(payload.externalModel);
           if (Number.isInteger(payload.externalTimeoutMs)) setFormExternalTimeout(payload.externalTimeoutMs);
@@ -3072,6 +3091,8 @@ window.__ModuleLoader__.load({
           autoDecisionRetentionDays: numberOrDefault(formAutoDecisionRetention, 30),
           backupRetentionDays: numberOrDefault(formBackupRetention, 0),
           requestAnchor: formRequestAnchor,
+          userProfileInject: formUserProfileInject,
+          userProfileInjectChars: numberOrDefault(formUserProfileChars, 400),
           externalBaseUrl: formExternalBase.trim(),
           externalModel: formExternalModel.trim(),
           externalTimeoutMs: Number(formExternalTimeout) || 60000,
@@ -3166,6 +3187,8 @@ window.__ModuleLoader__.load({
           && payload.autoDecisionRetentionDays === body.autoDecisionRetentionDays
           && payload.backupRetentionDays === body.backupRetentionDays
           && payload.requestAnchor === body.requestAnchor
+          && payload.userProfileInject === body.userProfileInject
+          && payload.userProfileInjectChars === body.userProfileInjectChars
           && payload.externalBaseUrl === body.externalBaseUrl
           && payload.externalModel === body.externalModel
           && payload.externalTimeoutMs === body.externalTimeoutMs
@@ -5313,6 +5336,7 @@ window.__ModuleLoader__.load({
         `${t.overviewGitignore}: ${gitignoreText}`,
         `${t.overviewLimits}: ${data?.maxContentChars ?? 30000} 字符`,
         `${t.overviewClear}: ${data?.contextUsagePercent ?? 50}%`,
+        `${t.overviewUserProfile}: ${data?.userProfile?.count ?? 0} 条`,
         `${t.overviewSessions}: ${data?.sessionsTotal ?? sessions.length} 个`,
         `${t.overviewNetwork}: ${formNetworkEnabled ? t.overviewOn : t.overviewOff}`,
       ];
@@ -5368,6 +5392,13 @@ window.__ModuleLoader__.load({
               .replace('{t}', formatTime(toolsRun.lastAt))}`
             : '')
         : t.liveNone;
+      const profileRun = data?.userProfile ?? null;
+      const liveProfileText = profileRun && Number(profileRun.count) > 0
+        ? `${t.liveProfileCount
+          .replace('{n}', String(profileRun.count ?? 0))
+          .replace('{v}', String(profileRun.verified ?? 0))}`
+          + (profileRun.top?.[0]?.text ? ` · ${clipPreview(profileRun.top[0].text, 40)}` : '')
+        : t.liveProfileEmpty;
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('section', { style: styles.card },
           h('div', { style: styles.overviewToolbar },
@@ -5452,7 +5483,8 @@ window.__ModuleLoader__.load({
             liveItem(t.liveLastClear, liveLastClearText),
             liveItem(t.livePrefetch, livePrefetchText),
             liveItem(t.liveTrigger, liveTriggerText),
-            liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }))),
+            liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
+            liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),
 
         h('section', { style: styles.card },
           h('h3', { style: styles.cardTitle }, t.overviewSearchTitle),
@@ -7097,6 +7129,30 @@ window.__ModuleLoader__.load({
               style: { ...styles.switchOption, ...(!formRequestAnchor ? styles.switchOptionOn : {}) },
               onClick: () => setFormRequestAnchor(false),
             }, t.switchOff)),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.userProfileInject),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': formUserProfileInject,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formUserProfileInject ? styles.switchOptionOn : {}) },
+              onClick: () => setFormUserProfileInject(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button', role: 'switch', 'aria-checked': !formUserProfileInject,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(!formUserProfileInject ? styles.switchOptionOn : {}) },
+              onClick: () => setFormUserProfileInject(false),
+            }, t.switchOff)),
+          h('p', { style: { ...styles.hint, marginTop: '-4px' } }, t.userProfileInjectHint),
+          formUserProfileInject
+            ? h('label', { style: styles.label },
+              t.userProfileInjectChars,
+              h('input', {
+                style: styles.input, type: 'number', min: 0, max: 4000,
+                value: formUserProfileChars,
+                onChange: (event) => setFormUserProfileChars(event.target.value),
+              }))
+            : null,
           h('h4', { style: { ...styles.cardTitle, marginTop: '14px' } }, t.retentionTitle),
           h('div', { style: styles.grid2 },
             h('label', { style: styles.label },

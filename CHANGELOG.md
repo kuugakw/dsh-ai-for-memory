@@ -16,6 +16,8 @@
 
 - **面板补齐此前只在 config.json 里的运行参数**：把 `docs/configuration.md` 的 79 个配置项与面板可编辑项逐项对齐后，12 个有运行时效果、但面板完全不显示的参数补成控件，集中放在「高级策略与保留 → 运行参数（高级）」：压力重置冷却 `contextResetCooldownSteps`、每轮最多重置 `contextResetsPerTurn`、外部摘要等待上限 `contextExternalTimeoutMs`、存档原始事件字节预算 `contextRawBudgetBytes`、时间衰减 `recencyWeight`、指代补词扩散 `recencyGapFill`、记忆 TTL `ttlDays`、保留期清理宽限 `sweepGraceDays` 与上限 `sweepMax`、导出上限 `maxMemoryExportBytes`，以及记忆触发总开关 `memoryTrigger` 与写入前脱敏 `redactSecrets`；`/state` 路由补齐对应字段，保存体与脏检查同步，`docs/panel.md` 的设置分组表更新。
 
+- **新增用户层（不属于六层）**：`user/profile.json` 记录用户本人的偏好、表达风格、习惯、禁忌、环境、目标与背景，同一记忆根下所有对话共享。新增核心工具 `aim_user`（`show`/`remember`/`update`/`forget`；默认推断条目未确认、写入脱敏、一句一条 ≤300 字、合并去重）。新用户消息的第一步自动注入一条「用户画像 · 仅作参考」（`userProfileInject` 默认开、`userProfileInjectChars` 默认 400，`0` 关闭注入但保留画像），用户当前要求始终优先。总览「运行状态」与状态卡显示画像条数/确认数与最近一条预览；设置页「高级策略与保留」可改开关与字符上限。
+- **`toolsMode` 计数更新**：`core` 现为 5 个工具（新增 `aim_user`），`full` 为 9 个；面板、README、`docs/tools.md`、`docs/features.md`、`docs/plugin.en.md` 与 `docs/configuration.md` 的数量/schema 预算同步修正（此前面板文案写的是 core 4 / full 7，与实际的 full 8 也不一致）。
 - **总览新增「运行状态」卡**：把此前只能通过 `aim_context status` 或控制台日志看到的运行时事实放进面板——待清理（下一次请求前 / 轮末 / 无）、最近清理（时间、状态、清出轮数与条数、存档 id）、热层预取（排队中或上次预热的知识篇数/上下文份数/字节/耗时）、记忆触发本次运行命中数（线索/报错/改动）。数据来自 `/state` 的 `live` 字段，只读、只含计数不含记忆正文；`triggerStats` 在注入口径上累加（只统计真正注入的便条）。
 - **文档补齐面板可编辑却未列出的配置**：`enginePreferredChat`、`maxContextChars`、`maxContentChars`、`contextRawBudgetBytes`、`externalModel`、`externalEmbedBaseUrl`、`externalRerankBaseUrl`、`externalApiKey`、`externalEmbedApiKey`、`externalRerankApiKey`、`archiveExternal`、`knowledgeExternal` 已补进 `docs/configuration.md` 配置表；审计后「面板可编辑但配置表没有」的条目为 0。
 

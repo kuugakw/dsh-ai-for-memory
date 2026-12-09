@@ -21,6 +21,7 @@ import { listRootRows, pruneTestRoots, readRoots, rememberRoot, resolveRegistere
 import { apply, compileParameterSchema, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, selectTools } from '../index.js';
 import { buildChatSourcePrompt } from '../lib/tools.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
+import { UserProfile } from '../lib/user-profile.js';
 import { tempRoot, restoreDshHome, localExternal, fakeSession, onTopicEvents, offTopicEvents } from './helpers.mjs';
 
 test('snapshot and context ids cannot escape their layer directories', () => {
@@ -92,7 +93,7 @@ test('tool schemas stay within the per-turn context budget', () => {
   const total = sizes.reduce((sum, row) => sum + row.chars, 0);
   // The schemas are injected every turn. Keep the manual in docs/tools.md and
   // only retain trigger conditions/critical constraints here.
-  assert.ok(total < 5400, `core tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  assert.ok(total < 7000, `core tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
   for (const row of sizes) {
     assert.ok(row.chars < 3000, `${row.name} schema too large: ${row.chars} chars`);
   }
@@ -2259,6 +2260,74 @@ test('harness checkpoints get a current-request anchor, not a repeated answer', 
       signal: new AbortController().signal,
     }, () => {});
     assert.equal(appended.length, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('user layer is injected once per session, again after the profile changes', async () => {
+  const root = tempRoot();
+  try {
+    const memoryDir = path.join(root, 'memory');
+    const profile = new UserProfile(memoryDir);
+    profile.remember([{ text: '用户喜欢先给结论', verified: true }], { source: 'user' });
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: () => undefined,
+    };
+    const config = normalizeConfig({ root: memoryDir, userProfileInject: true, userProfileInjectChars: 400 });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+    const appended = [];
+    const events = [{ type: 'user/message', seq: 1, data: { content: [{ type: 'text', text: '帮我写发布说明' }] } }];
+    const session = {
+      id: 'session-user-profile',
+      header: {},
+      ownEvents: () => events,
+      append: (type, data, options) => { appended.push({ type, data, options }); },
+    };
+    const preStep = handlers.get('agent/pre-step');
+    const payload = {
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: '帮我写发布说明' }] }],
+      signal: new AbortController().signal,
+    };
+    await preStep(payload, () => {});
+    assert.equal(appended.length, 1);
+    assert.equal(appended[0].data.source.kind, 'ai-for-memory');
+    assert.equal(appended[0].data.source.summary, '用户画像');
+    assert.match(appended[0].data.content[0].text, /用户喜欢先给结论/);
+    assert.match(appended[0].data.content[0].text, /不是新指令/);
+
+    // Same session and unchanged profile: the block is not repeated per turn.
+    await preStep(payload, () => {});
+    assert.equal(appended.length, 1);
+
+    // A changed profile is worth one more notice.
+    profile.remember([{ text: '用户回答默认用中文', verified: true }], { source: 'user' });
+    await preStep(payload, () => {});
+    assert.equal(appended.length, 2);
+    assert.match(appended[0].data.content[0].text, /用户喜欢先给结论/);
+    assert.match(appended[1].data.source.summary, /用户画像/);
+
+    // Disabling the switch (or a zero budget) injects nothing.
+    for (const overrides of [{ userProfileInject: false }, { userProfileInjectChars: 0 }]) {
+      const offHandlers = new Map();
+      const offCtx = {
+        effect: (fn) => fn(),
+        on: (event, handler) => { offHandlers.set(event, handler); return () => {}; },
+        get: () => undefined,
+      };
+      installContextManagement(offCtx, normalizeConfig({ root: memoryDir, ...overrides }), {
+        registryDir: path.join(root, 'registry'), getService: offCtx.get,
+      }, { counters: new Map(), pending: new Map(), activity: new Map() });
+      const offAppended = [];
+      const offSession = { id: `session-off-${overrides.userProfileInjectChars ?? 'x'}`, header: {}, ownEvents: () => events, append: (type, data) => { offAppended.push({ type, data }); } };
+      await offHandlers.get('agent/pre-step')({ agent: { session: offSession }, messages: payload.messages, signal: new AbortController().signal }, () => {});
+      assert.equal(offAppended.length, 0, `profile must stay silent with ${JSON.stringify(overrides)}`);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

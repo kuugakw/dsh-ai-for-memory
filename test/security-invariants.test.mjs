@@ -253,6 +253,10 @@ const EGRESS_CLASSIFICATION = {
   'aim_api:limits': 'other',
   'aim_api:select': 'other',
   'aim_api:test': 'other',
+  'aim_user:show': 'memory',
+  'aim_user:remember': 'memory',
+  'aim_user:update': 'memory',
+  'aim_user:forget': 'other',
 };
 
 function fakeSession(workspace) {

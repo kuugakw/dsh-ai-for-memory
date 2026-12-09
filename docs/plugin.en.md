@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers only the four everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers only the five everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The six layers
 
@@ -193,7 +193,7 @@ The full review (thesis, antithesis, verdict, risk, reversibility, recovery path
 
 Independently, every `turn/end` in which tools were used appends an `outcome: observed` activity record to `decisions`: tool counts and names, files read/modified, failures, and an inferred risk level (`rm`/`git rm`/`git mv`/`Remove-Item`/kill = high, writes = medium, reads = low). The inference expands `sudo`/`env`/`timeout`/shell `-c`/`xargs`/`find -exec`/`$()` but does not resolve aliases or unknown wrappers; it is an audit hint, not a security gate. `autoDecisionLog: false` disables it. Activity records are never promoted into knowledge and are distinguished from real reviews by explicit fields, not filename prefixes.
 
-## 9. The eight tools
+## 9. The nine tools
 
 | Tool | Purpose | Mode |
 | --- | --- | --- |
@@ -201,6 +201,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
+| `aim_user` | User layer (not one of the six layers): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; a short block is injected at the start of each new user turn | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -229,6 +230,8 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
+| `userProfileInject` | `true` | Inject the user layer (`user/profile.json`) as "user profile · reference only" on the first step of a new user turn (once per conversation; again after the profile changes or the context is cleared) |
+| `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |
 | `similarityThreshold` | internal default | Topical-clear similarity threshold |
 
@@ -276,7 +279,7 @@ API keys are stored only in the local config. The panel shows whether a key is s
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `toolsMode` | `core` | `core` (4 tools) or `full` (8 tools) |
+| `toolsMode` | `core` | `core` (5 tools: memory/search/context/decide/user) or `full` (9 tools) |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Models auto-started per kind (0–20; 0 disables auto-start) |

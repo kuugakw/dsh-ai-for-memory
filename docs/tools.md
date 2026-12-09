@@ -2,9 +2,9 @@
 
 > 返回 [主 README](../README.md)。
 
-## 八个工具
+## 九个工具
 
-> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide` 四个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：核心四个约 5k 字符，全部八个约 10.7k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user` 五个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：核心五个约 6.6k 字符，全部九个约 11.9k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -20,6 +20,19 @@
 | `learn` | `items` | 批量写入知识，最多 100 条 |
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
+
+### `aim_user`：用户层（不属于六层）
+
+给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。存放在 `user/profile.json`，同一记忆根下的所有对话共享；它不参与知识检索和六层统计，只用于调整回答方式。每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（画像更新或清理后会再注入；受 `userProfileInject` / `userProfileInjectChars` 控制），用户当前的要求始终优先。
+
+| action | 主要参数 | 作用 |
+|---|---|---|
+| `show` | — | 列出全部条目（含 id、类别、置信度、是否用户确认） |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?, verified?}` | 写入或合并（同一句话按规范化文本去重；用户确认过的条目不会被推断条目降级） |
+| `update` | `doc_id`；可选 `text`、`category`、`confidence`、`verified` | 纠正措辞或确认状态 |
+| `forget` | `doc_id` | 删除条目（需要 `capabilityForget`） |
+
+写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）；模型推断的条目默认 `verified=false`，自动注入和 `show` 都会标注「模型推断（未确认）」。
 
 ### `aim_memory_admin`：记忆管理动作（`toolsMode: 'full'`）
 
