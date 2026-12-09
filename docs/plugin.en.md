@@ -325,7 +325,7 @@ When `mcpEnabled` is on, the plugin exposes a fixed set of six MCP tools, indepe
 ## 13. Testing and quality gates
 
 ```bash
-npm test          # node --test test/*.test.mjs (447 tests at the 0.7.4 tag; 432 at the 0.7.3 tag)
+npm test          # node --test test/*.test.mjs (452 tests on main; 447 at the 0.7.4 tag)
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
 npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
 ```

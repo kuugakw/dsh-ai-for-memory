@@ -15,7 +15,7 @@ import { isSessionActive } from '../lib/activity.js';
 import { externalConfigFrom, embedEndpoint, rerankEndpoint } from '../lib/external.js';
 import { evaluateDecision } from '../lib/decision.js';
 import { realPathInside } from '../lib/safe-path.js';
-import { search, __retrievalCacheStats, __setLibraryCacheBudget } from '../lib/retrieval.js';
+import { search, __retrievalCacheStats, __setLibraryCacheBudget, __setLibraryCacheFloor } from '../lib/retrieval.js';
 import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, renameWithRetry, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -1722,6 +1722,39 @@ test('library cache evicts older libraries once several are cached', () => {
     assert.equal(two.indexEntries, 1, 'the older library is evicted, the current one stays');
     assert.ok(two.indexBytes > 1024);
   } finally {
+    __setLibraryCacheBudget(64 * 1024 * 1024);
+  }
+});
+
+test('library hot-swap floor keeps two resident libraries above budget', () => {
+  const make = (tag) => Array.from({ length: 60 }, (_, i) => ({
+    doc_id: `${tag}-${i}`,
+    text: `${tag} 网关 超时 排障 ${'说明 '.repeat(20)}`,
+    category: tag,
+    scope: tag,
+  }));
+  try {
+    __setLibraryCacheBudget(1024);
+    __setLibraryCacheFloor({ minEntries: 2, minBytes: 0 });
+    search(make('alpha'), '网关超时', {
+      mode: 'hybrid', topK: 3, category: 'alpha', cacheMode: 'library',
+    });
+    search(make('beta'), '网关超时', {
+      mode: 'hybrid', topK: 3, category: 'beta', cacheMode: 'library',
+    });
+    const two = __retrievalCacheStats();
+    assert.equal(two.indexEntries, 2);
+    assert.equal(two.minEntries, 2);
+    assert.ok(two.indexBytes > two.budget, 'the floor wins over the byte budget');
+
+    search(make('gamma'), '网关超时', {
+      mode: 'hybrid', topK: 3, category: 'gamma', cacheMode: 'library',
+    });
+    const three = __retrievalCacheStats();
+    assert.equal(three.indexEntries, 2, 'never drop below the configured floor');
+    assert.equal(three.vectorEntries, 2);
+  } finally {
+    __setLibraryCacheFloor({ minEntries: 1, minBytes: 0 });
     __setLibraryCacheBudget(64 * 1024 * 1024);
   }
 });

@@ -2,6 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 新增
+
+- **库级索引内存热交换层**：把 `INDEX_CACHE` / `LIBRARY_VECTOR_CACHE` 从散落的 LRU 辅助函数收拢为 `HotSwapCache`，统一管理条数/字节上限、常驻下限、换出统计和可注入的换出钩子。当前热库始终保留（默认 `minEntries=1`），即使单个库超过 64 MB 预算也不换出；需要更大工作集时可提高 `minEntries`/`minBytes`，下限优先于预算。换出只丢内存对象，JSON 仍是权威源，下一次检索按增量重建。`__retrievalCacheStats()` 增加 `minEntries`、`minBytes`、`swaps` 与逐层统计，`__setLibraryCacheFloor()` 供测试/诊断；新增 `test/hot-swap-cache.test.mjs` 和库级集成用例。
+
 ## 0.7.4（2026-12-08）
 
 ### 新增
