@@ -740,6 +740,7 @@ window.__ModuleLoader__.load({
         modeToolsCore: 'core（省 token，4 个）',
         modeToolsFull: 'full（含管理工具，7 个）',
         modeBudgetHint: '两条预算任一超限即清理：窗口百分比 + 绝对 token 上限。大窗口模型（如 100 万）上百分比不是预算，1M 窗口的 50% 仍是 50 万 token/请求；绝对上限才是。core 只注册 aim_memory / aim_search / aim_context / aim_decide，需要 aim_api / aim_ask / aim_repair 时切到 full。',
+        modeBudgetNote: '声明：绝对 token 上限按单次请求的输入 token 数计算，与模型窗口大小无关，原本是给上下文窗口较小的外部（web/第三方）模型兜底——它们的窗口不一定是 1M。两条预算谁先到谁清：在 1M 窗口上 80,000 只相当于 7.6%，所以百分比那条会一直轮不到；想只按窗口百分比清理，把上限设为 0，想按比例控制就填「窗口 × 目标百分比」。',
         prefetchTitle: '热层预取',
         prefetchHint: '开启后，在下一轮读取之前先把「这个对话大概率还会用的数据」解析进内存：最近读过的知识文档、最近写过的上下文存档。同一根目录的预热会合并，行为文件没变化且不到 5 分钟时跳过，不消耗模型 token。',
         prefetchDocs: '每次预取知识（篇）',
@@ -1489,6 +1490,7 @@ window.__ModuleLoader__.load({
         modeToolsCore: 'core (cheap, 4 tools)',
         modeToolsFull: 'full (includes admin tools, 7)',
         modeBudgetHint: 'Either budget triggers a clear: percentage of the window plus an absolute token cap. On a 1M-token model the percentage is not a budget (50% is still 500k tokens per request); the cap is. core registers aim_memory / aim_search / aim_context / aim_decide only; switch to full for aim_api / aim_ask / aim_repair.',
+        modeBudgetNote: 'Declaration: the absolute token cap counts the input tokens of one request, independent of the model window. It was added to backstop external (web/third-party) models whose context windows may be smaller than 1M. Whichever budget is reached first triggers the clear, so on a 1M window 80,000 is only 7.6% and the percentage budget never gets its turn. Set the cap to 0 to clear by window percentage alone, or fill in "window × target percent" to keep a proportional budget.',
         prefetchTitle: 'Hot-layer prefetch',
         prefetchHint: 'When on, the data this conversation is likely to read again is parsed into memory before the next read: recently read knowledge documents and recently written context archives. Warm-ups on one root coalesce, and a run is skipped when the behaviour files did not change and less than five minutes passed. No model tokens are spent.',
         prefetchDocs: 'Knowledge docs per run',
@@ -1813,6 +1815,13 @@ window.__ModuleLoader__.load({
       },
       cardTitle: { fontSize: '13px', fontWeight: 650, margin: 0 },
       hint: { color: colors.secondary, fontSize: '12px', margin: 0 },
+      // A declaration people must read once: the token cap is a separate budget
+      // aimed at small-window external models, not a share of the local window.
+      budgetNote: {
+        margin: 0, padding: '6px 10px', borderRadius: '8px',
+        background: 'rgba(77,107,254,.07)', border: '1px solid rgba(77,107,254,.26)',
+        color: colors.label, fontSize: '12px', lineHeight: 1.55,
+      },
       mono: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
       input: {
         font: 'inherit', fontSize: '13px', color: colors.label, background: colors.bg2,
@@ -6954,6 +6963,7 @@ window.__ModuleLoader__.load({
                 h('option', { value: 'full' }, t.modeToolsFull))))
             : null,
           h('p', { style: styles.hint }, t.modeBudgetHint),
+          h('p', { style: styles.budgetNote }, t.modeBudgetNote),
           // Hot-layer prefetch. Same switch shape as the snapshot row so the
           // panel reads consistently; the byte budget is edited in MiB.
           h('div', { style: styles.modeRow },

@@ -1,4 +1,4 @@
-﻿# AI for Memory — layered project memory for DeepSeek Harness
+# AI for Memory — layered project memory for DeepSeek Harness
 
 > Current line: **0.7.6**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
@@ -146,7 +146,7 @@ Automatic cleanup (`autoEnabled`, default **on**) checks the context budget befo
 
 - every `autoEveryRounds` rounds (default 5), or
 - when usage reaches `contextUsagePercent` (default **50%**), or
-- when the measured input exceeds `contextMaxTokens` (default **60000 tokens**) — on a 1M-token window, 50% is still 500k tokens per request, so the absolute cap is the real budget.
+- when the measured input exceeds `contextMaxTokens` (default **60000 tokens**) — on a 1M-token window, 50% is still 500k tokens per request, so the absolute cap is the real budget. The cap exists to backstop external (web/third-party) models whose context windows may be smaller than 1M; on a large window it fires first (80,000 ≈ 7.6% of 1M), and setting it to 0 leaves the percentage budget alone.
 
 When over budget, the plugin performs a **hard reset by step**, not just by turn:
 
@@ -219,7 +219,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `autoEnabled` | `true` | Automatic summarise/archive/knowledge pass |
 | `autoEveryRounds` | `5` | Also run every N rounds |
 | `contextUsagePercent` | `50` | Usage threshold for a hard reset |
-| `contextMaxTokens` | `60000` | Absolute input-token cap (0 = off) |
+| `contextMaxTokens` | `60000` | Absolute input-token cap (0 = off); whichever budget is reached first clears. Meant to backstop external (web) models with smaller windows, so on a large window it fires before the percentage (80,000 ≈ 7.6% of 1M) |
 | `contextResetCooldownSteps` | `20` | Minimum steps between two pressure resets in the same turn (0 = off) |
 | `contextResetsPerTurn` | `3` | Maximum resets per turn (0 = unlimited; next turn resets the count) |
 | `keepRecentTurns` / `keepRecentSteps` | `2` / `3` | Kept segment after a reset |

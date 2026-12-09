@@ -814,7 +814,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `enginePreferredEmbedding` / `enginePreferredRerank` | 空 | 常开/每轮开关时优先启动的同类模型 id；空=已运行优先，否则按目录 |
 | `engineStartCount` | 1 | 每类自动启动数量：0=不自动启动，1=只启动默认模型，范围 0–20 |
 | `contextUsagePercent` | 50 | 占用达到多少百分比触发全量重置 |
-| `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置 |
+| `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置。本意是给上下文窗口较小的外部（web）模型兜底，大窗口上会先于百分比触发（80,000 ≈ 1M 窗口的 7.6%） |
 | `contextResetCooldownSteps` | 20 | 同一轮次内两次压力重置之间最少隔多少步（0=关闭冷却） |
 | `contextResetsPerTurn` | 3 | 同一轮次最多重置几次（0=不限，下一轮清零） |
 | `contextExternal` | `false` | 清出时用 embedding 模型写摘要；失败退回规则摘要 |

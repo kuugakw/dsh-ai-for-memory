@@ -440,6 +440,41 @@ test('context tool saves, lists and restores a context', async () => {
   }
 });
 
+test('context status says which budget fires first on a large window', async () => {
+  const root = tempRoot();
+  try {
+    const pressure = { pressureTokens: 80000, contextWindow: 1048576 };
+    const session = { id: 's-status-budget', header: {} };
+    const statusFor = async (overrides) => {
+      const registered = [];
+      const ctx = {
+        tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+        effect: (fn) => fn(),
+        on: () => () => {},
+        get: (service) => (service === 'tokenMeter'
+          ? { contextPressure: () => pressure }
+          : undefined),
+      };
+      apply(ctx, { root: path.join(root, 'memory'), autoEnabled: true, contextUsagePercent: 50, ...overrides });
+      const tool = registered.find((row) => row.name === 'aim_context');
+      return tool.execute({ action: 'status' }, { agent: { session } });
+    };
+
+    // 80,000 of a 1M window is 7.6%: the absolute cap arrives long before 50%,
+    // and the status line must say so instead of leaving two budgets unexplained.
+    const capped = await statusFor({ contextMaxTokens: 80000 });
+    assert.match(capped, /阈值 50% \/ 80000 tokens/);
+    assert.match(capped, /上限约合窗口 7\.6%，会先于 50% 触发/);
+
+    // Cap off: the line keeps the percentage budget and drops the ordering hint.
+    const percentOnly = await statusFor({ contextMaxTokens: 0 });
+    assert.match(percentOnly, /绝对上限关闭/);
+    assert.doesNotMatch(percentOnly, /会先于/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('context search finds archived turns and staging records', () => {
   const root = tempRoot();
   try {

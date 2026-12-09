@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 变更
+
+- **写明绝对 token 上限的意图**：`contextMaxTokens` 原本是给上下文窗口不一定有 1M 的**外部（web/第三方）模型**兜底——按单次请求实际输入 token 计算，与窗口大小无关；它和 `contextUsagePercent` 任一先到即清，所以在 1M 这类大窗口上它会先于百分比触发（`80,000 ÷ 1,048,576 ≈ 7.6%`），50% 那条永远轮不到。面板「常规与上下文」在两条预算输入下方新增一段「声明」：说明它面向小窗口外部模型、两条预算取先到，想只按窗口百分比清就设为 `0`，想按比例控制就填「窗口 × 目标百分比」；`aim_context status` 的阈值行同步给出「上限约合窗口 X%，会先于 Y% 触发」，`docs/configuration.md`、`docs/context.md`、`docs/context-clearing.md`、`docs/features.md` 与英文文档同步。
+
 ### 新增
 
 - **热层预取（按对话行为预热数据热层）**：数据热层此前只按需填充，进程刚启动或条目刚被换出时，第一次检索仍要逐份解析 JSON。`lib/prefetch.js` 现在按本对话的实际使用记录提前把最可能被再读到的数据解析进内存：本对话**真正读过**的知识文档（按 `knowledge/_usage.json` 排序，越近越优先、重复读的排在只读一次的前面，频次因子最多 3×）与**最近写过**的上下文存档（续接任务时最可能被 restore 的几份），绝不预取全库。预热有两个时机——`turn/start` 后约 1 秒、`turn/end` 后约 1.5 秒（且没有别的轮次在跑），同一根目录的排程合并，不按工具步骤跑；行为指纹（用量文件与 `context-ranges.json` 的 `mtime + size`）没变且距上次不到 5 分钟时跳过。单次有预算：`prefetchMaxBytes`（默认 8 MiB，0=关闭）、`prefetchMaxDocs`（默认 24）、`prefetchMaxContexts`（默认 2），单条超过 2 MiB 跳过；缓存容量与正确性都不变，预热用 `peek()` 判断是否已热、不计命中/未命中、不刷新 LRU，命中条目仍按 `mtime + size` 校验，猜错只多一次解析。`hotPrefetchStatus()` / `flushHotPrefetch()` / `cancelHotPrefetch()` 供诊断、测试与卸载清理；面板「热层预取」一组可改开关与三项预算（字节预算按 MiB 编辑，保存时换算），`test/prefetch.test.mjs` 覆盖排序、预算、跳过与调度去抖。
