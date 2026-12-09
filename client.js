@@ -121,6 +121,9 @@ window.__ModuleLoader__.load({
         liveNever: '还没预热过',
         livePrefetchCounts: '知识 {d} 篇 / 上下文 {c} 份 · {b} · {ms} ms',
         liveTriggerCounts: '线索 {cue} / 报错 {err} / 改动 {wr}',
+        liveTools: '工具调用（本次运行）',
+        liveToolsTotal: '共 {n} 次 · 失败 {f}',
+        liveToolsRecent: '最近 {tool} {action} · {t}',
         overviewRecent: '最近活动',
         overviewRemembered: '最近记住',
         overviewRememberedEmpty: '还没有记住任何知识。',
@@ -898,6 +901,9 @@ window.__ModuleLoader__.load({
         liveNever: 'Not prefetched yet',
         livePrefetchCounts: '{d} docs / {c} contexts · {b} · {ms} ms',
         liveTriggerCounts: 'cue {cue} / error {err} / write {wr}',
+        liveTools: 'Tool calls (this run)',
+        liveToolsTotal: '{n} calls · {f} failed',
+        liveToolsRecent: 'last {tool} {action} · {t}',
         overviewRecent: 'Recent activity',
         overviewRemembered: 'Recently remembered',
         overviewRememberedEmpty: 'No knowledge has been remembered yet.',
@@ -5319,7 +5325,7 @@ window.__ModuleLoader__.load({
       const lastClear = live?.lastClear ?? null;
       const prefetchRun = live?.prefetch ?? null;
       const triggerRun = live?.trigger ?? null;
-      const liveItem = (label, value) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+      const liveItem = (label, value, style) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', ...(style ?? {}) } },
         h('span', { style: styles.hint }, label),
         h('span', { style: { fontSize: '12.5px' } }, value));
       const livePendingText = live?.pending
@@ -5345,6 +5351,22 @@ window.__ModuleLoader__.load({
           .replace('{err}', String(triggerRun.error ?? 0))
           .replace('{wr}', String(triggerRun.write ?? 0))}`
           + (triggerRun.lastAt ? ` · ${formatTime(triggerRun.lastAt)}` : '')
+        : t.liveNone;
+      const toolsRun = live?.tools ?? null;
+      const toolCounts = toolsRun && toolsRun.byTool && typeof toolsRun.byTool === 'object'
+        ? Object.entries(toolsRun.byTool).sort((left, right) => Number(right[1]) - Number(left[1])).slice(0, 4)
+        : [];
+      const liveToolsText = toolsRun
+        ? `${t.liveToolsTotal
+          .replace('{n}', String(toolsRun.total ?? 0))
+          .replace('{f}', String(toolsRun.failed ?? 0))}`
+          + (toolCounts.length > 0 ? ` · ${toolCounts.map(([tool, count]) => `${tool} ${count}`).join('、')}` : '')
+          + (toolsRun.lastTool
+            ? ` · ${t.liveToolsRecent
+              .replace('{tool}', toolsRun.lastTool)
+              .replace('{action}', toolsRun.lastAction || '—')
+              .replace('{t}', formatTime(toolsRun.lastAt))}`
+            : '')
         : t.liveNone;
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('section', { style: styles.card },
@@ -5429,7 +5451,8 @@ window.__ModuleLoader__.load({
             liveItem(t.livePending, livePendingText),
             liveItem(t.liveLastClear, liveLastClearText),
             liveItem(t.livePrefetch, livePrefetchText),
-            liveItem(t.liveTrigger, liveTriggerText))),
+            liveItem(t.liveTrigger, liveTriggerText),
+            liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }))),
 
         h('section', { style: styles.card },
           h('h3', { style: styles.cardTitle }, t.overviewSearchTitle),

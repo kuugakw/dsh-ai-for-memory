@@ -19,6 +19,8 @@
 - **总览新增「运行状态」卡**：把此前只能通过 `aim_context status` 或控制台日志看到的运行时事实放进面板——待清理（下一次请求前 / 轮末 / 无）、最近清理（时间、状态、清出轮数与条数、存档 id）、热层预取（排队中或上次预热的知识篇数/上下文份数/字节/耗时）、记忆触发本次运行命中数（线索/报错/改动）。数据来自 `/state` 的 `live` 字段，只读、只含计数不含记忆正文；`triggerStats` 在注入口径上累加（只统计真正注入的便条）。
 - **文档补齐面板可编辑却未列出的配置**：`enginePreferredChat`、`maxContextChars`、`maxContentChars`、`contextRawBudgetBytes`、`externalModel`、`externalEmbedBaseUrl`、`externalRerankBaseUrl`、`externalApiKey`、`externalEmbedApiKey`、`externalRerankApiKey`、`archiveExternal`、`knowledgeExternal` 已补进 `docs/configuration.md` 配置表；审计后「面板可编辑但配置表没有」的条目为 0。
 
+- **运行状态卡补上工具调用计数**：`createTools` 返回的每个工具都包一层计数（`lib/tool-stats.js`），DSH 工具调度与 MCP/面板路径走同一个包装，因此一次调用只记一次；记录只含工具名、`action`、成功/失败与时间，参数与输出永不进入统计。总览「工具调用（本次运行）」显示总次数、失败数、各工具次数（前四）与最近一次调用；`/state` 的 `live.tools` 只返回这些计数。
+
 ## 0.7.6（2026-12-09）
 
 ### 变更

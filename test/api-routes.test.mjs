@@ -238,6 +238,7 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.live.pending, null);
     assert.equal(body.live.lastClear, null);
     assert.equal(body.live.trigger, null);
+    assert.equal(body.live.tools, null);
     assert.equal(typeof body.live.prefetch, 'object');
     assert.equal(body.live.prefetch.queued, false);
     assert.equal(body.live.prefetch.at, null);
@@ -253,6 +254,16 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     deps.runtime.triggerStats = {
       cue: 2, error: 1, write: 0, lastAt: '2026-12-09T00:00:00.000Z', lastKind: 'cue',
     };
+    deps.runtime.toolStats = {
+      total: 5,
+      failed: 1,
+      byTool: { aim_context: 3, aim_search: 2 },
+      byAction: { 'aim_context:restore': 2 },
+      lastAt: '2026-12-09T00:01:00.000Z',
+      lastTool: 'aim_context',
+      lastAction: 'restore',
+      lastOk: true,
+    };
     const res = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
     assert.equal(res.statusCode, 200, res.body);
     const body = json(res);
@@ -262,6 +273,11 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     assert.equal(body.live.trigger.cue, 2);
     assert.equal(body.live.trigger.error, 1);
     assert.equal(body.live.trigger.lastKind, 'cue');
+    assert.equal(body.live.tools.total, 5);
+    assert.equal(body.live.tools.failed, 1);
+    assert.equal(body.live.tools.byTool.aim_context, 3);
+    assert.equal(body.live.tools.lastTool, 'aim_context');
+    assert.equal(body.live.tools.lastAction, 'restore');
     assert.equal(body.live.pending, null);
     assert.equal(body.live.prefetch.queued, false);
   } finally {
