@@ -29,6 +29,24 @@ test('hot-swap cache evicts the least-recently-used entry and reports swaps', ()
   assert.deepEqual(swapped, [{ key: 'b', value: { id: 'b', bytes: 20 }, bytes: 20 }]);
 });
 
+test('peek reads an entry without counting a hit or refreshing LRU order', () => {
+  const cache = new HotSwapCache({ maxEntries: 2, maxBytes: 1000, estimate: weighted });
+  cache.set('a', { id: 'a', bytes: 10 });
+  cache.set('b', { id: 'b', bytes: 20 });
+
+  assert.equal(cache.peek('a')?.id, 'a');
+  assert.equal(cache.peek('missing'), undefined);
+  assert.equal(cache.stats().hits, 0);
+  assert.equal(cache.stats().misses, 0);
+
+  // A probe must not count as a use: 'b' is still the newest entry, so adding
+  // 'c' evicts 'a'.
+  cache.set('c', { id: 'c', bytes: 30 });
+  assert.equal(cache.get('a'), undefined);
+  assert.equal(cache.get('b')?.id, 'b');
+  assert.equal(cache.get('c')?.id, 'c');
+});
+
 test('resident floor wins over the entry and byte caps', () => {
   const cache = new HotSwapCache({
     maxEntries: 1,

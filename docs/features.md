@@ -436,6 +436,15 @@ text_truncated 是否截断
 - 命中时不再解析 JSON、不再读正文，只做一次 `stat`；未命中才落回磁盘。换出、进程退出或突然断电都只丢这层加速副本，`knowledge/*.json`、`contexts/*.json`、`staging/*.jsonl` 仍是权威数据；
 - 这一层不参与写入、不做持久化，也不改变检索结果；它只减少重复 I/O 和重复解析。`__hotDataCacheStats()` 可查看命中/换出情况。
 
+数据热层默认是**按需填充**：进程刚启动、或条目刚被换出后的第一次读取仍要解析 JSON。`lib/prefetch.js` 因此加了一个**按用户行为预取**的前置步骤：
+
+- 预热有两个时机：`turn/start` 后约 1 秒（模型还在想第一步时，上一次读过的东西最可能被第一步工具重新检索）；`turn/end` 后约 1.5 秒（此时归档刚写完，最新的存档最可能被 restore），且不再有别的轮次在跑；同一根目录的排程会合并，不会每个工具步骤都跑；
+- 预热内容只有两类，按 `knowledge/_usage.json` 与本对话的 `context-ranges.json` 推导：本对话**实际读过**的知识文档（时间越近越优先，重复读的排在只读一次的前面；频次因子最多 3×，旧热点不会压过刚用过的内容），以及**最近写过**的上下文存档（续接/继续任务时最可能被 restore 的几份）；
+- 单次有预算：`prefetchMaxBytes`（默认 8 MiB，0=关闭）、`prefetchMaxDocs`（默认 24）、`prefetchMaxContexts`（默认 2）；单条超过 2 MiB 的直接跳过。预算不是缓存容量，缓存仍是原来的 64 MB；
+- 预热用 `peek()` 判断是否已热，不计命中/未命中、不刷新 LRU 顺序——预热不是一次真实读取；命中条目的 `mtime + size` 不符合的仍会被重建，guess 错了只多一次解析，不影响正确性；
+- 行为指纹（用量文件与 `context-ranges.json` 的 `mtime + size`）没变且距上次预热不到 5 分钟时会跳过，避免连续短轮次重复解析同一批文件；
+- `hotPrefetchStatus()` 返回每个根目录的上一次预热结果（篇数、字节、耗时）与待执行队列；`flushHotPrefetch(root)` 可立即执行（测试/退出前），`cancelHotPrefetch()` 在插件卸载时清理定时器。
+
 ### 6.4 SQL 通道
 
 `aim_search` 的 `route` 可以走只读 SQL：

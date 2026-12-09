@@ -128,6 +128,10 @@
 | `autoDecisionRetentionDays` | 30 | 每轮自动活动记录（`decision_auto_*`）保留天数；只删这类记录，0=只看数量上限；`aim_decide` 审查记录不受它影响 |
 | `backupRetentionDays` | 0 | 迁移备份（`backups/schema-v*`）保留天数；0=永不自动清理，>0 时保留清理会删掉更旧的备份。备份含迁移前明文，确认迁移成功后建议清理 |
 | `autoDecisionLog` | `true` | 每轮把工具调用和本地文件改动自动记入决策层（outcome=observed，不进知识库） |
+| `prefetchEnabled` | `true` | 轮次结束后按本对话的使用记录预热内存热层（延迟约 1.5 秒、无其他轮次运行时）；只加快速度，JSON 仍是权威数据。详见[数据热层](features.md#631-数据热层) |
+| `prefetchMaxBytes` | 8388608 | 单次预热的内存预算（0–256 MiB）；`0` 关闭预热 |
+| `prefetchMaxDocs` | 24 | 单次最多预热多少篇本对话读过的知识文档（0–500） |
+| `prefetchMaxContexts` | 2 | 单次最多预热多少个最近的上下文存档（0–20） |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
 | `externalEmbedModel` | 空 | Embedding 模型 |
