@@ -16,7 +16,7 @@ import { collectTurnDigest } from '../lib/auto.js';
 import { buildContextSnapshot, collectTurns, earlierArchiveOf, formatContextMarkdown, formatRestoreContext, snapshotOfTurns } from '../lib/context.js';
 import { taggedText } from '../lib/egress.js';
 import { contentTokens, lexicalOverlap, selectTurnsByTopic, topicSimilarity } from '../lib/similarity.js';
-import { exceedsUsageThreshold, formatPressure, usagePercentOf } from '../lib/pressure.js';
+import { allowPressureReset, exceedsUsageThreshold, formatPressure, usagePercentOf } from '../lib/pressure.js';
 import { listRootRows, pruneTestRoots, readRoots, rememberRoot, resolveRegisteredRoot } from '../lib/registry.js';
 import { apply, compileParameterSchema, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, selectTools } from '../index.js';
 import { buildChatSourcePrompt } from '../lib/tools.js';
@@ -1179,6 +1179,31 @@ test('context pressure triggers only when measured usage reaches the threshold',
   assert.equal(exceedsUsageThreshold(measured, 0), false);
   assert.match(formatPressure(measured), /^70%（70000\/100000 tokens）$/);
   assert.match(formatPressure(null), /未知/);
+});
+
+test('an over-budget window clears once per turn and then waits for the cooldown', () => {
+  const config = { contextResetCooldownSteps: 20, contextResetsPerTurn: 3 };
+  const window = { turn: 7, seq: 42, step: 5 };
+  // Nothing recorded yet: the first measurement is always allowed.
+  assert.equal(allowPressureReset(window, undefined, config), true);
+  // A different turn or a different request is a new window.
+  assert.equal(allowPressureReset(window, { turn: 6, seq: 42, step: 5, count: 9 }, config), true);
+  assert.equal(allowPressureReset(window, { turn: 7, seq: 41, step: 5, count: 9 }, config), true);
+
+  const last = { turn: 7, seq: 42, step: 5, count: 1 };
+  // The token count moves on every step, but that is not a new window: the
+  // reset must not fire again inside the cooldown.
+  assert.equal(allowPressureReset({ ...window, step: 6 }, last, config), false);
+  assert.equal(allowPressureReset({ ...window, step: 24 }, last, config), false);
+  assert.equal(allowPressureReset({ ...window, step: 25 }, last, config), true);
+
+  // The per-turn cap wins even after the cooldown: a 300-step turn archives
+  // three times, not three hundred.
+  assert.equal(allowPressureReset({ ...window, step: 500 }, { ...last, count: 3 }, config), false);
+  // 0 disables each bound, so a user who wants no throttle keeps the old behaviour.
+  assert.equal(allowPressureReset({ ...window, step: 6 }, last, { contextResetCooldownSteps: 0, contextResetsPerTurn: 0 }), true);
+  // A missing counter is treated as the first reset of the window.
+  assert.equal(allowPressureReset(window, { turn: 7, seq: 42 }, { contextResetCooldownSteps: 20, contextResetsPerTurn: 3 }), true);
 });
 
 test('topic similarity separates related turns from unrelated ones', () => {

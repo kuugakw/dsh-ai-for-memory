@@ -1,10 +1,10 @@
-# AI for Memory 功能全览
+﻿# AI for Memory 功能全览
 
 > 这是一份**介绍性文档**，用于完整说明插件现在有哪些能力、这些能力如何协作、以及各自的使用边界。
 >
 > 它不替代主 [README](../README.md)，也不替代安装、工具参数、面板操作、本地模型等专门文档。需要精确操作时，请以对应文档和面板为准。
 >
-> 对应版本：**0.7.5**。
+> 对应版本：**0.7.6**。
 
 ---
 
@@ -779,6 +779,8 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `engineStartCount` | 1 | 每类自动启动数量：0=不自动启动，1=只启动默认模型，范围 0–20 |
 | `contextUsagePercent` | 50 | 占用达到多少百分比触发全量重置 |
 | `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置 |
+| `contextResetCooldownSteps` | 20 | 同一轮次内两次压力重置之间最少隔多少步（0=关闭冷却） |
+| `contextResetsPerTurn` | 3 | 同一轮次最多重置几次（0=不限，下一轮清零） |
 | `contextExternal` | `false` | 清出时用 embedding 模型写摘要；失败退回规则摘要 |
 | `contextExternalTimeoutMs` | 20000 | 外部摘要等待上限（毫秒） |
 | `queryExpand` | `true` | 指代性短问题检索前从最近几轮补词（本地 BM25，原文优先） |

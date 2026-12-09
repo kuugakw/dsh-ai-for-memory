@@ -206,6 +206,26 @@ window.__ModuleLoader__.load({
         apiSaveFailed: '保存 DSH 云端模型失败',
         viewAll: '查看全部',
         overviewCards: '记忆分层',
+        overviewStatus: '状态与快捷操作',
+        overviewSearchTitle: '知识库检索',
+        overviewSearchHint: '输入一句话直接检索知识库；回车打开过滤后的结果。',
+        alertsSummary: '{n} 项提示',
+        alertsExpand: '展开',
+        alertsCollapse: '收起',
+        layerShort: {
+          staging: '流水：决策 / 错误 / 状态',
+          archive: '按分类归档的事实',
+          snapshots: '某一刻的精确状态',
+          knowledge: '提炼出的结论与事实',
+          decisions: '审查结论与自动记录',
+          contexts: '可恢复的对话存档',
+        },
+        settingsGroupBasic: '基础',
+        settingsGroupRetrieval: '检索',
+        settingsGroupModels: '模型',
+        settingsGroupData: '数据与同步',
+        settingsGroupConversation: '对话',
+        settingsSaveHint: '修改后在这里保存，插件会自动重载',
         overviewSession: '当前对话',
         overviewSessionEmpty: '还没有登记对话。',
         overviewPrivate: '私有',
@@ -923,6 +943,26 @@ window.__ModuleLoader__.load({
         apiSaveFailed: 'Could not save the DSH cloud provider',
         viewAll: 'View all',
         overviewCards: 'Memory layers',
+        overviewStatus: 'Status & shortcuts',
+        overviewSearchTitle: 'Knowledge search',
+        overviewSearchHint: 'Type one sentence to search the knowledge base; Enter opens the filtered result.',
+        alertsSummary: '{n} notices',
+        alertsExpand: 'Show',
+        alertsCollapse: 'Hide',
+        layerShort: {
+          staging: 'Activity stream: decisions / errors / state',
+          archive: 'Facts filed by category',
+          snapshots: 'Exact state at one moment',
+          knowledge: 'Distilled conclusions and facts',
+          decisions: 'Reviews and automatic records',
+          contexts: 'Recoverable conversation archives',
+        },
+        settingsGroupBasic: 'Basics',
+        settingsGroupRetrieval: 'Retrieval',
+        settingsGroupModels: 'Models',
+        settingsGroupData: 'Data & sync',
+        settingsGroupConversation: 'Conversation',
+        settingsSaveHint: 'Save here after editing; the plugin reloads itself',
         overviewSession: 'Current conversation',
         overviewSessionEmpty: 'No conversation registered yet.',
         overviewPrivate: 'Private',
@@ -1710,9 +1750,35 @@ window.__ModuleLoader__.load({
       },
       settingsBody: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '14px' },
       header: {
-        display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap',
-        padding: '2px 0 14px', borderBottom: `1px solid ${colors.border}`,
-        position: 'sticky', top: 0, zIndex: 2, background: colors.bg2,
+        display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: '10px',
+        padding: '2px 0 12px', borderBottom: `1px solid ${colors.border}`,
+        background: colors.bg2,
+      },
+      headerTitleRow: { display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' },
+      // Scope / workspace / conversation / root line up as one compact grid
+      // instead of stretching the title row into a second toolbar.
+      headerFields: {
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: '8px 10px', alignItems: 'end',
+      },
+      alertBar: {
+        border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.bg,
+        padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: '6px',
+      },
+      alertToggle: {
+        display: 'flex', alignItems: 'center', gap: '8px', width: '100%',
+        background: 'transparent', border: 'none', padding: 0, margin: 0,
+        color: colors.label, font: 'inherit', fontSize: '12px', textAlign: 'left', cursor: 'pointer',
+      },
+      alertDot: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: '16px', height: '16px', borderRadius: '999px', flex: 'none',
+        background: 'rgba(245,158,11,.16)', color: colors.warn, fontSize: '11px', fontWeight: 700,
+      },
+      saveBar: {
+        display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'flex-end',
+        position: 'sticky', top: 0, zIndex: 1, background: colors.bg2,
+        padding: '6px 0', borderBottom: `1px solid ${colors.border}`,
       },
       title: { fontSize: '18px', fontWeight: 650, margin: 0 },
       subtitle: { margin: '2px 0 0', color: colors.secondary, fontSize: '12.5px' },
@@ -1900,12 +1966,6 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M3 17.5 12 22l9-4.5' }));
     }
 
-    function Tile(props) {
-      return h('div', { className: 'aim-tile', style: styles.tile },
-        h('div', { style: styles.tileLabel }, props.label),
-        h('div', { style: styles.tileValue }, String(props.value ?? 0)));
-    }
-
     function Empty(props) {
       return h('p', { style: styles.empty }, props.text);
     }
@@ -2010,6 +2070,10 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = React.useState('staging');
       // Top-level page: overview / one memory layer / the plugin's own settings.
       const [view, setView] = React.useState('overview');
+      // Notices (model reminder, gitignore warning) collapse into one strip:
+      // full-width banners on every page were the loudest part of the panel.
+      const [alertsOpen, setAlertsOpen] = React.useState(false);
+      const [engineNotice, setEngineNotice] = React.useState('');
       const [settingsSection, setSettingsSection] = React.useState('general');
       const [query, setQuery] = React.useState('');
       // Document keys returned by /search/hits for the last submitted query.
@@ -2387,16 +2451,15 @@ window.__ModuleLoader__.load({
           engineReminder.current.checked = true;
           if (reminder !== '') {
             engineReminder.current.text = reminder;
-            setNotice({ kind: 'err', text: reminder });
+            setEngineNotice(reminder);
           }
           return;
         }
         // The engines caught up (for example, started from another tab or the
         // CLI): drop the stale line, but never a notice from another action.
         if (reminder === '' && engineReminder.current.text !== '') {
-          const previous = engineReminder.current.text;
           engineReminder.current.text = '';
-          setNotice((current) => (current?.text === previous ? null : current));
+          setEngineNotice('');
         }
       }, [data]);
 
@@ -3789,6 +3852,15 @@ window.__ModuleLoader__.load({
         { id: 'network', label: t.settingsNetwork },
         { id: 'conversation', label: t.settingsConversation },
       ];
+      // Sub-navigation grouped by intent instead of storage order, so "where do
+      // I change the model path" is a category, not a hunt through seven pills.
+      const settingsGroups = [
+        { title: t.settingsGroupBasic, items: ['general', 'advanced'] },
+        { title: t.settingsGroupRetrieval, items: ['models'] },
+        { title: t.settingsGroupModels, items: ['api', 'llama'] },
+        { title: t.settingsGroupData, items: ['network'] },
+        { title: t.settingsGroupConversation, items: ['conversation'] },
+      ];
       const activeLayer = tabs.find((item) => item.id === tab) ?? tabs[0];
       const isOverview = view === 'overview';
       const isSettings = view === 'settings';
@@ -4169,7 +4241,7 @@ window.__ModuleLoader__.load({
       } else if (tab === 'knowledge') {
         const pending = Number(data?.knowledgePending ?? 0);
         content = h('div', { style: styles.list },
-          h('div', { style: styles.actions },
+          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
             h('input', {
               style: { ...styles.input, maxWidth: '320px' },
               placeholder: t.searchPlaceholder,
@@ -4205,28 +4277,28 @@ window.__ModuleLoader__.load({
                 }
               },
             }, t.exportSnapshot)),
-          h('div', { style: styles.actions },
+          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
             h('select', {
-              style: styles.input, value: knowledgeCategory,
+              style: { ...styles.input, width: 'auto', minWidth: '150px' }, value: knowledgeCategory,
               onChange: (event) => setKnowledgeCategory(event.target.value),
             },
             h('option', { value: 'all' }, `${t.filterCategory}: ${t.all}`),
             knowledgeCategories.map((category) => h('option', { key: category, value: category }, category))),
             h('select', {
-              style: styles.input, value: knowledgeSource,
+              style: { ...styles.input, width: 'auto', minWidth: '130px' }, value: knowledgeSource,
               onChange: (event) => setKnowledgeSource(event.target.value),
             },
             h('option', { value: 'all' }, `${t.filterSource}: ${t.all}`),
             knowledgeSources.map((source) => h('option', { key: source, value: source }, source))),
             h('select', {
-              style: styles.input, value: knowledgeStatus,
+              style: { ...styles.input, width: 'auto', minWidth: '130px' }, value: knowledgeStatus,
               onChange: (event) => setKnowledgeStatus(event.target.value),
             },
             h('option', { value: 'all' }, `${t.filterStatus}: ${t.all}`),
             h('option', { value: 'unverified' }, t.unverified),
             h('option', { value: 'verified' }, t.verified)),
             h('select', {
-              style: styles.input, value: knowledgeSort,
+              style: { ...styles.input, width: 'auto', minWidth: '140px' }, value: knowledgeSort,
               onChange: (event) => setKnowledgeSort(event.target.value),
             },
             h('option', { value: 'updated' }, t.sortUpdated),
@@ -4256,7 +4328,7 @@ window.__ModuleLoader__.load({
                 + (data?.knowledgeLimited
                   ? `｜${t.cappedNotice.replace('{n}', String(data?.knowledgeLimit ?? 200))}`
                   : ''))),
-          h('div', { style: styles.actions },
+          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
             h('input', {
               style: { ...styles.input, maxWidth: '520px' },
               placeholder: t.sqlPlaceholder,
@@ -4771,23 +4843,6 @@ window.__ModuleLoader__.load({
             rows.length > listLimit ? moreRow('more-contexts', rows.length) : null));
       }
 
-      const healthRows = [
-        [t.overviewRoot, selectedRoot || '—'],
-        [t.overviewSessions, `${data?.sessionsTotal ?? sessions.length} 个`],
-        [t.overviewGitignore, `${gitignoreText}${data?.gitignore?.entry ? `（${data.gitignore.entry}）` : ''}`],
-        [t.overviewLimits, `${data?.maxContentChars ?? 30000} 字符｜快照 ${formatBytes(data?.maxSnapshotBytes ?? 262144)}｜top ${data?.defaultTopK ?? 5}`],
-        [t.overviewBackend, data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'],
-        [t.overviewRag, formKnowledgeMode !== 'local'
-          ? (ragIndex?.built
-            ? `${ragIndex.docs} 篇 · ${t.ragConsidered} ${ragIndex.considered ?? ragIndex.docs}`
-              + ` · ${t.ragDeduped} ${ragIndex.deduped ?? 0}`
-              + (Number(ragIndex.truncated) > 0 ? ` · ${t.ragTruncated} ${ragIndex.truncated}` : '')
-            : t.overviewOn)
-          : t.overviewOff],
-        [t.overviewNetwork, formNetworkEnabled ? t.overviewOn : t.overviewOff],
-        [t.overviewContextUsage, data?.contextMeasuredText ?? '未知（还没有测量数据）'],
-        [t.overviewClear, t.overviewClearValue.replace('{n}', String(data?.contextUsagePercent ?? 50))],
-      ];
       const loadSessionLogs = async (deep) => {
         setSessionLogBusy(deep ? 'deep' : 'scan');
         setSessionLogPreview(null);
@@ -5051,83 +5106,70 @@ window.__ModuleLoader__.load({
       // stopped unless the user names it as the default chat model.
       llamaColumnCard('chat', t.llamaChatColumn, t.llamaChatHint));
 
+      const layerTiles = [
+        { id: 'staging', label: t.tabStaging, value: counts.staging },
+        { id: 'archive', label: t.tabArchive, value: counts.archive },
+        { id: 'snapshots', label: t.tabSnapshots, value: counts.snapshots },
+        { id: 'knowledge', label: t.tabKnowledge, value: counts.knowledge },
+        { id: 'decisions', label: t.tabDecisions, value: counts.decisions },
+        { id: 'contexts', label: t.tabContexts, value: counts.contexts },
+      ];
+      const statusPills = [
+        `${t.overviewBackend}: ${data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'}`,
+        `${t.overviewRag}: ${formKnowledgeMode !== 'local' ? (ragIndex?.built ? `${ragIndex.docs} 篇` : t.overviewOn) : t.overviewOff}`,
+        `${t.overviewGitignore}: ${gitignoreText}`,
+        `${t.overviewLimits}: ${data?.maxContentChars ?? 30000} 字符`,
+        `${t.overviewClear}: ${data?.contextUsagePercent ?? 50}%`,
+        `${t.overviewSessions}: ${data?.sessionsTotal ?? sessions.length} 个`,
+        `${t.overviewNetwork}: ${formNetworkEnabled ? t.overviewOn : t.overviewOff}`,
+      ];
+      // Overview is a dashboard with three zones: status + shortcuts, the six
+      // layers, then recent activity. The session-log repair card lives on the
+      // diagnostics page only; it used to dominate this page.
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
-        h('div', { style: styles.overviewToolbar },
-          h('span', { style: styles.overviewPill }, `● ${t.overviewLocalPill}`),
-          data?.contextMeasuredPercent === null || data?.contextMeasuredPercent === undefined
-            ? h('span', { style: styles.overviewPill }, `${t.overviewContextUsage}: —`)
-            : h('span', { style: styles.overviewPill },
-              `${t.overviewContextUsage}: ${Number(data.contextMeasuredPercent).toFixed(1)}% / `
-                + `${Number(data?.contextUsagePercent ?? 50)}%`),
-          h('input', {
-            style: { ...styles.input, ...styles.overviewSearch },
-            placeholder: t.overviewSearchPlaceholder,
-            value: overviewQuery,
-            onChange: (event) => setOverviewQuery(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') searchFromOverview();
-            },
-          }),
-          h('button', {
-            type: 'button',
-            className: 'aim-btn',
-            style: styles.button,
-            onClick: searchFromOverview,
-          }, t.overviewSearch),
-          h('button', {
-            type: 'button',
-            className: 'aim-btn',
-            style: styles.button,
-            onClick: () => {
-              goDiagnostics();
-              void loadSessionLogs(true);
-            },
-          }, t.sessionLogTitle)),
-        h('div', { style: styles.hero },
-          h(PanelIcon, { size: 30 }),
-          h('div', { style: { minWidth: 0, flex: '1 1 360px' } },
-            h('h3', { style: styles.heroTitle }, activeRow ? (conversationName(activeRow) || t.overviewSession) : t.overviewSessionEmpty),
-            h('p', { style: styles.heroSub }, `${t.overviewRoot}：${selectedRoot || '—'}`)),
+        h('section', { style: styles.card },
+          h('div', { style: styles.overviewToolbar },
+            h('span', { style: styles.overviewPill }, `● ${t.overviewLocalPill}`),
+            data?.contextMeasuredPercent === null || data?.contextMeasuredPercent === undefined
+              ? h('span', { style: styles.overviewPill }, `${t.overviewContextUsage}: —`)
+              : h('span', { style: styles.overviewPill },
+                `${t.overviewContextUsage}: ${Number(data.contextMeasuredPercent).toFixed(1)}% / `
+                  + `${Number(data?.contextUsagePercent ?? 50)}%`),
+            h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' } },
+              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: copyPath }, t.copy),
+              h('button', { type: 'button', className: 'aim-btn', style: styles.button, disabled: busy, onClick: reveal }, t.reveal),
+              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: goDiagnostics }, t.navDiagnostics),
+              h('button', { type: 'button', className: 'aim-btn', style: styles.primary, onClick: () => goSettings() }, t.openSettings))),
+          h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' } },
+            h('h3', { style: { ...styles.cardTitle, margin: 0 } },
+              activeRow ? (conversationName(activeRow) || t.overviewSession) : t.overviewSessionEmpty),
+            h('span', { style: styles.hint }, `${t.overviewRoot}：${selectedRoot || '—'}`)),
           h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: copyPath }, t.copy),
-            h('button', { type: 'button', className: 'aim-btn', style: styles.button, disabled: busy, onClick: reveal }, t.reveal),
-            h('button', { type: 'button', className: 'aim-btn', style: styles.primary, onClick: () => goSettings() }, t.openSettings))),
-        h('div', { className: 'aim-overview-grid', style: styles.overviewGrid },
-          h('section', { style: styles.card },
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-              h('h3', { style: styles.cardTitle }, t.overviewCards),
-              h('span', { style: styles.hint }, t.navLayersHint)),
-            h('div', { style: styles.tiles }, [
-              { id: 'staging', label: t.tabStaging, value: String(counts.staging ?? 0) },
-              { id: 'archive', label: t.tabArchive, value: String(counts.archive ?? 0) },
-              { id: 'snapshots', label: t.tabSnapshots, value: String(counts.snapshots ?? 0) },
-              { id: 'knowledge', label: t.tabKnowledge, value: String(counts.knowledge ?? 0) },
-              { id: 'decisions', label: t.tabDecisions, value: String(counts.decisions ?? 0) },
-              { id: 'contexts', label: t.tabContexts, value: String(counts.contexts ?? 0) },
-            ].map((item) => h('button', {
-              key: item.id,
-              type: 'button',
-              className: 'aim-stat-card',
-              style: { ...styles.tile, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' },
-              onClick: () => goLayer(item.id),
-            },
-            h('span', { style: styles.tileLabel }, item.label),
-            h('span', { style: styles.tileValue }, item.value))))),
-          h('section', { style: styles.card },
-            h('h3', { style: styles.cardTitle }, t.overviewHealth),
-            h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px' } },
-              healthRows.map(([label, value]) => h('div', {
-                key: label,
-                style: { display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '12px' },
-              },
-              h('span', { style: { color: colors.secondary, flex: '0 0 92px' } }, label),
-              h('span', { style: { ...styles.mono, overflowWrap: 'anywhere', flex: 1 } }, String(value))))))),
-        sessionLogCard(true),
+            statusPills.map((text) => h('span', { key: text, style: styles.overviewPill }, text)))),
+
+        h('section', { style: styles.card },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+            h('h3', { style: styles.cardTitle }, t.overviewCards),
+            h('span', { style: styles.hint }, t.navLayersHint)),
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px' } }, layerTiles.map((item) => h('button', {
+            key: item.id,
+            type: 'button',
+            className: 'aim-stat-card',
+            style: { ...styles.tile, textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' },
+            onClick: () => goLayer(item.id),
+          },
+          h('span', { style: styles.tileLabel }, item.label),
+          h('span', { style: styles.tileValue }, String(item.value ?? 0)),
+          h('span', { style: { ...styles.hint, fontSize: '11px', marginTop: '-2px' } }, t.layerShort?.[item.id] ?? ''))))),
+
         h('div', { className: 'aim-overview-grid', style: styles.overviewGrid },
           h('section', { style: styles.card },
             h('div', { style: { display: 'flex', alignItems: 'center' } },
               h('h3', { style: styles.cardTitle }, t.overviewRecent),
-              h('button', { type: 'button', className: 'aim-btn', style: { ...styles.button, marginLeft: 'auto', padding: '2px 9px', fontSize: '11.5px' }, onClick: () => goLayer('staging') }, t.viewAll)),
+              h('button', {
+                type: 'button', className: 'aim-btn', style: { ...styles.button, marginLeft: 'auto', padding: '2px 9px', fontSize: '11.5px' },
+                onClick: () => goLayer('staging'),
+              }, t.viewAll)),
             recentStaging.length === 0
               ? h(Empty, { text: t.overviewNoRecent })
               : h('div', { style: styles.list }, recentStaging.map((row) => h('div', {
@@ -5143,9 +5185,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { display: 'flex', alignItems: 'center' } },
               h('h3', { style: styles.cardTitle }, t.overviewRemembered),
               h('button', {
-                type: 'button',
-                className: 'aim-btn',
-                style: { ...styles.button, marginLeft: 'auto', padding: '2px 9px', fontSize: '11.5px' },
+                type: 'button', className: 'aim-btn', style: { ...styles.button, marginLeft: 'auto', padding: '2px 9px', fontSize: '11.5px' },
                 onClick: () => goLayer('knowledge'),
               }, t.viewKnowledge)),
             (data?.knowledge ?? []).length === 0
@@ -5160,45 +5200,47 @@ window.__ModuleLoader__.load({
                   style: badgeStyle(doc.provenance === 'user' ? 'pass' : (doc.verified === true ? 'pending' : 'fail')),
                 }, provenanceLabel(doc, t)),
                 h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(doc.updated_at || doc.created_at))),
-              h('p', { style: styles.logPreview }, clipPreview(doc.text, 140)),
-              h('p', { style: styles.hint },
-                `${t.whyProvenance}: ${provenanceLabel(doc, t)}`
-                  + `｜${t.whyEvidence}: ${doc.evidence_count ?? 0}`
-                  + ((doc.changes_count ?? 0) > 0 ? `｜${t.whyChanges}: ${doc.changes_count}` : '')))))),
-          h('section', { style: styles.card },
-            h('h3', { style: styles.cardTitle }, t.overviewQuick),
-            h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px' } },
-              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('knowledge') }, `${t.tabKnowledge} · ${counts.knowledge ?? 0}`),
-              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('contexts') }, `${t.tabContexts} · ${counts.contexts ?? 0}`),
-              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('models') }, t.settingsModels),
-              h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('network') }, t.settingsNetwork),
-              formKnowledgeMode !== 'local' && ragFormReady
-                ? h('button', {
-                  type: 'button',
-                  className: 'aim-btn',
-                  style: styles.button,
-                  disabled: ragBusy,
-                  onClick: () => buildRag(false),
-                }, ragBusy ? t.ragBuilding : t.ragBuild)
-                : null,
-              formNetworkEnabled
-                ? h('button', {
-                  type: 'button',
-                  className: 'aim-btn',
-                  style: styles.button,
-                  disabled: networkBusy,
-                  onClick: () => runNetwork('push'),
-                }, networkBusy ? t.networkBusy : t.networkUpload)
-                : null),
-            h('p', { style: { ...styles.hint, marginTop: '3px' } },
-              `${t.overviewGenerated}：${formatTime(data?.generatedAt)}`))),
-        h('section', { style: styles.overviewNote },
-          h('h3', { style: styles.cardTitle }, t.overviewContextBehavior),
-          h('p', { style: styles.hint },
+              h('p', { style: styles.logPreview }, clipPreview(doc.text, 140)))))),
+        ),
+
+        h('section', { style: styles.card },
+          h('h3', { style: styles.cardTitle }, t.overviewSearchTitle),
+          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+            h('input', {
+              style: { ...styles.input, ...styles.overviewSearch },
+              placeholder: t.overviewSearchPlaceholder,
+              value: overviewQuery,
+              onChange: (event) => setOverviewQuery(event.target.value),
+              onKeyDown: (event) => { if (event.key === 'Enter') searchFromOverview(); },
+            }),
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: searchFromOverview }, t.overviewSearch)),
+          h('p', { style: styles.hint }, t.overviewSearchHint),
+          h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('knowledge') }, `${t.tabKnowledge} · ${counts.knowledge ?? 0}`),
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('contexts') }, `${t.tabContexts} · ${counts.contexts ?? 0}`),
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('models') }, t.settingsModels),
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('network') }, t.settingsNetwork),
+            formKnowledgeMode !== 'local' && ragFormReady
+              ? h('button', {
+                type: 'button', className: 'aim-btn', style: styles.button,
+                disabled: ragBusy, onClick: () => buildRag(false),
+              }, ragBusy ? t.ragBuilding : t.ragBuild)
+              : null,
+            formNetworkEnabled
+              ? h('button', {
+                type: 'button', className: 'aim-btn', style: styles.button,
+                disabled: networkBusy, onClick: () => runNetwork('push'),
+              }, networkBusy ? t.networkBusy : t.networkUpload)
+              : null)),
+
+        h('details', { style: styles.overviewNote },
+          h('summary', { style: styles.summary }, t.overviewContextBehavior),
+          h('p', { style: { ...styles.hint, marginTop: '6px' } },
             t.overviewContextBehaviorText
               .replace('{n}', String(data?.contextUsagePercent ?? 50))
-              .replace('{k}', String(data?.keepRecentTurns ?? 2)))));
-
+              .replace('{k}', String(data?.keepRecentTurns ?? 2)))),
+        h('p', { style: { ...styles.hint, margin: 0 } },
+          `${t.overviewGenerated}：${formatTime(data?.generatedAt)}`));
 
       const refreshDiagnostics = async () => {
         if (selectedRoot === '') return;
@@ -5263,19 +5305,8 @@ window.__ModuleLoader__.load({
       const diagConversations = Array.isArray(diag.conversations) ? diag.conversations : [];
       const diagAudit = Array.isArray(diag.audit) ? diag.audit : [];
       const diagPage = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-          h('div', { style: { flex: 1 } },
-            h('h3', { style: styles.cardTitle }, t.diagTitle),
-            h('p', { style: styles.hint }, t.diagSubtitle)),
-          h('button', {
-            type: 'button',
-            className: 'aim-btn',
-            style: styles.button,
-            disabled: diagnosticsBusy,
-            onClick: refreshDiagnostics,
-          }, diagnosticsBusy ? '…' : t.diagRefresh)),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagHealth),
+        h('details', { style: styles.card, open: true, },
+          h('summary', { style: styles.summary }, t.diagHealth),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '6px' } },
             diagHealthRows.map(([label, value]) => h('div', {
               key: label,
@@ -5283,8 +5314,8 @@ window.__ModuleLoader__.load({
             },
             h('span', { style: { color: colors.secondary, flex: '0 0 96px' } }, label),
             h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, String(value)))))),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagSecurityTitle),
+        h('details', { style: styles.card, open: true, },
+          h('summary', { style: styles.summary }, t.diagSecurityTitle),
           h('p', { style: styles.hint }, t.diagSecurityHint),
           securityCheck === null
             ? h(Empty, { text: t.diagSecurityEmpty })
@@ -5299,8 +5330,8 @@ window.__ModuleLoader__.load({
                 check.ok ? t.diagAvailable : t.diagUnavailable),
               h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, `${check.id}：${check.detail}`))))),
         sessionLogCard(false),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagUsage),
+        h('details', { style: styles.card, },
+          h('summary', { style: styles.summary }, t.diagUsage),
           h('p', { style: styles.hint }, t.diagUsageHint),
           diagUsage.length === 0
             ? h(Empty, { text: t.diagNoUsage })
@@ -5316,8 +5347,8 @@ window.__ModuleLoader__.load({
                 type: 'button', className: 'aim-btn', style: { ...styles.button, padding: '1px 7px', fontSize: '11px' },
                 onClick: () => openRecord('knowledge', row.doc_id, row.scope, row.session),
               }, t.diagOpenFile))))),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagConversations),
+        h('details', { style: styles.card, },
+          h('summary', { style: styles.summary }, t.diagConversations),
           h('div', { style: { display: 'flex', gap: '6px', marginBottom: '6px' } },
             h('button', { type: 'button', className: 'aim-btn', style: styles.button, disabled: bulkBusy !== '' || selectedConversations.size === 0, onClick: () => bulkConversations('open') }, t.diagBulkOpen),
             h('button', { type: 'button', className: 'aim-btn', style: styles.button, disabled: bulkBusy !== '' || selectedConversations.size === 0, onClick: () => bulkConversations('close') }, t.diagBulkClose),
@@ -5340,8 +5371,8 @@ window.__ModuleLoader__.load({
               }),
               h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, row.label || row.session_id || row.key),
               h('span', { style: { ...styles.mono, color: colors.secondary } }, `${row.public ? 'open' : 'closed'} · ${formatBytes(row.bytes)}`))))),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagAudit),
+        h('details', { style: styles.card, },
+          h('summary', { style: styles.summary }, t.diagAudit),
           diagAudit.length === 0
             ? h(Empty, { text: t.diagNoAudit })
             : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
@@ -5352,8 +5383,8 @@ window.__ModuleLoader__.load({
               h('span', { style: { ...styles.mono, flex: '0 0 132px', color: colors.secondary } }, formatTime(row.at)),
               h('span', { style: { flex: '0 0 150px' } }, row.action),
               h('span', { style: { ...styles.mono, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: row.detail }, row.detail))))),
-        h('section', { style: styles.card },
-          h('h3', { style: styles.cardTitle }, t.diagCompare),
+        h('details', { style: styles.card, },
+          h('summary', { style: styles.summary }, t.diagCompare),
           h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
             h('select', { style: styles.input, value: snapshotCompare.left, onChange: (event) => setSnapshotCompare((prev) => ({ ...prev, left: event.target.value, result: null })) },
               h('option', { value: '' }, t.diagCompareLeft),
@@ -5395,6 +5426,11 @@ window.__ModuleLoader__.load({
               h('pre', { style: styles.pre }, JSON.stringify(snapshotCompare.result.right?.state ?? {}, null, 2)))
             : null));
 
+      const alertItems = [
+        engineNotice,
+        gitignoreWarning === '' ? '' : `⚠ ${gitignoreWarning}`,
+      ].filter((text) => text !== '');
+
       return h('div', { className: 'aim-shell', style: styles.shell },
         h('aside', { className: 'aim-sidebar', style: styles.sidebar },
           h('div', { style: styles.brand },
@@ -5418,20 +5454,37 @@ window.__ModuleLoader__.load({
           h('main', { className: 'aim-main', style: styles.main },
             h('div', { className: 'aim-page', style: styles.page },
         h('div', { style: styles.header },
-          h('div', null,
-            h('h2', { style: styles.title }, isSettings
-              ? t.settingsTitle
-              : (isDiagnostics ? t.diagTitle : (isOverview ? t.overviewTitle : (activeLayer?.label ?? t.title)))),
-            h('p', { style: styles.subtitle }, isSettings
-              ? t.settingsSubtitle
-              : (isDiagnostics ? t.diagSubtitle : (isOverview ? t.overviewSubtitle : t.subtitle)))),
-          h('div', { style: styles.actions },
-            isSettings ? h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.button,
-              onClick: goOverview,
-            }, t.settingsBack) : null,
+          h('div', { style: styles.headerTitleRow },
+            h('div', null,
+              h('h2', { style: styles.title }, isSettings
+                ? t.settingsTitle
+                : (isDiagnostics ? t.diagTitle : (isOverview ? t.overviewTitle : (activeLayer?.label ?? t.title)))),
+              h('p', { style: styles.subtitle }, isSettings
+                ? t.settingsSubtitle
+                : (isDiagnostics ? t.diagSubtitle
+                  : (isOverview ? t.overviewSubtitle : ((t.layerShort && t.layerShort[tab]) || t.subtitle))))),
+            h('div', { style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center' } },
+              isSettings ? h('button', {
+                type: 'button',
+                className: 'aim-btn',
+                style: styles.button,
+                onClick: goOverview,
+              }, t.settingsBack) : null,
+              isDiagnostics ? h('button', {
+                type: 'button',
+                className: 'aim-btn',
+                style: styles.button,
+                disabled: diagnosticsBusy,
+                onClick: refreshDiagnostics,
+              }, diagnosticsBusy ? '…' : t.diagRefresh) : null,
+              h('button', {
+                type: 'button',
+                className: busy ? 'aim-btn aim-pulse' : 'aim-btn',
+                style: styles.button,
+                disabled: busy,
+                onClick: () => load(selectedRoot),
+              }, busy ? '…' : t.refresh))),
+          h('div', { style: styles.headerFields },
             h('label', { style: { ...styles.label, minWidth: '190px' } },
               t.scopeLabel,
               h('select', {
@@ -5508,14 +5561,30 @@ window.__ModuleLoader__.load({
               roots.map((row) => h('option', {
                 key: row.root,
                 value: row.root,
-              }, `${row.fixed ? t.fixedRoot : row.label}${row.root === selectedRoot ? '' : ` — ${row.root}`}`)))),
+              }, `${row.fixed ? t.fixedRoot : row.label}${row.root === selectedRoot ? '' : ` — ${row.root}`}`)))))),
+
+        alertItems.length > 0
+          ? h('div', { style: styles.alertBar },
             h('button', {
               type: 'button',
-              className: busy ? 'aim-btn aim-pulse' : 'aim-btn',
-              style: styles.button,
-              disabled: busy,
-              onClick: () => load(selectedRoot),
-            }, busy ? '…' : t.refresh))),
+              style: styles.alertToggle,
+              'aria-expanded': alertsOpen,
+              onClick: () => setAlertsOpen((open) => !open),
+            },
+            h('span', { style: styles.alertDot }, '!'),
+            h('span', { style: { fontWeight: 600 } }, t.alertsSummary.replace('{n}', String(alertItems.length))),
+            h('span', {
+              style: { ...styles.hint, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+            }, alertsOpen ? '' : alertItems[0]),
+            h('span', { style: { ...styles.hint, marginLeft: 'auto' } }, alertsOpen ? t.alertsCollapse : t.alertsExpand)),
+            alertsOpen
+              ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+                alertItems.map((text, index) => h('div', {
+                  key: `${index}:${text.slice(0, 12)}`,
+                  style: { ...styles.notice, color: colors.warn, borderColor: colors.warn },
+                }, text)))
+              : null)
+          : null,
 
         notice !== null
           ? h('div', {
@@ -5541,17 +5610,6 @@ window.__ModuleLoader__.load({
             h('pre', { style: styles.pre }, toolText))
           : null,
 
-        gitignoreWarning !== ''
-          ? h('div', {
-            className: 'aim-notice',
-            style: {
-              ...styles.notice,
-              color: colors.warn,
-              borderColor: colors.warn,
-            },
-          }, `⚠ ${gitignoreWarning}`)
-          : null,
-
         error !== null
           ? h('div', { style: styles.card },
             h('p', { style: styles.hint }, `${t.loadFailed}: ${error}`),
@@ -5572,28 +5630,44 @@ window.__ModuleLoader__.load({
 
         isSettings ? h('div', {
           style: {
-            display: 'flex', gap: '4px', flexWrap: 'wrap',
-            borderBottom: `1px solid ${colors.border}`, paddingBottom: '6px',
+            display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'flex-end',
+            borderBottom: `1px solid ${colors.border}`, paddingBottom: '8px',
           },
-        }, settingsSections.map((item) => h('button', {
-          key: item.id,
-          type: 'button',
-          className: 'aim-btn',
+        }, settingsGroups.map((group) => h('div', {
+          key: group.title,
+          style: { display: 'flex', flexDirection: 'column', gap: '4px' },
+        },
+        h('span', {
           style: {
-            ...styles.settingsNavItem,
-            width: 'auto',
-            borderColor: settingsSection === item.id ? 'rgba(77,107,254,.55)' : 'transparent',
-            ...(settingsSection === item.id ? styles.settingsNavItemOn : {}),
+            fontSize: '10.5px', color: colors.secondary, fontWeight: 600, letterSpacing: '.04em',
+            padding: '0 2px',
           },
-          onClick: (event) => {
-            event.currentTarget.blur();
-            setSettingsSection(item.id);
-          },
-        }, item.label))) : null,
+        }, group.title),
+        h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
+          group.items.map((id) => {
+            const item = settingsSections.find((row) => row.id === id);
+            if (!item) return null;
+            return h('button', {
+              key: item.id,
+              type: 'button',
+              className: 'aim-btn',
+              style: {
+                ...styles.settingsNavItem,
+                width: 'auto',
+                borderColor: settingsSection === item.id ? 'rgba(77,107,254,.55)' : 'transparent',
+                ...(settingsSection === item.id ? styles.settingsNavItemOn : {}),
+              },
+              onClick: (event) => {
+                event.currentTarget.blur();
+                setSettingsSection(item.id);
+              },
+            }, item.label);
+          }))))) : null,
 
         isSettings && (settingsSection === 'general' || settingsSection === 'models'
           || settingsSection === 'llama')
-          ? h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' } },
+          ? h('div', { style: styles.saveBar },
+            h('span', { style: styles.hint }, t.settingsSaveHint),
             h('button', {
               type: 'button',
               className: 'aim-btn',
@@ -5689,39 +5763,21 @@ window.__ModuleLoader__.load({
               }, sessionSaving ? t.saving : t.saveConversation)))
           : null,
 
-        view === 'layer'
-          ? h('div', { style: styles.tiles },
-            h(Tile, { label: t.counts.staging, value: counts.staging }),
-            h(Tile, { label: t.counts.archive, value: counts.archive }),
-            h(Tile, { label: t.counts.snapshots, value: counts.snapshots }),
-            h(Tile, { label: t.counts.knowledge, value: counts.knowledge }),
-            h(Tile, { label: t.counts.decisions, value: counts.decisions }),
-            h(Tile, { label: t.counts.contexts, value: counts.contexts }))
-          : null,
-
         isDiagnostics ? diagPage : null,
 
         isOverview ? overview : null,
 
         view === 'layer'
           ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
-            h('div', { className: 'aim-tabs', style: styles.tabs, role: 'tablist' }, tabs.map((item) => {
-              const active = tab === item.id;
-              return h('button', {
-                key: item.id,
-                type: 'button',
-                role: 'tab',
-                'aria-selected': active,
-                title: (t.tabHints && t.tabHints[item.id]) || '',
-                style: { ...styles.tabBar, ...(active ? styles.tabBarOn : {}) },
-                onClick: () => setTab(item.id),
-              },
-              item.label,
-              h('span', { style: styles.tabCount }, String(item.count ?? 0)),
-              active ? h('span', { 'aria-hidden': 'true', className: 'aim-indicator', style: styles.tabBarIndicator }) : null);
-            })),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-              h('p', { style: { ...styles.hint, flex: 1 } }, (t.tabHints && t.tabHints[tab]) || ''),
+              h('p', {
+                style: {
+                  ...styles.hint, flex: '1 1 320px', margin: 0,
+                  overflow: 'hidden', display: '-webkit-box',
+                  WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+                },
+                title: (t.tabHints && t.tabHints[tab]) || '',
+              }, (t.tabHints && t.tabHints[tab]) || ''),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => openAll(tabKeys) }, t.expandAll),
               h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: collapseAll }, t.collapseAll),
               h('span', { style: styles.hint }, `${t.listShown}：${Math.min(listLimit, tabKeys.length)}/${tabKeys.length}`),

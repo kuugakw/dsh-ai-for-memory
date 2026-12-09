@@ -9,6 +9,8 @@
 ```text
 <workspace>/.ai-for-memory/
 ├── schema.json     # 数据版本与迁移记录
+├── context-index.json   # 上下文存档列表索引（缓存，可删，按文件 mtime+size 重建）
+├── context-ranges.json  # 上下文窗口 → 存档 id 映射（缓存，可删，按存档文件头重建）
 ├── staging/        # 过程记录
 ├── archive/        # 分类归档
 ├── snapshots/      # 快照
@@ -90,6 +92,8 @@
 | `engineStartCount` | 1 | 每类（Embedding、Rerank）最多自动启动几个模型；`0`=不自动启动（仍可手动启动），`1`=只启动默认模型，范围 0–20 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项 |
+| `contextResetCooldownSteps` | 20 | 同一个轮次（同一请求）内，两次压力重置之间至少间隔多少个步骤；`0` 关闭冷却。任务进行中窗口会持续超预算，没有冷却就会每个步骤都清一次、写一份存档 |
+| `contextResetsPerTurn` | 3 | 同一个轮次最多重置几次；`0` 不限。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 `contextExternalTimeoutMs` 秒，失败则退回规则摘要 |

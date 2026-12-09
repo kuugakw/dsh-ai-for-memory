@@ -686,6 +686,160 @@ test('cache views invalidate across store instances and retention is archive-saf
   }
 });
 
+test('a window archived again updates one file instead of adding a near copy', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const first = store.saveContext({
+      label: 'auto-pressure-5pct', sessionId: 's-dup', turnFrom: 1, turnTo: 2, chars: 10,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'a',
+    });
+    // A long task re-enters the same window many times as it grows. One archive
+    // per reset is what turned a single conversation into thousands of near
+    // copies (hundreds of megabytes) that every listing had to parse.
+    const second = store.saveContext({
+      label: 'auto-pressure-6pct', sessionId: 's-dup', turnFrom: 1, turnTo: 2, chars: 30,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }, { turn: 2, user: 'c', assistant: 'd' }], text: 'abcd',
+    });
+    assert.equal(second.context_id, first.context_id);
+    assert.equal(store.listContexts().length, 1);
+    assert.equal(store.loadContext(first.context_id).turn_count, 2);
+
+    // A re-clear that carries nothing new (a subset of the same window) leaves
+    // the stored archive as it is instead of rewriting identical bytes.
+    const third = store.saveContext({
+      label: 'auto-pressure-6pct', sessionId: 's-dup', turnFrom: 1, turnTo: 2, chars: 5,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'a',
+    });
+    assert.equal(third.context_id, first.context_id);
+    assert.equal(third.turn_count, 2);
+    assert.equal(store.loadContext(first.context_id).turn_count, 2);
+
+    // A different window is still a separate archive.
+    const other = store.saveContext({
+      label: 'auto-pressure-6pct', sessionId: 's-dup', turnFrom: 3, turnTo: 4, chars: 8,
+      turns: [{ turn: 3, user: 'e', assistant: 'f' }], text: 'ef',
+    });
+    assert.notEqual(other.context_id, first.context_id);
+    assert.equal(store.listContexts().length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a context listing reads bodies only when mtime+size changed', () => {
+  const root = tempRoot();
+  try {
+    const storeRoot = path.join(root, 'memory');
+    const store = new MemoryStore(storeRoot);
+    const first = store.saveContext({
+      label: 'auto-pressure-6pct', sessionId: 's-index', turnFrom: 1, turnTo: 2, chars: 10,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'hello world',
+    });
+    const indexFile = path.join(storeRoot, 'context-index.json');
+    // The sidecar is written by the archive save and must cover that archive.
+    const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    assert.equal(Object.keys(index.files).length, 1);
+
+    const archive = path.join(storeRoot, 'contexts', `${first.context_id}.json`);
+    const stat = fs.statSync(archive);
+    // Same length, still valid JSON, different text: if the listing parsed the
+    // body it would return the new value. It must not, because mtime+size are
+    // unchanged — that is the whole point of the sidecar (a long task leaves
+    // hundreds of archives of ~150 MB, far more than the file cache can hold).
+    const body = fs.readFileSync(archive, 'utf8').replace('hello world', 'HELLO WORLD');
+    assert.equal(body.length, fs.statSync(archive).size);
+    fs.writeFileSync(archive, body, 'utf8');
+    fs.utimesSync(archive, stat.atime, stat.mtime);
+    // Windows keeps whole-millisecond file times, so re-align the sidecar with
+    // the timestamp the filesystem actually retained.
+    const after = fs.statSync(archive);
+    const aligned = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+    aligned.files[`${first.context_id}.json`].mtimeMs = after.mtimeMs;
+    aligned.files[`${first.context_id}.json`].size = after.size;
+    fs.writeFileSync(indexFile, JSON.stringify(aligned), 'utf8');
+
+    const fresh = new MemoryStore(storeRoot);
+    assert.equal(fresh.listContexts()[0].text, 'hello world');
+
+    // A torn index only costs one rebuild: the body is parsed again.
+    fs.rmSync(indexFile, { force: true });
+    fs.writeFileSync(archive, body.replace('HELLO WORLD', 'HELLO WORLD!'), 'utf8');
+    // The view cache is shared per root and keyed by an epoch, so bump it the
+    // same way a real write does before the next listing runs.
+    new MemoryStore(storeRoot)._bumpEpoch();
+    const rebuilt = new MemoryStore(storeRoot);
+    assert.equal(rebuilt.listContexts()[0].text, 'HELLO WORLD!');
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(indexFile, 'utf8')).files).length, 1);
+
+    // A deleted archive is pruned from the sidecar instead of lingering.
+    fs.rmSync(archive, { force: true });
+    new MemoryStore(storeRoot)._bumpEpoch();
+    assert.deepEqual(new MemoryStore(storeRoot).listContexts(), []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(indexFile, 'utf8')).files, {});
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the range index rebuilds from archive headers and skips unreadable files', () => {
+  const root = tempRoot();
+  try {
+    const storeRoot = path.join(root, 'memory');
+    const store = new MemoryStore(storeRoot);
+    store.saveContext({
+      label: 'a', sessionId: 's-rb', turnFrom: 1, turnTo: 1, chars: 5,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'x'.repeat(4000),
+    });
+    store.saveContext({
+      label: 'a', sessionId: 's-rb', turnFrom: 2, turnTo: 3, chars: 9,
+      turns: [{ turn: 2, user: 'c', assistant: 'd' }], text: 'y'.repeat(4000),
+    });
+    // A torn archive must not block the rebuild, and must not be indexed.
+    fs.writeFileSync(path.join(storeRoot, 'contexts', 'context_19990101_000000_dead.json'), 'not json', 'utf8');
+    fs.rmSync(path.join(storeRoot, 'context-ranges.json'), { force: true });
+
+    const fresh = new MemoryStore(storeRoot);
+    assert.equal(fresh.rebuildContextRanges(), 2);
+    const ranges = JSON.parse(fs.readFileSync(path.join(storeRoot, 'context-ranges.json'), 'utf8'));
+    assert.deepEqual(Object.keys(ranges).sort(), ['s-rb|1|1', 's-rb|2|3']);
+    // The header carries the full range, so a coalesced window keeps working.
+    assert.equal(ranges['s-rb|2|3'].turns, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('retention prunes the archive file and its sidecar entries together', () => {
+  const root = tempRoot();
+  try {
+    const storeRoot = path.join(root, 'memory');
+    const store = new MemoryStore(storeRoot);
+    const old = store.saveContext({
+      label: 'a', sessionId: 's-ret', turnFrom: 1, turnTo: 1, chars: 5,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'a',
+    });
+    const kept = store.saveContext({
+      label: 'a', sessionId: 's-ret', turnFrom: 2, turnTo: 2, chars: 5,
+      turns: [{ turn: 2, user: 'c', assistant: 'd' }], text: 'c',
+    });
+    const oldFile = path.join(storeRoot, 'contexts', `${old.context_id}.json`);
+    const past = new Date(Date.now() - 5 * 86400000);
+    fs.utimesSync(oldFile, past, past);
+
+    assert.equal(store.pruneContexts(1), 1);
+    // A range entry left pointing at a deleted archive would make the next reset
+    // reuse an id that no longer resolves.
+    const ranges = JSON.parse(fs.readFileSync(path.join(storeRoot, 'context-ranges.json'), 'utf8'));
+    assert.equal(ranges['s-ret|1|1'], undefined);
+    assert.equal(ranges['s-ret|2|2'].context_id, kept.context_id);
+    const index = JSON.parse(fs.readFileSync(path.join(storeRoot, 'context-index.json'), 'utf8'));
+    assert.deepEqual(Object.keys(index.files), [`${kept.context_id}.json`]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('auto activity retention removes only old decision_auto records', () => {
   const root = tempRoot();
   try {

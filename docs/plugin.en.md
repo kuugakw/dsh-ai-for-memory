@@ -1,6 +1,6 @@
-# AI for Memory — layered project memory for DeepSeek Harness
+﻿# AI for Memory — layered project memory for DeepSeek Harness
 
-> Current line: **0.7.5**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current line: **0.7.6**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, eight `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge, and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -26,7 +26,7 @@
 Install from the plugin market or by package name:
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.5
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.6
 ```
 
 Load a local checkout instead:
@@ -220,6 +220,8 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `autoEveryRounds` | `5` | Also run every N rounds |
 | `contextUsagePercent` | `50` | Usage threshold for a hard reset |
 | `contextMaxTokens` | `60000` | Absolute input-token cap (0 = off) |
+| `contextResetCooldownSteps` | `20` | Minimum steps between two pressure resets in the same turn (0 = off) |
+| `contextResetsPerTurn` | `3` | Maximum resets per turn (0 = unlimited; next turn resets the count) |
 | `keepRecentTurns` / `keepRecentSteps` | `2` / `3` | Kept segment after a reset |
 | `maxClearTurns` / `minClearChars` / `maxClearChars` | `8` / `200` / `120000` | Topical clear bounds |
 | `restoreMaxChars` | `12000` | Restore budget, tail-first |
