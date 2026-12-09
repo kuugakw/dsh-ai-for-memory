@@ -132,6 +132,11 @@
 | `prefetchMaxBytes` | 8388608 | 单次预热的内存预算（0–256 MiB）；`0` 关闭预热 |
 | `prefetchMaxDocs` | 24 | 单次最多预热多少篇本对话读过的知识文档（0–500） |
 | `prefetchMaxContexts` | 2 | 单次最多预热多少个最近的上下文存档（0–20） |
+| `memoryTrigger` | `true` | 记忆触发总开关：命中回忆线索或上一步工具失败时，自动检索并把结论注入本步（不经过模型决定）。详见[记忆触发](features.md#34-记忆触发什么时候必须读一次) |
+| `triggerOnCue` | `true` | 本次请求自带回忆线索（“上次/为什么/约定/不许改”）时触发检索 |
+| `triggerOnError` | `true` | 上一步工具调用失败时，在重试前检索相关错误记忆 |
+| `triggerMaxHits` | 3 | 单次触发最多注入几条（1–5） |
+| `triggerBudgetChars` | 480 | 单次触发注入的字符预算（160–2000）；只收已确认或高置信度条目 |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
 | `externalEmbedModel` | 空 | Embedding 模型 |

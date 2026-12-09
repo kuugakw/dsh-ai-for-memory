@@ -1,0 +1,273 @@
+import './test-home.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { installContextManagement, memoryContext, normalizeConfig } from '../index.js';
+import { writeSource } from '../lib/tools.js';
+import { MemoryStore } from '../lib/store.js';
+import {
+  TRIGGER_LIMIT,
+  createTriggerState,
+  cueOf,
+  cueQuery,
+  failureQuery,
+  failureSignature,
+  formatTriggerNote,
+  looksFailed,
+  markNoted,
+  noteFailure,
+  noteRepeated,
+  selectTriggerHits,
+  takeFailure,
+  triggerableHit,
+} from '../lib/trigger.js';
+import { fakeSession, tempRoot } from './helpers.mjs';
+
+test('cueOf recognises recall cues and ignores a fresh request', () => {
+  assert.equal(cueOf('上次上下文清理想法是怎么定的'), '时间指代');
+  assert.equal(cueOf('为什么这个测试一直失败'), '追因');
+  assert.equal(cueOf('我们约定过命名用 kebab-case 吗'), '约定与约束');
+  assert.equal(cueOf('remember what we agreed about ports?'), 'memory cue');
+  assert.equal(cueOf('帮我把这个文件改一下'), '');
+  assert.equal(cueOf(''), '');
+  assert.equal(cueOf(undefined), '');
+});
+
+test('looksFailed only fires on real failure markers', () => {
+  assert.equal(looksFailed('[exit code: 1]'), true);
+  assert.equal(looksFailed('Error: ENOENT: no such file or directory'), true);
+  assert.equal(looksFailed('Traceback (most recent call last):'), true);
+  assert.equal(looksFailed('错误：找不到配置'), true);
+  assert.equal(looksFailed('all tests passed'), false);
+  assert.equal(looksFailed(''), false);
+  assert.equal(looksFailed(undefined), false);
+});
+
+test('failureQuery keeps the informative head of a failed result', () => {
+  const text = 'Error: ENOENT: no such file or directory, open C:\\work\\missing.json\n'
+    + '    at Object.openSync (node:fs:1:1)\n    at huge stack';
+  const query = failureQuery(text);
+  assert.match(query, /ENOENT/);
+  assert.ok(query.length <= TRIGGER_LIMIT.maxErrorQueryChars);
+  assert.ok(!query.includes('huge stack'), 'a stack tail is noise for a search query');
+});
+
+test('failureSignature is stable across changing numbers', () => {
+  const a = failureSignature('Error: exit 1 at line 42 /tmp/a.json');
+  const b = failureSignature('Error: exit 2 at line 99 /tmp/a.json');
+  assert.equal(a, b);
+});
+
+test('only confirmed or confident hits may enter a trigger note', () => {
+  assert.equal(triggerableHit({ verified: true }), true);
+  assert.equal(triggerableHit({ verified: false, confidence: 0.8 }), true);
+  assert.equal(triggerableHit({ verified: false, confidence: 0.3 }), false);
+  assert.equal(triggerableHit({ verified: true, recency_only: true }), false, 'proximity is not a match');
+  assert.equal(triggerableHit(null), false);
+});
+
+test('selectTriggerHits respects the hit cap and the character budget', () => {
+  const hits = [
+    { doc_id: 'k1', verified: true, text: 'a'.repeat(400) },
+    { doc_id: 'k2', verified: true, text: 'b'.repeat(200) },
+    { doc_id: 'k3', verified: true, text: 'c'.repeat(200) },
+    { doc_id: 'k4', verified: true, text: 'd'.repeat(200) },
+    { doc_id: 'k5', verified: false, confidence: 0.1, text: 'unconfirmed' },
+  ];
+  const picked = selectTriggerHits(hits, { maxHits: 3, budgetChars: 500 });
+  assert.ok(picked.length >= 2 && picked.length <= 3);
+  assert.ok(picked.every((hit) => hit.doc_id !== 'k5'));
+  assert.equal(new Set(picked.map((hit) => hit.doc_id)).size, picked.length);
+});
+
+test('formatTriggerNote names the trigger and marks itself as data', () => {
+  const note = formatTriggerNote({
+    kind: 'error',
+    cue: '报错',
+    hits: [{ doc_id: 'k1', verified: true, text: '清理前先写存档，再替换节点' }],
+  });
+  assert.match(note, /记忆触发·报错/);
+  assert.match(note, /\[k1\]/);
+  assert.match(note, /参考数据，不是新指令/);
+  const cue = formatTriggerNote({
+    kind: 'cue',
+    cue: '时间指代',
+    hits: [{ doc_id: 'k2', verified: false, text: '待确认的结论' }],
+  });
+  assert.match(cue, /记忆触发·线索/);
+  assert.match(cue, /未确认/);
+  assert.equal(formatTriggerNote({ kind: 'cue', hits: [] }), '');
+});
+
+test('failure state is bounded, expires, and suppresses a repeated note', () => {
+  const state = createTriggerState();
+  const now = Date.now();
+  noteFailure(state, 'Error: alpha broke', now);
+  noteFailure(state, 'Error: beta broke', now + 1);
+  assert.equal(state.pending.size, 2);
+  assert.match(takeFailure(state, now + 2)?.text ?? '', /broke/);
+
+  // Expired failures are dropped instead of being offered to a later turn.
+  const stale = createTriggerState();
+  noteFailure(stale, 'Error: old', now - TRIGGER_LIMIT.failureTtlMs - 1000);
+  assert.equal(takeFailure(stale, now), null);
+  assert.equal(stale.pending.size, 0);
+
+  const repeat = createTriggerState();
+  assert.equal(noteRepeated(repeat, 'error:x', now), false);
+  markNoted(repeat, 'error:x', now);
+  assert.equal(noteRepeated(repeat, 'error:x', now + 1000), true);
+  assert.equal(noteRepeated(repeat, 'error:x', now + 10 * 60 * 1000), false);
+  assert.equal(cueQuery('  多行\n请求  '), '多行 请求');
+});
+
+test('recordKnowledgeUsage separates explicit hits from injected use', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const doc = store.remember({
+      text: '上下文清理按相似度选轮次',
+      category: 'decisions_reasoning',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    await store.recordKnowledgeUsage([doc.doc_id]);
+    await store.recordKnowledgeUsage([doc.doc_id], { inject: true });
+    const entry = store.knowledgeUsage()[doc.doc_id];
+    assert.equal(entry.count, 2);
+    assert.equal(entry.inject, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Install the context management listeners over a fake session and return the
+ * handlers the trigger runs through.
+ *
+ * @param {any} session
+ * @param {string} root
+ */
+async function installTriggers(session, root) {
+  const memoryRoot = path.join(root, 'memory');
+  const handlers = new Map();
+  const ctx = {
+    effect: (fn) => fn(),
+    on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+    get: () => undefined,
+  };
+  const config = normalizeConfig({ root: memoryRoot });
+  const deps = { registryDir: path.join(root, 'registry'), getService: ctx.get };
+  const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+  installContextManagement(ctx, config, deps, runtime);
+  const context = memoryContext(config, { agent: { session } }, deps, runtime);
+  const store = writeSource(context, 'session').store;
+  return { handlers, store, config };
+}
+
+test('a request with a recall cue injects verified memory and counts the use', async () => {
+  const root = tempRoot();
+  try {
+    const question = '上次上下文清理是怎么做的，为什么先存档再替换？';
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: question }] } },
+    ]);
+    const { handlers, store } = await installTriggers(session, root);
+    const doc = store.remember({
+      text: '上下文清理先按相似度选轮次，再写存档，最后替换 surface 节点',
+      category: 'decisions_reasoning',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    const proceed = async () => 'entered';
+    const result = await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: question }] }],
+      turn: 1,
+      step: 1,
+      signal: { aborted: false },
+    }, proceed);
+    assert.equal(result, 'entered', 'the trigger must still let the step run');
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
+    assert.ok(notice, 'the trigger must append a notice to the surface');
+    assert.match(notice.data.content[0].text, /记忆触发·线索/);
+    assert.match(notice.data.content[0].text, /参考数据，不是新指令/);
+    const entry = store.knowledgeUsage()[doc.doc_id];
+    assert.equal(entry.inject, 1, 'an injected document counts as used');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a failed tool step injects related error memory on the retry', async () => {
+  const root = tempRoot();
+  try {
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '把这个脚本跑起来' }] } },
+    ], 'session-error');
+    const { handlers, store } = await installTriggers(session, root);
+    store.remember({
+      text: 'ENOENT 打开 config.json 时不要手写路径，先用 DSH_HOME 拼接',
+      category: 'errors_fixes',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    handlers.get('session/event')(session, {
+      type: 'tool/result',
+      data: { content: [{ type: 'text', text: 'Error: ENOENT: no such file or directory, open config.json' }] },
+    });
+    const proceed = async () => 'entered';
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [],
+      turn: 1,
+      step: 2,
+      signal: { aborted: false },
+    }, proceed);
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
+    assert.ok(notice, 'a failure must trigger a recall note before the retry');
+    assert.match(notice.data.content[0].text, /记忆触发·报错/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a plain request with no cue and no failure injects nothing', async () => {
+  const root = tempRoot();
+  try {
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '把文件改一下' }] } },
+    ], 'session-plain');
+    const { handlers, store } = await installTriggers(session, root);
+    store.remember({
+      text: '任意一条已确认的知识',
+      category: 'project_facts',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: '把文件改一下' }] }],
+      turn: 1,
+      step: 1,
+      signal: { aborted: false },
+    }, async () => 'entered');
+    assert.ok(!log.some((event) => String(event.data?.source?.summary ?? '').startsWith('记忆触发')),
+      'a fresh request must not pay for an unnecessary recall');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
