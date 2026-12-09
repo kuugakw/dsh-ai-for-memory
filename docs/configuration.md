@@ -121,7 +121,7 @@
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
-| `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 工具始终注册：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」，且**只注入用户已确认的条目**（模型写入的待确认条目不会注入）。同一对话只注入一次，画像更新或清理后再次注入 |
+| `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 工具始终注册：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars` 字，同一对话只注入一次，画像更新或清理后再次注入） |
 | `userProfileInjectChars` | 400 | 开启后每次注入的字符上限（0–4000）；`0`=保留画像但不注入 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |

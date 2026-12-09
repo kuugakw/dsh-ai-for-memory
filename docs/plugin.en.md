@@ -201,7 +201,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
-| `aim_user` | User layer (not one of the six layers; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`. Model-written rows stay pending; only the panel's confirm action makes them injectable, and injection itself is opt-in | `core` |
+| `aim_user` | User layer (not one of the six layers; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -230,7 +230,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
-| `userProfileInject` | `false` | Automatic injection switch for the user layer (default off). `aim_user` is always registered — it is a correction channel for the knowledge base; this key only decides whether a short profile block is injected once per conversation, **confirmed entries only** |
+| `userProfileInject` | `false` | Automatic injection switch for the user layer (default off). `aim_user` is always registered — the layer is an AI-facing aid, not the place where AI claims are audited; this key only decides whether a short profile block is injected once per conversation |
 | `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |
 | `similarityThreshold` | internal default | Topical-clear similarity threshold |

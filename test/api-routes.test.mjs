@@ -304,45 +304,6 @@ test('state exposes live clear, prefetch and trigger status for the overview car
   }
 });
 
-test('user layer routes list, verify, edit and delete entries', async () => {
-  const { root, routes } = setup();
-  try {
-    const profile = new UserProfile(root);
-    const { added } = profile.remember([{ text: '模型推断：用户喜欢表格' }]);
-    const id = added[0].id;
-    assert.equal(profile.get(id).verified, false);
-
-    let res = await call(routes, '/ai-for-memory/api/user/profile', {
-      method: 'GET', query: `?root=${encodeURIComponent(root)}`,
-    });
-    assert.equal(res.statusCode, 200, res.body);
-    let body = json(res);
-    assert.equal(body.entries.length, 1);
-    assert.equal(body.entries[0].verified, false);
-    assert.equal(body.entries[0].category_label, '偏好');
-
-    // verify is the user action that promotes a pending row.
-    res = await call(routes, '/ai-for-memory/api/user/profile/action', { body: { root, action: 'verify', id } });
-    body = json(res);
-    assert.equal(res.statusCode, 200, res.body);
-    assert.equal(body.entry.verified, true);
-
-    res = await call(routes, '/ai-for-memory/api/user/profile/action', {
-      body: { root, action: 'update', id, text: '用户确认：喜欢表格' },
-    });
-    body = json(res);
-    assert.equal(body.entry.text, '用户确认：喜欢表格');
-    // Editing does not silently re-confirm or unconfirm; state is unchanged.
-    assert.equal(body.entry.verified, true);
-
-    res = await call(routes, '/ai-for-memory/api/user/profile/action', { body: { root, action: 'forget', id } });
-    assert.equal(json(res).deleted, true);
-    assert.equal(new UserProfile(root).list().length, 0);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('panel action routes invoke their tools', async () => {
   const { root, routes, deps } = setup();
   try {
@@ -423,6 +384,15 @@ test('panel knowledge and retention routes use the real store', async () => {
     });
     assert.equal(res.statusCode, 200);
     assert.equal(json(res).total, 2);
+
+    // Correct a model claim, confirm the corrected sentence in one step.
+    res = await call(routes, '/ai-for-memory/api/knowledge/edit', {
+      body: { root, scope: 'shared', doc_id: 'k_claim', text: '面板路由测试模型自述（用户改正）' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).verified, true);
+    assert.equal(json(res).edited, true);
+    assert.match(json(res).text, /用户改正/);
 
     res = await call(routes, '/ai-for-memory/api/knowledge/unverify', {
       body: { root, scope: 'shared', doc_id: 'k_claim' },

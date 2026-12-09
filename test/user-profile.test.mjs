@@ -77,7 +77,7 @@ test('user profile update, retire and forget keep the file consistent', () => {
   }
 });
 
-test('user profile render is bounded, verified-first, and pending stays out by default', () => {
+test('user profile render is bounded, verified-first, and marks inferred rows', () => {
   const root = tempRoot();
   try {
     const profile = profileOf(root);
@@ -85,29 +85,24 @@ test('user profile render is bounded, verified-first, and pending stays out by d
       { text: '用户确认的偏好：简洁', verified: true },
       { text: '模型推断的偏好：可能喜欢表格', verified: false },
     ]);
-    // Injection default: pending entries are not injected at all, so a wrong
-    // guess cannot steer the answer before the user confirms it.
-    const injected = profile.render({ maxChars: 200 });
-    assert.match(injected, /用户确认的偏好：简洁/);
-    assert.doesNotMatch(injected, /模型推断的偏好/);
-
-    // The panel view includes pending rows and marks them.
-    const full = profile.render({ maxChars: 200, verifiedOnly: false });
-    assert.match(full, /用户确认的偏好：简洁/);
-    assert.match(full, /模型推断的偏好/);
-    assert.match(full, /模型推断，未确认/);
-    assert.ok(full.indexOf('用户确认的偏好') < full.indexOf('模型推断的偏好'));
+    // Inferred rows are still rendered (the layer is advisory, not a gate),
+    // but they are marked and sorted after confirmed ones.
+    const body = profile.render({ maxChars: 200 });
+    assert.match(body, /用户确认的偏好：简洁/);
+    assert.match(body, /模型推断的偏好/);
+    assert.match(body, /模型推断，未确认/);
+    assert.ok(body.indexOf('用户确认的偏好') < body.indexOf('模型推断的偏好'));
 
     const tiny = profile.render({ maxChars: 10 });
     assert.ok(tiny.length < 60);
     assert.match(tiny, /…（其余条目在 aim_user show）/);
     assert.equal(profileOf(root).render({ maxChars: 0 }), '');
-    // Only pending entries → nothing to inject.
+    // A profile with only inferred rows still renders something.
     const pendingRoot = tempRoot();
     try {
       const pendingOnly = profileOf(pendingRoot);
       pendingOnly.remember([{ text: '只有推断' }]);
-      assert.equal(pendingOnly.render({ maxChars: 400 }), '');
+      assert.match(pendingOnly.render({ maxChars: 400 }), /只有推断/);
     } finally {
       fs.rmSync(pendingRoot, { recursive: true, force: true });
     }
@@ -150,7 +145,7 @@ test('aim_user tool writes, lists, updates and forgets through the user layer', 
       ],
     }, exec);
     assert.match(written, /新增 2 条/);
-    assert.match(written, /待确认/);
+    assert.match(written, /模型推断（未确认）/);
     assert.equal(profileOf(root).list().every((row) => row.verified === false), true);
 
     const shown = await tool.execute({ action: 'show' }, exec);
@@ -159,12 +154,10 @@ test('aim_user tool writes, lists, updates and forgets through the user layer', 
 
     const id = shown.match(/(u_[a-z0-9_]+)/)?.[1];
     assert.ok(id, 'show must expose the entry id');
-    // Editing wording keeps the pending status; verification is a panel action.
+    // Editing wording is allowed; the confirmation flag is not a tool parameter.
     const updated = await tool.execute({ action: 'update', doc_id: id, text: '用户喜欢先给结论，再给理由', verified: true }, exec);
     assert.match(updated, /已更新用户层条目/);
     assert.equal(profileOf(root).get(id).verified, false);
-    // The panel route (simulated here) is what confirms it.
-    profileOf(root).update(id, { verified: true });
     assert.match(profileOf(root).render({ maxChars: 400 }), /用户喜欢先给结论，再给理由/);
 
     const forgotten = await tool.execute({ action: 'forget', doc_id: id }, exec);

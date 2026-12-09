@@ -1102,6 +1102,25 @@ test('verification clears a model claim and incidents are compact unverified pro
     assert.equal(after.evidence.length, evidenceBefore + 1);
     assert.equal(after.evidence.at(-1).kind, 'user-confirm');
 
+    // "Wrong but useful": the user fixes the sentence and confirms it in one
+    // step. The id survives so links and usage weights keep pointing at the doc.
+    const editable = store.remember({
+      text: '模型写的端口是 8080',
+      category: 'project_facts',
+      source: 'reasoning',
+      provenance: 'model',
+    }, { confirm: true });
+    const edited = store.editKnowledge(editable.doc_id, { text: '用户改正：端口是 8081' });
+    assert.equal(edited.edited, true);
+    assert.equal(edited.verified, true);
+    const editedDoc = store.documents().find((doc) => doc.doc_id === editable.doc_id);
+    assert.equal(editedDoc.text, '用户改正：端口是 8081');
+    assert.equal(editedDoc.verified, true);
+    assert.equal(editedDoc.source, 'user-confirmed');
+    assert.equal(editedDoc.provenance, 'user');
+    assert.equal(editedDoc.evidence.at(-1).kind, 'user-edit');
+    assert.match(String(store.editKnowledge('missing-edit-id', { text: 'x' }).reason), /未找到知识/);
+
     const undone = store.unverifyKnowledge(claim.doc_id);
     assert.equal(undone.undone, true);
     const reverted = store.documents().find((doc) => doc.doc_id === claim.doc_id);
