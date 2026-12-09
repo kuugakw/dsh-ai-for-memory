@@ -91,6 +91,10 @@
 | `enginePreferredRerank` | 空 | 同上，针对 Rerank 模型 |
 | `enginePreferredChat` | 空 | 同上，针对 Chat 模型（外部模型改写/提炼时的本地替代） |
 | `engineStartCount` | 1 | 每类（Embedding、Rerank）最多自动启动几个模型；`0`=不自动启动（仍可手动启动），`1`=只启动默认模型，范围 0–20 |
+| `engineStartupTimeoutMs` | 120000 | 本地引擎启动超时的**全局默认**（毫秒，1000–600000）；`model.json`/面板里的单模型 `startupTimeoutMs` 优先。慢盘冷加载可调大，快速失败可调小 |
+| `libraryCacheBytes` | 67108864 | 知识索引/向量缓存（llama.cpp 检索路径）的常驻字节预算（1 MiB–1 GiB）；超出后按 LRU 换出，换出的条目下次搜索重新解析。此前只有测试钩子能改 |
+| `libraryCacheMinEntries` | 1 | 缓存最少驻留条目（1–64）；用于钉住活跃索引，宁可超预算也不换出 |
+| `libraryCacheMinBytes` | 0 | 缓存最少驻留字节（0–256 MiB）；与 `libraryCacheMinEntries` 一起构成驻留下限 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项。**它原本是给上下文窗口较小的外部（web/第三方）模型兜底**：大窗口上会先于百分比触发（如 1M 窗口的 80,000 只占 7.6%），只按百分比预算时设为 `0` |
 | `maxContextChars` | 30000 | 单份上下文存档/续接包的最大字符数；超出按尾部截断并标注 |

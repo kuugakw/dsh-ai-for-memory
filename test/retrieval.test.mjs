@@ -11,7 +11,7 @@ import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragMo
 import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import { sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
-import { applyDisclosure, buildIndex, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
+import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
 import { queryVariants } from '../lib/query-understanding.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -2173,4 +2173,16 @@ test('raw SQL plans wrap the caller body in a CTE before the outer LIMIT', () =>
   // A closing parenthesis plus a comment must not be able to comment out the cap.
   const attack = translateToSql('SELECT doc_id FROM knowledge_docs ORDER BY random()) --');
   assert.ok(attack === null || /LIMIT 50$/.test(attack.sql));
+});
+
+test('configureLibraryCache applies a production budget and floor', () => {
+  try {
+    configureLibraryCache({ maxBytes: 2 * 1024 * 1024, minEntries: 3, minBytes: 1024 });
+    const stats = __retrievalCacheStats();
+    assert.equal(stats.budget, 2 * 1024 * 1024);
+    assert.equal(stats.minEntries, 3);
+    assert.equal(stats.minBytes, 1024);
+  } finally {
+    configureLibraryCache({ maxBytes: 64 * 1024 * 1024, minEntries: 1, minBytes: 0 });
+  }
 });

@@ -625,6 +625,12 @@ window.__ModuleLoader__.load({
         resetsPerTurn: '每轮最多重置（次，0=不限）',
         contextExternalTimeout: '外部摘要等待上限（毫秒）',
         rawBudgetBytes: '存档原始事件预算（字节）',
+        libraryCacheBytes: '知识索引缓存预算（字节）',
+        libraryCacheMinEntries: '缓存最少驻留条目',
+        libraryCacheMinBytes: '缓存最少驻留字节',
+        libraryCacheHint: '本地检索的知识索引/向量缓存（llama.cpp 路径）。预算被换出的条目下次搜索重新解析；最少驻留用于钉住活跃索引，宁可超预算也不把它换出。此前只有测试钩子能改。',
+        engineStartupTimeout: '本地引擎启动超时（毫秒）',
+        engineStartupTimeoutHint: 'model.json 没写 startupTimeoutMs 时使用；单模型的设置仍然优先。大模型冷加载慢可以调大，快速失败可以调小。',
         recencyWeight: '时间衰减权重',
         recencyGapFill: '指代补词扩散（轮）',
         ttlLabel: '记忆默认 TTL（天，0=不过期）',
@@ -1419,6 +1425,12 @@ window.__ModuleLoader__.load({
         resetsPerTurn: 'Max resets per turn (0 = unlimited)',
         contextExternalTimeout: 'External summary wait (ms)',
         rawBudgetBytes: 'Archive raw-event budget (bytes)',
+        libraryCacheBytes: 'Knowledge index cache budget (bytes)',
+        libraryCacheMinEntries: 'Cache minimum entries',
+        libraryCacheMinBytes: 'Cache minimum bytes',
+        libraryCacheHint: 'Local knowledge index/vector cache for the llama.cpp path. An evicted entry is re-parsed on the next search; the resident floor pins the active index instead of evicting it. Previously only test hooks could change these.',
+        engineStartupTimeout: 'Local engine startup timeout (ms)',
+        engineStartupTimeoutHint: 'Used when model.json has no startupTimeoutMs; the per-model value still wins. Raise it for slow cold loads, lower it to fail fast.',
         recencyWeight: 'Time-decay weight',
         recencyGapFill: 'Referential fill span (turns)',
         ttlLabel: 'Default memory TTL (days, 0 = never)',
@@ -2270,6 +2282,7 @@ window.__ModuleLoader__.load({
       // untouched, so this new kind never changes behaviour for existing users.
       const [formEnginePreferredChat, setFormEnginePreferredChat] = React.useState('');
       const [formEngineStartCount, setFormEngineStartCount] = React.useState(1);
+      const [formEngineStartupTimeout, setFormEngineStartupTimeout] = React.useState(120000);
       const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
       const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
       const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
@@ -2332,6 +2345,11 @@ window.__ModuleLoader__.load({
       const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
       const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.35);
       const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
+      // Library index/vector cache budget (llama.cpp retrieval): production
+      // knobs for what used to be test-only hooks.
+      const [formLibraryCacheBytes, setFormLibraryCacheBytes] = React.useState(67108864);
+      const [formLibraryCacheMinEntries, setFormLibraryCacheMinEntries] = React.useState(1);
+      const [formLibraryCacheMinBytes, setFormLibraryCacheMinBytes] = React.useState(0);
       const [formTtlDays, setFormTtlDays] = React.useState(0);
       const [formSweepGrace, setFormSweepGrace] = React.useState(7);
       const [formSweepMax, setFormSweepMax] = React.useState(50);
@@ -2506,6 +2524,7 @@ window.__ModuleLoader__.load({
           if (typeof payload.enginePreferredRerank === 'string') setFormEnginePreferredRerank(payload.enginePreferredRerank);
           if (typeof payload.enginePreferredChat === 'string') setFormEnginePreferredChat(payload.enginePreferredChat);
           if (Number.isInteger(payload.engineStartCount)) setFormEngineStartCount(payload.engineStartCount);
+          if (Number.isInteger(payload.engineStartupTimeoutMs)) setFormEngineStartupTimeout(payload.engineStartupTimeoutMs);
           if (typeof payload.localModelsRoot === 'string') setFormLocalModelsRoot(payload.localModelsRoot);
           if (typeof payload.localLlamaServer === 'string') setFormLocalLlamaServer(payload.localLlamaServer);
           if (Number.isInteger(payload.autoEveryRounds)) setFormRounds(payload.autoEveryRounds);
@@ -2567,6 +2586,9 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextRawBudgetBytes)) setFormRawBudgetBytes(payload.contextRawBudgetBytes);
           if (typeof payload.recencyWeight === 'number') setFormRecencyWeight(payload.recencyWeight);
           if (Number.isInteger(payload.recencyGapFill)) setFormRecencyGapFill(payload.recencyGapFill);
+          if (Number.isInteger(payload.libraryCacheBytes)) setFormLibraryCacheBytes(payload.libraryCacheBytes);
+          if (Number.isInteger(payload.libraryCacheMinEntries)) setFormLibraryCacheMinEntries(payload.libraryCacheMinEntries);
+          if (Number.isInteger(payload.libraryCacheMinBytes)) setFormLibraryCacheMinBytes(payload.libraryCacheMinBytes);
           if (Number.isInteger(payload.ttlDays)) setFormTtlDays(payload.ttlDays);
           if (Number.isInteger(payload.sweepGraceDays)) setFormSweepGrace(payload.sweepGraceDays);
           if (Number.isInteger(payload.sweepMax)) setFormSweepMax(payload.sweepMax);
@@ -3035,6 +3057,7 @@ window.__ModuleLoader__.load({
           enginePreferredRerank: formEnginePreferredRerank.trim(),
           enginePreferredChat: formEnginePreferredChat.trim(),
           engineStartCount: Math.max(0, Math.min(20, Math.floor(Number(formEngineStartCount)) || 0)),
+          engineStartupTimeoutMs: Math.max(1000, Math.min(600000, Math.floor(Number(formEngineStartupTimeout)) || 120000)),
           localModelsRoot: formLocalModelsRoot.trim(),
           localLlamaServer: formLocalLlamaServer.trim(),
           autoSnapshot: formAutoSnapshot,
@@ -3084,6 +3107,9 @@ window.__ModuleLoader__.load({
           contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
           recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.35)),
           recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
+          libraryCacheBytes: Math.max(1048576, Math.floor(numberOrDefault(formLibraryCacheBytes, 67108864)) || 67108864),
+          libraryCacheMinEntries: Math.max(1, Math.floor(numberOrDefault(formLibraryCacheMinEntries, 1)) || 1),
+          libraryCacheMinBytes: Math.max(0, Math.floor(numberOrDefault(formLibraryCacheMinBytes, 0)) || 0),
           ttlDays: Math.max(0, Math.floor(numberOrDefault(formTtlDays, 0)) || 0),
           sweepGraceDays: Math.max(0, Math.floor(numberOrDefault(formSweepGrace, 7)) || 0),
           sweepMax: Math.max(1, Math.floor(numberOrDefault(formSweepMax, 50)) || 50),
@@ -3139,6 +3165,7 @@ window.__ModuleLoader__.load({
           && payload.enginePreferredRerank === body.enginePreferredRerank
           && payload.enginePreferredChat === body.enginePreferredChat
           && payload.engineStartCount === body.engineStartCount
+          && payload.engineStartupTimeoutMs === body.engineStartupTimeoutMs
           && payload.localModelsRoot === body.localModelsRoot
           && payload.localLlamaServer === body.localLlamaServer
           && payload.autoSnapshot === body.autoSnapshot
@@ -3180,6 +3207,9 @@ window.__ModuleLoader__.load({
           && payload.contextRawBudgetBytes === body.contextRawBudgetBytes
           && payload.recencyWeight === body.recencyWeight
           && payload.recencyGapFill === body.recencyGapFill
+          && payload.libraryCacheBytes === body.libraryCacheBytes
+          && payload.libraryCacheMinEntries === body.libraryCacheMinEntries
+          && payload.libraryCacheMinBytes === body.libraryCacheMinBytes
           && payload.ttlDays === body.ttlDays
           && payload.sweepGraceDays === body.sweepGraceDays
           && payload.sweepMax === body.sweepMax
@@ -6979,9 +7009,16 @@ window.__ModuleLoader__.load({
                 style: styles.input, type: 'number', min: 0, max: 20, step: 1,
                 value: formEngineStartCount,
                 onChange: (event) => setFormEngineStartCount(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.engineStartupTimeout,
+              h('input', {
+                style: styles.input, type: 'number', min: 1000, max: 600000, step: 1000,
+                value: formEngineStartupTimeout,
+                onChange: (event) => setFormEngineStartupTimeout(event.target.value),
               }))),
             h('p', { style: { ...styles.hint, margin: '4px 0 0' } }, t.enginePreferredHint),
             h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, t.engineStartCountHint),
+            h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, t.engineStartupTimeoutHint),
             h('label', { style: styles.label },
               t.llamaSelectModel,
               h('select', {
@@ -7115,6 +7152,7 @@ window.__ModuleLoader__.load({
           // grouped and labelled with their units so the panel matches the code.
           h('h4', { style: { ...styles.cardTitle, marginTop: '14px' } }, t.runtimeTitle),
           h('p', { style: styles.hint }, t.runtimeHint),
+          h('p', { style: styles.hint }, t.libraryCacheHint),
           h('div', { style: styles.grid2 },
             h('label', { style: styles.label },
               t.resetCooldown,
@@ -7128,6 +7166,15 @@ window.__ModuleLoader__.load({
             h('label', { style: styles.label },
               t.rawBudgetBytes,
               h('input', { style: styles.input, type: 'number', min: 16384, max: 268435456, step: 16384, value: formRawBudgetBytes, onChange: (event) => setFormRawBudgetBytes(event.target.value) })),
+            h('label', { style: styles.label },
+              t.libraryCacheBytes,
+              h('input', { style: styles.input, type: 'number', min: 1048576, max: 1073741824, step: 1048576, value: formLibraryCacheBytes, onChange: (event) => setFormLibraryCacheBytes(event.target.value) })),
+            h('label', { style: styles.label },
+              t.libraryCacheMinEntries,
+              h('input', { style: styles.input, type: 'number', min: 1, max: 64, step: 1, value: formLibraryCacheMinEntries, onChange: (event) => setFormLibraryCacheMinEntries(event.target.value) })),
+            h('label', { style: styles.label },
+              t.libraryCacheMinBytes,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 268435456, step: 1048576, value: formLibraryCacheMinBytes, onChange: (event) => setFormLibraryCacheMinBytes(event.target.value) })),
             h('label', { style: styles.label },
               t.recencyWeight,
               h('input', { style: styles.input, type: 'number', min: 0, max: 2, step: 0.01, value: formRecencyWeight, onChange: (event) => setFormRecencyWeight(event.target.value) })),

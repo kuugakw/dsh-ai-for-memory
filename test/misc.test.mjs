@@ -735,6 +735,17 @@ test('crash consistency: a killed writer leaves only complete JSON', async () =>
   }
 });
 
+test('buildServerArgs falls back to the kind ctx size, not the embedding 2048', () => {
+  const base = { modelPath: 'x.gguf', kind: 'chat', extraArgs: [] };
+  const ctxOf = (args) => Number(args[args.indexOf('--ctx-size') + 1]);
+  // A missing or zero ctxSize must not silently use DEFAULT_CTX_SIZE (2048)
+  // for chat; the kind owns the fallback.
+  assert.equal(ctxOf(buildServerArgs({ ...base, ctxSize: 0 }, 19001)), 8192);
+  assert.equal(ctxOf(buildServerArgs(base, 19001)), 8192);
+  assert.equal(ctxOf(buildServerArgs({ ...base, kind: 'embedding', ctxSize: 0 }, 19001)), 2048);
+  assert.equal(ctxOf(buildServerArgs({ ...base, kind: 'chat', ctxSize: 4096 }, 19001)), 4096);
+});
+
 test('sentence splitting keeps leading dates and counts, strips only list markers', () => {
   assert.equal(splitSentenceDetails('2026 年 12 月上线')[0].text, '2026 年 12 月上线');
   assert.equal(splitSentenceDetails('3 次重试后必须记录')[0].text, '3 次重试后必须记录');

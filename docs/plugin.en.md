@@ -283,6 +283,10 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Models auto-started per kind (0–20; 0 disables auto-start) |
+| `engineStartupTimeoutMs` | `120000` | Global fallback startup timeout (1000–600000 ms); a model's own `startupTimeoutMs` wins |
+| `libraryCacheBytes` | `67108864` | Resident byte budget of the knowledge index/vector caches (1 MiB–1 GiB) |
+| `libraryCacheMinEntries` | `1` | Resident floor in entries (1–64), pinned instead of evicted |
+| `libraryCacheMinBytes` | `0` | Resident floor in bytes (0–256 MiB) |
 | `localModelsRoot` / `localLlamaServer` | empty | Custom model directory / llama-server binary |
 | `capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` | `false` | Destructive capabilities, all off by default |
 | `mcpEnabled` | `false` | MCP endpoint |

@@ -6,6 +6,8 @@
 
 ### 变更
 
+- **本地引擎启动超时与知识缓存预算有了生产入口**：`engineStartupTimeoutMs`（默认 120000，单模型 `startupTimeoutMs` 仍优先）与 `libraryCacheBytes` / `libraryCacheMinEntries` / `libraryCacheMinBytes`（默认 64 MiB / 1 / 0）进入 config 和面板「运行参数（高级）」。此前缓存字节预算只能靠 `__setLibraryCacheBudget` / `__setLibraryCacheFloor` 测试钩子改，生产上无法为大库扩预算；启动超时只有硬编码的 120 秒兜底。
+- **`buildServerArgs` 的 `--ctx-size` 按 kind 取默认**：原先用 `model.ctxSize || DEFAULT_CTX_SIZE`（2048），chat 的 8192 依赖解析阶段先填好 `ctxSize`；一旦 `ctxSize` 以 0/缺失传入就会退回 2048。现在 chat 缺省 8192、Embedding/Rerank 缺省 2048，显式值仍然优先。
 - **时间序通道只对追问生效，默认权重回到 0.35**：`retrieval.js` 里通道激活条件从 `recencyWeight > 0` 改为 `isFollowUp && recencyWeight > 0`，普通查询恒为 0，不再每查一次就付一份时间税（0.35 在 rank 1 约 0.032，相当于 21 个 BM25 名次；旧默认 0.02 在 topK=5 的真实返回里几乎不生效）。追问路径仍保留 `recencyGapFill` 补召回；`recencyWeight` 默认从 0.02 回到 0.35。
 - **活动时间改用首次使用时间**：`_usage.json` 条目新增 `first`（首次读取时刻，永不更新），`activityOf` 取 `updated_at` 与 `first` 的较新者；此前取最近一次使用，检索本身会刷新活动时间，形成「读过一次就永久霸榜」的自我强化回路。旧条目没有 `first` 时退回 `updated_at`。
 - **跨通道 RRF 常数 60 → 10**：`RRF_K` 与本地 hybrid 对齐。k=60 时两通道各排到 26 名仍能压过单通道 rank-1，`sqrt(n)` 归一化也救不回语义 rank-1；k=10 把临界点收到前 5。60 是论文引用值、从未在本库基准上测过，本次一并改掉。

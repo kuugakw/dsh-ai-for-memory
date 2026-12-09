@@ -28,6 +28,8 @@ import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 // existing callers and tests that import it from the plugin entry point.
 export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
+import { setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
+import { configureLibraryCache } from './lib/retrieval.js';
 import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
@@ -58,6 +60,18 @@ export { installContextManagement, planPrefixReset } from './lib/context-managem
  */
 export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
+  // Production entries for values that used to be hardcoded or test-only:
+  // a larger working set (and a slower disk) must be tunable without patching.
+  try {
+    configureLibraryCache({
+      maxBytes: resolved.libraryCacheBytes,
+      minEntries: resolved.libraryCacheMinEntries,
+      minBytes: resolved.libraryCacheMinBytes,
+    });
+    setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
+  } catch {
+    // Cache/engine tuning must never prevent the plugin from loading.
+  }
   let workingDirectory;
   try {
     workingDirectory = typeof ctx?.get === 'function' ? ctx.get('workingDirectory') : undefined;
