@@ -221,6 +221,7 @@ const EGRESS_CLASSIFICATION = {
   'aim_memory:incident': 'memory',
   'aim_memory:archive': 'other',
   'aim_memory:status': 'other',
+  'aim_memory:diagnose': 'other',
   'aim_memory_admin:promote': 'memory',
   'aim_memory_admin:snapshot': 'other',
   'aim_memory_admin:restore': 'other',

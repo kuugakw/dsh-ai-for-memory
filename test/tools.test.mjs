@@ -230,6 +230,8 @@ test('compiled memory/admin schemas split the admin actions', async () => {
     const diagnosis = await admin.execute({ action: 'diagnose' }, exec);
     assert.match(diagnosis, /存储自诊断/);
     assert.match(diagnosis, /未发现存储异常|发现 .* 个问题/);
+    const coreDiagnosis = await memory.execute({ action: 'diagnose' }, exec);
+    assert.match(coreDiagnosis, /存储自诊断/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

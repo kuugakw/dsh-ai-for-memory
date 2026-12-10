@@ -4,7 +4,7 @@
 
 ## 十个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 六个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：core 6 个约 7.0k 字符，full 10 个约 12.3k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 六个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：core 6 个约 7.0k 字符，full 10 个约 12.3k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -20,6 +20,7 @@
 | `learn` | `items` | 批量写入知识，最多 100 条 |
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
+| `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项和 JSON 层解析；只读 |
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
