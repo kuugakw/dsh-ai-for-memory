@@ -1,13 +1,13 @@
 # AI for Memory — 面向 DSH 的项目级记忆插件
 
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
-[![Status](https://img.shields.io/badge/status-stable%200.7.7-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.7-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.8-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.8-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.7 是知识库修正与用户层可用的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版给知识库补上「改正后确认」：模型自述的黄标条目如果错但有用，先改正文再保存并确认（保留 `doc_id`、证据链与来源），一次完成修正 + 转正；用户层改为始终注册 `aim_user`，`userProfileInject` 只控制自动注入，画像条目统一标注「模型推断（未确认）」，审核入口留在知识库。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.8 是记忆触发下限、用户层审核与技能开关的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把触发做成可信下限：只收 `verified=true` 的条目，显式线索不被命中率暂停、不被冷门过滤挡住，hybrid 异常回退 BM25，知识文件修改会解冻暂停/冷门状态；用户画像可在面板直接确认或删除，技能库可单条开启/关闭。同时补齐本地引擎启动超时、缓存预算、recency/RRF、存档合并等修复。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.6）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.8）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -99,7 +99,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 ## 依赖与边界
 
-- **需要 DSH 才成立。** 插件是 DSH bundle，九个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
+- **需要 DSH 才成立。** 插件是 DSH bundle，十个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
 - **会话日志体检依赖 DSH 的私有格式。** `aim_repair` 读的是 DSH 的 `session.v4.jsonl.zstd`（zstd 帧 + 它自己的校验器），这套格式是逆向实现的，不是公开 API。DSH 改日志结构时，工具会报「版本不支持」并拒绝写入——不会拿旧规则去改不认识的文件，等插件升级后再修。
 - **`engines.dsh` 不设上限。** 0.2.x 是验证过的版本；更高版本仍可安装（不被版本检查拦住），但日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
 
@@ -131,7 +131,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.7
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.8
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -226,10 +226,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.7**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.8**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.8**：记忆触发下限、用户层审核与技能开关补丁——触发只收已确认条目，显式线索不被命中率暂停、不被冷门过滤挡住，hybrid 异常回退 BM25，知识文件修改自动解冻暂停/冷门状态；用户画像可在面板确认/删除，`aim_skill` 技能库可单条开启/关闭；同时补齐本地引擎启动超时与知识缓存预算、`--ctx-size` 按 kind 取默认、时间序通道只在追问生效、RRF 常数 60→10、活动时间改用首次使用时间、存档合并去重等修复；
 - **0.7.7**：知识库修正与用户层补丁——知识库新增「改正后确认」（`POST /api/knowledge/edit`）：模型自述的黄标条目如果错但有用，先改正文再保存并确认，一次完成修正 + 转正，保留原 `doc_id`、检索使用记录与证据链（追加 `user-edit`/`user-confirm`，已确认条目不再受 TTL 清理）；用户层改为始终注册 `aim_user`（`userProfileInject` 只控制自动注入），画像条目统一标注「模型推断（未确认）」，审核入口留在知识库；面板知识库行新增「改正」内联编辑与「保存并确认」；文档与 CHANGELOG 同步；
 - **0.7.6**：上下文存档与面板布局补丁——上下文存档按 `(会话, turn_from, turn_to)` 合并到同一份文件（`context-ranges.json` 记录映射），重复清出没有更多轮次/原始事件时不再写盘；列表改走 `context-index.json` 边车索引（按文件 `mtime+size` 校验、列表行只带 1200 字预览，242 MB / 1151 份从实测 51 秒降到毫秒级），保留策略删档后同步清理索引缺口；压力重置判定改为 `(轮次, 请求)` 并加 `contextResetCooldownSteps`（默认 20 步）与 `contextResetsPerTurn`（默认 3 次）节流，修复单会话 1105 份同区间存档、62 MB 的问题；面板总览改为状态/分层/活动/检索四段，顶部范围控件改为标题下方自适应网格、提醒合并为可展开提示条，设置按用途分五组、诊断分区默认折叠；新增 `scripts/dedupe-contexts.mjs`（dry-run 优先）与 `scripts/reindex-contexts.mjs`，`test/perf-bounds.test.mjs` 改为同进程相对成本、不再在慢机/插桩下误报；
 - **0.7.5**：性能与本地模型补丁——每轮 hook 从全量事件扫描改为尾部定位（`summarizeTurnActivity` 9.1ms→0.1ms，快照 1.8ms→0.1ms 基本不随历史增长），新增 `HotSwapCache` 承载知识文档/上下文归档/库级索引热层，`ownEvents()` 每轮只复制一次，`storageSummary` 单次遍历整棵记忆根；上下文存档按 `contextRawBudgetBytes`（默认 512KiB）裁剪，`clipBoth` 首尾双端保留、任务锚点按 12 字符粘滞，清理后不再丢结论或漂移；本地引擎新增 Chat 第三类（显式开启）与 Vision/OCR/Speech 等占位分类；新增 `test/perf-bounds.test.mjs` 回归护栏；

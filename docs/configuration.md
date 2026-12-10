@@ -1,4 +1,4 @@
-﻿# 配置与数据目录
+# 配置与数据目录
 
 > 返回 [主 README](../README.md)。
 
@@ -85,7 +85,7 @@
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
-| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 5 个约 6.6k 字符，full 9 个约 11.9k |
+| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 6 个 / full 10 个 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |

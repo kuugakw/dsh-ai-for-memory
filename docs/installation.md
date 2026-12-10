@@ -1,4 +1,4 @@
-﻿# 安装、升级与首次使用
+# 安装、升级与首次使用
 
 > 返回 [主 README](../README.md)。
 
@@ -29,7 +29,7 @@ git check-ignore -v .ai-for-memory/
 推荐从 npm 安装：
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.7
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.8
 ```
 
 `<profile>` 换成你的 DSH profile（例如 `desktop`）。安装后重启 DSH；工具、侧栏入口和面板由 bundle 自动加载。
