@@ -17,7 +17,7 @@
 ├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json
 ├── decisions/      # 决策审查
 ├── contexts/       # 上下文存档
-├── metrics/        # 辅助统计：hit-rate.json（触发/文档尝试与注入、暂停与冷门；不是一层）
+├── metrics/        # 辅助统计：hit-rate.json（触发/文档尝试与注入、暂停与冷门文档（仅降权）；不是一层）
 ├── user/           # 第七层：profile.json（面向 AI 的用户画像，跨对话共享）
 ├── exports/        # 导出目录（按需创建）
 ├── sessions/

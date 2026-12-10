@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,6 +48,34 @@ test('a signature that never produces a note is parked after the sample floor', 
     assert.equal(stats.kinds.error.injected, 0);
     assert.equal(stats.kinds.error.suppressed, 1);
     assert.equal(stats.coldSignatures, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a parked signature is forced to probe and a success clears the cooldown', () => {
+  const root = tempRoot();
+  try {
+    const key = 'error:ENOENT config.json';
+    for (let i = 0; i < HIT_RATE_LIMITS.minAttempts; i += 1) {
+      recordTriggerAttempt(root, { kind: 'error', key });
+      recordTriggerOutcome(root, { kind: 'error', key, retrieved: 1, injected: 0, docs: ['k_miss'] });
+    }
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, true);
+    let probed = false;
+    for (let i = 0; i < HIT_RATE_LIMITS.probeEvery; i += 1) {
+      const decision = skipTrigger(root, { kind: 'error', key });
+      if (!decision.skip) {
+        probed = true;
+        assert.match(decision.reason, /forced probe/);
+        break;
+      }
+    }
+    assert.equal(probed, true, 'a finite cooldown must not become permanent starvation');
+    recordTriggerOutcome(root, {
+      kind: 'error', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'],
+    });
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, false, 'a successful note clears the cooldown');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

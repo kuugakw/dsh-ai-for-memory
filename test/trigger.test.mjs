@@ -1,4 +1,4 @@
-﻿import './test-home.mjs';
+import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,6 +21,7 @@ import {
   noteFailure,
   noteRepeated,
   noteWriteIntent,
+  orderTriggerHits,
   relevantTriggerHit,
   selectTriggerHits,
   takeFailure,
@@ -102,6 +103,16 @@ test('selectTriggerHits respects the hit cap and the character budget', () => {
   assert.ok(picked.every((hit) => hit.doc_id !== 'k5'));
   assert.ok(picked.every((hit) => hit.doc_id !== 'k6'));
   assert.equal(new Set(picked.map((hit) => hit.doc_id)).size, picked.length);
+});
+
+test('learned-cold hits are downranked, never removed', () => {
+  const hits = [
+    { doc_id: 'k_cold', text: 'cold but still eligible' },
+    { doc_id: 'k_warm', text: 'warm' },
+  ];
+  const ordered = orderTriggerHits(hits, new Set(['k_cold']));
+  assert.deepEqual(ordered.map((hit) => hit.doc_id), ['k_warm', 'k_cold']);
+  assert.equal(ordered.length, hits.length, 'the cold document must remain in the candidate set');
 });
 
 test('formatTriggerNote names the trigger and marks itself as data', () => {
