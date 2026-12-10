@@ -7,6 +7,11 @@
 ### 新增
 
 - **SQLite FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
+- **FTS5 不再让 LLM 改写静默失效**：FTS5 命中把正 BM25 证据写回 `bm25_score`，改写采纳逻辑不再把所有改写当成 0 分丢弃。
+- **删除上下文存档需要能力闸门**：`aim_context prune confirm=true` 现在和知识/技能/用户画像删除一样要求 `capabilityForget=true`；面板路由返回 403，预览仍免授权。
+- **面板搜索默认值对齐工具**：`/search` 与 `/search/hits` 默认 `bm25`，`scope=all` 默认不混入共享层；只有显式 `include_shared` 才附带。
+- **本地引擎路由不再覆盖用户 loopback 服务**：只有配置地址命中插件引擎日志中的旧/当前端口才替换；Ollama、LM Studio 等显式 loopback 端点保留。
+- **RAG 就绪检查要求服务地址**：只有模型名、没有 Embedding/Rerank base URL 时不再显示 ready，避免“已就绪但搜不出语义结果”。
 - **空壳上下文清理**：`aim_context` 新增 `prune`，只删除无轮次、无正文、只剩插件清理提示的存档；默认预览，`confirm=true` 才删除。步骤级 `0 轮` 存档若含工具事件会保留，并在 `list`/面板显示“0 轮（含 N 个步骤）”。
 - **共享层默认不混入检索**：`aim_search` 的 `scope=all` 现在默认只查本对话 + 已授权对话，共享层需 `include_shared=true` 或 `scope=shared`；无会话的 MCP 调用仍可读共享层。
 - **语义检索失败冷却**：外部 Embedding 端点连接失败后 30 秒内直接走本地检索，不再每次搜索重复报错；面板新增“语义检索已配置但索引未建立”提示。

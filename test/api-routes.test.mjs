@@ -1123,3 +1123,53 @@ test('user layer route confirms and deletes a shared or conversation entry', asy
     fs.rmSync(harness.registryDir, { recursive: true, force: true });
   }
 });
+
+test('context prune deletion requires capabilityForget', async () => {
+  const { root, deps, store } = setup();
+  try {
+    const before = store.listContexts().length;
+    const disabled = captureRoutes({
+      ...deps,
+      config: normalizeConfig({ root, capabilityForget: false }),
+    });
+    const denied = await call(disabled, '/ai-for-memory/api/context/action', {
+      body: { root, action: 'prune', confirm: true },
+    });
+    assert.equal(denied.statusCode, 403, denied.body);
+    assert.match(json(denied).error, /capabilityForget/);
+    assert.equal(store.listContexts().length, before, 'the denied prune must not delete the archive');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('panel search scope=all keeps shared out unless include_shared is explicit', async () => {
+  const { root, routes } = setup();
+  try {
+    const scopes = new MemoryScopes(root);
+    const session = scopes.sessionStoreFor('session-panel', { public: true });
+    session.store.remember({
+      doc_id: 'k_panel_session',
+      text: '面板会话自己的事实',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    });
+    let res = await call(routes, '/ai-for-memory/api/search/hits', {
+      body: { root, session: 'session-panel', scope: 'all', query: '面板', mode: 'bm25' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    let hits = json(res).hits;
+    assert.ok(hits.some((hit) => hit.doc_id === 'k_panel_session'));
+    assert.equal(hits.some((hit) => hit.doc_id === 'k_fact'), false,
+      'shared docs must not leak into the default all scope');
+
+    res = await call(routes, '/ai-for-memory/api/search/hits', {
+      body: { root, session: 'session-panel', scope: 'all', include_shared: true, query: '面板', mode: 'bm25' },
+    });
+    hits = json(res).hits;
+    assert.ok(hits.some((hit) => hit.session_scope === 'shared'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

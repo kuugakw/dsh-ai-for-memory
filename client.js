@@ -3935,7 +3935,6 @@ window.__ModuleLoader__.load({
               query: next,
               scope: panelScope,
               route,
-              mode: 'hybrid',
               top_k: 10,
             },
           });
@@ -3952,7 +3951,6 @@ window.__ModuleLoader__.load({
                   session: panelSession,
                   query: next,
                   scope: panelScope,
-                  mode: 'hybrid',
                   top_k: 10,
                 },
               });

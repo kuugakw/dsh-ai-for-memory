@@ -9,7 +9,7 @@ import { embed, normalizeExternal, parseEmbeddingResponse, parseRerankResponse, 
 import { classifyRecord } from '../lib/external-ops.js';
 import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex, sameEmbeddingSpace } from '../lib/rag.js';
 import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
-import { sqliteAvailable } from '../lib/knowledge-sqlite.js';
+import { fts5Available, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
@@ -17,10 +17,10 @@ import { queryVariants } from '../lib/query-understanding.js';
 import { buildUiState } from '../lib/ui-state.js';
 
 import { materialChange } from '../lib/knowledge.js';
-import { apply, normalizeConfig, searchWithRag } from '../index.js';
+import { apply, createTools, normalizeConfig, searchWithRag } from '../index.js';
 import { __normalizedAcrossStores } from '../lib/tools.js';
 import { localRrfRows } from '../lib/tool-core.js';
-import { effectivePluginConfig, retrievalModeFor } from '../lib/model-routing.js';
+import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
 
@@ -736,6 +736,8 @@ test('RAG + local BM25 are fused with RRF and the deduped old doc remains visibl
       root,
       ragMount: true,
       externalBaseUrl: 'http://mock.local',
+      externalEmbedBaseUrl: 'http://mock.local',
+      externalRerankBaseUrl: 'http://mock.local',
       externalEmbedModel: 'mock-embed',
       externalRerankModel: 'mock-rerank',
     });
@@ -804,6 +806,8 @@ test('RAG search warns when verified hits assert the opposite default state', as
       ragMount: true,
       ragMode: 'hybrid',
       externalBaseUrl: 'http://mock.local',
+      externalEmbedBaseUrl: 'http://mock.local',
+      externalRerankBaseUrl: 'http://mock.local',
       externalEmbedModel: 'mock-embed',
       externalRerankModel: 'mock-rerank',
     });
@@ -1268,12 +1272,14 @@ test('single-file RAG indexes are rejected and deleted on rebuild', async () => 
 
 test('RAG requires both embedding and rerank models', () => {
   assert.equal(ragModelStatus({}).ready, false);
-  assert.deepEqual(ragModelStatus({}).missing.length, 2);
+  assert.deepEqual(ragModelStatus({}).missing.length, 4);
   assert.equal(ragModelStatus({ externalEmbedModel: 'bge-m3' }).ready, false);
   assert.equal(ragModelStatus({ externalRerankModel: 'reranker' }).ready, false);
   assert.equal(ragModelStatus({
     externalEmbedModel: 'bge-m3',
+    externalEmbedBaseUrl: 'http://127.0.0.1:54321',
     externalRerankModel: 'reranker',
+    externalRerankBaseUrl: 'http://127.0.0.1:54322',
   }).ready, true);
 });
 
@@ -1505,10 +1511,18 @@ test('retrieval modes apply globally and per feature', () => {
 });
 
 test('RAG modes distinguish embedding-only from the two-model mode', () => {
-  const embeddingOnly = { externalEmbedModel: 'bge-m3' };
+  const embeddingOnly = {
+    externalEmbedModel: 'bge-m3',
+    externalEmbedBaseUrl: 'http://127.0.0.1:54321',
+  };
   assert.equal(ragModeStatus(embeddingOnly, 'embedding').ready, true);
+  assert.equal(ragModeStatus({ externalEmbedModel: 'bge-m3' }, 'embedding').ready, false,
+    'a model name without a base URL is not a usable endpoint');
   assert.equal(ragModeStatus(embeddingOnly, 'hybrid').ready, false);
-  assert.deepEqual(ragModeStatus(embeddingOnly, 'hybrid').missing, ['Rerank 模型（externalRerankModel）']);
+  assert.deepEqual(ragModeStatus(embeddingOnly, 'hybrid').missing, [
+    'Rerank 模型（externalRerankModel）',
+    'Rerank 服务地址（externalRerankBaseUrl）',
+  ]);
   assert.equal(ragModeStatus({}, 'local').ready, true);
   assert.equal(ragModeStatus({}, 'local').missing.length, 0);
   assert.equal(normalizeConfig({ ragMount: true }).ragMode, 'hybrid');
@@ -2215,5 +2229,68 @@ test('a dead embedding endpoint is not retried on every search', async () => {
   } finally {
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('local engine routing never swallows a user-configured loopback service', () => {
+  const active = [{ baseUrl: 'http://127.0.0.1:53042' }];
+  // A local engine's own old/current port is routable.
+  assert.equal(isOwnedEngineBase('http://127.0.0.1:53042', { active }), true);
+  // Ollama/LM Studio are loopback too, but not ours.
+  assert.equal(isOwnedEngineBase('http://127.0.0.1:11434', { active }), false);
+  assert.equal(isOwnedEngineBase('http://127.0.0.1:1234', { active }), false);
+  assert.equal(isOwnedEngineBase('https://embed.example.com', { active }), false);
+  assert.equal(isOwnedEngineBase('http://127.0.0.1:53042', { active: [], known: ['http://127.0.0.1:53042'] }), true);
+});
+
+test('FTS5 hits carry positive evidence into llmRewrite adoption', async (t) => {
+  if (!fts5Available()) {
+    t.skip('SQLite FTS5 is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  let store;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    store.remember({
+      doc_id: 'k_alpha',
+      text: 'alpha deployment pipeline',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    });
+    store.remember({
+      doc_id: 'k_beta',
+      text: 'beta maintenance window',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    });
+    const config = normalizeConfig({
+      root,
+      knowledgeBackend: 'sqlite',
+      ragMode: 'local',
+      llmRewrite: true,
+      externalBaseUrl: 'http://mock.local',
+      externalModel: 'mock-chat',
+    });
+    const tools = createTools(config, {});
+    const searchTool = tools.find((tool) => tool.name === 'aim_search');
+    assert.ok(searchTool);
+    globalThis.fetch = async (url) => {
+      if (!String(url).endsWith('/chat/completions')) return new Response('not found', { status: 404 });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: '["beta"]' } }],
+      }), { status: 200 });
+    };
+    const out = await searchTool.execute({ query: 'alpha', mode: 'fts5', top_k: 5 }, fakeExec(root));
+    assert.match(out, /查询改写/);
+    assert.match(out, /k_beta/, 'the rewrite must survive when its FTS5 hits have positive BM25 evidence');
+  } finally {
+    globalThis.fetch = previousFetch;
+    try { store?.close?.(); } catch { /* ignore */ }
+    try { store?.knowledgeSql?.close?.(); } catch { /* ignore */ }
+    try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* Windows may still hold the SQLite handle */ }
   }
 });

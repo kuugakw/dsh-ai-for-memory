@@ -2732,3 +2732,16 @@ test('capability config defaults to off and only accepts explicit true', () => {
   assert.equal(normalizeConfig({ capabilityExport: true }).capabilityExport, true);
   assert.equal(normalizeConfig({ capabilityExport: 'yes' }).capabilityExport, false);
 });
+
+test('aim_context prune confirmation needs capabilityForget', async () => {
+  const root = tempRoot();
+  try {
+    const tools = createTools(normalizeConfig({ root, capabilityForget: false }), {});
+    const contextTool = tools.find((tool) => tool.name === 'aim_context');
+    assert.ok(contextTool);
+    const out = await contextTool.execute({ action: 'prune', confirm: true }, fakeExec(root));
+    assert.match(out, /capabilityForget/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

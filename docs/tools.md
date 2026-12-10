@@ -125,7 +125,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `list` | 列出上下文存档 |
 | `status` | 查看清理策略、上下文占用和最近状态 |
 | `sessions` | 列出所有对话及其记忆规模 |
-| `prune` | 清理空壳存档：无轮次、无正文、且只有插件清理提示的存档；默认只预览，`confirm=true` 才删除。含步骤事件的存档会保留 |
+| `prune` | 清理空壳存档：无轮次、无正文、且只有插件清理提示的存档；默认只预览，`confirm=true` 才删除，并需要 `capabilityForget=true`。含步骤事件的存档会保留 |
 
 `prune` 只处理没有可恢复内容的空壳；步骤级清理留下的 `0 轮` 存档如果含工具调用，`list` 会显示
 “0 轮（含 N 个步骤）”，不会被误删。

@@ -2905,6 +2905,7 @@ test('FTS5 mode ranks the SQLite mirror and keeps Chinese bigrams searchable', (
     });
     const zh = store.search('上下文清理 存档', { mode: 'fts5', topK: 5 });
     assert.equal(zh[0].doc_id, 'k_fts_zh', JSON.stringify(zh.map((hit) => hit.doc_id)));
+    assert.ok(Number(zh[0].bm25_score) > 0, 'FTS5 hits need positive BM25 evidence for rewrite adoption');
     const en = store.search('release branch', { mode: 'fts5', topK: 5 });
     assert.equal(en[0].doc_id, 'k_fts_en');
     assert.deepEqual(store.search('完全无关的词', { mode: 'fts5', topK: 5 }), []);
