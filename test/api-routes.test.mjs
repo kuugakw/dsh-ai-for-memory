@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { installApi } from '../lib/api.js';
+import { PREFIX } from '../lib/api-core.js';
 import { storageSummary } from '../lib/api-core.js';
 import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
@@ -956,4 +957,76 @@ test('MCP HTTP route accepts a JSON-RPC batch array', async () => {
   const replies = json(res);
   assert.ok(Array.isArray(replies), res.body);
   assert.deepEqual(replies.map((row) => row.id), [1, 2]);
+});
+
+test('skill routes list/read/import/remove and edit read-only roots', async () => {
+  const harness = setup();
+  const { root, deps, routes } = harness;
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-skill-src-'));
+  try {
+    fs.mkdirSync(path.join(source, 'demo'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'demo', 'SKILL.md'),
+      '---\nname: demo\ndescription: 面板导入的技能\n---\n\n# Demo\n\npanel body', 'utf8');
+    fs.mkdirSync(path.join(root, 'skills', 'local'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'skills', 'local', 'SKILL.md'),
+      '---\nname: local\ndescription: 本机技能\n---\n\nlocal body', 'utf8');
+
+    const listed = await call(routes, `${PREFIX}/skills`, {
+      method: 'GET', query: `?root=${encodeURIComponent(root)}`,
+    });
+    assert.equal(listed.statusCode, 200, listed.body);
+    const catalog = json(listed);
+    assert.deepEqual(catalog.skills.map((row) => row.name).sort(), ['local']);
+    assert.equal(catalog.skills[0].body, undefined, 'catalog rows must not carry bodies');
+
+    const imported = await call(routes, `${PREFIX}/skills/import`, {
+      body: { root, source: path.join(source, 'demo') },
+    });
+    assert.equal(imported.statusCode, 200, imported.body);
+    assert.equal(json(imported).name, 'demo');
+
+    const read = await call(routes, `${PREFIX}/skills/read`, { body: { root, name: 'demo' } });
+    assert.equal(read.statusCode, 200, read.body);
+    assert.match(json(read).skill.body, /panel body/);
+
+    // The disable gate: force is required, and capabilityForget is checked.
+    const noForce = await call(routes, `${PREFIX}/skills/remove`, { body: { root, name: 'demo' } });
+    assert.equal(noForce.statusCode, 400);
+    assert.match(json(noForce).error, /force/);
+    const disabled = captureRoutes({ ...deps, config: normalizeConfig({ root, capabilityForget: false }) });
+    const denied = await call(disabled, `${PREFIX}/skills/remove`, { body: { root, name: 'demo', force: true } });
+    assert.equal(denied.statusCode, 403);
+    assert.match(json(denied).error, /capabilityForget/);
+    const removed = await call(routes, `${PREFIX}/skills/remove`, { body: { root, name: 'demo', force: true } });
+    assert.equal(removed.statusCode, 200, removed.body);
+
+    // Adding an external root edits skillDirs through the shared editor.
+    let edited = null;
+    const mutable = { config: normalizeConfig({ root }) };
+    const withEditor = captureRoutes({
+      ...deps,
+      get config() { return mutable.config; },
+      entry: { id: 'entry' },
+      editor: {
+        edit: async (_entry, mutate) => {
+          mutable.config = normalizeConfig(mutate(mutable.config));
+          edited = mutable.config.skillDirs;
+        },
+      },
+    });
+    const added = await call(withEditor, `${PREFIX}/skills/roots`, {
+      body: { root, action: 'add', dir: path.join(root, 'external') },
+    });
+    assert.equal(added.statusCode, 200, added.body);
+    assert.deepEqual(edited, [path.join(root, 'external')]);
+    const removedRoot = await call(withEditor, `${PREFIX}/skills/roots`, {
+      body: { root, action: 'remove', dir: path.join(root, 'external') },
+    });
+    assert.equal(removedRoot.statusCode, 200, removedRoot.body);
+    assert.deepEqual(json(removedRoot).skillDirs, []);
+  } finally {
+    fs.rmSync(source, { recursive: true, force: true });
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
 });

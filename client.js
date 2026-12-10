@@ -156,6 +156,31 @@ window.__ModuleLoader__.load({
         settingsSubtitle: '插件内部设置；保存后自动重载，不需要打开 DSH 设置页。',
         settingsGeneral: '常规与上下文',
         settingsModels: '检索方式',
+        settingsSkills: '技能库',
+        skillsTitle: '技能库（按需读取）',
+        skillsHint: '技能是带 SKILL.md 的本地目录。这里只索引名字和一句话描述，正文只在点「读取」时显示一次；同名技能以记忆根的 skills/ 优先，外部根只读。',
+        skillsManaged: '托管目录',
+        skillsExternal: '外部只读根',
+        skillsAddRoot: '挂载外部技能根',
+        skillsRootPlaceholder: '例如 C:/Users/you/.dsh/profiles/desktop/node_modules/dsh-blender-plugin/skills',
+        skillsImport: '导入本地技能目录或 SKILL.md',
+        skillsImportPlaceholder: '本地目录或 SKILL.md 的绝对路径',
+        skillsImportName: '导入名（可选）',
+        skillsImportButton: '导入',
+        skillsReload: '刷新',
+        skillsEmpty: '技能库为空；先导入一个技能目录，或挂载外部技能根。',
+        skillsRead: '读取',
+        skillsHide: '收起',
+        skillsRemove: '删除',
+        skillsRemoveHint: '删除只作用于托管目录；需要 capabilityForget。',
+        skillsSourceManaged: '托管',
+        skillsSourceExternal: '外部只读',
+        skillsChars: '字符',
+        skillsImported: '已导入技能',
+        skillsRemoved: '已删除技能',
+        skillsRootMounted: '已挂载技能根',
+        skillsRootUnmounted: '已移除技能根',
+        skillsReadTitle: '技能正文',
         retrievalTitle: '检索方式',
         retrievalHint: '默认方式作用于所有需要检索的功能；当前可单独覆盖知识库检索与上下文清理，快照去重/结构整理仍是本地确定性算法。下面的 RAG 只是知识库的语义索引实现。',
         retrievalDefault: '默认检索方式',
@@ -956,6 +981,31 @@ window.__ModuleLoader__.load({
         settingsSubtitle: 'Plugin-local settings. Saving reloads the plugin automatically; no DSH settings page needed.',
         settingsGeneral: 'General & context',
         settingsModels: 'Retrieval',
+        settingsSkills: 'Skills',
+        skillsTitle: 'Skill library (on demand)',
+        skillsHint: 'A skill is a local folder with a SKILL.md. This page indexes names and one-line descriptions only; a body is shown once you click Read. Managed <memory root>/skills wins on name clashes; external roots are read-only.',
+        skillsManaged: 'Managed root',
+        skillsExternal: 'External read-only roots',
+        skillsAddRoot: 'Mount an external skill root',
+        skillsRootPlaceholder: 'e.g. C:/Users/you/.dsh/profiles/desktop/node_modules/dsh-blender-plugin/skills',
+        skillsImport: 'Import a local skill folder or SKILL.md',
+        skillsImportPlaceholder: 'Absolute path to the folder or SKILL.md',
+        skillsImportName: 'Import name (optional)',
+        skillsImportButton: 'Import',
+        skillsReload: 'Refresh',
+        skillsEmpty: 'No skills yet. Import a folder or mount an external root.',
+        skillsRead: 'Read',
+        skillsHide: 'Hide',
+        skillsRemove: 'Remove',
+        skillsRemoveHint: 'Remove only touches the managed root; it needs capabilityForget.',
+        skillsSourceManaged: 'managed',
+        skillsSourceExternal: 'external',
+        skillsChars: 'chars',
+        skillsImported: 'Imported skill',
+        skillsRemoved: 'Removed skill',
+        skillsRootMounted: 'Mounted skill root',
+        skillsRootUnmounted: 'Removed skill root',
+        skillsReadTitle: 'Skill body',
         retrievalTitle: 'Retrieval method',
         retrievalHint: 'The default applies to every retrieval feature; knowledge search and context cleanup can be overridden today, while snapshot dedupe stays deterministic local logic. RAG below is only the knowledge semantic index.',
         retrievalDefault: 'Default retrieval method',
@@ -2350,6 +2400,15 @@ window.__ModuleLoader__.load({
       const [formLibraryCacheBytes, setFormLibraryCacheBytes] = React.useState(67108864);
       const [formLibraryCacheMinEntries, setFormLibraryCacheMinEntries] = React.useState(1);
       const [formLibraryCacheMinBytes, setFormLibraryCacheMinBytes] = React.useState(0);
+      // Skill library (settings → retrieval → skills). Catalog only; bodies are
+      // fetched by an explicit read and dropped when another skill is opened.
+      const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
+      const [skillBusy, setSkillBusy] = React.useState(false);
+      const [skillNotice, setSkillNotice] = React.useState(/** @type {any} */ (null));
+      const [skillImportSource, setSkillImportSource] = React.useState('');
+      const [skillImportName, setSkillImportName] = React.useState('');
+      const [skillRootInput, setSkillRootInput] = React.useState('');
+      const [skillRead, setSkillRead] = React.useState(/** @type {any} */ (null));
       const [formTtlDays, setFormTtlDays] = React.useState(0);
       const [formSweepGrace, setFormSweepGrace] = React.useState(7);
       const [formSweepMax, setFormSweepMax] = React.useState(50);
@@ -4141,6 +4200,7 @@ window.__ModuleLoader__.load({
       const settingsSections = [
         { id: 'general', label: t.settingsGeneral },
         { id: 'models', label: t.settingsModels },
+        { id: 'skills', label: t.settingsSkills },
         { id: 'llama', label: t.settingsLlama },
         { id: 'api', label: t.settingsApi },
         { id: 'advanced', label: t.settingsAdvanced },
@@ -4151,7 +4211,7 @@ window.__ModuleLoader__.load({
       // I change the model path" is a category, not a hunt through seven pills.
       const settingsGroups = [
         { title: t.settingsGroupBasic, items: ['general', 'advanced'] },
-        { title: t.settingsGroupRetrieval, items: ['models'] },
+        { title: t.settingsGroupRetrieval, items: ['models', 'skills'] },
         { title: t.settingsGroupModels, items: ['api', 'llama'] },
         { title: t.settingsGroupData, items: ['network'] },
         { title: t.settingsGroupConversation, items: ['conversation'] },
@@ -4160,6 +4220,126 @@ window.__ModuleLoader__.load({
       const isOverview = view === 'overview';
       const isSettings = view === 'settings';
       const isDiagnostics = view === 'diagnostics';
+      const loadSkills = React.useCallback(async () => {
+        if (selectedRoot === '') return;
+        setSkillBusy(true);
+        try {
+          const payload = await callApi(`/skills?root=${encodeURIComponent(selectedRoot)}`);
+          setSkillCatalog(payload ?? null);
+          setSkillNotice(null);
+        } catch (skillError) {
+          setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
+        } finally {
+          setSkillBusy(false);
+        }
+      }, [selectedRoot]);
+      React.useEffect(() => {
+        if (!isSettings || settingsSection !== 'skills') return;
+        void loadSkills();
+      }, [isSettings, settingsSection, loadSkills]);
+      /** @param {string} text */
+      const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
+      /** @param {any} skillError */
+      const skillFail = (skillError) => setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
+      const importSkillFromPanel = async () => {
+        const source = skillImportSource.trim();
+        if (source === '') return;
+        setSkillBusy(true);
+        try {
+          const result = await callApi('/skills/import', {
+            method: 'POST',
+            body: { root: selectedRoot, source, name: skillImportName.trim() || undefined },
+          });
+          setSkillImportSource('');
+          setSkillImportName('');
+          await loadSkills();
+          skillOk(`${t.skillsImported}：${result.name}`);
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
+      /** @param {string} name */
+      const readSkillFromPanel = async (name) => {
+        if (skillRead?.name === name) {
+          setSkillRead(null);
+          return;
+        }
+        setSkillBusy(true);
+        try {
+          const result = await callApi('/skills/read', {
+            method: 'POST',
+            body: { root: selectedRoot, name },
+          });
+          setSkillRead(result.skill ?? null);
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
+      /** @param {string} name */
+      const removeSkillFromPanel = async (name) => {
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function'
+          && !window.confirm(`${t.skillsRemove} ${name}?`)) return;
+        setSkillBusy(true);
+        try {
+          await callApi('/skills/remove', {
+            method: 'POST',
+            body: { root: selectedRoot, name, force: true },
+          });
+          if (skillRead?.name === name) setSkillRead(null);
+          await loadSkills();
+          skillOk(`${t.skillsRemoved}：${name}`);
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
+      const mountSkillRoot = async () => {
+        const dir = skillRootInput.trim();
+        if (dir === '') return;
+        setSkillBusy(true);
+        try {
+          const result = await callApi('/skills/roots', {
+            method: 'POST',
+            body: { root: selectedRoot, action: 'add', dir },
+          });
+          setSkillRootInput('');
+          setSkillCatalog((previous) => ({
+            ...(previous ?? {}),
+            skillDirs: result.skillDirs ?? [],
+            dirs: [...(previous?.dirs ?? []).filter((item) => item !== dir), dir],
+          }));
+          await loadSkills();
+          skillOk(`${t.skillsRootMounted}：${dir}`);
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
+      /** @param {string} dir */
+      const unmountSkillRoot = async (dir) => {
+        setSkillBusy(true);
+        try {
+          const result = await callApi('/skills/roots', {
+            method: 'POST',
+            body: { root: selectedRoot, action: 'remove', dir },
+          });
+          await loadSkills();
+          setSkillNotice({ kind: 'ok', text: `${t.skillsRootUnmounted}：${dir}` });
+          if (Array.isArray(result.skillDirs)) {
+            setSkillCatalog((previous) => ({ ...(previous ?? {}), skillDirs: result.skillDirs }));
+          }
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
       React.useEffect(() => {
         if (!isDiagnostics || selectedRoot === '') return undefined;
         let cancelled = false;
@@ -6654,6 +6834,117 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.hint }, (formArchiveExternal || formKnowledgeExternal || formContextExternal)
             ? t.modeNeedsServer
             : t.modeLocalHint)) : null,
+
+        isSettings && settingsSection === 'skills'
+          ? h('section', { style: styles.card },
+          h('h3', { style: styles.cardTitle }, t.skillsTitle),
+          h('p', { style: styles.hint }, t.skillsHint),
+          skillNotice !== null
+            ? h('div', {
+              className: 'aim-notice',
+              style: {
+                ...styles.notice,
+                color: skillNotice.kind === 'error' ? colors.error : colors.success,
+                borderColor: skillNotice.kind === 'error' ? colors.error : colors.success,
+              },
+            }, skillNotice.text)
+            : null,
+          h('div', { style: { marginTop: '10px', fontSize: '12px' } },
+            h('div', { style: { fontWeight: 600 } }, t.skillsManaged),
+            h('div', { style: styles.path }, skillCatalog?.managed ?? '—')),
+          h('div', { style: { marginTop: '12px', fontSize: '12px' } },
+            h('div', { style: { fontWeight: 600 } }, t.skillsExternal),
+            (skillCatalog?.skillDirs ?? []).length === 0
+              ? h('p', { style: { ...styles.hint, margin: '2px 0 0' } }, '—')
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' } },
+                ...(skillCatalog?.skillDirs ?? []).map((dir) => h('div', {
+                  key: dir,
+                  style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
+                },
+                h('span', { style: { ...styles.path, flex: '1 1 320px' } }, dir),
+                h('button', {
+                  type: 'button', style: styles.button, disabled: skillBusy,
+                  onClick: () => void unmountSkillRoot(dir),
+                }, t.skillsRemove))))),
+          h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+            h('input', {
+              style: { ...styles.input, flex: '1 1 360px' },
+              value: skillRootInput,
+              placeholder: t.skillsRootPlaceholder,
+              onChange: (event) => setSkillRootInput(event.target.value),
+            }),
+            h('button', {
+              type: 'button', style: styles.primary, disabled: skillBusy,
+              onClick: () => void mountSkillRoot(),
+            }, t.skillsAddRoot)),
+          h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: `1px solid ${colors.border}` } },
+            h('div', { style: { fontSize: '12px', fontWeight: 600 } }, t.skillsImport),
+            h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' } },
+              h('input', {
+                style: { ...styles.input, flex: '1 1 360px' },
+                value: skillImportSource,
+                placeholder: t.skillsImportPlaceholder,
+                onChange: (event) => setSkillImportSource(event.target.value),
+              }),
+              h('input', {
+                style: { ...styles.input, flex: '0 1 160px' },
+                value: skillImportName,
+                placeholder: t.skillsImportName,
+                onChange: (event) => setSkillImportName(event.target.value),
+              }),
+              h('button', {
+                type: 'button', style: styles.primary, disabled: skillBusy || skillImportSource.trim() === '',
+                onClick: () => void importSkillFromPanel(),
+              }, t.skillsImportButton))),
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px' } },
+            h('div', { style: { fontSize: '12px', fontWeight: 600, flex: 1 } },
+              `${t.skillsTitle} · ${(skillCatalog?.skills ?? []).length}`),
+            h('button', {
+              type: 'button', style: styles.button, disabled: skillBusy,
+              onClick: () => void loadSkills(),
+            }, t.skillsReload)),
+          (skillCatalog?.skills ?? []).length === 0
+            ? h('p', { style: { ...styles.hint, marginTop: '8px' } }, t.skillsEmpty)
+            : h('div', { style: { marginTop: '8px' } },
+              ...(skillCatalog?.skills ?? []).map((skill) => h('div', {
+                key: skill.name,
+                style: { borderTop: `1px solid ${colors.border}`, padding: '10px 0' },
+              },
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                h('strong', { style: { fontSize: '13px' } }, skill.name),
+                h('span', { style: { fontSize: '11px', color: colors.secondary } },
+                  skill.source === 'managed' ? t.skillsSourceManaged : t.skillsSourceExternal),
+                h('span', { style: { fontSize: '11px', color: colors.secondary } },
+                  `${skill.chars} ${t.skillsChars}`),
+                h('span', { style: { flex: 1 } }),
+                h('button', {
+                  type: 'button', style: styles.button,
+                  onClick: () => void readSkillFromPanel(skill.name),
+                }, skillRead?.name === skill.name ? t.skillsHide : t.skillsRead),
+                skill.source === 'managed'
+                  ? h('button', {
+                    type: 'button', style: styles.button, disabled: skillBusy,
+                    onClick: () => void removeSkillFromPanel(skill.name),
+                  }, t.skillsRemove)
+                  : null),
+              h('p', { style: { ...styles.hint, margin: '4px 0 0' } }, skill.description || ''),
+              skillRead?.name === skill.name
+                ? h('div', null,
+                  h('div', { style: { fontSize: '11px', color: colors.secondary, marginTop: '6px' } },
+                    t.skillsReadTitle),
+                  h('pre', {
+                    style: {
+                      whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '360px',
+                      overflow: 'auto', fontSize: '12px', background: colors.bg2,
+                      border: `1px solid ${colors.border}`, borderRadius: '8px', padding: '10px',
+                    },
+                  }, skillRead.body),
+                  (skillRead.resources ?? []).length > 0
+                    ? h('p', { style: { ...styles.hint, margin: '4px 0 0' } },
+                      (skillRead.resources ?? []).join(' · '))
+                    : null)
+                : null))))
+          : null,
 
         isSettings && settingsSection === 'network'
           ? h('section', { style: styles.card },
