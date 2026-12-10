@@ -129,10 +129,9 @@ test('failure state is bounded, expires, and suppresses a repeated note', () => 
   noteFailure(state, 'Error: beta broke', now + 1);
   assert.equal(state.pending.size, 2);
   assert.match(takeFailure(state, now + 2)?.text ?? '', /broke/);
-  // Consumed: the same failed step must not re-inject a few minutes later.
-  assert.equal(state.pending.size, 1);
-  assert.match(takeFailure(state, now + 3)?.text ?? '', /broke/);
-  assert.equal(takeFailure(state, now + 4), null, 'each failure buys one recall attempt');
+  // One note per step: the burst is dropped, not replayed one failure at a time.
+  assert.equal(state.pending.size, 0);
+  assert.equal(takeFailure(state, now + 3), null, 'each failure burst buys one recall attempt');
 
   // Expired failures are dropped instead of being offered to a later turn.
   const stale = createTriggerState();
