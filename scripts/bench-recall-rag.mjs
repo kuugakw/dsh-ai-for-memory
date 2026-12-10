@@ -36,7 +36,7 @@ import { searchWithRag } from '../lib/tools.js';
 import { shouldPreferLocalQuery } from '../lib/query-understanding.js';
 import { MemoryStore } from '../lib/store.js';
 import { DOCS, QUERIES as DEV_QUERIES } from './recall-dataset.mjs';
-import { QUERIES as HELDOUT_QUERIES, QUERIES_WAVE2 as HELDOUT2_QUERIES } from './recall-heldout.mjs';
+import { QUERIES as HELDOUT_QUERIES, QUERIES_WAVE2 as HELDOUT2_QUERIES, QUERIES_WAVE3 as HELDOUT3_QUERIES } from './recall-heldout.mjs';
 
 const JSON_OUT = process.argv.includes('--json');
 const TOP_K = Number(argValue('topk', '10'));
@@ -63,21 +63,25 @@ const ROUTE_DEFAULT = process.argv.includes('--route-default');
 const ROUTE_LOCAL_FIRST = process.argv.includes('--route-local-first');
 const HELDOUT = process.argv.includes('--heldout');
 const HELDOUT2 = process.argv.includes('--heldout2');
+const HELDOUT3 = process.argv.includes('--heldout3');
 const HELDOUT_ALL = process.argv.includes('--heldout-all');
 const EVAL_QUERIES = HELDOUT_ALL
-  ? [...HELDOUT_QUERIES, ...HELDOUT2_QUERIES]
-  : HELDOUT2
-    ? HELDOUT2_QUERIES
-    : HELDOUT
-      ? HELDOUT_QUERIES
-      : DEV_QUERIES;
-const EVAL_LABEL = HELDOUT_ALL ? ' (held-out all)' : HELDOUT2 ? ' (held-out wave 2)' : HELDOUT ? ' (held-out)' : '';
+  ? [...HELDOUT_QUERIES, ...HELDOUT2_QUERIES, ...HELDOUT3_QUERIES]
+  : HELDOUT3
+    ? HELDOUT3_QUERIES
+    : HELDOUT2
+      ? HELDOUT2_QUERIES
+      : HELDOUT
+        ? HELDOUT_QUERIES
+        : DEV_QUERIES;
+const EVAL_LABEL = HELDOUT_ALL ? ' (held-out all)' : HELDOUT3 ? ' (held-out wave 3)' : HELDOUT2 ? ' (held-out wave 2)' : HELDOUT ? ' (held-out)' : '';
 const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
   console.error('usage: node scripts/bench-recall-rag.mjs --embed-base=<url> --embed-model=<name> '
     + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--weights=1,2] '
-    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--route-local-first] [--json]');
+    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--route-local-first] '
+    + '[--heldout|--heldout2|--heldout3|--heldout-all] [--json]');
   process.exit(2);
 }
 

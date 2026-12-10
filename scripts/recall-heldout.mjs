@@ -48,3 +48,20 @@ export const QUERIES_WAVE2 = [
   { id: 'h2-sqlite-prov', text: '数据默认存在哪', target: 'k_sqlite_mirror', kind: 'provenance' },
   { id: 'h2-mcp-prov', text: 'MCP 默认要不要 token', target: 'k_mcp_auth', kind: 'provenance', unverifiedTrap: true },
 ];
+
+/**
+ * Third held-out wave: questions about release checks, the RAG model pair,
+ * theme provenance, unverified model claims, snapshot vs archive, and export
+ * location. Kept separate so the `--heldout` and `--heldout2` numbers remain
+ * comparable with earlier runs.
+ */
+export const QUERIES_WAVE3 = [
+  { id: 'h3-release-para', text: '发布前要跑哪些检查', target: 'k_tool_release', kind: 'paraphrase' },
+  { id: 'h3-rag-trap', text: 'RAG 只靠 BM25 也能用吗', target: 'k_rag_models', kind: 'trap' },
+  { id: 'h3-rag-prov', text: 'RAG 索引要几个模型', target: 'k_rag_models', kind: 'provenance' },
+  { id: 'h3-theme-exact', text: '深色主题 跟随 DSH', target: 'k_ui_theme', kind: 'exact' },
+  { id: 'h3-provenance-para', text: '未确认的模型自述怎么处理', target: 'k_provenance_penalty', kind: 'paraphrase' },
+  { id: 'h3-snapshot-trap', text: '快照就是归档副本吗', target: 'k_snapshot_state', kind: 'trap' },
+  { id: 'h3-export-prov', text: '导出文件默认写到哪', target: 'k_export_dir', kind: 'provenance' },
+  { id: 'h3-export-para', text: '导出记忆默认会写到哪里', target: 'k_export_dir', kind: 'paraphrase' },
+];

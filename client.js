@@ -718,6 +718,8 @@ window.__ModuleLoader__.load({
         engineStartupTimeoutHint: 'model.json 没写 startupTimeoutMs 时使用；单模型的设置仍然优先。大模型冷加载慢可以调大，快速失败可以调小。',
         recencyWeight: '时间衰减权重',
         recencyGapFill: '指代补词扩散（轮）',
+        bm25K1: 'BM25 k1（词频饱和）',
+        bm25B: 'BM25 b（长度归一化）',
         ttlLabel: '记忆默认 TTL（天，0=不过期）',
         sweepGrace: '保留期清理宽限（天）',
         sweepMax: '单次清理上限（条）',
@@ -1604,6 +1606,8 @@ window.__ModuleLoader__.load({
         engineStartupTimeoutHint: 'Used when model.json has no startupTimeoutMs; the per-model value still wins. Raise it for slow cold loads, lower it to fail fast.',
         recencyWeight: 'Time-decay weight',
         recencyGapFill: 'Referential fill span (turns)',
+        bm25K1: 'BM25 k1 (term-frequency saturation)',
+        bm25B: 'BM25 b (length normalization)',
         ttlLabel: 'Default memory TTL (days, 0 = never)',
         sweepGrace: 'Retention sweep grace (days)',
         sweepMax: 'Retention sweep cap (entries)',
@@ -2518,6 +2522,8 @@ window.__ModuleLoader__.load({
       const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
       const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.35);
       const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
+      const [formBm25K1, setFormBm25K1] = React.useState(1.2);
+      const [formBm25B, setFormBm25B] = React.useState(0.2);
       // Library index/vector cache budget (llama.cpp retrieval): production
       // knobs for what used to be test-only hooks.
       const [formLibraryCacheBytes, setFormLibraryCacheBytes] = React.useState(67108864);
@@ -2772,6 +2778,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextRawBudgetBytes)) setFormRawBudgetBytes(payload.contextRawBudgetBytes);
           if (typeof payload.recencyWeight === 'number') setFormRecencyWeight(payload.recencyWeight);
           if (Number.isInteger(payload.recencyGapFill)) setFormRecencyGapFill(payload.recencyGapFill);
+          if (typeof payload.bm25K1 === 'number') setFormBm25K1(payload.bm25K1);
+          if (typeof payload.bm25B === 'number') setFormBm25B(payload.bm25B);
           if (Number.isInteger(payload.libraryCacheBytes)) setFormLibraryCacheBytes(payload.libraryCacheBytes);
           if (Number.isInteger(payload.libraryCacheMinEntries)) setFormLibraryCacheMinEntries(payload.libraryCacheMinEntries);
           if (Number.isInteger(payload.libraryCacheMinBytes)) setFormLibraryCacheMinBytes(payload.libraryCacheMinBytes);
@@ -3293,6 +3301,8 @@ window.__ModuleLoader__.load({
           contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
           recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.35)),
           recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
+          bm25K1: Math.max(0.1, Math.min(3, numberOrDefault(formBm25K1, 1.2))),
+          bm25B: Math.max(0, Math.min(1, numberOrDefault(formBm25B, 0.2))),
           libraryCacheBytes: Math.max(1048576, Math.floor(numberOrDefault(formLibraryCacheBytes, 67108864)) || 67108864),
           libraryCacheMinEntries: Math.max(1, Math.floor(numberOrDefault(formLibraryCacheMinEntries, 1)) || 1),
           libraryCacheMinBytes: Math.max(0, Math.floor(numberOrDefault(formLibraryCacheMinBytes, 0)) || 0),
@@ -3393,6 +3403,8 @@ window.__ModuleLoader__.load({
           && payload.contextRawBudgetBytes === body.contextRawBudgetBytes
           && payload.recencyWeight === body.recencyWeight
           && payload.recencyGapFill === body.recencyGapFill
+          && payload.bm25K1 === body.bm25K1
+          && payload.bm25B === body.bm25B
           && payload.libraryCacheBytes === body.libraryCacheBytes
           && payload.libraryCacheMinEntries === body.libraryCacheMinEntries
           && payload.libraryCacheMinBytes === body.libraryCacheMinBytes
@@ -7845,6 +7857,12 @@ window.__ModuleLoader__.load({
             h('label', { style: styles.label },
               t.recencyGapFill,
               h('input', { style: styles.input, type: 'number', min: 0, max: 10, value: formRecencyGapFill, onChange: (event) => setFormRecencyGapFill(event.target.value) })),
+            h('label', { style: styles.label },
+              t.bm25K1,
+              h('input', { style: styles.input, type: 'number', min: 0.1, max: 3, step: 0.05, value: formBm25K1, onChange: (event) => setFormBm25K1(event.target.value) })),
+            h('label', { style: styles.label },
+              t.bm25B,
+              h('input', { style: styles.input, type: 'number', min: 0, max: 1, step: 0.05, value: formBm25B, onChange: (event) => setFormBm25B(event.target.value) })),
             h('label', { style: styles.label },
               t.ttlLabel,
               h('input', { style: styles.input, type: 'number', min: 0, max: 3650, value: formTtlDays, onChange: (event) => setFormTtlDays(event.target.value) })),

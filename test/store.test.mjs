@@ -2100,3 +2100,33 @@ test('migration refuses an incomplete chain and keeps every step backup', () => 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('BM25 tuning is configurable per store and per search', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { bm25K1: 1.5, bm25B: 0.3 }).init();
+    assert.equal(store.bm25K1, 1.5);
+    assert.equal(store.bm25B, 0.3);
+    const dir = path.join(root, 'knowledge');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'k_alpha.json'), JSON.stringify({
+      doc_id: 'k_alpha', category: 'project_facts', text: 'alpha beta', updated_at: '2026-01-01T00:00:00Z',
+    }));
+    const hits = store.search('alpha', { bm25K1: 0.8, bm25B: 0.1, topK: 3 });
+    assert.equal(hits[0].doc_id, 'k_alpha');
+    // A different override must not be served from the previous cache entry.
+    const stricter = store.search('alpha', { bm25K1: 2.5, bm25B: 0.9, topK: 3 });
+    assert.equal(stricter[0].doc_id, 'k_alpha');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('BM25 tuning defaults and bounds survive config normalization', () => {
+  const tuned = normalizeConfig({ bm25K1: 2.1, bm25B: 0.35 });
+  assert.equal(tuned.bm25K1, 2.1);
+  assert.equal(tuned.bm25B, 0.35);
+  const invalid = normalizeConfig({ bm25K1: 99, bm25B: -1 });
+  assert.equal(invalid.bm25K1, 1.2);
+  assert.equal(invalid.bm25B, 0.2);
+});
