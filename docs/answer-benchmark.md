@@ -136,3 +136,25 @@ hybrid 70% 比 BM25 65% 高 5pp，只差一题，样本太小，**不能据此�
 - rubric 是人工关键事实，不是完整语义等价判断；同义改写可能被低估。
 - 只测“单轮问答 + 固定上下文”，不测多轮追问、工具调用、冲突闸门或多 store 排序。
 - 没有把 RAG/Embedding 路径接进来；启用真实模型检索后应另跑一组，不要把本地 BM25 的答案准确率外推到 RAG。
+
+### 2026-12-10 重跑（Occamy，不可与上表直接横比）
+
+这次先尝试用同一台机器上的本地 `llama.cpp` 加载 Qwen4 分片，但当前二进制报 `unknown pre-tokenizer type: 'qwen4'`（源码支持，现有的 `llama-server.exe` 不支持）；Strata 端点当时也没在监听。为了不停下回归，改用本机可加载的 `Occamy-1.0.APEX-I-MiniPlus-V2.1-Abliterated`，`temperature=0`、`max_tokens=128`、`topk=5`、`reasoning=off`，20 题全部跑完，0 个接口错误。
+
+| 模式 | 答对率 | hit@5 | 命中时答对率 | 不知道 | 平均耗时 |
+|---|---:|---:|---:|---:|---:|
+| `closed` | **0.0%** | — | — | 80% | 3.4 s |
+| `retrieved`（BM25） | **50.0%** | 95.0% | 47.4% | 25% | 5.8 s |
+| `retrieved`（hybrid） | **55.0%** | 95.0% | 52.6% | 25% | 4.9 s |
+| `oracle` | **95.0%** | 100% | 95.0% | 5% | 3.0 s |
+
+分类型（retrieved BM25 / hybrid）：
+
+| 类型 | BM25 | hybrid |
+|---|---:|---:|
+| exact | 75.0% | 75.0% |
+| paraphrase | 66.7% | 66.7% |
+| trap | **0.0%** | **0.0%** |
+| provenance | **0.0%** | **33.3%** |
+
+**读法**：这是“本机可加载模型”的回归基线，不是 Qwen4 的重现。trap 两档都 0、provenance 仍然低，和上面的诊断一致：模型在冲突候选前会拒答或选错，冲突检测不会自动把答案改对；要恢复 2026-12-08 的可比性，需要先让 Qwen4 在 Strata 端点重新上线。JSON 结果在 `bench-answer-20261210.json` 与 `bench-answer-hybrid-20261210.json`。
