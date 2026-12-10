@@ -29,10 +29,27 @@ const forbidden = [
   ['docs/tools.md', '`hybrid`（默认', '工具参考不能把 hybrid 标成默认'],
   ['docs/recall-benchmark.md', '默认仍是 1:1', '召回基准不能把 RAG 的 1:1 写成产品默认'],
   ['docs/external-benchmark.md', '默认路径已改为 BM25（无模型）/ dense', '不能把 dense-only 写成已接线的默认'],
+  ['docs/features.md', '本对话 + 本对话被允许读取的其他对话 + 共享层', 'scope=all 默认不再包含共享层'],
+  ['README.md', '本对话 + 本对话被允许读取的其他对话 + 共享层', 'scope=all 默认不再包含共享层'],
+  ['docs/mcp.md', '默认跨对话 + 共享层', '共享层需要显式开启（MCP 无对话时才是兜底）'],
 ];
 
 for (const [file, needle, label] of forbidden) {
   if (read(file).includes(needle)) problems.push(`${file}：${label}（仍含「${needle}」）`);
+}
+
+// Test references rot silently because prose is not executable. Every
+// `test/*.test.mjs` path mentioned in the docs must exist.
+const docFiles = ['README.md', ...fs.readdirSync(path.join(root, 'docs'))
+  .filter((name) => name.endsWith('.md'))
+  .map((name) => `docs/${name}`)];
+for (const file of docFiles) {
+  const text = read(file);
+  for (const match of text.matchAll(/\btest\/[A-Za-z0-9_./-]+\.test\.mjs\b/g)) {
+    if (!fs.existsSync(path.join(root, match[0]))) {
+      problems.push(`${file}：引用了不存在的测试文件「${match[0]}」`);
+    }
+  }
 }
 
 if (problems.length > 0) {

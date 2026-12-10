@@ -25,7 +25,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | 工具 | 作用 |
 |---|---|
 | `aim_roots` | 列出已登记的记忆根目录，先选 `root` |
-| `aim_search` | 检索知识库（默认跨对话 + 共享层） |
+| `aim_search` | 检索知识库（默认跨已授权对话；MCP 无对话时共享层作为兜底） |
 | `aim_remember` | 向**共享层**写一条知识；MCP 写入不会落到临时会话 |
 | `aim_status` | 查看分层统计 |
 | `aim_context_list` | 列出上下文存档，找到 `context_id` |

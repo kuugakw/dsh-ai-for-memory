@@ -2972,3 +2972,37 @@ test('pruneEmptyContexts removes only shell archives and keeps step archives', (
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('prune reports unlink failures instead of claiming deletion', () => {
+  const root = tempRoot();
+  const originalUnlink = fs.unlinkSync;
+  try {
+    const store = new MemoryStore(root).init();
+    store.saveContext({
+      label: 'auto-pressure-1pct',
+      sessionId: 'session-a',
+      turnFrom: 0,
+      turnTo: 0,
+      turns: [],
+      text: '（第 0 轮进行中）',
+      chars: 0,
+      raw_events: [{
+        type: 'user/message',
+        data: { source: { kind: 'ai-for-memory' }, content: [] },
+        seq: 1,
+      }],
+    });
+    fs.unlinkSync = () => {
+      const error = new Error('permission denied');
+      error.code = 'EPERM';
+      throw error;
+    };
+    const result = store.pruneEmptyContexts({ dryRun: false });
+    assert.equal(result.deleted.length, 0);
+    assert.equal(result.failed.length, 1);
+    assert.match(result.failed[0].error, /permission denied/);
+  } finally {
+    fs.unlinkSync = originalUnlink;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

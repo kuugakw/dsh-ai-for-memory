@@ -6,8 +6,13 @@
 
 ### 新增
 
-- **SQLite FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
-- **FTS5 不再让 LLM 改写静默失效**：FTS5 命中把正 BM25 证据写回 `bm25_score`，改写采纳逻辑不再把所有改写当成 0 分丢弃。
+- **FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
+- **FTS5 的摘要、顺序与改写证据**：`detail=summary` 现在对 FTS5 生效；0/NaN 分数使用保序的回退分，不再因降序排序翻转；`bm25_score` 写入正证据，LLM 改写不再被全部丢弃。
+- **prune 回执不再误报**：回执列表只渲染实际删除的存档，并把并发 ENOENT 与 EPERM/EACCES 等失败分开报告；权限错误不会再显示成“已删除”。
+- **hybrid 权重 0 真正关闭通道**：`hybridBm25Weight=0` / `hybridVectorWeight=0` 不再回退成默认权重，RRF 也接受 0。
+- **重音拉丁词归一化**：`café` / `cafe`、`CAFÉ` 使用同一 token，查询可互相命中。
+- **Windows MCP token ACL 加固**：除了检查继承 ACE，还拒绝显式授予 `Everyone`、`BUILTIN\\Users`、`Authenticated Users` 及其 SID 的条目。
+- **文档守卫**：`check-docs` 会检查 README/docs 中引用的 `test/*.test.mjs` 是否存在，并阻止重新写回“scope=all 默认含共享层”的旧说法。
 - **删除上下文存档需要能力闸门**：`aim_context prune confirm=true` 现在和知识/技能/用户画像删除一样要求 `capabilityForget=true`；面板路由返回 403，预览仍免授权。
 - **面板搜索默认值对齐工具**：`/search` 与 `/search/hits` 默认 `bm25`，`scope=all` 默认不混入共享层；只有显式 `include_shared` 才附带。
 - **本地引擎路由不再覆盖用户 loopback 服务**：只有配置地址命中插件引擎日志中的旧/当前端口才替换；Ollama、LM Studio 等显式 loopback 端点保留。

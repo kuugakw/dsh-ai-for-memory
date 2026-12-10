@@ -2906,6 +2906,8 @@ test('FTS5 mode ranks the SQLite mirror and keeps Chinese bigrams searchable', (
     const zh = store.search('上下文清理 存档', { mode: 'fts5', topK: 5 });
     assert.equal(zh[0].doc_id, 'k_fts_zh', JSON.stringify(zh.map((hit) => hit.doc_id)));
     assert.ok(Number(zh[0].bm25_score) > 0, 'FTS5 hits need positive BM25 evidence for rewrite adoption');
+    const summary = store.search('上下文清理 存档', { mode: 'fts5', topK: 5, detail: 'summary' });
+    assert.equal(summary[0].disclosure, 'summary', 'FTS5 must honor detail=summary');
     const en = store.search('release branch', { mode: 'fts5', topK: 5 });
     assert.equal(en[0].doc_id, 'k_fts_en');
     assert.deepEqual(store.search('完全无关的词', { mode: 'fts5', topK: 5 }), []);
@@ -2920,6 +2922,27 @@ test('FTS5 mode ranks the SQLite mirror and keeps Chinese bigrams searchable', (
     }
   } finally {
     try { store?.knowledgeSql?.close?.(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('FTS5 fallback evidence keeps the database row order', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'k_first', text: 'first', category: 'project_facts' }, { confirm: true });
+    store.remember({ doc_id: 'k_second', text: 'second', category: 'project_facts' }, { confirm: true });
+    store.knowledgeStore = () => ({
+      fts5: true,
+      searchFts: () => [
+        { doc_id: 'k_first', rank: 0 },
+        { doc_id: 'k_second', rank: Number.NaN },
+      ],
+    });
+    const hits = store.search('x', { mode: 'fts5', topK: 5 });
+    assert.deepEqual(hits.map((hit) => hit.doc_id), ['k_first', 'k_second']);
+    assert.ok(hits.every((hit) => Number(hit.bm25_score) > 0));
+  } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

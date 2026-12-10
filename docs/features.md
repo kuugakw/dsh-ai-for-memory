@@ -111,7 +111,7 @@ sessions/s_<hash>/
 
 - **本对话 `session`**：默认写入范围；其他对话默认看不到；
 - **共享层 `shared`**：记忆根目录下的公共层，所有对话可读；
-- **全部 `all`**：本对话 + 本对话被允许读取的其他对话 + 共享层。
+- **全部 `all`**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，需要显式 `include_shared=true` 或 `scope=shared`。
 
 “全部”不是“磁盘上所有目录”，未开放的对话不会出现在检索、恢复和合并视图里，避免默认泄露别人的完整对话存档。
 
@@ -260,7 +260,7 @@ verified: false
 
 跨对话检索知识库。
 
-- 默认范围 `all`，但只包含已打开的对话与共享层；
+- 默认范围 `all`，但只包含已打开的对话；共享层默认不混入，需显式 `include_shared=true` 或 `scope=shared`；
 - `scope=session|shared|all` 可收窄；
 - `category` 可按分类过滤；
 - `route=auto|sql|vector|hybrid` 选择检索通道；

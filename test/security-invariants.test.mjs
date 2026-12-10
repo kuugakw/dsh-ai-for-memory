@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createTools, normalizeConfig } from '../index.js';
 import { installApi, isTrustedRequest } from '../lib/api.js';
 import { MemoryStore } from '../lib/store.js';
-import { runSecurityCheck } from '../lib/security-check.js';
+import { aclRestrictedFromIcacls, runSecurityCheck } from '../lib/security-check.js';
 import {
   autoWrapMemoryReads, boundaryMarkerCounts, MEMORY_DATA_END, MEMORY_DATA_START,
   noteMemoryRead, runWithMemoryLedger, tagMemory, taggedText,
@@ -755,4 +755,13 @@ test('realPathInside re-checks a symlink after the directory exists', () => {
     fs.rmSync(base, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
   }
+});
+
+test('Windows token ACL rejects explicit broad ACEs, not just inheritance', () => {
+  const target = 'C:\\Users\\alice\\.dsh\\ai-for-memory\\mcp-token';
+  assert.equal(aclRestrictedFromIcacls(target, `${target} DESKTOP\\alice:(F)\n`), true);
+  assert.equal(aclRestrictedFromIcacls(target, `${target} Everyone:(F)\n`), false);
+  assert.equal(aclRestrictedFromIcacls(target, `${target} BUILTIN\\Users:(F)\n`), false);
+  assert.equal(aclRestrictedFromIcacls(target, `${target} S-1-5-32-545:(F)\n`), false);
+  assert.equal(aclRestrictedFromIcacls(target, `${target} Everyone:(I)(F)\n`), false);
 });

@@ -24,6 +24,16 @@ import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor } from '../l
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
 
+test('tokenizer folds accents so unaccented queries still match', () => {
+  assert.ok(tokenize('café').includes('cafe'));
+  assert.deepEqual(tokenize('CAFÉ'), tokenize('cafe'));
+  const hits = search(
+    [{ doc_id: 'accent', text: 'Le café est ouvert' }],
+    'cafe',
+  );
+  assert.equal(hits[0]?.doc_id, 'accent');
+});
+
 test('tokenizer folds fullwidth digits and canonicalizes leading zeros', () => {
   assert.ok(tokenize('２０２６年１２月０７日').includes('2026'));
   assert.ok(tokenize('2026-12-07').includes('7'));
@@ -2293,4 +2303,13 @@ test('FTS5 hits carry positive evidence into llmRewrite adoption', async (t) => 
     try { store?.knowledgeSql?.close?.(); } catch { /* ignore */ }
     try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* Windows may still hold the SQLite handle */ }
   }
+});
+
+test('hybrid weights of zero really disable a channel', () => {
+  const docs = [{ doc_id: 'a', text: 'alpha alpha alpha' }];
+  const base = search(docs, 'alpha', { mode: 'hybrid' });
+  const noBm25 = search(docs, 'alpha', { mode: 'hybrid', hybridBm25Weight: 0 });
+  const noVector = search(docs, 'alpha', { mode: 'hybrid', hybridVectorWeight: 0 });
+  assert.ok(noBm25[0]?.score < base[0]?.score, 'hybridBm25Weight=0 must remove the BM25 contribution');
+  assert.ok(noVector[0]?.score < base[0]?.score, 'hybridVectorWeight=0 must remove the vector contribution');
 });

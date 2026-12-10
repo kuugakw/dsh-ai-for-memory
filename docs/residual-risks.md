@@ -69,7 +69,7 @@
 
 **现状**：`summarizeTurnActivity()` 用命令位置识别删除/移动/终止操作，并展开常见包装：`sudo` / `env` / `command` / `nohup` / `time` / `eval` / `nice` / `timeout` / `busybox` / `setsid` / `runuser`、shell `-c`、`xargs`（含 `-n 1`、`-I {}` 这类带值选项）、`find -exec` / `-delete`，以及 `$()` / 反引号命令替换。`git log --format`、`grep "rm"` 这类参数不会命中。
 
-**残余风险**：插件拿到的是**原始命令字符串**，不是 shell 展开后的 argv。`myrm` 这类 alias/function、未知包装器（如 `chroot`、`watch`、`su` 的某些形式）和动态生成命令仍可能漏报；这不是执行沙箱，也不能替代 `aim_decide` 或人工确认。测试覆盖见 `test/core.test.mjs` 的 `shell risk uses command position...`。
+**残余风险**：插件拿到的是**原始命令字符串**，不是 shell 展开后的 argv。`myrm` 这类 alias/function、未知包装器（如 `chroot`、`watch`、`su` 的某些形式）和动态生成命令仍可能漏报；这不是执行沙箱，也不能替代 `aim_decide` 或人工确认。测试覆盖见 `test/misc.test.mjs` 的 `shell risk uses command position...`。
 
 **为什么没做**：解析 shell alias/function 需要在目标机器上执行/读取 shell 配置，既不跨平台也不可靠；把未知命令一律标 high 会把普通只读命令淹没，反而让审计失去区分度。
 
