@@ -75,11 +75,16 @@ test('only confirmed, lexically grounded hits may enter a trigger note', () => {
   // A vector-only neighbour shares the topic but not the words: it must not
   // become a note merely because the corpus has something vaguely related.
   assert.equal(relevantTriggerHit({ bm25_score: 0 }, 4), false);
-  assert.equal(relevantTriggerHit({ bm25_score: 1.5 }, 4), true);
+  assert.equal(relevantTriggerHit({ bm25_score: 2.5 }, 4), true);
   // A weak tail hit is dropped even when it cleared the absolute floor: the
   // note should carry the same evidence the best hit had, not just any match.
-  assert.equal(relevantTriggerHit({ bm25_score: 0.8 }, 10), false);
-  assert.equal(relevantTriggerHit({ bm25_score: 4 }, 10), true);
+  assert.equal(relevantTriggerHit({ bm25_score: 1.5 }, 4), false);
+  assert.equal(relevantTriggerHit({ bm25_score: 6 }, 10), true);
+  // Sharing one common word with the query is not grounding: the hit has to
+  // contain a real share of the distinctive tokens.
+  const tokens = ['记忆触发', '端口', 'netstat', '监听'];
+  assert.equal(relevantTriggerHit({ bm25_score: 3, text: '只提到记忆触发的偏好' }, 3, tokens), false);
+  assert.equal(relevantTriggerHit({ bm25_score: 3, text: '端口冲突时用 netstat 查看监听' }, 3, tokens), true);
 });
 
 test('selectTriggerHits respects the hit cap and the character budget', () => {
@@ -124,6 +129,10 @@ test('failure state is bounded, expires, and suppresses a repeated note', () => 
   noteFailure(state, 'Error: beta broke', now + 1);
   assert.equal(state.pending.size, 2);
   assert.match(takeFailure(state, now + 2)?.text ?? '', /broke/);
+  // Consumed: the same failed step must not re-inject a few minutes later.
+  assert.equal(state.pending.size, 1);
+  assert.match(takeFailure(state, now + 3)?.text ?? '', /broke/);
+  assert.equal(takeFailure(state, now + 4), null, 'each failure buys one recall attempt');
 
   // Expired failures are dropped instead of being offered to a later turn.
   const stale = createTriggerState();
@@ -348,6 +357,42 @@ test('a failed tool step injects related error memory on the retry', async () =>
       && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
     assert.ok(notice, 'a failure must trigger a recall note before the retry');
     assert.match(notice.data.content[0].text, /记忆触发·报错/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an error trigger stays inside errors_fixes instead of searching the whole knowledge base', async () => {
+  const root = tempRoot();
+  try {
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '把这个脚本跑起来' }] } },
+    ], 'session-error-scope');
+    const { handlers, store } = await installTriggers(session, root);
+    // A verified fact that shares the word "失败" but is not an error fix.
+    store.remember({
+      text: '浏览器启动失败是因为 Chrome 路径配置错了',
+      category: 'project_facts',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    handlers.get('session/event')(session, {
+      type: 'tool/result',
+      data: { content: [{ type: 'text', text: 'Error: ENOENT: no such file or directory, open config.json' }] },
+    });
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [],
+      turn: 1,
+      step: 2,
+      signal: { aborted: false },
+    }, async () => 'entered');
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
+    assert.equal(notice, undefined, 'a non-error-fix fact must not become an error note');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
