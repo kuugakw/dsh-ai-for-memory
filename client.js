@@ -125,6 +125,8 @@ window.__ModuleLoader__.load({
         hitRateAttempts: '尝试',
         hitRateInjected: '注入',
         hitRateRate: '命中率',
+        hitRateDocRate: '入便条率',
+        hitRateRetrieved: '检索到',
         hitRateSignatures: '触发签名',
         hitRateDocs: '文档',
         hitRateNoSigs: '还没有触发签名记录。',
@@ -974,6 +976,8 @@ window.__ModuleLoader__.load({
         hitRateAttempts: 'Attempts',
         hitRateInjected: 'Injected',
         hitRateRate: 'Hit rate',
+        hitRateDocRate: 'Selected rate',
+        hitRateRetrieved: 'retrieved',
         hitRateSignatures: 'Trigger signatures',
         hitRateDocs: 'Documents',
         hitRateNoSigs: 'No trigger signatures recorded yet.',
@@ -5497,7 +5501,7 @@ window.__ModuleLoader__.load({
                   h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, row.docId),
                   row.cold ? h('span', { style: badgeStyle('fail') }, t.hitRateCold) : null),
                 h('div', { style: { ...styles.meta, marginTop: '2px' } },
-                  `retrieved ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateRate} ${pct(row.rate)}`)))));
+                  `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.rate)}`)))));
       }
 
       const loadSessionLogs = async (deep) => {
@@ -5890,7 +5894,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
             h('h3', { style: styles.cardTitle }, t.overviewCards),
             h('span', { style: styles.hint }, t.navLayersHint)),
-          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px' } }, layerTiles.map((item) => h('button', {
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' } }, layerTiles.map((item) => h('button', {
             key: item.id,
             type: 'button',
             className: 'aim-stat-card',
