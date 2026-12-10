@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateStats, readHitRate,
-  recordTriggerAttempt, recordTriggerOutcome, skipTrigger, writeHitRate,
+  HIT_RATE_LEGACY_FILE, HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateLayer, hitRateStats,
+  readHitRate, recordTriggerAttempt, recordTriggerOutcome, resetHitRate, skipTrigger, writeHitRate,
 } from '../lib/hit-rate.js';
 import { cacheHitStats, fileJsonCache } from '../lib/store-core.js';
 
@@ -107,4 +107,34 @@ test('cache hit-rate aggregates the process-local read caches', () => {
   assert.ok(stats.rate > 0 && stats.rate <= 1);
   assert.equal(typeof stats.caches['file-json'].rate, 'number');
   fileJsonCache.delete(key);
+});
+
+test('hit-rate layer reads the legacy metrics path and reset clears both', () => {
+  const root = tempRoot();
+  try {
+    const legacy = path.join(root, HIT_RATE_LEGACY_FILE);
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, JSON.stringify({
+      version: 1,
+      triggers: { cue: { attempts: 2, hits: 2, injected: 1, empty: 1, suppressed: 0, lastAt: null } },
+      signatures: {},
+      docs: { k_old: { retrieved: 2, injected: 1, lastAt: null } },
+    }), 'utf8');
+    assert.equal(readHitRate(root).triggers.cue.attempts, 2);
+
+    recordTriggerAttempt(root, { kind: 'cue', key: 'cue:旧线索' });
+    assert.ok(fs.existsSync(hitRateFile(root)), 'new writes go to the layer path');
+    assert.ok(fs.existsSync(legacy), 'legacy file is left for the user to inspect');
+
+    const layer = hitRateLayer(root);
+    assert.equal(layer.summary.docs, 1);
+    assert.equal(layer.docs[0].docId, 'k_old');
+    assert.equal(layer.signatures[0].key, 'cue:旧线索');
+    assert.equal(resetHitRate(root), true);
+    assert.equal(fs.existsSync(hitRateFile(root)), false);
+    assert.equal(fs.existsSync(legacy), false);
+    assert.equal(readHitRate(root).triggers.cue.attempts, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

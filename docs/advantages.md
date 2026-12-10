@@ -1,4 +1,4 @@
-# 同赛道对比：AI for Memory 的定位与优势
+﻿# 同赛道对比：AI for Memory 的定位与优势
 
 > 调研时间：2026-11-20。样本来自 DSH 社区记忆插件目录与各项目 README；星数为目录页当时的快照，只代表关注度，不代表质量。
 >
@@ -8,7 +8,7 @@
 
 同赛道大致分成几派：常驻注入派、七层/多层事实库、审批审计型、Git 仓库型、上下文生命周期型，以及“记忆 + 技能/待办/多 Agent”的平台型。
 
-**AI for Memory 的差异点是：把项目记忆当成一套可审查、可恢复、可迁移的数据层，而不是只做“记住一句话”的注入器。** 六层数据、对话隔离、知识确认/冲突闸门、上下文硬重置、决策审查和 MCP 出口是组合在一起的；同时默认不依赖任何外部模型，RAG / SQL / 本地 llama.cpp 都是可选增强。
+**AI for Memory 的差异点是：把项目记忆当成一套可审查、可恢复、可迁移的数据层，而不是只做“记住一句话”的注入器。** 七层数据、对话隔离、知识确认/冲突闸门、上下文硬重置、决策审查和 MCP 出口是组合在一起的；同时默认不依赖任何外部模型，RAG / SQL / 本地 llama.cpp 都是可选增强。
 
 ## 调研样本
 
@@ -16,7 +16,7 @@
 |---|---:|---|
 | [dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) | 1066 | 组合式三档记忆：runtime memory / Project Documents / Memory Spaces；多种 strategy、Provider、Skills 自进化，Memory System UI |
 | [dsh-memory-evolve](https://github.com/csyangwen/dsh-memory-evolve) | 873 | 五轨记忆 + 待办 + 技能 + 多会话/外部 AI 调度，偏“Agent 工作台” |
-| [meow-memory](https://github.com/Phant0Meow/dsh-meow-memory) | 400 | 七层 SQLite（soul/user/project/fact/lesson/topic/rules），首轮快照 + 每消息关键词 top-2，dream 整理，压缩后重注入 |
+| [meow-memory](https://github.com/Phant0Meow/dsh-meow-memory) | 400 | 六层 SQLite（soul/user/project/fact/lesson/topic/rules），首轮快照 + 每消息关键词 top-2，dream 整理，压缩后重注入 |
 | [dsh-memento](https://github.com/PerryLink/dsh-memento) | 145 | 类型安全 `ctx.memory` 接缝 + 本地 SQLite；审批门、审计、硬预算、冻结快照；只读 stdio MCP |
 | [dsh-memory-palace](https://github.com/lovezi0/dsh-memory-palace) | 30 | 文件式 Markdown 记忆：用户级 + 工作区级，人类可读、可改 |
 | [dsh-memory-hub](https://github.com/ARFCON/dsh-hotplug-hub/tree/HEAD/dsh-hotplug-hub/dsh-memory-hub) | 28 | 全局 memory pack + BM25 + 确认制提案队列 + pinned 预算 + 审计 + GUI 页签 |
@@ -37,7 +37,7 @@
 
 ### 2. 多层事实库派：把记忆拆成类型
 
-meow-memory 用七层 SQLite 表；dsh-mnemon 用 runtime / documents / spaces 三档；dsh-memento 用 user/agent × global/workspace 两轨两层。共同点是**不同类型的事实用不同的生命周期和预算**，而不是所有内容都塞进一个 Markdown。
+meow-memory 用六层 SQLite 表；dsh-mnemon 用 runtime / documents / spaces 三档；dsh-memento 用 user/agent × global/workspace 两轨两层。共同点是**不同类型的事实用不同的生命周期和预算**，而不是所有内容都塞进一个 Markdown。
 
 - 优点：事实、偏好、项目文档、长期证据各归各位；
 - 代价：层越多，写入路由、冲突、迁移和 UI 越复杂。
@@ -72,7 +72,7 @@ dsh-memory-evolve、dsh-mnemon 把技能、待办、多 Agent、外部 Provider 
 
 ## AI for Memory 的优势
 
-### 1. 六层项目记忆，不是“一个事实列表”
+### 1. 七层项目记忆，不是“一个事实列表”
 
 我们把项目工作拆成 **过程记录 → 分类归档 → 快照 / 知识 / 决策 / 上下文**：
 
@@ -83,7 +83,7 @@ dsh-memory-evolve、dsh-mnemon 把技能、待办、多 Agent、外部 Provider 
 - 决策层保留正反理由、风险、是否可逆和恢复路径；
 - 上下文层保存清理前的完整轮次。
 
-多数同类把“记忆”做成事实/画像/主题几层；我们的六层更接近**项目工作流审计**：既能回答“项目事实是什么”，也能回答“当时为什么这么定、清掉的上下文去哪了”。
+多数同类把“记忆”做成事实/画像/主题几层；我们的七层更接近**项目工作流审计**：既能回答“项目事实是什么”，也能回答“当时为什么这么定、清掉的上下文去哪了”。
 
 ### 2. 知识治理是默认行为，不是可选项
 
@@ -113,7 +113,7 @@ verified: false
 
 ### 4. 对话级隔离 + 显式共享层
 
-每个对话有自己的六层记忆，写入默认只进本对话；共享层需要显式 `scope=shared`。跨对话检索默认只包含**已打开**的对话，未打开的对话在检索、恢复、面板合并视图里都不可见。
+每个对话有自己的七层记忆，写入默认只进本对话；共享层需要显式 `scope=shared`。跨对话检索默认只包含**已打开**的对话，未打开的对话在检索、恢复、面板合并视图里都不可见。
 
 这比“所有会话共享一个记忆池”更安全，也避免了 A 对话的临时信息污染 B。代价是用户要主动开放需要共享的对话，但我们认为对项目数据这是正确的默认值。
 
@@ -151,7 +151,7 @@ verified: false
 
 面板覆盖：
 
-- 总览、六层记忆页、范围/工作区/对话选择；
+- 总览、七层记忆页、范围/工作区/对话选择；
 - 知识逐条确认、冲突/更新查看；
 - 上下文存档与清理状态；
 - RAG 索引、外部模型、本地模型引擎；

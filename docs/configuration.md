@@ -17,15 +17,16 @@
 ├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json
 ├── decisions/      # 决策审查
 ├── contexts/       # 上下文存档
+├── hit-rate/       # 命中率层：ledger.json（触发/文档尝试与注入、暂停与冷门）
 ├── exports/        # 导出目录（按需创建）
 ├── sessions/
 │   └── s_<hash>/
 │       ├── session.json
-│       └── staging/ archive/ snapshots/ knowledge/ decisions/ contexts/ rag/
+│       └── staging/ archive/ snapshots/ knowledge/ decisions/ contexts/ hit-rate/ rag/
 └── rag/            # 共享层 RAG 索引
 ```
 
-根目录是共享层，`sessions/s_*/` 是每个对话自己的六层。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
+根目录是共享层，`sessions/s_*/` 是每个对话自己的七层。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
 
 记忆目录可以改：
 
@@ -119,7 +120,7 @@
 | `maxClearTurns` | 8 | 单次最多清出轮数 |
 | `minClearChars` | 200 | 少于这个字符数不清理 |
 | `maxClearChars` | 120000 | 单次清出字符上限 |
-| `maxMemoryExportBytes` | 67108864 | 一键完整快照的字节上限（含六层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
+| `maxMemoryExportBytes` | 67108864 | 一键完整快照的字节上限（含七层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
 | `restoreMaxChars` | 12000 | 单次 restore 最多注入字符数 |
 | `restoreReasoningChars` | 2000 | 单次 restore 中存档推理摘录的总字符预算（从最新步骤往回分配，每步最多 200 字符；`0` 关闭）。存档里的 `reasoning` 是“当时为什么那么答”的记录，摘录会逐条标注“存档推理，非当前推理” |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |

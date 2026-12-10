@@ -17,6 +17,7 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { normalizeConfig } from '../lib/config.js';
 import { UserProfile } from '../lib/user-profile.js';
 import { readRoots, rememberRoot } from '../lib/registry.js';
+import { hitRateFile, readHitRate, recordTriggerAttempt, recordTriggerOutcome } from '../lib/hit-rate.js';
 
 const HOST = '127.0.0.1:57579';
 const PORT = 57579;
@@ -1026,6 +1027,39 @@ test('skill routes list/read/import/remove and edit read-only roots', async () =
     assert.deepEqual(json(removedRoot).skillDirs, []);
   } finally {
     fs.rmSync(source, { recursive: true, force: true });
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('hit-rate layer route reads counters and clears only the ledger', async () => {
+  const harness = setup();
+  try {
+    const key = 'error:ENOENT config.json';
+    recordTriggerAttempt(harness.root, { kind: 'error', key });
+    recordTriggerOutcome(harness.root, {
+      kind: 'error', key, retrieved: 1, injected: 1, docs: ['k_fact'], injectedDocs: ['k_fact'],
+    });
+    assert.ok(fs.existsSync(hitRateFile(harness.root)));
+
+    const read = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      method: 'GET', query: `?root=${encodeURIComponent(harness.root)}`,
+    });
+    assert.equal(read.statusCode, 200, read.body);
+    const body = json(read);
+    assert.equal(body.summary.kinds.error.attempts, 1);
+    assert.equal(body.summary.kinds.error.injected, 1);
+    assert.equal(body.docs[0].docId, 'k_fact');
+    assert.equal(body.docs[0].injected, 1);
+    assert.equal(body.signatures[0].key, key);
+
+    const reset = await call(harness.routes, `${PREFIX}/hit-rate`, { body: { root: harness.root } });
+    assert.equal(reset.statusCode, 200, reset.body);
+    assert.equal(json(reset).summary.kinds.error.attempts, 0);
+    assert.equal(readHitRate(harness.root).signatures && Object.keys(readHitRate(harness.root).signatures).length, 0);
+    // Clearing the layer never touches the knowledge it described.
+    assert.equal(harness.store.knowledgeStats().documents >= 2, true);
+  } finally {
     fs.rmSync(harness.root, { recursive: true, force: true });
     fs.rmSync(harness.registryDir, { recursive: true, force: true });
   }

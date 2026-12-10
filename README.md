@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.7.7-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.7 是知识库修正与用户层可用的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版给知识库补上「改正后确认」：模型自述的黄标条目如果错但有用，先改正文再保存并确认（保留 `doc_id`、证据链与来源），一次完成修正 + 转正；用户层改为始终注册 `aim_user`，`userProfileInject` 只控制自动注入，画像条目统一标注「模型推断（未确认）」，审核入口留在知识库。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.7 是知识库修正与用户层可用的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：七层记忆、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版给知识库补上「改正后确认」：模型自述的黄标条目如果错但有用，先改正文再保存并确认（保留 `doc_id`、证据链与来源），一次完成修正 + 转正；用户层改为始终注册 `aim_user`，`userProfileInject` 只控制自动注入，画像条目统一标注「模型推断（未确认）」，审核入口留在知识库。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
 > **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.6）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
@@ -36,7 +36,7 @@ AI for Memory 是面向 DSH 的**项目级记忆插件**。它关注项目工作
 AI for Memory 把这些信息分开保存、按需取回：
 
 - **对话上下文**：太长的对话可以清掉，但清掉前先完整存档，之后能恢复；
-- **项目记忆**：过程记录、归档、快照、知识库、决策和上下文六层；
+- **项目记忆**：过程记录、归档、快照、知识库、决策、上下文和命中率七层；
 - **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话 + 共享层”；新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.02`，只够挪动本来接近的文档；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
@@ -46,7 +46,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 ---
 
-## 一句话理解六层
+## 一句话理解七层
 
 | 层 | 你可以把它理解成 | 主要用途 |
 |---|---|---|
@@ -56,6 +56,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 知识库 `knowledge` | 项目事实卡片 | 一条一句的结论，可检索、可提炼、可导出 |
 | 决策 `decisions` | 决策复盘 + 执行记录 | 高风险操作的正反理由、可逆性和结论；每轮的工具调用与本地文件改动也会自动记一条 |
 | 上下文 `contexts` | 对话存档 | 清理前保存完整轮次，之后可 search 定位、restore 调回 |
+| 命中率 `hit-rate` | 触发的投入产出账 | 按线索/报错/改动、签名、文档记录尝试/注入；低命中的签名会暂停、冷门文档会退出触发 |
 
 数据流大致是：
 
@@ -153,7 +154,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
-| `aim_user` | 用户层：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（始终可用；自动注入默认关闭，确认后才注入；不属于六层） | [工具参考](docs/tools.md) |
+| `aim_user` | 用户层：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（始终可用；自动注入默认关闭，确认后才注入；不属于七层） | [工具参考](docs/tools.md) |
 | `aim_skill` | 按需技能库：搜/读本地 `SKILL.md`，可导入本地技能目录（不自动注入正文） | [工具参考](docs/tools.md) |
 | `aim_memory_admin` | 快照、恢复、列表、提炼、删除、导出、索引和清理（`full`） | [工具参考](docs/tools.md) |
 | `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe（`full`） | [工具参考](docs/tools.md) |
@@ -166,7 +167,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 面板与本地推理
 
-侧栏「AI 记忆」打开面板，包含总览、六层记忆页、插件设置和模型页。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
+侧栏「AI 记忆」打开面板，包含总览、七层记忆页、插件设置和模型页。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
 
 本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 Qwen3-Embedding / Qwen3-Reranker 或 BGE-M3 / BGE Reranker v2 m3 的 GGUF；`models/Routing/` 是预留分类，扫描器和面板会显示，但当前版本的检索、压缩、提炼都不消费 Routing 模型，也不会为它启动推理，详见 [models/Routing/README.md](models/Routing/README.md)。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
 
@@ -213,7 +214,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 数据、配置与安全
 
-默认记忆目录是工作区下的 `.ai-for-memory/`；根目录是共享层，`sessions/s_*/` 是每个对话自己的六层。目录布局、配置表和远端同步见 [配置与数据目录](docs/configuration.md) 与 [网络同步](docs/network.md)。
+默认记忆目录是工作区下的 `.ai-for-memory/`；根目录是共享层，`sessions/s_*/` 是每个对话自己的七层。目录布局、配置表和远端同步见 [配置与数据目录](docs/configuration.md) 与 [网络同步](docs/network.md)。
 
 安全边界、API Key 处理、跨对话开放和 DNS rebinding 防护见 [隐私与安全](docs/security.md)。常见问题见 [FAQ](docs/faq.md)。
 
