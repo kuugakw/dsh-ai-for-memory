@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  HIT_RATE_LEGACY_FILE, HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateLayer, hitRateStats,
+  HIT_RATE_LEGACY_FILE, HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateDetail, hitRateStats,
   readHitRate, recordTriggerAttempt, recordTriggerOutcome, resetHitRate, skipTrigger, writeHitRate,
 } from '../lib/hit-rate.js';
 import { cacheHitStats, fileJsonCache } from '../lib/store-core.js';
@@ -126,7 +126,7 @@ test('hit-rate auxiliary reads the old layer path and reset clears both', () => 
     assert.ok(fs.existsSync(hitRateFile(root)), 'new writes go to metrics/');
     assert.ok(fs.existsSync(legacy), 'legacy file is left for the user to inspect');
 
-    const layer = hitRateLayer(root);
+    const layer = hitRateDetail(root);
     assert.equal(layer.summary.docs, 1);
     assert.equal(layer.docs[0].docId, 'k_old');
     assert.equal(layer.signatures[0].key, 'cue:旧线索');
