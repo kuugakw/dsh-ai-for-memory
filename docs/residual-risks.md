@@ -132,3 +132,7 @@
 - Windows 上 `performance.now()` 的分辨率/调度抖动会进入样本，阈值不是硬实时保证。
 
 **怎么改进**：要承诺端到端 SLO，应把模型/工具的 request/step 时间也纳入，并按 provider/model 分层；要做自动降级，应先定义“跳过什么、如何恢复、如何证明没漏记忆”，不能只按 p95 一刀切。
+
+**2026-12-10 补了 claim 级冲突检测，但没有把 R@1 变成新结论。** `lib/claims.js` 不再依赖 Jaccard ≥0.55：它识别同一 Subject 下的默认状态、令牌要求、唯一性、可见范围、绑定地址、归档语义、恢复预算、导出授权和数值属性冲突；写入路径 `findConflicts` 会把这些报成待确认冲突，检索路径输出 `claim_conflicts` 并给相关命中加语义冲突标记。它能覆盖本基准里的 `k_mcp_auth`/`k_mcp_open`、`k_sqlite_mirror`/`k_sqlite_only`、`k_snapshot_state`/`k_snapshot_archive`、引擎绑定等已知陷阱。
+
+**仍然不是“排序层解决了”。** 检测器不知道两条已确认文本哪条为真，也不会为了 R@1 把未确认项抬到已验证项前面；对历史遗留的两条 `verified:true` 冲突，它只能暴露冲突，不能裁决。真正的修复是**写入时不让第二条未解决冲突变成 verified**（现在会被 gate 拦下并记录），以及冲突确认后保留 `changes`/证据，而不是让检索器猜。没有证据的情况下，把 verified 自动降级为“不可信”同样会制造新的错误；这条边界必须保留。

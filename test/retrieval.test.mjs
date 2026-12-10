@@ -1,4 +1,4 @@
-﻿import './test-home.mjs';
+import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -831,8 +831,11 @@ test('RAG search warns when verified hits assert the opposite default state', as
     );
     assert.equal(result.ok, true);
     assert.ok(result.polarity_conflicts.length >= 1);
+    assert.ok(result.claim_conflicts.length >= 1);
     assert.match(result.text, /极性冲突/);
+    assert.match(result.text, /语义冲突/);
     assert.ok(result.bench_hits.some((hit) => hit.polarity_conflict === true));
+    assert.ok(result.bench_hits.some((hit) => hit.claim_conflict === true));
   } finally {
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });
