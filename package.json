@@ -64,6 +64,7 @@
     "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
     "route:misroutes": "node scripts/route-misroutes.mjs",
     "storage:doctor": "node scripts/storage-doctor.mjs",
+    "counterfactual:report": "node scripts/counterfactual.mjs",
     "bench:beir": "node scripts/bench-beir.mjs",
     "bench:cmteb": "node scripts/bench-cmteb.mjs",
     "bench:dense": "node scripts/bench-dense.mjs",

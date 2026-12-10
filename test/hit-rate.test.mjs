@@ -9,6 +9,7 @@ import {
   readHitRate, recordTriggerAttempt, recordTriggerOutcome, resetHitRate, skipTrigger, writeHitRate,
 } from '../lib/hit-rate.js';
 import { cacheHitStats, fileJsonCache } from '../lib/store-core.js';
+import { counterfactualStats } from '../lib/counterfactual.js';
 
 function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-hit-rate-'));
@@ -73,9 +74,11 @@ test('a parked signature is forced to probe and a success clears the cooldown', 
     }
     assert.equal(probed, true, 'a finite cooldown must not become permanent starvation');
     recordTriggerOutcome(root, {
-      kind: 'error', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'],
+      kind: 'error', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'], probe: true,
     });
     assert.equal(skipTrigger(root, { kind: 'error', key }).skip, false, 'a successful note clears the cooldown');
+    assert.equal(counterfactualStats(root).signature.probes, 1);
+    assert.equal(counterfactualStats(root).signature.misSuppressionRate, 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

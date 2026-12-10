@@ -1064,6 +1064,8 @@ test('hit-rate auxiliary route reads counters and clears only the ledger', async
     assert.equal(body.docs[0].docId, 'k_fact');
     assert.equal(body.docs[0].injected, 1);
     assert.equal(body.signatures[0].key, key);
+    assert.equal(body.counterfactual.signature.probes, 0);
+    assert.equal(body.counterfactual.signature.misSuppressionRate, null);
 
     const reset = await call(harness.routes, `${PREFIX}/hit-rate`, { body: { root: harness.root } });
     assert.equal(reset.statusCode, 200, reset.body);

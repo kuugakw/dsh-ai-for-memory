@@ -143,6 +143,12 @@ window.__ModuleLoader__.load({
         hitRateResetDone: '命中率已清空',
         hitRateRefresh: '刷新',
         hitRateSummary: '命中率 = 注入 / 尝试；报错只查 errors_fixes，数字为空说明还没触发过。冷门文档只降权，不移除。',
+        hitRateCounterfactual: '反事实探针',
+        hitRateProbes: '强制探针',
+        hitRateMisSuppression: '误抑制率',
+        hitRateColdRecovery: '冷文档恢复率',
+        hitRateCounterfactualLowSample: '样本不足',
+        hitRateCounterfactualHint: '强制探针是唯一可控的反事实；冷文档恢复率是观察值，不是因果效应。',
         hitRateTitle: '触发命中率（辅助统计，不是独立层）',
         liveNone: '无',
         livePendingImmediate: '是（下一次请求前）',
@@ -1037,6 +1043,12 @@ window.__ModuleLoader__.load({
         hitRateResetDone: 'Hit rate cleared',
         hitRateRefresh: 'Refresh',
         hitRateSummary: 'Hit rate = injected / attempts. Errors only search errors_fixes; empty numbers mean no trigger has run yet. Cold docs are downranked, not removed.',
+        hitRateCounterfactual: 'Counterfactual probes',
+        hitRateProbes: 'forced probes',
+        hitRateMisSuppression: 'mis-suppression rate',
+        hitRateColdRecovery: 'cold recovery rate',
+        hitRateCounterfactualLowSample: 'low sample',
+        hitRateCounterfactualHint: 'Forced probes are the only controlled counterfactual; cold recovery is observational, not a causal effect.',
         hitRateTitle: 'Trigger hit rate (auxiliary, not a layer)',
         liveNone: 'None',
         livePendingImmediate: 'Yes (before the next request)',
@@ -6266,6 +6278,19 @@ window.__ModuleLoader__.load({
                 h('span', { style: styles.hint },
                   `${t.hitRateAttempts} ${kinds?.[kind]?.attempts ?? 0} · ${t.hitRateInjected} ${kinds?.[kind]?.injected ?? 0}`
                   + ((kinds?.[kind]?.suppressed ?? 0) > 0 ? ` · ${t.hitRatePaused} ${kinds[kind].suppressed}` : ''))))),
+            (() => {
+              const counterfactual = detail?.counterfactual;
+              const signature = counterfactual?.signature;
+              const cold = counterfactual?.cold;
+              const rate = (/** @type {number|null|undefined} */ value) => (value === null || value === undefined ? '—' : pct(value));
+              return h('div', { style: { ...styles.hint, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: '2px' } },
+                h('span', null,
+                  `${t.hitRateCounterfactual}：${signature?.probes ?? 0} ${t.hitRateProbes}`
+                  + ` · ${t.hitRateMisSuppression} ${rate(signature?.misSuppressionRate)}`
+                  + (signature?.reliable === false ? `（${t.hitRateCounterfactualLowSample}）` : '')
+                  + ` · ${t.hitRateColdRecovery} ${rate(cold?.recoveryRate)}`),
+                h('span', { style: { opacity: 0.8 } }, t.hitRateCounterfactualHint));
+            })(),
             h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateSignatures} · ${signatureRows.length}`),
             signatureRows.length === 0
               ? h(Empty, { text: t.hitRateNoSigs })

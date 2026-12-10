@@ -11,7 +11,7 @@
 - **本地优先查询路由**：RAG 开启时，精确标识/端口/路径和明确的是非/默认问题直接走本地 BM25/hybrid，不调用 Embedding/Rerank；开放式「怎么/为什么/哪」问题才走 RAG。召回基准的 held-out 集上，本地优先路由把 R@1 从本地 66.7% / 纯 RAG 66.7% 提到 75%，同时精确查询延迟从约 1.1 秒降到约 0.1 秒。
 - **BM25 长度归一化调参**：短记忆文档的 `b` 从 0.4 调到 0.2；dev 集本地 hybrid R@1 从 70% 提到 75%，held-out 不变。BM25F/RM3/MMR 也做了离线对比，均未稳定超过现有本地路径，因此没有默认启用。
 - **BM25 参数可配置**：新增 `bm25K1`（0.1–3）和 `bm25B`（0–1），面板「检索」里可直接调；参数进入搜索缓存键，改完立即生效。评测集增加 wave 3（8 条，发布检查 / RAG 模型 / 主题 / 未确认自述 / 快照 / 导出），`--heldout-all` 现在覆盖 32 条。
-- **命中率学习加安全包线**：parked 签名每跳过 3 次强制探针放行一次，成功注入立即清除冷却；冷门文档改为在 trigger 排序里降权、不再从候选移除，避免“没被选中 → 判冷 → 更不被选中”的自确认饥饿。安全论证和残余风险写入 `docs/residual-risks.md`。
+- **命中率学习加安全包线**：parked 签名每跳过 3 次强制探针放行一次，成功注入立即清除冷却；冷门文档改为在 trigger 排序里降权、不再从候选移除，避免“没被选中 → 判冷 → 更不被选中”的自确认饥饿。新增 `metrics/counterfactual.jsonl` 记录强制探针结果，面板/API/`npm run counterfactual:report` 给出误抑制率与冷恢复率；安全论证和残余风险写入 `docs/residual-risks.md`。
 - **存储异常自诊断**：新增只读的存储体检，覆盖根目录存在/可写、可用空间、不可读项、残留临时文件和 `knowledge`/`decisions`/`snapshots` 的 JSON 解析；面板诊断页、`aim_memory_admin action=diagnose` 和 `npm run storage:doctor` 三处共用，扫描有文件数/深度上限。
 - **查询路由回归表**：新增 `test/route-regression.test.mjs`，把 exact/trap/provenance/paraphrase 的代表性问法及本地/RAG 决策固定下来；同时把「会不会」改为走 RAG、补上「吧」的本地判断。dev 本地优先路由 R@1 为 85%。
 - **路由误判回放**：本地优先空结果会自动用 RAG 重试，并把 query/路由/结果状态写进 `metrics/route-misroutes.jsonl`（正文不入库、密钥脱敏）。`npm run route:misroutes -- --changed` 可看历史误判在今天的规则下是否已改道，`--fixture` 打印候选回归表行。

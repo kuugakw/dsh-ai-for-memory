@@ -55,7 +55,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 The first six layers are accuracy layers: they answer what the project facts are, why a decision was made, and where cleared context went. The seventh, `user`, is AI-facing: it shapes how the model answers and is deliberately not part of the accuracy statistics.
 
-Trigger hit rate is **not a layer**: `metrics/hit-rate.json` records attempts/injections per trigger kind, signature and document, parks zero-yield signatures and downranks cold documents. It only accelerates and improves precision; it is shown on the Diagnostics page and never counted as memory content.
+Trigger hit rate is **not a layer**: `metrics/hit-rate.json` records attempts/injections per trigger kind, signature and document, parks zero-yield signatures and downranks cold documents. Forced probe outcomes go to `metrics/counterfactual.jsonl`, where the Diagnostics page reports a mis-suppression rate; cold recovery is observational, not causal. It only accelerates and improves precision; it is shown on the Diagnostics page and never counted as memory content.
 
 Knowledge is the top of the funnel: process records and archives can be promoted into reviewable knowledge cards, and conversations can be archived before their turns are cleared from the window. Snapshots and context archives are independent stores and are listed together through `aim_memory action=restorepoints`.
 
