@@ -27,6 +27,8 @@
 
 ### 新增
 
+- **触发下限不再被辅助学习侵蚀**：显式线索触发永不被 hit-rate 暂停，也不被冷门过滤器挡住；已可见的命中不再计入冷门统计；hybrid 索引异常时回退 BM25。触发准入只收 `verified=true` 的条目，未确认模型推断留给检索/模型调用去评估。`metrics/hit-rate.json` 记录知识版本，知识文件修改后自动解除暂停签名并清空冷门列表。
+- **用户画像可直接确认/删除**：面板第七层页面新增「确认这条」「删除」；`POST /api/user-profile` 支持 `action=verify|delete`（删除仍受 `capabilityForget` 控制），`aim_user` 继续负责新增/修正，模型不能自证。
 - **用户层升格为第七层（面向 AI，与六层准确性分开）**：`user/profile.json` 不再标成「不属于六层」，而是第七层。前六层仍是准确性层（staging / archive / snapshots / knowledge / decisions / contexts），负责项目事实与可恢复性；第七层只调整 AI 的回答方式（偏好、风格、习惯、禁忌、环境、目标），不参与知识检索和六层统计。面板新增第七张层卡片与「用户画像」页（分类、已确认/模型推断、正文、时间；只读，写入/修正走 `aim_user`），`/user-profile` 提供只读列表；完整快照 `layers.user` 与存储统计也包含该层。用户层跨对话共享，所以在 `sessions/s_*/` 里没有它。
 - **用户层也分共享与单对话**：第七层不再只有根目录的一份画像。`scope=shared` 写 `<root>/user/profile.json`（跨对话长期偏好），`scope=session`（默认）写 `sessions/s_*/user/profile.json`（只影响本对话，例如本对话玩一个 PR 角色）。`aim_user show` 默认两半都列并标出「共享 / 本对话」；注入把两半合并后按同一字符预算渲染，本对话条目可以细化共享条目；`update`/`forget` 按 id 自动定位所在的一半。面板用户画像页同时显示共享与本对话计数和条目，`/user-profile` 返回两半数据。
 - **命中率辅助（`metrics/hit-rate.json`，按对话存，不是独立层）**：把触发链路的投入产出持久化——按线索/报错/改动统计 `attempts / hits / injected / empty / suppressed`，按触发签名累计，按 doc 记录 `retrieved / injected`。命中率 = `injected / attempts`。学到的两件事：① 同一签名试了 4 次仍 0 注入，暂停 6 小时，不再反复白搜；② 一条记忆被触发检索到 ≥8 次却从未进入便条，后续触发直接过滤（仍可被 `aim_search` 检索，删掉该 doc 记录即可解冻）。它只用于加速与提高准确率，不占六层、不进完整快照；详细表格与「清空命中率」在诊断页，总览另有「读缓存命中率（进程内）」。`test/hit-rate.test.mjs` 覆盖暂停、冷却恢复、冷门文档与缓存汇总。

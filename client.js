@@ -1,4 +1,4 @@
-﻿/**
+/**
  * AI for Memory — Web panel.
  *
  * Registers a sidebar entry plus the matching main panel (`sidebar.panellist`
@@ -620,6 +620,11 @@ window.__ModuleLoader__.load({
         userLayerVerified: '已确认',
         userLayerShared: '共享',
         userLayerSession: '本对话',
+        userLayerVerify: '确认这条',
+        userLayerDelete: '删除',
+        userLayerDeleteConfirm: '删除这条用户画像？只删画像，不影响知识库。',
+        userLayerDeleted: '已删除用户画像条目。',
+        userLayerVerifiedDone: '已确认这条用户画像。',
         userLayerUnverified: '模型推断（未确认）',
         userCategoryLabels: {
           preferences: '偏好',
@@ -1488,6 +1493,11 @@ window.__ModuleLoader__.load({
         userLayerVerified: 'confirmed',
         userLayerShared: 'shared',
         userLayerSession: 'this conversation',
+        userLayerVerify: 'Confirm',
+        userLayerDelete: 'Delete',
+        userLayerDeleteConfirm: 'Delete this user-profile entry? Knowledge is not touched.',
+        userLayerDeleted: 'User-profile entry deleted.',
+        userLayerVerifiedDone: 'User-profile entry confirmed.',
         userLayerUnverified: 'model-inferred (unconfirmed)',
         userCategoryLabels: {
           preferences: 'Preferences',
@@ -2490,6 +2500,7 @@ window.__ModuleLoader__.load({
       // fetched by an explicit read and dropped when another skill is opened.
       const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
     const [userLayer, setUserLayer] = React.useState(/** @type {any} */ (null));
+    const [userLayerBusy, setUserLayerBusy] = React.useState('');
     const [hitRateDetail, setHitRateDetail] = React.useState(/** @type {any} */ (null));
     const [hitRateBusy, setHitRateBusy] = React.useState(false);
       const [skillBusy, setSkillBusy] = React.useState(false);
@@ -4359,6 +4370,28 @@ window.__ModuleLoader__.load({
         if (view !== 'layer' || tab !== 'user') return;
         void loadUserLayer();
       }, [view, tab, loadUserLayer]);
+      const actOnUserLayer = async (action, row) => {
+        if (action === 'delete' && !window.confirm(t.userLayerDeleteConfirm)) return;
+        setUserLayerBusy(`${action}:${row.id}`);
+        try {
+          await callApi('/user-profile', {
+            method: 'POST',
+            body: {
+              root: selectedRoot,
+              session: panelSession,
+              scope: row.scope,
+              action,
+              doc_id: row.id,
+            },
+          });
+          await loadUserLayer();
+          setNotice({ kind: 'ok', text: action === 'delete' ? t.userLayerDeleted : t.userLayerVerifiedDone });
+        } catch (error) {
+          setNotice({ kind: 'err', text: String(error?.message ?? error) });
+        } finally {
+          setUserLayerBusy('');
+        }
+      };
       /** @param {string} text */
       const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
       /** @param {any} skillError */
@@ -5506,7 +5539,21 @@ window.__ModuleLoader__.load({
                     ? null
                     : h('span', { style: badgeStyle('low') }, t.userLayerUnverified),
                   h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(row.updated_at))),
-                h('div', { style: { marginTop: '3px' } }, row.text)))));
+                h('div', { style: { marginTop: '3px' } }, row.text),
+                h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
+                  row.verified
+                    ? null
+                    : h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button,
+                      disabled: userLayerBusy !== '',
+                      onClick: () => void actOnUserLayer('verify', row),
+                    }, userLayerBusy === `verify:${row.id}` ? '…' : t.userLayerVerify),
+                  h('button', {
+                    type: 'button', className: 'aim-btn',
+                    style: { ...styles.button, color: colors.error },
+                    disabled: userLayerBusy !== '',
+                    onClick: () => void actOnUserLayer('delete', row),
+                  }, userLayerBusy === `delete:${row.id}` ? '…' : t.userLayerDelete))))));
       }
 
       const loadSessionLogs = async (deep) => {

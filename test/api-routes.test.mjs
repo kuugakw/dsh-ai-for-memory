@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Route-level smoke tests for the panel API. The security suite covers the
  * guards; this file walks the action routes so a handler regression cannot hide
  * behind "the route table exists".
@@ -1081,6 +1081,31 @@ test('user layer route lists the seventh layer without mixing it into knowledge'
     assert.match(body.entries[0].text, /先给结论/);
     // The seventh layer is separate from the six accuracy layers.
     assert.equal(harness.store.knowledgeStats().documents, 2);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('user layer route confirms and deletes a shared or conversation entry', async () => {
+  const harness = setup();
+  try {
+    const profile = new UserProfile(harness.root);
+    const { added } = profile.remember([{ text: '用户偏好先给结论', category: 'style' }]);
+    const id = added[0].id;
+    const verified = await call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'POST',
+      body: { root: harness.root, scope: 'shared', action: 'verify', doc_id: id },
+    });
+    assert.equal(verified.statusCode, 200, verified.body);
+    assert.equal(new UserProfile(harness.root).get(id).verified, true);
+
+    const removed = await call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'POST',
+      body: { root: harness.root, scope: 'shared', action: 'delete', doc_id: id },
+    });
+    assert.equal(removed.statusCode, 200, removed.body);
+    assert.equal(new UserProfile(harness.root).get(id), null);
   } finally {
     fs.rmSync(harness.root, { recursive: true, force: true });
     fs.rmSync(harness.registryDir, { recursive: true, force: true });

@@ -138,3 +138,33 @@ test('hit-rate auxiliary reads the old layer path and reset clears both', () => 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a knowledge edit invalidates parked signatures and cold documents', () => {
+  const root = tempRoot();
+  try {
+    const knowledge = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledge, { recursive: true });
+    const file = path.join(knowledge, 'doc.json');
+    fs.writeFileSync(file, '{}', 'utf8');
+    const key = 'error:old failure';
+    for (let i = 0; i < HIT_RATE_LIMITS.minAttempts; i += 1) {
+      recordTriggerAttempt(root, { kind: 'error', key });
+      recordTriggerOutcome(root, { kind: 'error', key, retrieved: 0, injected: 0 });
+    }
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, true);
+
+    // Touch the knowledge file; the next lookup must probe again.
+    const later = new Date(Date.now() + 2000);
+    fs.utimesSync(file, later, later);
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, false, 'corpus edit reopens the floor');
+
+    for (let i = 0; i < HIT_RATE_LIMITS.coldDocRetrievals; i += 1) {
+      recordTriggerOutcome(root, { kind: 'write', key: 'write:client.js', retrieved: 1, injected: 0, docs: ['k_cold'] });
+    }
+    assert.ok(coldDocIds(root).has('k_cold'));
+    fs.utimesSync(file, new Date(Date.now() + 4000), new Date(Date.now() + 4000));
+    assert.equal(coldDocIds(root).has('k_cold'), false, 'corpus edit reopens cold documents');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

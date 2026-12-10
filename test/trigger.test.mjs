@@ -1,4 +1,4 @@
-import './test-home.mjs';
+﻿import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -68,7 +68,7 @@ test('failureSignature is stable across changing numbers', () => {
 
 test('only confirmed, lexically grounded hits may enter a trigger note', () => {
   assert.equal(triggerableHit({ verified: true }), true);
-  assert.equal(triggerableHit({ verified: false, confidence: 0.8 }), true);
+  assert.equal(triggerableHit({ verified: false, confidence: 0.8 }), false, 'the trigger floor is confirmed facts only');
   assert.equal(triggerableHit({ verified: false, confidence: 0.3 }), false);
   assert.equal(triggerableHit({ verified: true, recency_only: true }), false, 'proximity is not a match');
   assert.equal(triggerableHit(null), false);
