@@ -7943,8 +7943,8 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.hint }, t.retentionNever),
           h('p', { style: styles.hint },
             `${t.storageUsed}: ${formatBytes(data?.storage?.totalBytes ?? 0)}｜`
-              + `${t.storageContexts}: ${counts.contexts ?? 0} 个 / ${formatBytes(data?.storage?.bytes?.contexts ?? 0)}｜`
-              + `${t.tabDecisions}: ${counts.decisions ?? 0} 个 / ${formatBytes(data?.storage?.bytes?.decisions ?? 0)}`
+              + `${t.storageContexts}: ${counts.contexts ?? 0} 个 / ${formatBytes(data?.sessionStorage?.bytes?.contexts ?? data?.storage?.bytes?.contexts ?? 0)}｜`
+              + `${t.tabDecisions}: ${counts.decisions ?? 0} 个 / ${formatBytes(data?.sessionStorage?.bytes?.decisions ?? data?.storage?.bytes?.decisions ?? 0)}`
               + `｜${t.storageBackups}: ${formatBytes(data?.storage?.bytes?.backups ?? 0)}`),
           h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' } },
             h('button', {
