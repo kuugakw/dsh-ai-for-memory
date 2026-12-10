@@ -767,6 +767,7 @@ models/
 ### 9.4 诊断页
 
 - Node 版本、`node:sqlite`、Git、`llama-server`、模型目录、记忆目录可写性、gitignore、磁盘占用；
+- **存储自诊断**：检查根目录、写权限、可用空间、不可读目录/文件、残留临时文件和 JSON 层解析错误；只读，不自动改数据。面板显示问题列表，也可用 `aim_memory_admin action=diagnose` 或 `npm run storage:doctor` 在工具/终端里运行；
 - 知识命中次数与当前权重；
 - 未命中条目优先显示，便于发现死条目；
 - 对话磁盘占用与批量开放/关闭；

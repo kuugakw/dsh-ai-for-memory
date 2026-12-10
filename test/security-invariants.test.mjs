@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -230,6 +230,7 @@ const EGRESS_CLASSIFICATION = {
   'aim_memory_admin:index': 'other',
   'aim_memory_admin:export': 'other',
   'aim_memory_admin:sweep': 'other',
+  'aim_memory_admin:diagnose': 'other',
   'aim_context:save': 'other',
   'aim_context:clear': 'other',
   'aim_context:restore': 'memory',

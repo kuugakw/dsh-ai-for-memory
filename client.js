@@ -49,6 +49,12 @@ window.__ModuleLoader__.load({
         diagWritable: '记忆目录可写',
         diagGitignore: 'gitignore 保护',
         diagStorage: '磁盘占用',
+        diagStorageHealth: '存储自诊断',
+        diagStorageHealthy: '正常',
+        diagStorageIssueCount: '个问题',
+        diagStorageIssues: '存储异常',
+        diagStorageIssuesHint: '检查根目录、写权限、可用空间、不可读项和 JSON 层文件；只读诊断，不会自动修改数据。',
+        diagStorageNoIssues: '未发现存储异常。',
         diagSessionRepair: '会话日志修复',
         diagValidator: '校验器',
         diagUsage: '知识命中与权重',
@@ -937,6 +943,12 @@ window.__ModuleLoader__.load({
         diagWritable: 'Memory directory writable',
         diagGitignore: 'gitignore protection',
         diagStorage: 'Disk use',
+        diagStorageHealth: 'Storage self-check',
+        diagStorageHealthy: 'Healthy',
+        diagStorageIssueCount: 'issue(s)',
+        diagStorageIssues: 'Storage issues',
+        diagStorageIssuesHint: 'Checks root, write access, free space, unreadable entries and JSON layer files; read-only, no automatic edits.',
+        diagStorageNoIssues: 'No storage issues found.',
         diagSessionRepair: 'Session-log repair',
         diagValidator: 'Validator',
         diagUsage: 'Knowledge hits and weights',
@@ -6184,6 +6196,7 @@ window.__ModuleLoader__.load({
         }
       };
       const diag = diagnostics ?? {};
+      const storageHealth = diag.storageHealth ?? null;
       const diagHealthRows = [
         [t.diagNode, diag.node ?? '—'],
         [t.diagSqlite, diag.sqlite === true ? t.diagAvailable : t.diagUnavailable],
@@ -6193,6 +6206,11 @@ window.__ModuleLoader__.load({
         [t.diagWritable, diag.writable === true ? t.diagAvailable : t.diagUnavailable],
         [t.diagGitignore, diag.gitignore?.state ?? '—'],
         [t.diagStorage, formatBytes(diag.storage?.totalBytes ?? 0)],
+        [t.diagStorageHealth, storageHealth === null
+          ? '—'
+          : storageHealth.healthy
+            ? t.diagStorageHealthy
+            : `${storageHealth.issues?.length ?? 0} ${t.diagStorageIssueCount}`],
         [t.diagSessionRepair, diag.sessionRepairAvailable === true
           ? t.diagAvailable
           : `${t.diagUnavailable}（${diag.sessionRepairNeed ?? 'Node 22.15+'}，当前 ${diag.node ?? '?'}）`],
@@ -6281,6 +6299,24 @@ window.__ModuleLoader__.load({
             },
             h('span', { style: { color: colors.secondary, flex: '0 0 96px' } }, label),
             h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, String(value)))))),
+        h('details', { style: styles.card, open: storageHealth !== null && storageHealth.healthy !== true, },
+          h('summary', { style: styles.summary }, t.diagStorageIssues),
+          h('p', { style: styles.hint }, t.diagStorageIssuesHint),
+          storageHealth === null
+            ? h(Empty, { text: t.diagUnavailable })
+            : (storageHealth.issues ?? []).length === 0
+              ? h(Empty, { text: t.diagStorageNoIssues })
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+                ...(storageHealth.issues ?? []).slice(0, 30).map((issue, index) => h('div', {
+                  key: `${issue.code}-${issue.path}-${index}`,
+                  style: { padding: '4px 0', borderTop: index === 0 ? 'none' : `1px solid ${colors.border}` },
+                },
+                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                  h('span', { style: { color: issue.severity === 'critical' ? colors.error : colors.secondary, fontSize: '12px', fontWeight: 600 } },
+                    issue.severity === 'critical' ? t.diagUnavailable : t.diagAvailable),
+                  h('span', { style: { ...styles.mono, fontSize: '11.5px' } }, `${issue.code} · ${issue.path}`)),
+                h('div', { style: { ...styles.meta, marginTop: '2px' } }, issue.message),
+                issue.hint ? h('div', { style: { ...styles.meta, marginTop: '2px' } }, issue.hint) : null)))),
         h('details', { style: styles.card, open: true, },
           h('summary', { style: styles.summary }, t.diagSecurityTitle),
           h('p', { style: styles.hint }, t.diagSecurityHint),

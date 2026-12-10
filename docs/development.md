@@ -1,4 +1,4 @@
-﻿# 开发与测试
+# 开发与测试
 
 > 返回 [主 README](../README.md)。
 
@@ -153,6 +153,7 @@ lib/session-log-codec.js        # zstd 帧、序列区间、行编解码与日�
 lib/session-log-validation.js   # DSH 校验器桥接、消息形状、抢救与修复计划
 lib/session-log-publish.js      # 备份、原子替换、冲突报告与回滚
 lib/session-doctor.js           # 会话日志诊断
+lib/storage-doctor.js           # 记忆根/权限/空间/JSON 层存储自诊断
 
 lib/egress.js                   # 记忆数据边界与信任标记（唯一定义）
 lib/safe-path.js                # 允许目录内的路径解析与 realpath 检查
