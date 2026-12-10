@@ -121,6 +121,12 @@ window.__ModuleLoader__.load({
         livePrefetch: '热层预取',
         liveTrigger: '记忆触发（本次运行）',
         liveHitRate: '触发命中率（持久化）',
+        liveLatency: '每轮插件延迟 SLO',
+        liveLatencyOk: '达标',
+        liveLatencyBreach: '超预算',
+        liveLatencyInsufficient: '样本不足',
+        liveLatencyNoData: '无样本',
+        liveLatencyText: 'p95 {p95} ms / 预算 {budget} ms · {status}',
         liveCache: '读缓存命中率（进程内）',
         hitRateColdDocs: '冷门文档（仅降权）',
         hitRatePaused: '暂停签名',
@@ -1021,6 +1027,12 @@ window.__ModuleLoader__.load({
         livePrefetch: 'Hot-layer prefetch',
         liveTrigger: 'Memory triggers (this run)',
         liveHitRate: 'Trigger hit rate (persisted)',
+        liveLatency: 'Per-turn plugin latency SLO',
+        liveLatencyOk: 'within budget',
+        liveLatencyBreach: 'over budget',
+        liveLatencyInsufficient: 'low sample',
+        liveLatencyNoData: 'no samples',
+        liveLatencyText: 'p95 {p95} ms / budget {budget} ms · {status}',
         liveCache: 'Read-cache hit rate (in-process)',
         hitRateColdDocs: 'cold docs (downranked)',
         hitRatePaused: 'paused signatures',
@@ -5998,6 +6010,17 @@ window.__ModuleLoader__.load({
         ? `${Math.round((Number(cacheRun.rate) || 0) * 100)}%（${cacheRun.hits}/${cacheTotal}）`
           + ((cacheRun.swaps ?? 0) > 0 ? ` · ${t.cacheSwaps} ${cacheRun.swaps}` : '')
         : '—';
+      const latencyRun = live?.latency ?? null;
+      const latencyStatus = latencyRun?.status === 'breach' ? t.liveLatencyBreach
+        : latencyRun?.status === 'ok' ? t.liveLatencyOk
+          : latencyRun?.status === 'insufficient' ? t.liveLatencyInsufficient
+            : t.liveLatencyNoData;
+      const liveLatencyText = !latencyRun || latencyRun.samples === 0
+        ? t.liveLatencyNoData
+        : t.liveLatencyText
+          .replace('{p95}', String(Math.round(Number(latencyRun.preStep?.p95) || 0)))
+          .replace('{budget}', String(Math.round(Number(latencyRun.slo?.preStepP95Ms) || 0)))
+          .replace('{status}', latencyStatus);
       const toolsRun = live?.tools ?? null;
       const toolCounts = toolsRun && toolsRun.byTool && typeof toolsRun.byTool === 'object'
         ? Object.entries(toolsRun.byTool).sort((left, right) => Number(right[1]) - Number(left[1])).slice(0, 4)
@@ -6118,6 +6141,7 @@ window.__ModuleLoader__.load({
             liveItem(t.livePrefetch, livePrefetchText),
             liveItem(t.liveTrigger, liveTriggerText),
             liveItem(t.liveHitRate, liveHitRateText),
+            liveItem(t.liveLatency, liveLatencyText),
             liveItem(t.liveCache, liveCacheText),
             liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
             liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),

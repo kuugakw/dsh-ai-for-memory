@@ -65,6 +65,7 @@
     "route:misroutes": "node scripts/route-misroutes.mjs",
     "storage:doctor": "node scripts/storage-doctor.mjs",
     "counterfactual:report": "node scripts/counterfactual.mjs",
+    "latency:slo": "node scripts/latency-slo.mjs",
     "bench:beir": "node scripts/bench-beir.mjs",
     "bench:cmteb": "node scripts/bench-cmteb.mjs",
     "bench:dense": "node scripts/bench-dense.mjs",
