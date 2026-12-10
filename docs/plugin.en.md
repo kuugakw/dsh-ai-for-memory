@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers the five everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`. `aim_user` is always available (the user layer is a correction channel); only its automatic injection is opt-in. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers the six everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. `aim_user` is always available (the user layer is a correction channel); only its automatic injection is opt-in. `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The six layers
 
@@ -193,7 +193,7 @@ The full review (thesis, antithesis, verdict, risk, reversibility, recovery path
 
 Independently, every `turn/end` in which tools were used appends an `outcome: observed` activity record to `decisions`: tool counts and names, files read/modified, failures, and an inferred risk level (`rm`/`git rm`/`git mv`/`Remove-Item`/kill = high, writes = medium, reads = low). The inference expands `sudo`/`env`/`timeout`/shell `-c`/`xargs`/`find -exec`/`$()` but does not resolve aliases or unknown wrappers; it is an audit hint, not a security gate. `autoDecisionLog: false` disables it. Activity records are never promoted into knowledge and are distinguished from real reviews by explicit fields, not filename prefixes.
 
-## 9. The nine tools
+## 9. The ten tools
 
 | Tool | Purpose | Mode |
 | --- | --- | --- |
@@ -202,6 +202,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
 | `aim_user` | User layer (not one of the six layers; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
+| `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -291,6 +292,8 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | `capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` | `false` | Destructive capabilities, all off by default |
 | `mcpEnabled` | `false` | MCP endpoint |
 | `mcpTools` | `[]` | MCP tool whitelist (empty = all six) |
+| `skillDirs` | `[]` | Extra read-only skill roots (`<name>/SKILL.md` under each; absolute or workspace-relative). The managed root is `<memory root>/skills` and wins on name clashes |
+| `skillMaxChars` | `12000` | Body cap for `aim_skill action=read` (1000–60000); larger bodies are truncated with the file path kept |
 
 ## 11. Privacy, security and egress
 

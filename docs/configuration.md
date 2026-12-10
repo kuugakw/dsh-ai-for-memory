@@ -130,6 +130,8 @@
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
 | `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
+| `skillDirs` | `[]` | 额外技能根目录（数组，最多 20 个；绝对路径或相对工作区）。每个根下按 `<name>/SKILL.md` 发现技能，只读；托管目录 `<记忆根>/skills` 始终生效且同名优先。用于把已装插件的 `skills/` 挂进来检索，不必复制正文 |
+| `skillMaxChars` | 12000 | `aim_skill action=read` 一次返回的技能正文字符上限（1000–60000）；超出标注截断并给出文件路径，避免一整份长技能挤占上下文 |
 | `capabilityExport` | `false` | 允许 `aim_memory action=export` 与面板的 knowledge/memory 导出；默认关闭，只有显式设为 `true` 才生效 |
 | `capabilityForget` | `false` | 允许 `aim_memory action=forget`、面板删除知识，以及按保留期批量清理（`/retention/cleanup`；默认只清当前对话，面板的全局清理显式传 `all:true`，会跨该根目录下所有对话删除 staging/contexts/decisions/backups）；默认关闭 |
 | `capabilityRepair` | `false` | 允许 `aim_repair` 与面板会话日志修复在 `apply=true` 时写回（`scan` 与预演不受限）；默认关闭 |

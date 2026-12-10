@@ -2,9 +2,9 @@
 
 > 返回 [主 README](../README.md)。
 
-## 九个工具
+## 十个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user` 五个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：core 5 个约 6.6k 字符，full 9 个约 11.9k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 六个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：core 6 个约 7.0k 字符，full 10 个约 12.3k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -35,6 +35,20 @@
 模型写入的条目标注为「模型推断（未确认）」，注入与 `show` 都会带上标记，不会被当成事实。**转正/修正入口在知识库**：黄标知识条目可「确认这条」；推断错但有用时先「改正」再「保存并确认」（`POST /knowledge/edit`，保留 `doc_id` 与证据链）。
 
 写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）。
+
+### `aim_skill`：按需技能库
+
+技能是带 `SKILL.md` 的目录（frontmatter 里至少 `name`、`description`，正文是步骤/参考）。**默认不把任何技能正文注入上下文**：`search` 只返回「名字 — 一句话描述」，需要时才 `read` 指定技能。内容和记忆数据分开存：托管目录是 `<记忆根>/skills/<name>/`；`config.skillDirs`（数组，绝对路径或相对工作区）可以挂额外的只读技能根——例如把已装插件的 `skills/` 目录挂进来检索，而不必复制。同名技能以托管目录优先。
+
+| action | 主要参数 | 作用 |
+|---|---|---|
+| `search` | `query` | 按任务描述匹配技能名、描述、章节标题与正文，返回前 5 个目录行（不含正文） |
+| `read` | `name` | 读一份完整说明（受 `skillMaxChars` 限制，超出标注截断并给出文件路径），同时列出可再读取的资源文件 |
+| `list` | — | 列出全部技能（最多 50 个） |
+| `import` | `source`；可选 `name` | 把本地技能目录（或单个 `SKILL.md`）复制进托管目录；校验 frontmatter、技能名、文件数与体积，拒绝符号链接；同名默认拒绝，先 `remove` 再导入 |
+| `remove` | `name`、`force` | 删除托管目录里的技能；外部只读目录不会被删；需要 `capabilityForget` 且 `force=true` |
+
+技能正文来自本地文件，读取后才成为任务说明；来自外部只读目录的技能会在结果里标注来源，按其中步骤执行前先核对适用条件。
 
 ### `aim_memory_admin`：记忆管理动作（`toolsMode: 'full'`）
 

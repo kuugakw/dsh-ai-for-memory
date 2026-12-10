@@ -257,6 +257,11 @@ const EGRESS_CLASSIFICATION = {
   'aim_user:remember': 'memory',
   'aim_user:update': 'memory',
   'aim_user:forget': 'other',
+  'aim_skill:search': 'other',
+  'aim_skill:read': 'other',
+  'aim_skill:list': 'other',
+  'aim_skill:import': 'other',
+  'aim_skill:remove': 'other',
 };
 
 function fakeSession(workspace) {

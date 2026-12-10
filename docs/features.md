@@ -155,11 +155,11 @@ sessions/s_<hash>/
 
 ---
 
-## 4. 九个工具
+## 4. 十个工具
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -209,6 +209,20 @@ verified: false
 | `forget` | 删除条目（需 `capabilityForget`） |
 
 **审核不在这里**：用户层的对象是 AI（给模型读的辅助画像），条目标为「模型推断（未确认）」即可，不需要逐条转正；真正需要用户确认/改正的 AI 推断在**知识库**里——黄标条目可「确认这条」，错了就先「改正」再「保存并确认」。用户层的新用户消息第一步注入一条「用户画像 · 仅作参考」（≤400 字，`userProfileInjectChars` 可调；同一对话只注入一次，画像更新或清理后再次注入）；用户当前的要求优先。写入按一句一条、≤300 字处理，统一脱敏。
+
+### 4.1.3 `aim_skill`（按需技能库）
+
+技能是带 `SKILL.md` 的目录（frontmatter：`name`、`description`，正文是步骤/参考）。**不是全部导入、也不是全部注入**：`search` 只回「名字 — 一句话描述」，`read` 才读正文（默认最多 `skillMaxChars=12000` 字符，超出标注截断并给出文件路径）。托管目录 `<记忆根>/skills/` 由 `import` 写入；`skillDirs` 可挂额外只读根（比如把已安装插件的 `skills/` 挂进来直接检索），同名以托管目录优先。`remove` 只删托管目录，需 `capabilityForget` 且 `force=true`。
+
+| action | 作用 |
+|---|---|
+| `search` | 按任务匹配技能名、描述、章节标题、正文，返回前 5 个目录行 |
+| `read` | 读一份完整说明，并列出可继续读取的资源文件 |
+| `list` | 列出全部技能（最多 50 个） |
+| `import` | 把本地技能目录或 `SKILL.md` 复制进托管目录（校验名称/frontmatter/体积，拒绝符号链接） |
+| `remove` | 删除托管技能 |
+
+技能正文来自本地文件，读取后才成为任务说明；外部只读技能会标注来源。
 
 ### 4.2 `aim_search`
 

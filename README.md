@@ -5,7 +5,7 @@
 [![Version](https://img.shields.io/badge/version-0.7.7-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.7 是知识库修正与用户层可用的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、九个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版给知识库补上「改正后确认」：模型自述的黄标条目如果错但有用，先改正文再保存并确认（保留 `doc_id`、证据链与来源），一次完成修正 + 转正；用户层改为始终注册 `aim_user`，`userProfileInject` 只控制自动注入，画像条目统一标注「模型推断（未确认）」，审核入口留在知识库。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.7 是知识库修正与用户层可用的补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层记忆、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版给知识库补上「改正后确认」：模型自述的黄标条目如果错但有用，先改正文再保存并确认（保留 `doc_id`、证据链与来源），一次完成修正 + 转正；用户层改为始终注册 `aim_user`，`userProfileInject` 只控制自动注入，画像条目统一标注「模型推断（未确认）」，审核入口留在知识库。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
 > **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.6）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
@@ -143,9 +143,9 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ---
 
-## 九个工具
+## 十个工具
 
-> 默认 `toolsMode: 'core'` 注册前五个（`aim_user` 始终可用；用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
+> 默认 `toolsMode: 'core'` 注册前六个（`aim_user` 始终可用；用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
@@ -154,6 +154,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
 | `aim_user` | 用户层：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（始终可用；自动注入默认关闭，确认后才注入；不属于六层） | [工具参考](docs/tools.md) |
+| `aim_skill` | 按需技能库：搜/读本地 `SKILL.md`，可导入本地技能目录（不自动注入正文） | [工具参考](docs/tools.md) |
 | `aim_memory_admin` | 快照、恢复、列表、提炼、删除、导出、索引和清理（`full`） | [工具参考](docs/tools.md) |
 | `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe（`full`） | [工具参考](docs/tools.md) |
 | `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider，`full`） | [工具参考](docs/tools.md) |
