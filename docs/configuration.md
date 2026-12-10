@@ -76,7 +76,7 @@
 | `sweepGraceDays` | 7 | 过期后还要再等几天才允许归档（0–365）：填错 `ttlDays` 时先被宽限期挡住 |
 | `sweepMax` | 50 | 单次 `sweep apply=true` 最多移动多少篇（1–5000）；超过需显式 `force=true`，避免一条命令清空知识库 |
 | `maxSnapshotBytes` | 262144 | 单个快照字节上限，1 KiB–64 MiB |
-| `knowledgeBackend` | `json` | `json` 或 `sqlite` |
+| `knowledgeBackend` | `json` | `json` 或 `sqlite`；`sqlite` 会同时维护 `knowledge_fts` FTS5 索引，供 `aim_search mode=fts5` 使用 |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
 | `retrievalMode` | `auto` | 全局检索方式：`auto`（默认；有本地模型时自动利用，没有则本地）/ `local`（强制轻量）/ `embedding`（真实语义，需索引）/ `hybrid`（+重排，最高成本） |

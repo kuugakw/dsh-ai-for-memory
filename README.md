@@ -203,7 +203,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 检索与知识库
 
-- **本地检索**：BM25 + 128 维哈希向量，用排名融合；长文档按段落切块、用最匹配的块计分，摘要从命中段落开始；倒排索引按文档原地增量更新、缓存全部 LRU；默认每条只返回摘要，`detail=full` 才取全文；
+- **本地检索**：BM25 + 128 维哈希向量，用排名融合；长文档按段落切块、用最匹配的块计分，摘要从命中段落开始；倒排索引按文档原地增量更新、缓存全部 LRU；默认每条只返回摘要，`detail=full` 才取全文；`knowledgeBackend=sqlite` 时可选 `mode=fts5` 走 SQLite FTS5 索引（预分词，支持中文双字）；
 - **SQL 通道**：计数、分组、精确 id、最近 N 条等问题走只读 SQL；
 - **检索方式**：面板可选「本地算法 / Embedding 语义 / Embedding + Rerank / 自动」四种模式，作用于知识库检索和上下文清理；知识库可单独覆盖。Knowledge RAG 索引只是知识库这一入口的实现，结果与 BM25 用 RRF 融合；长文档按块嵌入和重排；
 - **知识库**：九类、来源、确认状态、冲突/更新闸门、完整 JSON 文档形状。

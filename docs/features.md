@@ -264,7 +264,7 @@ verified: false
 - `scope=session|shared|all` 可收窄；
 - `category` 可按分类过滤；
 - `route=auto|sql|vector|hybrid` 选择检索通道；
-- `mode=bm25|vector|hybrid` 选择本地检索方式；默认 `bm25`，`hybrid`（BM25 + 128 维哈希向量 + RRF）是可选实验；
+- `mode=bm25|vector|hybrid|fts5` 选择本地检索方式；默认 `bm25`，`hybrid`（BM25 + 128 维哈希向量 + RRF）是可选实验；`fts5` 只在 `knowledgeBackend=sqlite` 且 SQLite 编译了 FTS5 时可用；
 - `top_k` 控制返回条数；
 - `detail=summary` 默认只返回查询附近的摘要和全文长度；
 - `detail=full` 才返回完整正文；
@@ -662,7 +662,8 @@ JSON 导出是无损副本，保留证据、来源、确认、变更等全部字
 
 - JSON 仍是 canonical 底座；
 - SQLite 是派生只读镜像，用于 SQL 查询；
-- 没有 `node:sqlite` 时自动回退 JSON，并在面板说明。
+- 镜像同时维护 `knowledge_fts` FTS5 表（预分词：中文单字 + 双字、英文词），`aim_search` 可用 `mode=fts5` 走这个索引，中文双字查询也能命中；
+- 没有 `node:sqlite` 或 SQLite 未编译 FTS5 时自动回退 JSON；`mode=fts5` 会明确报错，提示改用 `knowledgeBackend=sqlite` 或 `bm25`。
 
 ---
 

@@ -90,7 +90,7 @@ Authorization is asymmetric (A opening itself to B does not require B to open it
 
 ### 5.1 The local (zero-model) stack
 
-`mode=bm25` is the default for `aim_search`. The local stack fuses three channels:
+`mode=bm25` is the default for `aim_search`. The local stack fuses three channels (plus an optional SQLite FTS5 channel via `mode=fts5` when `knowledgeBackend=sqlite`):
 
 1. **Lexical BM25** over the document text plus classification, tags and source. Metadata terms that do not appear in the body are added to the index once (they are not double-counted), so a tag or a source can retrieve a document whose text never mentions it. Documents longer than 600 characters are chunked at 360 characters with 80 characters of overlap, preferring paragraph and sentence boundaries; the returned hit is still the parent document, annotated with `chunked`, `chunk_index`, `chunk_start` and `chunk_chars`.
 2. **Hash vector** — a deterministic 128-dimensional FNV-1a token vector. It is a cheap semantic-ish channel, not a substitute for a real embedding model; documents that share no token with the query score zero and never enter `vector`/`hybrid` results through collisions alone.
@@ -179,7 +179,7 @@ A knowledge record is one conclusion: `text` (one sentence), `category`, `tags`,
 - **Importance**: each record gets an explainable 0–1 score from user confirmation, provenance, evidence, recent use, rewrite count and age (`importance` + `importance_factors` on hits). It is a documented tie-breaker, not the primary ranking signal.
 - **TTL**: `ttlDays` (default 0 = off). Only unverified model-authored records get `expires_at`; the lifetime is scaled 0.5×–1.5× by importance; confirmed facts never expire, and confirming clears an old expiry. Expired records remain searchable but rank at ×0.5.
 - **Sweep**: `aim_memory action=sweep` previews, `apply=true` moves expired knowledge to `archive/knowledge-expired/` and records it in `_expired.json` — archive, not delete. Guards: TTL applies only to model-authored unverified records; an expired record must additionally wait `sweepGraceDays` (default 7); one run moves at most `sweepMax` (default 50) records, more requires `force=true`. `restore=true` moves knowledge back from the archive without overwriting existing files.
-- **Backend**: `knowledgeBackend: 'json'` (default, one file per document) or `'sqlite'` (a single queryable mirror that is mirrored back to JSON). The SQL channel works either way.
+- **Backend**: `knowledgeBackend: 'json'` (default, one file per document) or `'sqlite'` (a single queryable mirror that is mirrored back to JSON). The SQL channel works either way. With `sqlite`, the mirror also maintains a pre-tokenized `knowledge_fts` FTS5 table for `aim_search mode=fts5` (Chinese bigrams included).
 - Tags are matched exactly (not `LIKE '%tag%'`), and usage weights decay with a 14-day half-life per conversation.
 
 ## 8. Decisions and audit

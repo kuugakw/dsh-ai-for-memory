@@ -12,7 +12,7 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 
 import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/rag.js';
 import { buildKnowledgeExport, exportArtifact, knowledgeExportPayload, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeKnowledgeExport } from '../lib/export.js';
-import { knowledgeDatabasePath, sqliteAvailable } from '../lib/knowledge-sqlite.js';
+import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
@@ -2875,5 +2875,50 @@ test('MemoryScopes forwards redaction and backup retention options', () => {
     assert.equal(store.backupRetentionDays, 7);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('FTS5 mode ranks the SQLite mirror and keeps Chinese bigrams searchable', (t) => {
+  if (!fts5Available()) {
+    t.skip('SQLite FTS5 is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  let store;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    store.remember({
+      doc_id: 'k_fts_zh',
+      text: '上下文清理先按相似度选轮次，再写存档，最后替换 surface 节点',
+      category: 'decisions_reasoning',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    store.remember({
+      doc_id: 'k_fts_en',
+      text: 'The release branch is release, not main',
+      category: 'project_facts',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    const zh = store.search('上下文清理 存档', { mode: 'fts5', topK: 5 });
+    assert.equal(zh[0].doc_id, 'k_fts_zh', JSON.stringify(zh.map((hit) => hit.doc_id)));
+    const en = store.search('release branch', { mode: 'fts5', topK: 5 });
+    assert.equal(en[0].doc_id, 'k_fts_en');
+    assert.deepEqual(store.search('完全无关的词', { mode: 'fts5', topK: 5 }), []);
+    const jsonRoot = tempRoot();
+    try {
+      assert.throws(
+        () => new MemoryStore(jsonRoot).search('x', { mode: 'fts5' }),
+        /knowledgeBackend=sqlite/,
+      );
+    } finally {
+      fs.rmSync(jsonRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  } finally {
+    try { store?.knowledgeSql?.close?.(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

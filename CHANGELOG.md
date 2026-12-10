@@ -2,6 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+### 新增
+
+- **SQLite FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
+
 ## 0.7.8（2026-12-10）
 
 ### 变更
