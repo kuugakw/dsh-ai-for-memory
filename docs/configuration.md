@@ -1,4 +1,4 @@
-﻿# 配置与数据目录
+# 配置与数据目录
 
 > 返回 [主 README](../README.md)。
 
@@ -23,11 +23,11 @@
 ├── sessions/
 │   └── s_<hash>/
 │       ├── session.json
-│       └── staging/ archive/ snapshots/ knowledge/ decisions/ contexts/ metrics/ rag/
+│       └── staging/ archive/ snapshots/ knowledge/ decisions/ contexts/ metrics/ user/ rag/
 └── rag/            # 共享层 RAG 索引
 ```
 
-根目录是共享层，`sessions/s_*/` 是每个对话自己的六层准确性数据；第七层 `user/` 只在根目录，跨对话共享。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
+根目录是共享层，`sessions/s_*/` 是每个对话自己的六层准确性数据；第七层 `user/` 在根目录是跨对话共享画像，在每个会话目录里是仅该对话生效的画像。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
 
 记忆目录可以改：
 

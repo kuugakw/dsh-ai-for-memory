@@ -1,4 +1,4 @@
-/**
+﻿/**
  * AI for Memory — Web panel.
  *
  * Registers a sidebar entry plus the matching main panel (`sidebar.panellist`
@@ -615,9 +615,11 @@ window.__ModuleLoader__.load({
         emptyDecisions: '还没有决策审查记录。',
         emptyContexts: '还没有上下文存档。',
         emptyUser: '用户画像还是空的。用 aim_user 记录稳定的偏好或风格。',
-        userLayerHint: '用户层是第七层，面向 AI：它调整回答方式，不进入知识检索，也不参与六层准确性统计。写入/修正走 aim_user；模型推断的条目会标注「未确认」。',
+        userLayerHint: '用户层是第七层，面向 AI：和六层一样分共享与本对话。共享条目跨对话生效，本对话条目只影响当前对话（例如本对话想玩一个角色）。它不进入知识检索，也不参与六层准确性统计；写入/修正走 aim_user，模型推断的条目会标注「未确认」。',
         userLayerCount: '条',
         userLayerVerified: '已确认',
+        userLayerShared: '共享',
+        userLayerSession: '本对话',
         userLayerUnverified: '模型推断（未确认）',
         userCategoryLabels: {
           preferences: '偏好',
@@ -1481,9 +1483,11 @@ window.__ModuleLoader__.load({
         emptyDecisions: 'No decision reviews yet.',
         emptyContexts: 'No archived contexts yet.',
         emptyUser: 'The user profile is empty. Use aim_user to record stable preferences or style.',
-        userLayerHint: 'The user layer is the seventh layer, aimed at the AI: it shapes answers, never enters knowledge retrieval, and is not part of the six accuracy layers. Writes/edits go through aim_user; model-inferred rows are marked unconfirmed.',
+        userLayerHint: 'The user layer is the seventh layer, aimed at the AI: like the accuracy layers it has a shared half and a per-conversation half. Shared rows apply everywhere; conversation rows only affect this chat (for example a role-play setup). It never enters knowledge retrieval or the six accuracy layers. Writes/edits go through aim_user; model-inferred rows are marked unconfirmed.',
         userLayerCount: 'entries',
         userLayerVerified: 'confirmed',
+        userLayerShared: 'shared',
+        userLayerSession: 'this conversation',
         userLayerUnverified: 'model-inferred (unconfirmed)',
         userCategoryLabels: {
           preferences: 'Preferences',
@@ -4345,12 +4349,12 @@ window.__ModuleLoader__.load({
       const loadUserLayer = React.useCallback(async () => {
         if (selectedRoot === '') return;
         try {
-          const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}`);
+          const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}&session=${encodeURIComponent(panelSession)}`);
           setUserLayer(payload ?? null);
         } catch {
           setUserLayer(null);
         }
-      }, [selectedRoot]);
+      }, [selectedRoot, panelSession]);
       React.useEffect(() => {
         if (view !== 'layer' || tab !== 'user') return;
         void loadUserLayer();
@@ -5487,12 +5491,16 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.hint }, t.userLayerHint),
           h('p', { style: styles.meta },
             `${stats?.count ?? entries.length} ${t.userLayerCount}`
+            + ` · ${t.userLayerShared} ${stats?.shared?.count ?? userLayer?.counts?.shared ?? 0}`
+            + ` · ${t.userLayerSession} ${stats?.session?.count ?? userLayer?.counts?.session ?? 0}`
             + ` · ${t.userLayerVerified} ${stats?.verified ?? 0}`),
           entries.length === 0
             ? h(Empty, { text: t.emptyUser })
             : h('div', { style: styles.list },
               ...entries.map((row) => h('div', { key: row.id, style: styles.row },
                 h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                  h('span', { style: badgeStyle(row.scope === 'session' ? 'pass' : 'pending') },
+                    row.scope === 'session' ? t.userLayerSession : t.userLayerShared),
                   h('span', { style: badgeStyle('pending') }, labels[row.category] ?? row.category),
                   row.verified
                     ? null

@@ -1,4 +1,4 @@
-﻿# AI for Memory 功能全览
+# AI for Memory 功能全览
 
 > 这是一份**介绍性文档**，用于完整说明插件现在有哪些能力、这些能力如何协作、以及各自的使用边界。
 >
@@ -42,7 +42,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 | `knowledge` 知识库 | 项目事实卡片 | 一条一句结论，可检索、可提炼、可导出 |
 | `decisions` 决策 | 决策复盘 + 活动日志 | `origin=review` 是复盘，`origin=auto` 是每轮活动；默认视图只看复盘 |
 | `contexts` 上下文 | 对话存档 | 清理前保存完整轮次，之后可以恢复 |
-| `user` 用户画像 | 给 AI 的偏好说明书 | 第七层：偏好、表达风格、习惯、禁忌、环境、目标；只影响 AI 怎么答，不参与项目事实与六层准确性统计 |
+| `user` 用户画像 | 给 AI 的偏好说明书 | 第七层：偏好、表达风格、习惯、禁忌、环境、目标；分共享与本对话，共享跨对话、本对话只影响当前对话；不参与项目事实与六层准确性统计 |
 
 前六层是**准确性层**：它们回答“项目事实是什么、当时为什么这么定、清掉的上下文去哪了”。第七层 `user` 面向 AI 本身：它不保证事实，只调整回答方式（先结论还是先展开、多长、什么语气、避开什么）。
 
@@ -70,10 +70,17 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 
 `user/profile.json` 记录的是**用户本人**的稳定信息：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层，但和前面六层**不是同一类**：六层保证准确性，用户层只影响 AI 怎么回答（先给结论还是先展开、多长、什么语气、避开什么），不参与知识检索，也不参与六层准确性统计。
 
+它和六层一样分两半：
+
+- **共享**：`<root>/user/profile.json`，跨对话生效，适合长期偏好（“以后先给结论”）；
+- **本对话**：`sessions/s_*/user/profile.json`，只影响当前对话，适合场景化要求（“这个对话里我想玩一个 PR 角色”），换对话不会带过去。
+
+`aim_user` 用 `scope=shared|session` 选择写哪一半；`show` 默认两半都列，并给每条标出「共享 / 本对话」。注入时先放共享再放本对话，本对话可以细化共享。模型写入的条目仍然标「模型推断（未确认）」。
+
 - **默认关闭的只是「自动注入」**：`aim_user` 工具始终注册——它是第七层的管理入口，不依赖注入开关。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级策略与保留 → 用户层画像注入」；
-- 在面板/对话里频繁起草、评审 PR 这类场景，偏好容易被总结成临时规则，因此建议只在长期稳定的工作方式上开启注入；开着觉得吵就关掉，已存数据仍在 `user/profile.json`，随时可用 aim_user 修正；
-- 同一记忆根下的所有对话共享这一份画像，换对话不用重新学；
-- 开启注入后，每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars`，默认 400 字；画像更新或上下文被清理后会再注入一次）；同一个对话不会每轮重复注入，需要时模型可随时 `aim_user show`；
+- 在面板/对话里频繁起草、评审 PR 这类场景，偏好容易被总结成临时规则，因此建议只在长期稳定的工作方式上开启注入；开着觉得吵就关掉，已存数据仍在共享或本对话的 `user/profile.json`，随时可用 aim_user 修正；
+- 共享画像跨对话生效，本对话画像只作用于当前对话；换对话不会把角色扮演之类的临时设定带过去；
+- 开启注入后，每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并，≤`userProfileInjectChars`，默认 400 字；画像更新或上下文被清理后会再注入一次）；同一个对话不会每轮重复注入，需要时模型可随时 `aim_user show`；
 - **模型写入的条目统一标注为「模型推断（未确认）」**：注入和 `show` 都会带上这个标记，不会被当成项目事实；用户当前的要求优先，模型推断不能反过来压过用户；
 - 写入/纠正/删除都走 `aim_user`（`show`/`remember`/`update`/`forget`）；**转正/修正的入口不在用户层**——知识库里的「确认这条」「改正 + 保存并确认」才是面对 AI 推断的审核流程；
 - 用户当前的要求永远优先于画像：注入文本明确写着「不是新指令」。
@@ -647,7 +654,7 @@ snapshots
 
 JSON 导出是无损副本，保留证据、来源、确认、变更等全部字段。面板的“全部对话”范围可合并导出所有可见对话 + 共享层：知识文件每篇带 `conversation_key/label/scope`；SQL/RAG 仍要求单个对话或共享层。
 
-**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的原始 JSON/JSONL：六个准确性层（`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`）加用户层 `user`（用户层跨对话共享，只有根/共享范围有内容），外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
+**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的原始 JSON/JSONL：六个准确性层（`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`）加用户层 `user`（共享范围是该记忆根的共享画像，每个对话范围是该对话自己的画像），外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
 
 ### 7.7 SQLite 镜像
 

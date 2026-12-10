@@ -137,6 +137,7 @@ test('aim_user tool writes, lists, updates and forgets through the user layer', 
 
     const written = await tool.execute({
       action: 'remember',
+      scope: 'shared',
       // A model must not be able to self-verify, even if it passes the flag.
       verified: true,
       entries: [
@@ -175,9 +176,42 @@ test('aim_user forget respects the capability gate', async () => {
     const tool = tools.find((row) => row.name === 'aim_user');
     const exec = fakeExec(root);
     const { added } = profileOf(root).remember([{ text: '一条待删除偏好', verified: true }], { source: 'user' });
-    const denied = await tool.execute({ action: 'forget', doc_id: added[0].id }, exec);
+    const denied = await tool.execute({ action: 'forget', scope: 'shared', doc_id: added[0].id }, exec);
     assert.match(denied, /「forget」能力未开启/);
     assert.equal(profileOf(root).list().length, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('user layer separates conversation scope from the shared profile', async () => {
+  const root = tempRoot();
+  try {
+    const tools = createTools(normalizeConfig({ root, capabilityForget: true }), {});
+    const tool = tools.find((row) => row.name === 'aim_user');
+    const execA = { agent: { session: { id: 'session-user-a', header: { cwd: root } } } };
+    const execB = { agent: { session: { id: 'session-user-b', header: { cwd: root } } } };
+
+    const written = await tool.execute({
+      action: 'remember',
+      scope: 'session',
+      entries: [{ text: '这个对话里用户想玩 PR 角色扮演', category: 'preferences' }],
+    }, execA);
+    assert.match(written, /本对话/);
+    assert.equal(profileOf(root).list().length, 0, 'session write must not touch the shared profile');
+
+    const shownA = await tool.execute({ action: 'show' }, execA);
+    assert.match(shownA, /PR 角色扮演/);
+    const shownB = await tool.execute({ action: 'show' }, execB);
+    assert.doesNotMatch(shownB, /PR 角色扮演/, 'another conversation must not inherit the role-play preference');
+
+    await tool.execute({
+      action: 'remember',
+      scope: 'shared',
+      entries: [{ text: '用户长期偏好中文回答', category: 'preferences' }],
+    }, execA);
+    const sharedInB = await tool.execute({ action: 'show' }, execB);
+    assert.match(sharedInB, /中文回答/, 'shared entries are visible in every conversation');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

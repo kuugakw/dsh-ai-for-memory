@@ -51,7 +51,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 | `knowledge` | One conclusion per record | Reviewable, searchable, exportable project facts |
 | `decisions` | Thesis / antithesis / risk review | Record why a high-risk choice was made |
 | `contexts` | Full conversation archives | Clear old turns without losing the text |
-| `user` | User profile, shared across conversations | Seventh layer, aimed at the AI: preferences, style, habits, boundaries; shapes answers and never participates in the six accuracy layers |
+| `user` | User profile, shared + per-conversation | Seventh layer, aimed at the AI: preferences, style, habits, boundaries; shared rows apply everywhere, conversation rows only in that chat; never part of the six accuracy layers |
 
 The first six layers are accuracy layers: they answer what the project facts are, why a decision was made, and where cleared context went. The seventh, `user`, is AI-facing: it shapes how the model answers and is deliberately not part of the accuracy statistics.
 

@@ -1,4 +1,4 @@
-﻿# 工具参考
+# 工具参考
 
 > 返回 [主 README](../README.md)。
 
@@ -23,14 +23,14 @@
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
-给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。存放在 `user/profile.json`，同一记忆根下的所有对话共享；它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。**始终注册**（本质是知识库的修正通道）；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
+给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。和六层一样分两半：共享 `user/profile.json`（跨对话）与本对话 `sessions/s_*/user/profile.json`（只影响当前对话，例如“本对话玩一个 PR 角色”）。**始终注册**；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并；画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
-| `show` | — | 列出全部条目（含 id、类别、置信度、是否用户确认） |
-| `remember` | `entries[]`：每条 `{text, category?, confidence?}` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证） |
-| `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态 |
-| `forget` | `doc_id` | 删除条目（需要 `capabilityForget`） |
+| `show` | 可选 `scope` | 列出条目（含 id、类别、置信度、是否用户确认），并标出「共享 / 本对话」；不传 `scope` 两半都看 |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；`scope=session`（默认）只写本对话，`shared` 写共享 |
+| `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态；按 id 自动定位所在的一半 |
+| `forget` | `doc_id` | 删除条目（需要 `capabilityForget`）；按 id 自动定位所在的一半 |
 
 模型写入的条目标注为「模型推断（未确认）」，注入与 `show` 都会带上标记，不会被当成事实。**转正/修正入口在知识库**：黄标知识条目可「确认这条」；推断错但有用时先「改正」再「保存并确认」（`POST /knowledge/edit`，保留 `doc_id` 与证据链）。
 
