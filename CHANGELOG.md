@@ -7,6 +7,12 @@
 ### 新增
 
 - **SQLite FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
+- **空壳上下文清理**：`aim_context` 新增 `prune`，只删除无轮次、无正文、只剩插件清理提示的存档；默认预览，`confirm=true` 才删除。步骤级 `0 轮` 存档若含工具事件会保留，并在 `list`/面板显示“0 轮（含 N 个步骤）”。
+- **共享层默认不混入检索**：`aim_search` 的 `scope=all` 现在默认只查本对话 + 已授权对话，共享层需 `include_shared=true` 或 `scope=shared`；无会话的 MCP 调用仍可读共享层。
+- **语义检索失败冷却**：外部 Embedding 端点连接失败后 30 秒内直接走本地检索，不再每次搜索重复报错；面板新增“语义检索已配置但索引未建立”提示。
+- **根目录选择器清理测试临时根**：`roots.json` 会清理 `agm-test-*` 和 `aim-user-profile-*` 测试目录，避免 100 条上限挤掉真实项目；测试根全部不存在时优先选择非测试根。
+- **面板存储口径修正**：六层条数按当前对话，层字节也改为当前对话；总占用仍显示整个记忆根。
+- **首次使用提示**：无任何记忆时在总览显示最小使用路径。
 
 ## 0.7.8（2026-12-10）
 

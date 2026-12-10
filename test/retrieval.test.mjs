@@ -1,4 +1,4 @@
-import './test-home.mjs';
+﻿import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -411,7 +411,7 @@ test('localRerank reorders local BM25 only when explicitly enabled', async () =>
       }));
       return new Response(JSON.stringify({ results }), { status: 200 });
     };
-    const reranked = await on.search.execute({ query: '发布流程部署' }, fakeExec(root));
+    const reranked = await on.search.execute({ query: '发布流程部署', include_shared: true }, fakeExec(root));
     assert.match(reranked, /排序经 Rerank 重排/);
     const legacy = reranked.indexOf('legacy-deploy');
     const actions = reranked.indexOf('GitHub Actions');
@@ -425,7 +425,7 @@ test('localRerank reorders local BM25 only when explicitly enabled', async () =>
       fetched += 1;
       return new Response('not found', { status: 404 });
     };
-    const plain = await off.search.execute({ query: '发布流程部署' }, fakeExec(root));
+    const plain = await off.search.execute({ query: '发布流程部署', include_shared: true }, fakeExec(root));
     assert.equal(fetched, 0, 'localRerank=false must not touch the network');
     assert.doesNotMatch(plain, /排序经 Rerank 重排/);
     assert.ok(plain.indexOf('GitHub Actions') < plain.indexOf('legacy-deploy'));
@@ -476,7 +476,7 @@ test('llmRewrite asks the chat model only for thin recall and keeps rewrites tha
         choices: [{ message: { content: '["GitHub Actions 部署", "发布流程"]' } }],
       }), { status: 200 });
     };
-    const rewritten = await on.search.execute({ query: '上线步骤' }, fakeExec(root));
+    const rewritten = await on.search.execute({ query: '上线步骤', include_shared: true }, fakeExec(root));
     assert.match(rewritten, /查询改写：模型生成 2 条/);
     assert.match(rewritten, /GitHub Actions/);
     assert.equal(requests.length, 1, 'one chat call per search');
@@ -489,7 +489,7 @@ test('llmRewrite asks the chat model only for thin recall and keeps rewrites tha
     globalThis.fetch = async () => new Response(JSON.stringify({
       choices: [{ message: { content: '["zzz no such thing"]' } }],
     }), { status: 200 });
-    const empty = await on.search.execute({ query: '上线步骤' }, fakeExec(root));
+    const empty = await on.search.execute({ query: '上线步骤', include_shared: true }, fakeExec(root));
     assert.match(empty, /均未命中/);
     assert.match(empty, /没有命中/);
 
@@ -500,7 +500,7 @@ test('llmRewrite asks the chat model only for thin recall and keeps rewrites tha
       calls += 1;
       return new Response('not found', { status: 404 });
     };
-    const plain = await off.search.execute({ query: '上线步骤' }, fakeExec(root));
+    const plain = await off.search.execute({ query: '上线步骤', include_shared: true }, fakeExec(root));
     assert.equal(calls, 0);
     assert.doesNotMatch(plain, /查询改写/);
   } finally {
@@ -2184,5 +2184,36 @@ test('configureLibraryCache applies a production budget and floor', () => {
     assert.equal(stats.minBytes, 1024);
   } finally {
     configureLibraryCache({ maxBytes: 64 * 1024 * 1024, minEntries: 1, minBytes: 0 });
+  }
+});
+
+test('a dead embedding endpoint is not retried on every search', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: 'alpha fact', category: 'project_facts' }, { confirm: true });
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      throw new Error('ECONNREFUSED');
+    };
+    const config = normalizeConfig({
+      root,
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'http://127.0.0.1:59999',
+      externalEmbedModel: 'mock-embed',
+    });
+    const sources = [{ store, label: '本对话', key: 's1', scope: 'session' }];
+    const first = await searchWithRag(config, sources, 'alpha', { topK: 3, store });
+    assert.equal(first.ok, false);
+    assert.match(first.note, /已回退本地检索/);
+    const second = await searchWithRag(config, sources, 'alpha', { topK: 3, store });
+    assert.equal(second.ok, false);
+    assert.match(second.note, /秒内先走本地检索/);
+    assert.equal(calls, 1, 'the dead endpoint must not be retried inside the cooldown');
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

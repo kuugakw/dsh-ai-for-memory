@@ -1,4 +1,4 @@
-import './test-home.mjs';
+﻿import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -281,24 +281,24 @@ test('tools are registered and executable against the session workspace', async 
     await memory.execute({
       action: 'remember', doc_id: 'fact_1', text: '项目使用 PostgreSQL', category: 'project_facts',
     }, exec);
-    const hits = await searchTool.execute({ query: '超时', mode: 'hybrid' }, exec);
+    const hits = await searchTool.execute({ query: '超时', mode: 'hybrid', include_shared: true }, exec);
     assert.match(hits, /err_1/);
 
     // The SQL view must obey the same category filter as the supplement. A
     // global count next to category-only documents is a contradictory hybrid.
     const scopedSql = await searchTool.execute({
-      query: '有多少条知识', category: 'errors_fixes', route: 'sql',
+      query: '有多少条知识', category: 'errors_fixes', route: 'sql', include_shared: true,
     }, exec);
     assert.match(scopedSql, /category=errors_fixes/);
     assert.match(scopedSql, /- n=1/);
     // A category named only in the question must filter the SQL view too.
     const questionScopedSql = await searchTool.execute({
-      query: '错误修复有多少条', route: 'sql',
+      query: '错误修复有多少条', route: 'sql', include_shared: true,
     }, exec);
     assert.match(questionScopedSql, /category=errors_fixes/);
     assert.match(questionScopedSql, /- n=1/);
     const hybrid = await searchTool.execute({
-      query: '错误修复有多少条，相关文档有哪些', category: 'errors_fixes', route: 'hybrid',
+      query: '错误修复有多少条，相关文档有哪些', category: 'errors_fixes', route: 'hybrid', include_shared: true,
     }, exec);
     assert.match(hybrid, /category=errors_fixes/);
     assert.match(hybrid, /补充检索/);

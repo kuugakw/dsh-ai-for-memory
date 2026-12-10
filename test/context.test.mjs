@@ -2922,3 +2922,53 @@ test('a broken memory root logs the retention failure instead of breaking turn/e
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('pruneEmptyContexts removes only shell archives and keeps step archives', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const shell = store.saveContext({
+      label: 'auto-pressure-1pct',
+      sessionId: 'session-a',
+      turnFrom: 0,
+      turnTo: 0,
+      turns: [],
+      text: '（第 0 轮进行中）',
+      chars: 0,
+      raw_events: [{
+        type: 'user/message',
+        data: { source: { kind: 'ai-for-memory' }, content: [] },
+        seq: 1,
+      }],
+    });
+    const steps = store.saveContext({
+      label: 'auto-pressure-2pct',
+      sessionId: 'session-a',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [],
+      text: '步骤存档',
+      chars: 0,
+      raw_events: [{ type: 'tool/call', data: { tool: 'read' }, seq: 2 }],
+    });
+    const normal = store.saveContext({
+      label: 'manual',
+      sessionId: 'session-a',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [{ turn: 1, user: 'hi', assistant: 'ok' }],
+      text: 'hi\nok',
+      chars: 5,
+    });
+    const preview = store.pruneEmptyContexts({ dryRun: true });
+    assert.deepEqual(preview.candidates.map((row) => row.context_id), [shell.context_id]);
+    assert.ok(store.loadContext(shell.context_id));
+    const removed = store.pruneEmptyContexts({ dryRun: false });
+    assert.deepEqual(removed.deleted.map((row) => row.context_id), [shell.context_id]);
+    assert.equal(store.loadContext(shell.context_id), null);
+    assert.ok(store.loadContext(steps.context_id));
+    assert.ok(store.loadContext(normal.context_id));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -282,6 +282,7 @@ window.__ModuleLoader__.load({
         apiSaveFailed: '保存 DSH 云端模型失败',
         viewAll: '查看全部',
         overviewCards: '记忆分层',
+        onboardingHint: '第一次使用：先用 aim_memory remember 写一条事实，再用 aim_search 检索；要清理上下文时先看 aim_context status。检索默认走本地算法，不需要先建索引。',
         overviewStatus: '状态与快捷操作',
         overviewSearchTitle: '知识库检索',
         overviewSearchHint: '输入一句话直接检索知识库；回车打开过滤后的结果。',
@@ -380,6 +381,10 @@ window.__ModuleLoader__.load({
         contextClear: '清理上下文',
         contextClearConfirm: '再点一次确认清理',
         contextClearQueued: '清理已登记，将按策略生效',
+        contextPrune: '清理空壳存档',
+        contextPruneConfirm: '再点一次确认清理空壳存档',
+        contextPruneTitle: '空壳存档清理结果',
+        contextPruned: '空壳存档已清理',
         contextActionFailed: '上下文操作失败',
         contextRestored: '上下文已恢复注入，将在下一步生效',
         contextRestoreFailed: '恢复上下文失败',
@@ -778,6 +783,7 @@ window.__ModuleLoader__.load({
         ragTruncated: '超出上限未索引',
         ragStale: '嵌入模型或地址已变化，旧索引维度可能不兼容；请点「建立/更新索引」重建后再检索。',
         ragNoIndex: '尚未建立索引（先建一次）',
+        ragIndexMissingBanner: '语义检索模型已配置，但索引还没建立：先点「建立/更新索引」，否则搜索会回退本地算法。',
         storageBase: 'JSON 文件：始终启用（唯一底座，先写 JSON 供审查与修正；SQL / RAG 都从它派生）',
         storageSqlTitle: 'SQL 只读镜像（派生）',
         storageSqlOn: '已启用：每次写入 JSON 后同步一份 knowledge/knowledge.sqlite，供 SQL 工具查询；关掉不影响 JSON，也不影响 RAG。',
@@ -1162,6 +1168,7 @@ window.__ModuleLoader__.load({
         apiSaveFailed: 'Could not save the DSH cloud provider',
         viewAll: 'View all',
         overviewCards: 'Memory layers',
+        onboardingHint: 'First run: write one fact with aim_memory remember, search it with aim_search, and check aim_context status before clearing. Search defaults to the local algorithm; no index is required.',
         overviewStatus: 'Status & shortcuts',
         overviewSearchTitle: 'Knowledge search',
         overviewSearchHint: 'Type one sentence to search the knowledge base; Enter opens the filtered result.',
@@ -1260,6 +1267,10 @@ window.__ModuleLoader__.load({
         contextClear: 'Clear context',
         contextClearConfirm: 'Click again to confirm clear',
         contextClearQueued: 'Clear registered and will apply by policy',
+        contextPrune: 'Prune empty archives',
+        contextPruneConfirm: 'Click again to confirm pruning empty archives',
+        contextPruneTitle: 'Empty-archive prune result',
+        contextPruned: 'Empty context archives pruned',
         contextActionFailed: 'Context action failed',
         contextRestored: 'Context restored and injected; it applies on the next step',
         contextRestoreFailed: 'Failed to restore context',
@@ -1658,6 +1669,7 @@ window.__ModuleLoader__.load({
         ragTruncated: 'over cap, not indexed',
         ragStale: 'The embedding model or endpoint changed, so the old index may use an incompatible dimension. Rebuild with "Build / update index" before searching.',
         ragNoIndex: 'No index yet (build once)',
+        ragIndexMissingBanner: 'Semantic retrieval is configured but the index is missing. Build/refresh it first, or searches fall back to the local algorithm.',
         storageBase: 'JSON files: always on (the single base; everything is written to JSON first for review and correction, and SQL / RAG are derived from it)',
         storageSqlTitle: 'SQL read-only mirror (derived)',
         storageSqlOn: 'On: every JSON write also syncs knowledge/knowledge.sqlite for SQL tools. Turning it off does not affect JSON or RAG.',
@@ -2386,6 +2398,7 @@ window.__ModuleLoader__.load({
       const [sqlQuery, setSqlQuery] = React.useState('');
       const [deleteArmed, setDeleteArmed] = React.useState('');
       const [contextClearArmed, setContextClearArmed] = React.useState(false);
+      const [contextPruneArmed, setContextPruneArmed] = React.useState(false);
       const [pendingBusy, setPendingBusy] = React.useState('');
       // Compact memory-action form (stage/remember/promote/snapshot/archive/incident).
       const [memoryAction, setMemoryAction] = React.useState('remember');
@@ -4110,15 +4123,29 @@ window.__ModuleLoader__.load({
           setContextClearArmed(true);
           return;
         }
+        if (action === 'prune' && !contextPruneArmed) {
+          setContextPruneArmed(true);
+          setNotice({ kind: 'warn', text: t.contextPruneConfirm });
+          return;
+        }
         setContextClearArmed(false);
+        setContextPruneArmed(false);
         setToolBusy(`context:${action}`);
         try {
           const payload = await callApi('/context/action', {
             method: 'POST',
-            body: { root: selectedRoot, session: panelSession, action },
+            body: {
+              root: selectedRoot,
+              session: panelSession,
+              action,
+              ...(action === 'prune' ? { confirm: true } : {}),
+            },
           });
-          showTool(action === 'save' ? t.contextSaveTitle : t.contextClearTitle, payload.text ?? '');
-          setNotice({ kind: 'ok', text: action === 'save' ? t.contextSaved : t.contextClearQueued });
+          showTool(action === 'save' ? t.contextSaveTitle : action === 'prune' ? t.contextPruneTitle : t.contextClearTitle, payload.text ?? '');
+          setNotice({
+            kind: 'ok',
+            text: action === 'save' ? t.contextSaved : action === 'prune' ? t.contextPruned : t.contextClearQueued,
+          });
           await load(selectedRoot);
         } catch (actionError) {
           setNotice({ kind: 'err', text: `${t.contextActionFailed}: ${String(actionError?.message ?? actionError)}` });
@@ -5468,7 +5495,14 @@ window.__ModuleLoader__.load({
               style: { ...styles.button, color: contextClearArmed ? colors.error : undefined },
               disabled: toolBusy === 'context:clear',
               onClick: () => runContextAction('clear'),
-            }, contextClearArmed ? t.contextClearConfirm : t.contextClear)),
+            }, contextClearArmed ? t.contextClearConfirm : t.contextClear),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: { ...styles.button, color: contextPruneArmed ? colors.error : undefined },
+              disabled: toolBusy === 'context:prune',
+              onClick: () => runContextAction('prune'),
+            }, contextPruneArmed ? t.contextPruneConfirm : t.contextPrune)),
           cappedNote(rows.length, counts.contexts),
           rows.length === 0
           ? h(Empty, { text: t.emptyContexts })
@@ -5476,7 +5510,10 @@ window.__ModuleLoader__.load({
             ...rows.slice(0, listLimit).map((row) => {
               const key = keyOf(row.session_key, row.context_id);
               const rowScope = row.session_scope === 'shared' ? 'shared' : 'session';
-              const meta = `第 ${row.turn_from}-${row.turn_to} 轮｜${row.turn_count} 轮｜${row.chars} 字符`;
+              const rawCount = Number(row.raw_count ?? 0);
+              const turnLabel = row.turn_count === 0 && rawCount > 0
+                ? `0 轮（含 ${rawCount} 个步骤）` : `${row.turn_count} 轮`;
+              const meta = `第 ${row.turn_from}-${row.turn_to} 轮｜${turnLabel}｜${row.chars} 字符`;
               return h(LogRow, {
                 key,
                 rowKey: key,
@@ -5504,7 +5541,7 @@ window.__ModuleLoader__.load({
                 children: [
                   h('div', { key: 'meta', style: styles.meta },
                     h('span', null, `第 ${row.turn_from}-${row.turn_to} 轮`),
-                    h('span', null, `${row.turn_count} 轮`),
+                    h('span', null, turnLabel),
                     h('span', null, `${row.chars} 字符`)),
                   row.model_summary
                     ? h('p', { key: 'summary', style: styles.hint }, row.model_summary)
@@ -5861,6 +5898,7 @@ window.__ModuleLoader__.load({
         { id: 'contexts', label: t.tabContexts, value: counts.contexts },
         { id: 'user', label: t.tabUser, value: counts.user },
       ];
+      const firstRun = layerTiles.every((item) => Number(item.value ?? 0) === 0);
       const statusPills = [
         `${t.overviewBackend}: ${data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'}`,
         `${t.overviewRag}: ${formKnowledgeMode !== 'local' ? (ragIndex?.built ? `${ragIndex.docs} 篇` : t.overviewOn) : t.overviewOff}`,
@@ -5954,6 +5992,7 @@ window.__ModuleLoader__.load({
             .replace('{v}', String(profileRun.verified ?? 0))}`
             + (profileRun.top?.[0]?.text ? ` · ${clipPreview(profileRun.top[0].text, 40)}` : '')
           : t.liveProfileEmpty;
+      const ragNeedsIndex = data?.ragModelsReady === true && data?.ragIndex?.built !== true;
       const overview = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('section', { style: styles.card },
           h('div', { style: styles.overviewToolbar },
@@ -5973,7 +6012,13 @@ window.__ModuleLoader__.load({
               activeRow ? (conversationName(activeRow) || t.overviewSession) : t.overviewSessionEmpty),
             h('span', { style: styles.hint }, `${t.overviewRoot}：${selectedRoot || '—'}`)),
           h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-            statusPills.map((text) => h('span', { key: text, style: styles.overviewPill }, text)))),
+            statusPills.map((text) => h('span', { key: text, style: styles.overviewPill }, text))),
+          ragNeedsIndex
+            ? h('p', { style: { ...styles.hint, color: colors.warn, margin: '8px 0 0' } }, t.ragIndexMissingBanner)
+            : null,
+          firstRun
+            ? h('p', { style: { ...styles.hint, margin: '8px 0 0' } }, t.onboardingHint)
+            : null),
 
         h('section', { style: styles.card },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
@@ -6504,8 +6549,8 @@ window.__ModuleLoader__.load({
             className: 'aim-notice',
             style: {
               ...styles.notice,
-              color: notice.kind === 'err' ? colors.error : colors.success,
-              borderColor: notice.kind === 'err' ? colors.error : colors.success,
+              color: notice.kind === 'err' ? colors.error : notice.kind === 'warn' ? colors.warn : colors.success,
+              borderColor: notice.kind === 'err' ? colors.error : notice.kind === 'warn' ? colors.warn : colors.success,
             },
           }, notice.text)
           : null,

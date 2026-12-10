@@ -1,4 +1,4 @@
-﻿# 工具参考
+# 工具参考
 
 > 返回 [主 README](../README.md)。
 
@@ -125,6 +125,10 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `list` | 列出上下文存档 |
 | `status` | 查看清理策略、上下文占用和最近状态 |
 | `sessions` | 列出所有对话及其记忆规模 |
+| `prune` | 清理空壳存档：无轮次、无正文、且只有插件清理提示的存档；默认只预览，`confirm=true` 才删除。含步骤事件的存档会保留 |
+
+`prune` 只处理没有可恢复内容的空壳；步骤级清理留下的 `0 轮` 存档如果含工具调用，`list` 会显示
+“0 轮（含 N 个步骤）”，不会被误删。
 
 `search` 是原文层的召回入口：它不把存档变成知识，也不代替 `aim_search`。典型链路是
 `aim_context search query=...` 找到 `context_id` 和轮次，再 `aim_context restore context_id=...`
@@ -150,7 +154,8 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | 参数 | 说明 |
 |---|---|
 | `query` | 检索词或自然语言问题，必填 |
-| `scope` | `all`（默认）/ `session` / `shared` |
+| `scope` | `all`（默认）/ `session` / `shared`；`all` 默认不附带共享层 |
+| `include_shared` | `scope=all` 时是否附带共享层，默认 `false` |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
 | `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |

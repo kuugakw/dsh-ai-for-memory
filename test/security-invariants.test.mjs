@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -237,6 +237,7 @@ const EGRESS_CLASSIFICATION = {
   'aim_context:list': 'memory',
   'aim_context:status': 'other',
   'aim_context:sessions': 'other',
+  'aim_context:prune': 'other',
   'aim_ask:chat': 'external',
   'aim_ask:embed': 'external',
   'aim_ask:rerank': 'external',
