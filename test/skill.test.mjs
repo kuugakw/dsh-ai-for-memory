@@ -88,9 +88,12 @@ test('read truncates by maxChars and lists bundled resources', () => {
   const root = tempRoot();
   try {
     const dir = path.join(root, 'skills', 'long');
-    writeSkill(dir, 'long', '长技能', 'x'.repeat(500));
+    writeSkill(dir, 'long', '长描述'.repeat(80), 'x'.repeat(500));
     fs.mkdirSync(path.join(dir, 'references'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'references', 'notes.md'), 'notes', 'utf8');
+    // Catalog descriptions are pointers: cap them so a 2k-character description
+    // cannot cost more than the body it is meant to defer.
+    assert.equal(scanSkills(root, {})[0].description.length, 200);
     const read = readSkill(root, {}, root, 'long', { maxChars: 120 });
     assert.equal(read.truncated, true);
     assert.match(read.body, /已截断/);
