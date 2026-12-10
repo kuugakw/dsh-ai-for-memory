@@ -137,6 +137,7 @@ window.__ModuleLoader__.load({
         hitRateResetDone: '命中率已清空',
         hitRateRefresh: '刷新',
         hitRateSummary: '命中率 = 注入 / 尝试；报错只查 errors_fixes，数字为空说明还没触发过。',
+        hitRateTitle: '触发命中率（辅助统计，不是独立层）',
         liveNone: '无',
         livePendingImmediate: '是（下一次请求前）',
         livePendingTurnEnd: '是（轮末）',
@@ -287,7 +288,6 @@ window.__ModuleLoader__.load({
           knowledge: '提炼出的结论与事实',
           decisions: '审查结论与自动记录',
           contexts: '可恢复的对话存档',
-          hitRate: '触发/文档命中率与冷门过滤',
         },
         settingsGroupBasic: '基础',
         settingsGroupRetrieval: '检索',
@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
         overviewPrivate: '私有',
         overviewPublic: '已开放',
         sidebarFooter: '本地优先 · 对话隔离',
-        navLayersHint: '七层记忆数据',
+        navLayersHint: '六层记忆数据',
         refresh: '刷新',
         loading: '加载中…',
         loadFailed: '读取记忆失败',
@@ -321,15 +321,13 @@ window.__ModuleLoader__.load({
         tabKnowledge: '知识库',
         tabDecisions: '决策',
         tabContexts: '上下文',
-        tabHitRate: '命中率',
         tabHints: {
-          staging: '过程记录：把「刚发生了什么」原样落下——决策、错误、界面事实、任务状态，一行一条。这是七层里唯一会持续追加的流水，先记下来，再决定归档到哪一类。',
+          staging: '过程记录：把「刚发生了什么」原样落下——决策、错误、界面事实、任务状态，一行一条。这是六层里唯一会持续追加的流水，先记下来，再决定归档到哪一类。',
           archive: '归档：把过程记录按类型收进固定的分类文件（界面事实 / 动作日志 / 决策理由 / 错误修复…）。归档是幂等的，重复执行只补缺失条目，所以可以随时再跑一次。',
           snapshots: '快照：保存「某一刻的精确状态对象」，需要时按 id 或名字原样取回。它不描述过程，只负责让你能把状态恢复成当时的样子。',
           knowledge: '知识库：从过程记录、归档、上下文三层里提炼出来的一句句结论，加上我或你直接写入的事实。九类分类（其中「事故」incidents 是独立类型）、自带出处、同一条会自动合并。',
           decisions: '决策：高风险或不可逆操作的正反理由与审查结果，带权重和结论。它回答「为什么当初这么定」，而不只是「做了什么」。',
           contexts: '上下文：对话窗口的存档。按话题相似度清出低相似度的老轮次之前，先把全文存到这里，随时可以用 aim_context restore 调回。',
-          hitRate: '命中率：触发链路的投入产出，存在记忆根里（hit-rate/ledger.json），不是进程内计数。按线索/报错/改动、按签名、按文档统计尝试与注入；某签名 4 次 0 注入会暂停 6 小时，某文档被检索到 8 次却从未入便条会成为冷门并从触发里过滤。清空只丢学习结果，不删任何记忆。',
         },
         emptyStaging: '还没有过程记录。',
         emptyArchive: '还没有归档记录。',
@@ -405,7 +403,7 @@ window.__ModuleLoader__.load({
         knowledgeHint: '知识库只存结论：三层里提炼出的用户规则/错误修复/决策理由，加上模型写入的内容；每条都带分类与出处。模型通过 remember/learn/incident 写入的内容默认是未确认自述，点「确认这条」后才转为已确认。新内容与库中已有知识或我的认知冲突时，会先问你，确认后才写入。',
         exportButton: '导出',
         exportSnapshot: '一键完整快照（JSON）',
-        exportSnapshotHint: '把当前范围的七层记忆下载为纯 JSON：staging / archive / knowledge / decisions / snapshots / contexts / hit-rate，不依赖插件版本，可直接阅读。',
+        exportSnapshotHint: '把当前范围的六层记忆下载为纯 JSON：staging / archive / knowledge / decisions / snapshots / contexts，不依赖插件版本，可直接阅读。',
         exportClose: '收起导出',
         closePanel: '关闭',
         exportKnowledge: '知识库（JSON / Markdown）',
@@ -988,6 +986,7 @@ window.__ModuleLoader__.load({
         hitRateResetDone: 'Hit rate cleared',
         hitRateRefresh: 'Refresh',
         hitRateSummary: 'Hit rate = injected / attempts. Errors only search errors_fixes; empty numbers mean no trigger has run yet.',
+        hitRateTitle: 'Trigger hit rate (auxiliary, not a layer)',
         liveNone: 'None',
         livePendingImmediate: 'Yes (before the next request)',
         livePendingTurnEnd: 'Yes (turn end)',
@@ -1138,7 +1137,6 @@ window.__ModuleLoader__.load({
           knowledge: 'Distilled conclusions and facts',
           decisions: 'Reviews and automatic records',
           contexts: 'Recoverable conversation archives',
-          hitRate: 'Trigger/document hit rates and cold filtering',
         },
         settingsGroupBasic: 'Basics',
         settingsGroupRetrieval: 'Retrieval',
@@ -1151,7 +1149,7 @@ window.__ModuleLoader__.load({
         overviewPrivate: 'Private',
         overviewPublic: 'Open',
         sidebarFooter: 'Local first · conversation isolated',
-        navLayersHint: 'Seven memory layers',
+        navLayersHint: 'Six memory layers',
         refresh: 'Refresh',
         loading: 'Loading…',
         loadFailed: 'Failed to load memory',
@@ -1172,15 +1170,13 @@ window.__ModuleLoader__.load({
         tabKnowledge: 'Knowledge base',
         tabDecisions: 'Decisions',
         tabContexts: 'Contexts',
-        tabHitRate: 'Hit rate',
         tabHints: {
-          staging: 'Process log: records what just happened, verbatim — decisions, errors, UI facts, task state, one line each. It is one of seven layers and the only one that keeps appending; capture first, classify later.',
+          staging: 'Process log: records what just happened, verbatim — decisions, errors, UI facts, task state, one line each. It is one of six layers and the only one that keeps appending; capture first, classify later.',
           archive: 'Archive: files those records into fixed categories (UI facts, action logs, decision reasons, error fixes…). Archiving is idempotent — re-running only fills in what is missing.',
           snapshots: 'Snapshots: an exact state object saved at one moment, restored later by id or name. It does not describe the process; it makes the state recoverable.',
           knowledge: 'Knowledge: one-sentence conclusions distilled from the three layers, plus facts written by the model or the user. Nine categories (incidents are their own type), provenance on every document, duplicates merged.',
           decisions: 'Decisions: the thesis, antithesis, weights and outcome of risky or irreversible operations — they answer "why this was chosen", not just "what was done".',
           contexts: 'Contexts: archived conversation windows. Before the topic-aware clear removes low-similarity older turns their full text lands here, and aim_context restore brings it back.',
-          hitRate: 'Hit rate: what the trigger funnel produced, persisted in the memory root (hit-rate/ledger.json), not an in-process counter. Per cue/error/write, per signature, per document. A signature with 4 attempts and 0 injections is parked for 6h; a document retrieved 8 times and never injected becomes cold and leaves the trigger path. Clearing loses learned suppression only, never memory content.',
         },
         emptyStaging: 'No process records yet.',
         emptyArchive: 'Nothing archived yet.',
@@ -1256,7 +1252,7 @@ window.__ModuleLoader__.load({
         knowledgeHint: 'Knowledge stores conclusions only: user rules, error→fix pairs and decision reasons mined from the three layers, plus model-written content. Each document carries a category and a source. Content written through remember/learn/incident starts as an unverified model claim; click "Confirm this" to accept it. When a new fact conflicts with stored knowledge or with the model’s own understanding, you are asked first and it is stored only after you agree.',
         exportButton: 'Export',
         exportSnapshot: 'One-click full snapshot (JSON)',
-        exportSnapshotHint: 'Download all seven layers of the current scope as plain JSON: staging / archive / knowledge / decisions / snapshots / contexts / hit-rate. Readable without this plugin version.',
+        exportSnapshotHint: 'Download all six layers of the current scope as plain JSON: staging / archive / knowledge / decisions / snapshots / contexts / hit-rate. Readable without this plugin version.',
         exportClose: 'Close export',
         closePanel: 'Close',
         exportKnowledge: 'Knowledge base (JSON / Markdown)',
@@ -2214,7 +2210,7 @@ window.__ModuleLoader__.load({
     /**
      * A collapsible log row.
      *
-     * Seven layers of logs add up fast — a full process-record list is quickly
+     * Six layers of logs add up fast — a full process-record list is quickly
      * thousands of pixels tall. The header always renders; the body only renders
      * when the row is open. The owner of the open-key set decides what is open,
      * which is what lets "expand all / collapse all" work across a whole tab.
@@ -4249,7 +4245,6 @@ window.__ModuleLoader__.load({
         { id: 'knowledge', label: t.tabKnowledge, count: counts.knowledge },
         { id: 'decisions', label: t.tabDecisions, count: counts.decisions },
         { id: 'contexts', label: t.tabContexts, count: counts.contexts },
-        { id: 'hitRate', label: t.tabHitRate, count: counts.hitRate },
       ];
 
       const settingsSections = [
@@ -4308,9 +4303,9 @@ window.__ModuleLoader__.load({
         }
       }, [selectedRoot, scope, panelSession]);
       React.useEffect(() => {
-        if (view !== 'layer' || tab !== 'hitRate') return;
+        if (view !== 'diagnostics') return;
         void loadHitRate();
-      }, [view, tab, loadHitRate]);
+      }, [view, loadHitRate]);
       /** @param {string} text */
       const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
       /** @param {any} skillError */
@@ -5435,73 +5430,6 @@ window.__ModuleLoader__.load({
               });
             }),
             rows.length > listLimit ? moreRow('more-contexts', rows.length) : null));
-      } else if (tab === 'hitRate') {
-        const detail = hitRateDetail;
-        const summary = detail?.summary ?? data?.live?.hitRate ?? null;
-        const kinds = summary?.kinds ?? {};
-        const kindLabel = { cue: t.hitRateKindCue, error: t.hitRateKindError, write: t.hitRateKindWrite };
-        const pct = (/** @type {number} */ value) => `${Math.round((Number(value) || 0) * 100)}%`;
-        const doReset = async () => {
-          if (!window.confirm(t.hitRateResetConfirm)) return;
-          setHitRateBusy(true);
-          try {
-            const payload = await callApi('/hit-rate', {
-              method: 'POST',
-              body: {
-                root: selectedRoot,
-                scope: scope === 'shared' ? 'shared' : 'session',
-                session: panelSession,
-              },
-            });
-            setHitRateDetail(payload ?? null);
-            setNotice({ kind: 'ok', text: t.hitRateResetDone });
-          } catch (resetError) {
-            setNotice({ kind: 'err', text: String(resetError?.message ?? resetError) });
-          } finally {
-            setHitRateBusy(false);
-          }
-        };
-        const signatureRows = detail?.signatures ?? [];
-        const documentRows = detail?.docs ?? [];
-        content = h('div', null,
-          h('div', { style: { ...styles.actions, marginBottom: '8px' } },
-            h('button', {
-              type: 'button', className: 'aim-btn', style: styles.button,
-              disabled: hitRateBusy, onClick: () => void loadHitRate(),
-            }, hitRateBusy ? '…' : t.hitRateRefresh),
-            h('button', {
-              type: 'button', className: 'aim-btn', style: { ...styles.button, color: colors.error },
-              disabled: hitRateBusy, onClick: () => void doReset(),
-            }, t.hitRateReset)),
-          h('p', { style: styles.hint }, t.hitRateSummary),
-          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', margin: '8px 0' } },
-            ...['cue', 'error', 'write'].map((kind) => h('div', { key: kind, style: styles.tile },
-              h('span', { style: styles.tileLabel }, kindLabel[kind] ?? kind),
-              h('span', { style: styles.tileValue }, pct(kinds?.[kind]?.rate ?? 0)),
-              h('span', { style: styles.hint },
-                `${t.hitRateAttempts} ${kinds?.[kind]?.attempts ?? 0} · ${t.hitRateInjected} ${kinds?.[kind]?.injected ?? 0}`
-                + ((kinds?.[kind]?.suppressed ?? 0) > 0 ? ` · ${t.hitRatePaused} ${kinds[kind].suppressed}` : ''))))),
-          h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateSignatures} · ${signatureRows.length}`),
-          signatureRows.length === 0
-            ? h(Empty, { text: t.hitRateNoSigs })
-            : h('div', { style: styles.list },
-              ...signatureRows.slice(0, 30).map((row) => h('div', { key: row.key, style: styles.row },
-                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-                  h('span', { style: badgeStyle(row.kind === 'error' ? 'fail' : 'pending') }, kindLabel[row.kind] ?? row.kind),
-                  h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, clipPreview(row.key, 70)),
-                  row.suppressedUntil ? h('span', { style: badgeStyle('pending') }, `${t.hitRatePaused} → ${formatTime(row.suppressedUntil)}`) : null),
-                h('div', { style: { ...styles.meta, marginTop: '2px' } },
-                  `${t.hitRateAttempts} ${row.attempts} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateRate} ${pct(row.rate)}`)))),
-          h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateDocs} · ${documentRows.length}`),
-          documentRows.length === 0
-            ? h(Empty, { text: t.hitRateNoDocs })
-            : h('div', { style: styles.list },
-              ...documentRows.slice(0, 30).map((row) => h('div', { key: row.docId, style: styles.row },
-                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-                  h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, row.docId),
-                  row.cold ? h('span', { style: badgeStyle('fail') }, t.hitRateCold) : null),
-                h('div', { style: { ...styles.meta, marginTop: '2px' } },
-                  `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.rate)}`)))));
       }
 
       const loadSessionLogs = async (deep) => {
@@ -5774,7 +5702,6 @@ window.__ModuleLoader__.load({
         { id: 'knowledge', label: t.tabKnowledge, value: counts.knowledge },
         { id: 'decisions', label: t.tabDecisions, value: counts.decisions },
         { id: 'contexts', label: t.tabContexts, value: counts.contexts },
-        { id: 'hitRate', label: t.tabHitRate, value: counts.hitRate },
       ];
       const statusPills = [
         `${t.overviewBackend}: ${data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'}`,
@@ -6060,6 +5987,77 @@ window.__ModuleLoader__.load({
       const diagUsage = Array.isArray(diag.usage) ? diag.usage : [];
       const diagConversations = Array.isArray(diag.conversations) ? diag.conversations : [];
       const diagAudit = Array.isArray(diag.audit) ? diag.audit : [];
+      const hitRateCard = h('details', { style: styles.card, open: true },
+        h('summary', { style: styles.summary }, t.hitRateTitle),
+        h('p', { style: styles.hint }, t.hitRateSummary),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '6px 0' } },
+          h('button', {
+            type: 'button', className: 'aim-btn', style: styles.button,
+            disabled: hitRateBusy, onClick: () => void loadHitRate(),
+          }, hitRateBusy ? '…' : t.hitRateRefresh),
+          h('button', {
+            type: 'button', className: 'aim-btn', style: { ...styles.button, color: colors.error },
+            disabled: hitRateBusy,
+            onClick: async () => {
+              if (!window.confirm(t.hitRateResetConfirm)) return;
+              setHitRateBusy(true);
+              try {
+                const payload = await callApi('/hit-rate', {
+                  method: 'POST',
+                  body: {
+                    root: selectedRoot,
+                    scope: scope === 'shared' ? 'shared' : 'session',
+                    session: panelSession,
+                  },
+                });
+                setHitRateDetail(payload ?? null);
+                setNotice({ kind: 'ok', text: t.hitRateResetDone });
+              } catch (resetError) {
+                setNotice({ kind: 'err', text: String(resetError?.message ?? resetError) });
+              } finally {
+                setHitRateBusy(false);
+              }
+            },
+          }, t.hitRateReset)),
+        (() => {
+          const detail = hitRateDetail;
+          const summary = detail?.summary ?? data?.live?.hitRate ?? null;
+          const kinds = summary?.kinds ?? {};
+          const kindLabel = { cue: t.hitRateKindCue, error: t.hitRateKindError, write: t.hitRateKindWrite };
+          const pct = (/** @type {number} */ value) => `${Math.round((Number(value) || 0) * 100)}%`;
+          const signatureRows = detail?.signatures ?? [];
+          const documentRows = detail?.docs ?? [];
+          return h('div', null,
+            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', margin: '8px 0' } },
+              ...['cue', 'error', 'write'].map((kind) => h('div', { key: kind, style: styles.tile },
+                h('span', { style: styles.tileLabel }, kindLabel[kind] ?? kind),
+                h('span', { style: styles.tileValue }, pct(kinds?.[kind]?.rate ?? 0)),
+                h('span', { style: styles.hint },
+                  `${t.hitRateAttempts} ${kinds?.[kind]?.attempts ?? 0} · ${t.hitRateInjected} ${kinds?.[kind]?.injected ?? 0}`
+                  + ((kinds?.[kind]?.suppressed ?? 0) > 0 ? ` · ${t.hitRatePaused} ${kinds[kind].suppressed}` : ''))))),
+            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateSignatures} · ${signatureRows.length}`),
+            signatureRows.length === 0
+              ? h(Empty, { text: t.hitRateNoSigs })
+              : h('div', { style: styles.list },
+                ...signatureRows.slice(0, 30).map((row) => h('div', { key: row.key, style: styles.row },
+                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                    h('span', { style: badgeStyle(row.kind === 'error' ? 'fail' : 'pending') }, kindLabel[row.kind] ?? row.kind),
+                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, clipPreview(row.key, 70)),
+                    row.suppressedUntil ? h('span', { style: badgeStyle('pending') }, `${t.hitRatePaused} → ${formatTime(row.suppressedUntil)}`) : null),
+                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
+                    `${t.hitRateAttempts} ${row.attempts} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateRate} ${pct(row.rate)}`)))),
+            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateDocs} · ${documentRows.length}`),
+            documentRows.length === 0
+              ? h(Empty, { text: t.hitRateNoDocs })
+              : h('div', { style: styles.list },
+                ...documentRows.slice(0, 30).map((row) => h('div', { key: row.docId, style: styles.row },
+                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, row.docId),
+                    row.cold ? h('span', { style: badgeStyle('fail') }, t.hitRateCold) : null),
+                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
+                    `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.rate)}`)))));
+        })());
+
       const diagPage = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
         h('details', { style: styles.card, open: true, },
           h('summary', { style: styles.summary }, t.diagHealth),
@@ -6085,6 +6083,7 @@ window.__ModuleLoader__.load({
               h('span', { style: { flex: '0 0 120px', color: check.ok ? colors.success : colors.error } },
                 check.ok ? t.diagAvailable : t.diagUnavailable),
               h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, `${check.id}：${check.detail}`))))),
+        hitRateCard,
         sessionLogCard(false),
         h('details', { style: styles.card, },
           h('summary', { style: styles.summary }, t.diagUsage),

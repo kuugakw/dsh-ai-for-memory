@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -109,7 +109,7 @@ test('cache hit-rate aggregates the process-local read caches', () => {
   fileJsonCache.delete(key);
 });
 
-test('hit-rate layer reads the legacy metrics path and reset clears both', () => {
+test('hit-rate auxiliary reads the old layer path and reset clears both', () => {
   const root = tempRoot();
   try {
     const legacy = path.join(root, HIT_RATE_LEGACY_FILE);
@@ -123,7 +123,7 @@ test('hit-rate layer reads the legacy metrics path and reset clears both', () =>
     assert.equal(readHitRate(root).triggers.cue.attempts, 2);
 
     recordTriggerAttempt(root, { kind: 'cue', key: 'cue:旧线索' });
-    assert.ok(fs.existsSync(hitRateFile(root)), 'new writes go to the layer path');
+    assert.ok(fs.existsSync(hitRateFile(root)), 'new writes go to metrics/');
     assert.ok(fs.existsSync(legacy), 'legacy file is left for the user to inspect');
 
     const layer = hitRateLayer(root);

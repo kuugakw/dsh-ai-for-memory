@@ -1,4 +1,4 @@
-# AI for Memory 功能全览
+﻿# AI for Memory 功能全览
 
 > 这是一份**介绍性文档**，用于完整说明插件现在有哪些能力、这些能力如何协作、以及各自的使用边界。
 >
@@ -26,13 +26,13 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 - **JSON 是底座**：知识、上下文、快照、决策都能直接打开、审查、修正；
 - **模型写入默认不是事实**：模型自己写的内容默认标为“模型自述（未确认）”；
 - **清理前先存档**：上下文离开窗口之前先写入 `contexts/`，之后可以恢复；
-- **对话默认隔离**：每个对话有自己的七层记忆，默认不互相读取；
+- **对话默认隔离**：每个对话有自己的六层记忆，默认不互相读取；
 - **本地优先**：默认使用本地规则和本地检索，不联网、不需要 API Key；
 - **可选增强**：SQL、RAG、本地 llama.cpp 模型、网络同步都是可选的。
 
 ---
 
-## 2. 一句话理解七层
+## 2. 一句话理解六层
 
 | 层 | 可以理解成 | 典型用途 |
 |---|---|---|
@@ -42,7 +42,6 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 | `knowledge` 知识库 | 项目事实卡片 | 一条一句结论，可检索、可提炼、可导出 |
 | `decisions` 决策 | 决策复盘 + 活动日志 | `origin=review` 是复盘，`origin=auto` 是每轮活动；默认视图只看复盘 |
 | `contexts` 上下文 | 对话存档 | 清理前保存完整轮次，之后可以恢复 |
-| `hit-rate` 命中率 | 触发的投入产出账 | 按线索/报错/改动、签名、文档记录尝试/命中/注入；学到的暂停与冷门过滤也在这里 |
 
 `staging` 与 `archive` 的关系是 **WAL 与物化视图**，不是「先写后整理」：
 
@@ -64,9 +63,9 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 快照、上下文：独立保存，按需恢复（aim_memory action=restorepoints 统一列出）
 ```
 
-### 2.1 用户层（不属于七层）
+### 2.1 用户层（不属于六层）
 
-`user/profile.json` 记录的是**用户本人**的稳定信息：偏好、表达风格、习惯、禁忌、环境、目标、背景。它不属于上面七层，也不参与知识检索与七层统计——作用只有一个：让模型按用户画像调整回答方式（先给结论还是先展开、多长、什么语气、避开什么）。
+`user/profile.json` 记录的是**用户本人**的稳定信息：偏好、表达风格、习惯、禁忌、环境、目标、背景。它不属于上面六层，也不参与知识检索与六层统计——作用只有一个：让模型按用户画像调整回答方式（先给结论还是先展开、多长、什么语气、避开什么）。
 
 - **默认关闭的只是「自动注入」**：`aim_user` 工具始终注册——它本质是知识库的修正通道，不依赖注入开关。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级策略与保留 → 用户层画像注入」；
 - 在面板/对话里频繁起草、评审 PR 这类场景，偏好容易被总结成临时规则，因此建议只在长期稳定的工作方式上开启注入；开着觉得吵就关掉，已存数据仍在 `user/profile.json`，随时可在面板修正；
@@ -152,9 +151,9 @@ sessions/s_<hash>/
 
 日志：`[ai-for-memory] 记忆触发（线索：时间指代）向上下文注入 2 条：k_…, k_…`。要关：`memoryTrigger: false`，或只关一类（`triggerOnCue` / `triggerOnError` / `triggerOnWrite`）；三类开关和注入预算（`triggerMaxHits` / `triggerBudgetChars`）都在面板「记忆触发」一组里。
 
-### 3.5 命中率层：触发到底赚不赚
+### 3.5 命中率辅助：触发到底赚不赚
 
-触发是确定性的，但「每次都搜」并不等于「每次都值」。命中率层把结果记在**对话自己的记忆根**里（`sessions/s_*/hit-rate/ledger.json`，共享层是根目录下的同名文件），不是进程内计数器，重载插件、重启 DSH 都还在：
+触发是确定性的，但「每次都搜」并不等于「每次都值」。命中率是**旁路统计，不是一层，也不是记忆正文**：它记在对话自己的记忆根里（`sessions/s_*/metrics/hit-rate.json`，共享层是根目录下的同名文件），重载插件、重启 DSH 都还在，只服务于加速与准确率：
 
 | 计数 | 含义 |
 |---|---|
@@ -172,7 +171,7 @@ sessions/s_<hash>/
 
 面板总览的「触发命中率（持久化）」显示 `注入/尝试`、冷门文档和暂停签名数。同一张卡片还显示「读缓存命中率（进程内）」：`file-json` / `file-jsonl` / `hot-data` 三个解析缓存的 hits/misses/换出次数，只用于诊断慢读，不落盘。
 
-左侧「七层记忆数据 → 命中率」页是这一层的主视图：三类触发的命中率、签名表（尝试/注入/暂停到何时）、文档表（retrieved/injected、是否冷门），以及「清空命中率」按钮（只清学习结果，不删记忆）。`/ai-for-memory/api/hit-rate` 提供同样的只读 JSON；`GET` 读、`POST {root}` 清空。命中率层也随 `aim_memory action=export` 的完整快照导出（`layers.hitRate`），并计入存储统计。
+详细表格与「清空命中率」在**诊断与修复**页的「触发命中率（辅助统计）」卡片里；它不展示记忆正文，只展示 id 与计数。`/ai-for-memory/api/hit-rate` 提供同样的只读 JSON；`GET` 读、`POST {root}` 清空。它不进入完整快照的 `layers`，也不计入六层统计；清空只丢学习结果，不删任何记忆。
 
 热层预取的开关与预算（`prefetchEnabled` / `prefetchMaxDocs` / `prefetchMaxContexts` / `prefetchMaxBytes`）同样在面板「热层预取」一组里，预算按 MiB 编辑。
 
@@ -222,7 +221,7 @@ verified: false
 
 ### 4.1.2 `aim_user`（注入默认关闭，工具始终可用）
 
-用户层（不属于七层）：给模型看的用户画像，存于 `user/profile.json`，跨对话共享；本质是知识库的修正通道，因此**始终注册**，不依赖 `userProfileInject`（那个开关只管自动注入）。
+用户层（不属于六层）：给模型看的用户画像，存于 `user/profile.json`，跨对话共享；本质是知识库的修正通道，因此**始终注册**，不依赖 `userProfileInject`（那个开关只管自动注入）。
 
 | action | 作用 |
 |---|---|
@@ -645,7 +644,7 @@ snapshots
 
 JSON 导出是无损副本，保留证据、来源、确认、变更等全部字段。面板的“全部对话”范围可合并导出所有可见对话 + 共享层：知识文件每篇带 `conversation_key/label/scope`；SQL/RAG 仍要求单个对话或共享层。
 
-**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的七层原始 JSON/JSONL：`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`、`hit-rate`，外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的七层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
+**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的六层原始 JSON/JSONL：`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`，外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
 
 ### 7.7 SQLite 镜像
 
@@ -729,7 +728,7 @@ models/
 
 ### 9.1 总览
 
-- 七层规模卡片；
+- 六层规模卡片；
 - 当前范围、工作区、对话、记忆目录；
 - 上下文实时占用；
 - RAG / 网络 / 知识存储状态；
@@ -737,9 +736,9 @@ models/
 - 会话日志健康摘要；
 - 快速入口。
 
-### 9.2 七层页面
+### 9.2 六层页面
 
-每层有列表、详情、搜索、展开/收起、分页、导出、恢复等操作。命中率层是主视图：三类触发的命中率、签名表与文档表，并带「清空命中率」；它不展示记忆正文，只展示 id 与计数。
+每层有列表、详情、搜索、展开/收起、分页、导出、恢复等操作。
 
 ### 9.3 设置页
 

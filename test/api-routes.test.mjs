@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Route-level smoke tests for the panel API. The security suite covers the
  * guards; this file walks the action routes so a handler regression cannot hide
  * behind "the route table exists".
@@ -1032,7 +1032,7 @@ test('skill routes list/read/import/remove and edit read-only roots', async () =
   }
 });
 
-test('hit-rate layer route reads counters and clears only the ledger', async () => {
+test('hit-rate auxiliary route reads counters and clears only the ledger', async () => {
   const harness = setup();
   try {
     const key = 'error:ENOENT config.json';
