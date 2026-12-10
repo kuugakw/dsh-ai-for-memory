@@ -33,6 +33,7 @@ import {
   buildRagIndex, embeddingIdentity, ragCandidates, ragStats, rerankCandidates,
 } from '../lib/rag.js';
 import { searchWithRag } from '../lib/tools.js';
+import { shouldPreferLocalQuery } from '../lib/query-understanding.js';
 import { MemoryStore } from '../lib/store.js';
 import { DOCS, QUERIES as DEV_QUERIES } from './recall-dataset.mjs';
 import { QUERIES as HELDOUT_QUERIES, QUERIES_WAVE2 as HELDOUT2_QUERIES } from './recall-heldout.mjs';
@@ -59,6 +60,7 @@ const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
   .map((value) => Number(value))
   .filter((value) => Number.isFinite(value) && value > 0);
 const ROUTE_DEFAULT = process.argv.includes('--route-default');
+const ROUTE_LOCAL_FIRST = process.argv.includes('--route-local-first');
 const HELDOUT = process.argv.includes('--heldout');
 const HELDOUT2 = process.argv.includes('--heldout2');
 const HELDOUT_ALL = process.argv.includes('--heldout-all');
@@ -75,7 +77,7 @@ const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
   console.error('usage: node scripts/bench-recall-rag.mjs --embed-base=<url> --embed-model=<name> '
     + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--weights=1,2] '
-    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--json]');
+    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--route-local-first] [--json]');
   process.exit(2);
 }
 
@@ -168,6 +170,7 @@ try {
       for (const localWeight of LOCAL_WEIGHTS) modes.push(`rw${weight}lw${localWeight}`);
     }
   }
+  if (HAS_RERANK && ROUTE_LOCAL_FIRST) modes.push('route-local-first');
   if (HAS_RERANK && ROUTE_DEFAULT) {
     if (!WEIGHTS.includes(2)) throw new Error('--route-default requires --weights=2 (the high-RAG arm)');
     modes.push('route-default');
@@ -361,6 +364,19 @@ try {
             });
           }
         }
+      }
+      if (ROUTE_LOCAL_FIRST) {
+        // Production-shape route: exact/policy questions stay lexical, open
+        // questions use the reranked candidates. This is the same predicate
+        // aim_search uses, so the benchmark measures what ships.
+        const useLocal = shouldPreferLocalQuery(query.text);
+        const chosen = useLocal
+          ? perMode.local[perMode.local.length - 1]
+          : perMode.rerank[perMode.rerank.length - 1];
+        perMode['route-local-first'].push({
+          ...chosen,
+          mode: useLocal ? 'route-local' : 'route-rerank',
+        });
       }
       if (ROUTE_DEFAULT) {
         // Exploratory post-hoc route: default-state questions use the lexical

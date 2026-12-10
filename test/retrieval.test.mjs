@@ -13,7 +13,7 @@ import { fts5Available, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
-import { queryVariants } from '../lib/query-understanding.js';
+import { queryVariants, shouldPreferLocalQuery } from '../lib/query-understanding.js';
 import { buildUiState } from '../lib/ui-state.js';
 
 import { materialChange } from '../lib/knowledge.js';
@@ -2312,4 +2312,52 @@ test('hybrid weights of zero really disable a channel', () => {
   const noVector = search(docs, 'alpha', { mode: 'hybrid', hybridVectorWeight: 0 });
   assert.ok(noBm25[0]?.score < base[0]?.score, 'hybridBm25Weight=0 must remove the BM25 contribution');
   assert.ok(noVector[0]?.score < base[0]?.score, 'hybridVectorWeight=0 must remove the vector contribution');
+});
+
+test('local-first routing keeps exact and policy questions off the reranker', () => {
+  for (const query of [
+    '服务端口 8081',
+    'Authorization 头 脱敏',
+    'snapshot_id restore 快照',
+    'MCP 默认开启吗',
+    'SQLite 是唯一数据源吗',
+    '服务端口是多少',
+  ]) {
+    assert.equal(shouldPreferLocalQuery(query), true, query);
+  }
+  for (const query of [
+    '凭据在写进文件前怎么处理',
+    '本机服务的监听地址被限制在哪',
+    '下载记忆需要什么权限',
+    '清理前先把历史放到哪里',
+  ]) {
+    assert.equal(shouldPreferLocalQuery(query), false, query);
+  }
+});
+
+test('searchWithRag skips the network for local-first queries', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  let fetched = 0;
+  try {
+    globalThis.fetch = async () => {
+      fetched += 1;
+      throw new Error('network must not be used for local-first routing');
+    };
+    const config = normalizeConfig({
+      root,
+      ragMode: 'hybrid',
+      externalEmbedBaseUrl: 'http://127.0.0.1:1',
+      externalEmbedModel: 'mock-embed',
+      externalRerankBaseUrl: 'http://127.0.0.1:2',
+      externalRerankModel: 'mock-rerank',
+    });
+    const result = await searchWithRag(config, [], 'MCP 默认开启吗', { respectLocalFirst: true });
+    assert.equal(result.ok, false);
+    assert.equal(result.note, '');
+    assert.equal(fetched, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });

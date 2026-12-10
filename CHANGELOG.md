@@ -8,6 +8,7 @@
 
 - **FTS5 检索**：`knowledgeBackend=sqlite` 时，`knowledge.sqlite` 自动维护 `knowledge_fts` FTS5 表，索引使用插件自己的分词结果（中文单字 + 双字、英文词），避免 SQLite unicode61 把整段中文当成一个 token；`aim_search` 新增 `mode=fts5`，按 FTS5 `bm25()` 排序，支持 `category` 过滤；JSON 后端或 SQLite 未编译 FTS5 时明确报错，不影响原有 `bm25`/`hybrid` 路径。旧库首次打开会按行数差自动补齐 FTS 索引。
 - **FTS5 的摘要、顺序与改写证据**：`detail=summary` 现在对 FTS5 生效；0/NaN 分数使用保序的回退分，不再因降序排序翻转；`bm25_score` 写入正证据，LLM 改写不再被全部丢弃。
+- **本地优先查询路由**：RAG 开启时，精确标识/端口/路径和明确的是非/默认问题直接走本地 BM25/hybrid，不调用 Embedding/Rerank；开放式「怎么/为什么/哪」问题才走 RAG。召回基准的 held-out 集上，本地优先路由把 R@1 从本地 66.7% / 纯 RAG 66.7% 提到 75%，同时精确查询延迟从约 1.1 秒降到约 0.1 秒。
 - **prune 回执不再误报**：回执列表只渲染实际删除的存档，并把并发 ENOENT 与 EPERM/EACCES 等失败分开报告；权限错误不会再显示成“已删除”。
 - **hybrid 权重 0 真正关闭通道**：`hybridBm25Weight=0` / `hybridVectorWeight=0` 不再回退成默认权重，RRF 也接受 0。
 - **重音拉丁词归一化**：`café` / `cafe`、`CAFÉ` 使用同一 token，查询可互相命中。
