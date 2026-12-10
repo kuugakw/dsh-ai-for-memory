@@ -41,7 +41,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 `toolsMode` defaults to `core`, which registers the six everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. `aim_user` is always available (the user layer is a correction channel); only its automatic injection is opt-in. `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
-## 3. The six layers
+## 3. The seven layers
 
 | Layer | What it is | Why it exists |
 | --- | --- | --- |
@@ -51,6 +51,9 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 | `knowledge` | One conclusion per record | Reviewable, searchable, exportable project facts |
 | `decisions` | Thesis / antithesis / risk review | Record why a high-risk choice was made |
 | `contexts` | Full conversation archives | Clear old turns without losing the text |
+| `user` | User profile, shared across conversations | Seventh layer, aimed at the AI: preferences, style, habits, boundaries; shapes answers and never participates in the six accuracy layers |
+
+The first six layers are accuracy layers: they answer what the project facts are, why a decision was made, and where cleared context went. The seventh, `user`, is AI-facing: it shapes how the model answers and is deliberately not part of the accuracy statistics.
 
 Trigger hit rate is **not a layer**: `metrics/hit-rate.json` records attempts/injections per trigger kind, signature and document, parks zero-yield signatures and filters cold documents. It only accelerates and improves precision; it is shown on the Diagnostics page and never counted as memory content.
 
@@ -203,7 +206,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
-| `aim_user` | User layer (not one of the six layers; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
+| `aim_user` | User layer (the seventh layer, AI-facing; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
 | `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |

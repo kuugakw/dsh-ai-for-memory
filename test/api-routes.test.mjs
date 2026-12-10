@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Route-level smoke tests for the panel API. The security suite covers the
  * guards; this file walks the action routes so a handler regression cannot hide
  * behind "the route table exists".
@@ -1059,6 +1059,28 @@ test('hit-rate auxiliary route reads counters and clears only the ledger', async
     assert.equal(readHitRate(harness.root).signatures && Object.keys(readHitRate(harness.root).signatures).length, 0);
     // Clearing the layer never touches the knowledge it described.
     assert.equal(harness.store.knowledgeStats().documents >= 2, true);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('user layer route lists the seventh layer without mixing it into knowledge', async () => {
+  const harness = setup();
+  try {
+    new UserProfile(harness.root).remember([
+      { text: '回答先给结论，再展开细节', category: 'style', confidence: 0.9 },
+    ]);
+    const read = await call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'GET', query: `?root=${encodeURIComponent(harness.root)}`,
+    });
+    assert.equal(read.statusCode, 200, read.body);
+    const body = json(read);
+    assert.equal(body.stats.count, 1);
+    assert.equal(body.entries[0].category, 'style');
+    assert.match(body.entries[0].text, /先给结论/);
+    // The seventh layer is separate from the six accuracy layers.
+    assert.equal(harness.store.knowledgeStats().documents, 2);
   } finally {
     fs.rmSync(harness.root, { recursive: true, force: true });
     fs.rmSync(harness.registryDir, { recursive: true, force: true });

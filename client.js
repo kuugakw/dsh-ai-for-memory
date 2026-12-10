@@ -288,6 +288,7 @@ window.__ModuleLoader__.load({
           knowledge: '提炼出的结论与事实',
           decisions: '审查结论与自动记录',
           contexts: '可恢复的对话存档',
+          user: '面向 AI 的偏好与风格，不属于项目事实',
         },
         settingsGroupBasic: '基础',
         settingsGroupRetrieval: '检索',
@@ -300,7 +301,7 @@ window.__ModuleLoader__.load({
         overviewPrivate: '私有',
         overviewPublic: '已开放',
         sidebarFooter: '本地优先 · 对话隔离',
-        navLayersHint: '六层记忆数据',
+        navLayersHint: '七层记忆数据（六层准确性 + 用户画像）',
         refresh: '刷新',
         loading: '加载中…',
         loadFailed: '读取记忆失败',
@@ -321,6 +322,7 @@ window.__ModuleLoader__.load({
         tabKnowledge: '知识库',
         tabDecisions: '决策',
         tabContexts: '上下文',
+        tabUser: '用户画像',
         tabHints: {
           staging: '过程记录：把「刚发生了什么」原样落下——决策、错误、界面事实、任务状态，一行一条。这是六层里唯一会持续追加的流水，先记下来，再决定归档到哪一类。',
           archive: '归档：把过程记录按类型收进固定的分类文件（界面事实 / 动作日志 / 决策理由 / 错误修复…）。归档是幂等的，重复执行只补缺失条目，所以可以随时再跑一次。',
@@ -328,6 +330,7 @@ window.__ModuleLoader__.load({
           knowledge: '知识库：从过程记录、归档、上下文三层里提炼出来的一句句结论，加上我或你直接写入的事实。九类分类（其中「事故」incidents 是独立类型）、自带出处、同一条会自动合并。',
           decisions: '决策：高风险或不可逆操作的正反理由与审查结果，带权重和结论。它回答「为什么当初这么定」，而不只是「做了什么」。',
           contexts: '上下文：对话窗口的存档。按话题相似度清出低相似度的老轮次之前，先把全文存到这里，随时可以用 aim_context restore 调回。',
+          user: '用户画像：第七层，面向 AI 而不是项目事实。记录你本人的偏好、表达风格、习惯、禁忌与环境，用来调整回答方式；它不参与知识检索与六层准确性统计。只在长期稳定时开启自动注入，写入/修正走 aim_user。',
         },
         emptyStaging: '还没有过程记录。',
         emptyArchive: '还没有归档记录。',
@@ -611,6 +614,20 @@ window.__ModuleLoader__.load({
         sourceUrl: '出处',
         emptyDecisions: '还没有决策审查记录。',
         emptyContexts: '还没有上下文存档。',
+        emptyUser: '用户画像还是空的。用 aim_user 记录稳定的偏好或风格。',
+        userLayerHint: '用户层是第七层，面向 AI：它调整回答方式，不进入知识检索，也不参与六层准确性统计。写入/修正走 aim_user；模型推断的条目会标注「未确认」。',
+        userLayerCount: '条',
+        userLayerVerified: '已确认',
+        userLayerUnverified: '模型推断（未确认）',
+        userCategoryLabels: {
+          preferences: '偏好',
+          style: '表达风格',
+          habits: '习惯',
+          boundaries: '禁忌与边界',
+          environment: '环境',
+          goals: '目标',
+          identity: '身份背景',
+        },
         expandAll: '全部展开',
         collapseAll: '全部收起',
         showMore: '显示更多',
@@ -1137,6 +1154,7 @@ window.__ModuleLoader__.load({
           knowledge: 'Distilled conclusions and facts',
           decisions: 'Reviews and automatic records',
           contexts: 'Recoverable conversation archives',
+          user: 'AI-facing preferences and style, not project facts',
         },
         settingsGroupBasic: 'Basics',
         settingsGroupRetrieval: 'Retrieval',
@@ -1149,7 +1167,7 @@ window.__ModuleLoader__.load({
         overviewPrivate: 'Private',
         overviewPublic: 'Open',
         sidebarFooter: 'Local first · conversation isolated',
-        navLayersHint: 'Six memory layers',
+        navLayersHint: 'Seven layers (six accuracy + user profile)',
         refresh: 'Refresh',
         loading: 'Loading…',
         loadFailed: 'Failed to load memory',
@@ -1170,6 +1188,7 @@ window.__ModuleLoader__.load({
         tabKnowledge: 'Knowledge base',
         tabDecisions: 'Decisions',
         tabContexts: 'Contexts',
+        tabUser: 'User profile',
         tabHints: {
           staging: 'Process log: records what just happened, verbatim — decisions, errors, UI facts, task state, one line each. It is one of six layers and the only one that keeps appending; capture first, classify later.',
           archive: 'Archive: files those records into fixed categories (UI facts, action logs, decision reasons, error fixes…). Archiving is idempotent — re-running only fills in what is missing.',
@@ -1177,6 +1196,7 @@ window.__ModuleLoader__.load({
           knowledge: 'Knowledge: one-sentence conclusions distilled from the three layers, plus facts written by the model or the user. Nine categories (incidents are their own type), provenance on every document, duplicates merged.',
           decisions: 'Decisions: the thesis, antithesis, weights and outcome of risky or irreversible operations — they answer "why this was chosen", not just "what was done".',
           contexts: 'Contexts: archived conversation windows. Before the topic-aware clear removes low-similarity older turns their full text lands here, and aim_context restore brings it back.',
+          user: 'User profile: the seventh layer, aimed at the AI rather than at project facts. Stable preferences, style, habits, boundaries and environment that shape answers; it never participates in knowledge retrieval or the six accuracy layers. Enable auto-injection only for long-term preferences; writes/edits go through aim_user.',
         },
         emptyStaging: 'No process records yet.',
         emptyArchive: 'Nothing archived yet.',
@@ -1460,6 +1480,20 @@ window.__ModuleLoader__.load({
         sourceUrl: 'Source',
         emptyDecisions: 'No decision reviews yet.',
         emptyContexts: 'No archived contexts yet.',
+        emptyUser: 'The user profile is empty. Use aim_user to record stable preferences or style.',
+        userLayerHint: 'The user layer is the seventh layer, aimed at the AI: it shapes answers, never enters knowledge retrieval, and is not part of the six accuracy layers. Writes/edits go through aim_user; model-inferred rows are marked unconfirmed.',
+        userLayerCount: 'entries',
+        userLayerVerified: 'confirmed',
+        userLayerUnverified: 'model-inferred (unconfirmed)',
+        userCategoryLabels: {
+          preferences: 'Preferences',
+          style: 'Style',
+          habits: 'Habits',
+          boundaries: 'Boundaries',
+          environment: 'Environment',
+          goals: 'Goals',
+          identity: 'Identity',
+        },
         expandAll: 'Expand all',
         collapseAll: 'Collapse all',
         showMore: 'Show more',
@@ -2451,6 +2485,7 @@ window.__ModuleLoader__.load({
       // Skill library (settings → retrieval → skills). Catalog only; bodies are
       // fetched by an explicit read and dropped when another skill is opened.
       const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
+    const [userLayer, setUserLayer] = React.useState(/** @type {any} */ (null));
     const [hitRateDetail, setHitRateDetail] = React.useState(/** @type {any} */ (null));
     const [hitRateBusy, setHitRateBusy] = React.useState(false);
       const [skillBusy, setSkillBusy] = React.useState(false);
@@ -4245,6 +4280,7 @@ window.__ModuleLoader__.load({
         { id: 'knowledge', label: t.tabKnowledge, count: counts.knowledge },
         { id: 'decisions', label: t.tabDecisions, count: counts.decisions },
         { id: 'contexts', label: t.tabContexts, count: counts.contexts },
+        { id: 'user', label: t.tabUser, count: counts.user },
       ];
 
       const settingsSections = [
@@ -4306,6 +4342,19 @@ window.__ModuleLoader__.load({
         if (view !== 'diagnostics') return;
         void loadHitRate();
       }, [view, loadHitRate]);
+      const loadUserLayer = React.useCallback(async () => {
+        if (selectedRoot === '') return;
+        try {
+          const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}`);
+          setUserLayer(payload ?? null);
+        } catch {
+          setUserLayer(null);
+        }
+      }, [selectedRoot]);
+      React.useEffect(() => {
+        if (view !== 'layer' || tab !== 'user') return;
+        void loadUserLayer();
+      }, [view, tab, loadUserLayer]);
       /** @param {string} text */
       const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
       /** @param {any} skillError */
@@ -5430,6 +5479,26 @@ window.__ModuleLoader__.load({
               });
             }),
             rows.length > listLimit ? moreRow('more-contexts', rows.length) : null));
+      } else if (tab === 'user') {
+        const entries = userLayer?.entries ?? [];
+        const stats = userLayer?.stats ?? data?.userProfile ?? null;
+        const labels = t.userCategoryLabels ?? {};
+        content = h('div', null,
+          h('p', { style: styles.hint }, t.userLayerHint),
+          h('p', { style: styles.meta },
+            `${stats?.count ?? entries.length} ${t.userLayerCount}`
+            + ` · ${t.userLayerVerified} ${stats?.verified ?? 0}`),
+          entries.length === 0
+            ? h(Empty, { text: t.emptyUser })
+            : h('div', { style: styles.list },
+              ...entries.map((row) => h('div', { key: row.id, style: styles.row },
+                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                  h('span', { style: badgeStyle('pending') }, labels[row.category] ?? row.category),
+                  row.verified
+                    ? null
+                    : h('span', { style: badgeStyle('low') }, t.userLayerUnverified),
+                  h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(row.updated_at))),
+                h('div', { style: { marginTop: '3px' } }, row.text)))));
       }
 
       const loadSessionLogs = async (deep) => {
@@ -5702,6 +5771,7 @@ window.__ModuleLoader__.load({
         { id: 'knowledge', label: t.tabKnowledge, value: counts.knowledge },
         { id: 'decisions', label: t.tabDecisions, value: counts.decisions },
         { id: 'contexts', label: t.tabContexts, value: counts.contexts },
+        { id: 'user', label: t.tabUser, value: counts.user },
       ];
       const statusPills = [
         `${t.overviewBackend}: ${data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'}`,
