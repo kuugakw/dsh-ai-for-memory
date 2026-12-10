@@ -14,6 +14,7 @@ import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowle
 import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
 import { queryVariants, shouldPreferLocalQuery } from '../lib/query-understanding.js';
+import { readRouteMisroutes } from '../lib/route-journal.js';
 import { buildUiState } from '../lib/ui-state.js';
 
 import { materialChange } from '../lib/knowledge.js';
@@ -2358,6 +2359,64 @@ test('searchWithRag skips the network for local-first queries', async () => {
     assert.equal(fetched, 0);
   } finally {
     globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('a local-first miss retries RAG and journals the replay case', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  let store;
+  try {
+    store = new MemoryStore(root).init();
+    store.remember({
+      text: '完全无关的天气记录：今天晴天。',
+      category: 'security',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const endpoint = normalizeExternal({
+      baseUrl: 'http://mock.local',
+      model: 'mock-embed',
+      rerankBaseUrl: 'http://mock.local',
+      rerankModel: 'mock-rerank',
+    });
+    const fake = async (url, init) => {
+      if (String(url).endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map(() => ({ embedding: [1, 0] })),
+        }), { status: 200 });
+      }
+      if (String(url).endsWith('/rerank')) {
+        const body = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          results: body.documents.map((_, index) => ({ index, relevance_score: 1 - index * 0.1 })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    const config = normalizeConfig({
+      root,
+      ragMode: 'hybrid',
+      externalBaseUrl: 'http://mock.local',
+      externalEmbedBaseUrl: 'http://mock.local',
+      externalRerankBaseUrl: 'http://mock.local',
+      externalEmbedModel: 'mock-embed',
+      externalRerankModel: 'mock-rerank',
+    });
+    globalThis.fetch = fake;
+    const searchTool = createTools(config, {}).find((tool) => tool.name === 'aim_search');
+    assert.ok(searchTool);
+    const out = await searchTool.execute({ query: 'Authorization 头 脱敏', top_k: 3 }, fakeExec(root));
+    assert.match(out, /自动回退 RAG/);
+    const rows = readRouteMisroutes(root, { limit: 5 });
+    assert.ok(rows.some((row) => row.outcome === 'local-empty-rag-recovered'), JSON.stringify(rows));
+  } finally {
+    globalThis.fetch = previousFetch;
+    try { store?.close?.(); } catch { /* ignore */ }
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

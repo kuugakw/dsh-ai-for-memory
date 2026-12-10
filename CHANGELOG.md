@@ -12,6 +12,7 @@
 - **BM25 长度归一化调参**：短记忆文档的 `b` 从 0.4 调到 0.2；dev 集本地 hybrid R@1 从 70% 提到 75%，held-out 不变。BM25F/RM3/MMR 也做了离线对比，均未稳定超过现有本地路径，因此没有默认启用。
 - **BM25 参数可配置**：新增 `bm25K1`（0.1–3）和 `bm25B`（0–1），面板「检索」里可直接调；参数进入搜索缓存键，改完立即生效。评测集增加 wave 3（8 条，发布检查 / RAG 模型 / 主题 / 未确认自述 / 快照 / 导出），`--heldout-all` 现在覆盖 32 条。
 - **查询路由回归表**：新增 `test/route-regression.test.mjs`，把 exact/trap/provenance/paraphrase 的代表性问法及本地/RAG 决策固定下来；同时把「会不会」改为走 RAG、补上「吧」的本地判断。dev 本地优先路由 R@1 为 85%。
+- **路由误判回放**：本地优先空结果会自动用 RAG 重试，并把 query/路由/结果状态写进 `metrics/route-misroutes.jsonl`（正文不入库、密钥脱敏）。`npm run route:misroutes -- --changed` 可看历史误判在今天的规则下是否已改道，`--fixture` 打印候选回归表行。
 - **prune 回执不再误报**：回执列表只渲染实际删除的存档，并把并发 ENOENT 与 EPERM/EACCES 等失败分开报告；权限错误不会再显示成“已删除”。
 - **hybrid 权重 0 真正关闭通道**：`hybridBm25Weight=0` / `hybridVectorWeight=0` 不再回退成默认权重，RRF 也接受 0。
 - **重音拉丁词归一化**：`café` / `cafe`、`CAFÉ` 使用同一 token，查询可互相命中。

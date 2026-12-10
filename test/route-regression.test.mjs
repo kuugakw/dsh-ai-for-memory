@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { shouldPreferLocalQuery } from '../lib/query-understanding.js';
+import { readRouteMisroutes, recordRouteMisroute, routeJournalPath } from '../lib/route-journal.js';
+import { tempRoot } from './helpers.mjs';
 
 /**
  * Route regression table.
@@ -60,3 +64,32 @@ test('the regression table still covers every route family', () => {
   assert.ok(CASES.some((row) => row.kind === 'paraphrase' && !row.local), 'a RAG paraphrase');
   assert.ok(CASES.some((row) => row.kind === 'exact' && !row.local), 'an exact label without an identifier');
 });
+
+test('route misroutes are journaled, redacted, and read newest-first', () => {
+  const root = tempRoot();
+  try {
+    assert.equal(routeJournalPath(root), path.join(root, 'metrics', 'route-misroutes.jsonl'));
+    recordRouteMisroute(root, {
+      query: 'token sk-1234567890abcdef',
+      route: 'local',
+      outcome: 'local-empty-rag-recovered',
+      session: 's1',
+      localEmpty: true,
+      ragOk: true,
+    });
+    recordRouteMisroute(root, {
+      query: 'second query',
+      route: 'rag',
+      outcome: 'rag-empty-local-fallback',
+    });
+    const rows = readRouteMisroutes(root, { limit: 2 });
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].query, 'second query');
+    assert.equal(rows[1].outcome, 'local-empty-rag-recovered');
+    assert.match(rows[1].query, /REDACTED:api-key/);
+    assert.ok(!rows[1].query.includes('sk-1234567890abcdef'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
