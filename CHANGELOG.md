@@ -27,6 +27,7 @@
 
 ### 新增
 
+- **技能可单独开启/关闭**：面板技能库新增开关；关闭后 `aim_skill` 的 `search`/`list`/`read` 不再返回该技能，文件与外部根保持原样，可随时重新开启。状态存于 `<记忆根>/skills/_disabled.json`。
 - **触发下限不再被辅助学习侵蚀**：显式线索触发永不被 hit-rate 暂停，也不被冷门过滤器挡住；已可见的命中不再计入冷门统计；hybrid 索引异常时回退 BM25。触发准入只收 `verified=true` 的条目，未确认模型推断留给检索/模型调用去评估。`metrics/hit-rate.json` 记录知识版本，知识文件修改后自动解除暂停签名并清空冷门列表。
 - **用户画像可直接确认/删除**：面板第七层页面新增「确认这条」「删除」；`POST /api/user-profile` 支持 `action=verify|delete`（删除仍受 `capabilityForget` 控制），`aim_user` 继续负责新增/修正，模型不能自证。
 - **用户层升格为第七层（面向 AI，与六层准确性分开）**：`user/profile.json` 不再标成「不属于六层」，而是第七层。前六层仍是准确性层（staging / archive / snapshots / knowledge / decisions / contexts），负责项目事实与可恢复性；第七层只调整 AI 的回答方式（偏好、风格、习惯、禁忌、环境、目标），不参与知识检索和六层统计。面板新增第七张层卡片与「用户画像」页（分类、已确认/模型推断、正文、时间；只读，写入/修正走 `aim_user`），`/user-profile` 提供只读列表；完整快照 `layers.user` 与存储统计也包含该层。用户层跨对话共享，所以在 `sessions/s_*/` 里没有它。

@@ -200,6 +200,13 @@ window.__ModuleLoader__.load({
         skillsSourceManaged: '托管',
         skillsSourceExternal: '外部只读',
         skillsChars: '字符',
+        skillsEnabled: '已开启',
+        skillsDisabled: '已关闭',
+        skillsEnable: '开启',
+        skillsDisable: '关闭',
+        skillsEnabledDone: '已开启技能',
+        skillsDisabledDone: '已关闭技能',
+        skillsToggleHint: '关闭后不再出现在 aim_skill 的搜索/列表/读取里，文件仍保留，可随时重新开启。',
         skillsImported: '已导入技能',
         skillsRemoved: '已删除技能',
         skillsRootMounted: '已挂载技能根',
@@ -1073,6 +1080,13 @@ window.__ModuleLoader__.load({
         skillsSourceManaged: 'managed',
         skillsSourceExternal: 'external',
         skillsChars: 'chars',
+        skillsEnabled: 'enabled',
+        skillsDisabled: 'disabled',
+        skillsEnable: 'Enable',
+        skillsDisable: 'Disable',
+        skillsEnabledDone: 'Skill enabled',
+        skillsDisabledDone: 'Skill disabled',
+        skillsToggleHint: 'Disabled skills stay on disk but disappear from aim_skill search/list/read until re-enabled.',
         skillsImported: 'Imported skill',
         skillsRemoved: 'Removed skill',
         skillsRootMounted: 'Mounted skill root',
@@ -4453,6 +4467,25 @@ window.__ModuleLoader__.load({
           setSkillBusy(false);
         }
       };
+      /** @param {any} skill */
+      const toggleSkillFromPanel = async (skill) => {
+        setSkillBusy(true);
+        try {
+          const result = await callApi('/skills/toggle', {
+            method: 'POST',
+            body: { root: selectedRoot, name: skill.name, enabled: skill.enabled === false },
+          });
+          if (result?.enabled === false && skillRead?.name === skill.name) setSkillRead(null);
+          await loadSkills();
+          skillOk(result?.enabled === false
+            ? `${t.skillsDisabledDone}：${skill.name}`
+            : `${t.skillsEnabledDone}：${skill.name}`);
+        } catch (skillError) {
+          skillFail(skillError);
+        } finally {
+          setSkillBusy(false);
+        }
+      };
       const mountSkillRoot = async () => {
         const dir = skillRootInput.trim();
         if (dir === '') return;
@@ -7124,6 +7157,7 @@ window.__ModuleLoader__.load({
           ? h('section', { style: styles.card },
           h('h3', { style: styles.cardTitle }, t.skillsTitle),
           h('p', { style: styles.hint }, t.skillsHint),
+          h('p', { style: styles.hint }, t.skillsToggleHint),
           skillNotice !== null
             ? h('div', {
               className: 'aim-notice',
@@ -7183,7 +7217,8 @@ window.__ModuleLoader__.load({
               }, t.skillsImportButton))),
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '16px' } },
             h('div', { style: { fontSize: '12px', fontWeight: 600, flex: 1 } },
-              `${t.skillsTitle} · ${(skillCatalog?.skills ?? []).length}`),
+              `${t.skillsTitle} · ${(skillCatalog?.skills ?? []).filter((skill) => skill.enabled !== false).length}`
+              + ` / ${(skillCatalog?.skills ?? []).length}`),
             h('button', {
               type: 'button', style: styles.button, disabled: skillBusy,
               onClick: () => void loadSkills(),
@@ -7193,17 +7228,27 @@ window.__ModuleLoader__.load({
             : h('div', { style: { marginTop: '8px' } },
               ...(skillCatalog?.skills ?? []).map((skill) => h('div', {
                 key: skill.name,
-                style: { borderTop: `1px solid ${colors.border}`, padding: '10px 0' },
+                style: {
+                  borderTop: `1px solid ${colors.border}`,
+                  padding: '10px 0',
+                  opacity: skill.enabled === false ? 0.55 : 1,
+                },
               },
               h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
                 h('strong', { style: { fontSize: '13px' } }, skill.name),
                 h('span', { style: { fontSize: '11px', color: colors.secondary } },
                   skill.source === 'managed' ? t.skillsSourceManaged : t.skillsSourceExternal),
+                h('span', { style: { fontSize: '11px', color: skill.enabled === false ? colors.secondary : colors.success } },
+                  skill.enabled === false ? t.skillsDisabled : t.skillsEnabled),
                 h('span', { style: { fontSize: '11px', color: colors.secondary } },
                   `${skill.chars} ${t.skillsChars}`),
                 h('span', { style: { flex: 1 } }),
                 h('button', {
-                  type: 'button', style: styles.button,
+                  type: 'button', style: styles.button, disabled: skillBusy,
+                  onClick: () => void toggleSkillFromPanel(skill),
+                }, skill.enabled === false ? t.skillsEnable : t.skillsDisable),
+                h('button', {
+                  type: 'button', style: styles.button, disabled: skillBusy || skill.enabled === false,
                   onClick: () => void readSkillFromPanel(skill.name),
                 }, skillRead?.name === skill.name ? t.skillsHide : t.skillsRead),
                 skill.source === 'managed'

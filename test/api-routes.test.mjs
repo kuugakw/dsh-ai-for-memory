@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Route-level smoke tests for the panel API. The security suite covers the
  * guards; this file walks the action routes so a handler regression cannot hide
  * behind "the route table exists".
@@ -989,6 +989,18 @@ test('skill routes list/read/import/remove and edit read-only roots', async () =
     const read = await call(routes, `${PREFIX}/skills/read`, { body: { root, name: 'demo' } });
     assert.equal(read.statusCode, 200, read.body);
     assert.match(json(read).skill.body, /panel body/);
+
+    const toggledOff = await call(routes, `${PREFIX}/skills/toggle`, {
+      body: { root, name: 'demo', enabled: false },
+    });
+    assert.equal(toggledOff.statusCode, 200, toggledOff.body);
+    const afterOff = json(await call(routes, `${PREFIX}/skills`, {
+      method: 'GET', query: `?root=${encodeURIComponent(root)}`,
+    }));
+    assert.equal(afterOff.skills.find((row) => row.name === 'demo').enabled, false,
+      'the catalog keeps disabled rows so the panel can re-enable them');
+    assert.equal((await call(routes, `${PREFIX}/skills/read`, { body: { root, name: 'demo' } })).statusCode, 404);
+    await call(routes, `${PREFIX}/skills/toggle`, { body: { root, name: 'demo', enabled: true } });
 
     // The disable gate: force is required, and capabilityForget is checked.
     const noForce = await call(routes, `${PREFIX}/skills/remove`, { body: { root, name: 'demo' } });

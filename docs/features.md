@@ -244,7 +244,7 @@ verified: false
 
 ### 4.1.3 `aim_skill`（按需技能库）
 
-技能是带 `SKILL.md` 的目录（frontmatter：`name`、`description`，正文是步骤/参考）。**不是全部导入、也不是全部注入**：`search` 只回「名字 — 一句话描述」，`read` 才读正文（默认最多 `skillMaxChars=12000` 字符，超出标注截断并给出文件路径）。托管目录 `<记忆根>/skills/` 由 `import` 写入；`skillDirs` 可挂额外只读根（比如把已安装插件的 `skills/` 挂进来直接检索），同名以托管目录优先。`remove` 只删托管目录，需 `capabilityForget` 且 `force=true`。
+技能是带 `SKILL.md` 的目录（frontmatter：`name`、`description`，正文是步骤/参考）。**不是全部导入、也不是全部注入**：`search` 只回「名字 — 一句话描述」，`read` 才读正文（默认最多 `skillMaxChars=12000` 字符，超出标注截断并给出文件路径）。托管目录 `<记忆根>/skills/` 由 `import` 写入；`skillDirs` 可挂额外只读根（比如把已安装插件的 `skills/` 挂进来直接检索），同名以托管目录优先。`remove` 只删托管目录，需 `capabilityForget` 且 `force=true`。面板可对单个技能「开启/关闭」：关闭后 `search`/`list`/`read` 都看不到它，但文件保留在磁盘，随时可重新开启（状态存于 `<记忆根>/skills/_disabled.json`）。
 
 | action | 作用 |
 |---|---|

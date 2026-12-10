@@ -1,4 +1,4 @@
-import './test-home.mjs';
+﻿import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,8 @@ import path from 'node:path';
 import { normalizeConfig } from '../lib/config.js';
 import { createTools, selectTools, CORE_TOOL_NAMES } from '../lib/tools.js';
 import {
-  importSkill, parseSkillMarkdown, readSkill, removeSkill, scanSkills, searchSkills, skillRoots,
+  disabledSkillNames, importSkill, parseSkillMarkdown, readSkill, removeSkill, scanSkills,
+  searchSkills, setSkillEnabled, skillRoots,
 } from '../lib/skill.js';
 
 function tempRoot() {
@@ -187,6 +188,25 @@ test('aim_skill is a core tool and serves search/read/import/remove on demand', 
     assert.match(noForce, /force=true/);
     const removed = await granted.execute({ action: 'remove', name: 'demo', force: true });
     assert.match(removed, /已删除技能 demo/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('disabled skills leave the tool catalog but stay visible to the panel', () => {
+  const root = tempRoot();
+  try {
+    writeSkill(path.join(root, 'skills', 'alpha'), 'alpha', 'alpha desc', 'alpha body');
+    writeSkill(path.join(root, 'skills', 'beta'), 'beta', 'beta desc', 'beta body');
+    assert.equal(setSkillEnabled(root, 'alpha', false).ok, true);
+    assert.deepEqual([...disabledSkillNames(root)], ['alpha']);
+    assert.deepEqual(scanSkills(root, {}, root).map((entry) => entry.name), ['beta']);
+    assert.equal(searchSkills(root, {}, root, 'alpha', 5).length, 0);
+    assert.equal(readSkill(root, {}, root, 'alpha'), null);
+    const all = scanSkills(root, {}, root, { includeDisabled: true });
+    assert.equal(all.find((entry) => entry.name === 'alpha').enabled, false);
+    assert.equal(setSkillEnabled(root, 'alpha', true).ok, true);
+    assert.deepEqual(scanSkills(root, {}, root).map((entry) => entry.name), ['alpha', 'beta']);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
