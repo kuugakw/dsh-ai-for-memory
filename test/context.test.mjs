@@ -1,4 +1,4 @@
-import './test-home.mjs';
+﻿import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -105,19 +105,25 @@ test('tool schemas stay within the per-turn context budget', () => {
 test('registry default root skips leaked test roots and prune removes them', () => {
   const testRoot = tempRoot();
   const realRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-registry-real-'));
+  let profileRoot = '';
   try {
     const registryDir = path.join(testRoot, 'registry');
     rememberRoot(path.join(testRoot, 'empty'), path.join(testRoot, 'empty'), registryDir);
     rememberRoot(realRoot, realRoot, registryDir);
+    profileRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-user-profile-'));
+    rememberRoot(profileRoot, profileRoot, registryDir);
+    assert.ok(readRoots(registryDir).some((row) => row.root === profileRoot));
     // The leaked test root now sorts first (newest), but the default must pick
     // the existing non-test project root.
     assert.equal(resolveRegisteredRoot('', registryDir), realRoot);
-    assert.ok(pruneTestRoots(registryDir) >= 1);
+    assert.ok(pruneTestRoots(registryDir) >= 2);
     assert.equal(listRootRows(registryDir).some((row) => /agm-test-/.test(row.root)), false);
+    assert.equal(readRoots(registryDir).some((row) => row.root === profileRoot), false);
     assert.ok(readRoots(registryDir).some((row) => row.root === realRoot), 'prune must keep the real root');
   } finally {
     fs.rmSync(testRoot, { recursive: true, force: true });
     fs.rmSync(realRoot, { recursive: true, force: true });
+    fs.rmSync(profileRoot, { recursive: true, force: true });
   }
 });
 
