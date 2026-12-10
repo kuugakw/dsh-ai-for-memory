@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import {
+  HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateStats, readHitRate,
+  recordTriggerAttempt, recordTriggerOutcome, skipTrigger, writeHitRate,
+} from '../lib/hit-rate.js';
+import { cacheHitStats, fileJsonCache } from '../lib/store-core.js';
+
+function tempRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-hit-rate-'));
+}
+
+test('hit-rate file starts empty and survives a corrupt read', () => {
+  const root = tempRoot();
+  try {
+    assert.deepEqual(readHitRate(root).triggers.error, {
+      attempts: 0, hits: 0, injected: 0, empty: 0, suppressed: 0, lastAt: null,
+    });
+    fs.mkdirSync(path.dirname(hitRateFile(root)), { recursive: true });
+    fs.writeFileSync(hitRateFile(root), '{not json', 'utf8');
+    assert.equal(readHitRate(root).signatures && typeof readHitRate(root).signatures, 'object');
+    assert.equal(hitRateStats(root).docs, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a signature that never produces a note is parked after the sample floor', () => {
+  const root = tempRoot();
+  try {
+    const key = 'error:ENOENT config.json';
+    for (let i = 0; i < HIT_RATE_LIMITS.minAttempts - 1; i += 1) {
+      recordTriggerAttempt(root, { kind: 'error', key });
+      recordTriggerOutcome(root, { kind: 'error', key, retrieved: 1, injected: 0, docs: ['k_miss'] });
+    }
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, false, 'still probing below the floor');
+    recordTriggerAttempt(root, { kind: 'error', key });
+    recordTriggerOutcome(root, { kind: 'error', key, retrieved: 1, injected: 0, docs: ['k_miss'] });
+    const parked = skipTrigger(root, { kind: 'error', key });
+    assert.equal(parked.skip, true);
+    assert.match(parked.reason, /cooldown/);
+    const stats = hitRateStats(root);
+    assert.equal(stats.kinds.error.attempts, HIT_RATE_LIMITS.minAttempts);
+    assert.equal(stats.kinds.error.injected, 0);
+    assert.equal(stats.kinds.error.suppressed, 1);
+    assert.equal(stats.coldSignatures, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a signature already parked becomes usable again after its cooldown', () => {
+  const root = tempRoot();
+  try {
+    const key = 'cue:端口 排查';
+    recordTriggerAttempt(root, { kind: 'cue', key });
+    const data = readHitRate(root);
+    data.signatures[key].attempts = HIT_RATE_LIMITS.minAttempts;
+    data.signatures[key].suppressedUntil = Date.now() - 1000;
+    writeHitRate(root, data);
+    assert.equal(skipTrigger(root, { kind: 'cue', key }).skip, false);
+    recordTriggerOutcome(root, { kind: 'cue', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'] });
+    assert.equal(hitRateStats(root).kinds.cue.rate, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('documents retrieved by triggers but never selected become cold', () => {
+  const root = tempRoot();
+  try {
+    for (let i = 0; i < HIT_RATE_LIMITS.coldDocRetrievals; i += 1) {
+      recordTriggerOutcome(root, {
+        kind: 'write', key: 'write:client.js', retrieved: 1, injected: 0, docs: ['k_cold'],
+      });
+    }
+    assert.ok(coldDocIds(root).has('k_cold'));
+    recordTriggerOutcome(root, {
+      kind: 'write', key: 'write:client.js', retrieved: 1, injected: 1, docs: ['k_warm'], injectedDocs: ['k_warm'],
+    });
+    assert.ok(!coldDocIds(root).has('k_warm'));
+    const stats = hitRateStats(root);
+    assert.equal(stats.coldDocs, 1);
+    assert.equal(stats.docs, 2);
+    // `retrieved` counts every appearance; `injected` only the selected one.
+    const data = readHitRate(root);
+    assert.equal(data.docs.k_warm.retrieved, 1);
+    assert.equal(data.docs.k_warm.injected, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cache hit-rate aggregates the process-local read caches', () => {
+  const key = `hit-rate-test-${Date.now()}-${Math.random()}`;
+  fileJsonCache.delete(key);
+  assert.equal(fileJsonCache.get(key), undefined);
+  fileJsonCache.set(key, { size: 10 });
+  assert.deepEqual(fileJsonCache.get(key), { size: 10 });
+  const stats = cacheHitStats();
+  assert.ok(stats.hits >= 1);
+  assert.ok(stats.misses >= 1);
+  assert.ok(stats.rate > 0 && stats.rate <= 1);
+  assert.equal(typeof stats.caches['file-json'].rate, 'number');
+  fileJsonCache.delete(key);
+});

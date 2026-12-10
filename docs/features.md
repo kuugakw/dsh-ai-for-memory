@@ -151,6 +151,26 @@ sessions/s_<hash>/
 
 日志：`[ai-for-memory] 记忆触发（线索：时间指代）向上下文注入 2 条：k_…, k_…`。要关：`memoryTrigger: false`，或只关一类（`triggerOnCue` / `triggerOnError` / `triggerOnWrite`）；三类开关和注入预算（`triggerMaxHits` / `triggerBudgetChars`）都在面板「记忆触发」一组里。
 
+### 3.5 命中率层：触发到底赚不赚
+
+触发是确定性的，但「每次都搜」并不等于「每次都值」。命中率层把结果记在**记忆根**里（`metrics/hit-rate.json`），不是进程内计数器，重载插件、重启 DSH 都还在：
+
+| 计数 | 含义 |
+|---|---|
+| `triggers.<cue/error/write>.attempts` | 进入检索的触发次数 |
+| `.hits` | 检索返回过候选的次数 |
+| `.injected` | 真正写出便条的次数（**命中率 = injected / attempts**） |
+| `.empty` / `.suppressed` | 没有注入 / 被命中率暂停的次数 |
+| `signatures.*` | 按触发签名累计（报错用失败签名，改动用文件，线索用 query） |
+| `docs.*` | 每条记忆被触发检索到、被选进便条的次数（`retrieved` / `injected`） |
+
+两个学习动作：
+
+- **签名暂停**：同一签名累计 4 次尝试仍 0 注入，停 6 小时不再白搜；冷却结束后的那次尝试若注入成功，就不会再停；
+- **冷门文档**：一条记忆被触发检索到 ≥8 次却从未被选进便条，后续触发直接把它过滤掉（删掉 `docs.<id>` 或整个文件即可解冻；它仍可被 `aim_search` 正常检索，只是不在触发链路上凑数）。
+
+面板总览的「触发命中率（持久化）」显示 `注入/尝试`、冷门文档和暂停签名数。同一张卡片还显示「读缓存命中率（进程内）」：`file-json` / `file-jsonl` / `hot-data` 三个解析缓存的 hits/misses/换出次数，只用于诊断慢读，不落盘。
+
 热层预取的开关与预算（`prefetchEnabled` / `prefetchMaxDocs` / `prefetchMaxContexts` / `prefetchMaxBytes`）同样在面板「热层预取」一组里，预算按 MiB 编辑。
 
 ---

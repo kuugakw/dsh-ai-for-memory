@@ -114,6 +114,11 @@ window.__ModuleLoader__.load({
         liveLastClear: '最近清理',
         livePrefetch: '热层预取',
         liveTrigger: '记忆触发（本次运行）',
+        liveHitRate: '触发命中率（持久化）',
+        liveCache: '读缓存命中率（进程内）',
+        hitRateColdDocs: '冷门文档',
+        hitRatePaused: '暂停签名',
+        cacheSwaps: '换出',
         liveNone: '无',
         livePendingImmediate: '是（下一次请求前）',
         livePendingTurnEnd: '是（轮末）',
@@ -939,6 +944,11 @@ window.__ModuleLoader__.load({
         liveLastClear: 'Last clear',
         livePrefetch: 'Hot-layer prefetch',
         liveTrigger: 'Memory triggers (this run)',
+        liveHitRate: 'Trigger hit rate (persisted)',
+        liveCache: 'Read-cache hit rate (in-process)',
+        hitRateColdDocs: 'cold docs',
+        hitRatePaused: 'paused signatures',
+        cacheSwaps: 'swaps',
         liveNone: 'None',
         livePendingImmediate: 'Yes (before the next request)',
         livePendingTurnEnd: 'Yes (turn end)',
@@ -5682,6 +5692,23 @@ window.__ModuleLoader__.load({
           .replace('{wr}', String(triggerRun.write ?? 0))}`
           + (triggerRun.lastAt ? ` · ${formatTime(triggerRun.lastAt)}` : '')
         : t.liveNone;
+      const hitRun = live?.hitRate ?? null;
+      const hitKinds = hitRun?.kinds ?? null;
+      const hitAttempts = hitKinds
+        ? Object.values(hitKinds).reduce((sum, row) => sum + (Number(row?.attempts) || 0), 0) : 0;
+      const hitInjected = hitKinds
+        ? Object.values(hitKinds).reduce((sum, row) => sum + (Number(row?.injected) || 0), 0) : 0;
+      const liveHitRateText = hitAttempts > 0
+        ? `${Math.round((hitInjected / hitAttempts) * 100)}%（${hitInjected}/${hitAttempts}）`
+          + ((hitRun?.coldDocs ?? 0) > 0 ? ` · ${t.hitRateColdDocs} ${hitRun.coldDocs}` : '')
+          + ((hitRun?.coldSignatures ?? 0) > 0 ? ` · ${t.hitRatePaused} ${hitRun.coldSignatures}` : '')
+        : (hitRun ? '0 / 0' : '—');
+      const cacheRun = live?.cache ?? null;
+      const cacheTotal = cacheRun ? (Number(cacheRun.hits) || 0) + (Number(cacheRun.misses) || 0) : 0;
+      const liveCacheText = cacheRun && cacheTotal > 0
+        ? `${Math.round((Number(cacheRun.rate) || 0) * 100)}%（${cacheRun.hits}/${cacheTotal}）`
+          + ((cacheRun.swaps ?? 0) > 0 ? ` · ${t.cacheSwaps} ${cacheRun.swaps}` : '')
+        : '—';
       const toolsRun = live?.tools ?? null;
       const toolCounts = toolsRun && toolsRun.byTool && typeof toolsRun.byTool === 'object'
         ? Object.entries(toolsRun.byTool).sort((left, right) => Number(right[1]) - Number(left[1])).slice(0, 4)
@@ -5794,6 +5821,8 @@ window.__ModuleLoader__.load({
             liveItem(t.liveLastClear, liveLastClearText),
             liveItem(t.livePrefetch, livePrefetchText),
             liveItem(t.liveTrigger, liveTriggerText),
+            liveItem(t.liveHitRate, liveHitRateText),
+            liveItem(t.liveCache, liveCacheText),
             liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
             liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),
 
