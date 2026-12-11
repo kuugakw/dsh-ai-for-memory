@@ -10,6 +10,8 @@
 - **外部检索 Key 绑定 endpoint origin**：面板保存 `externalBaseUrl` / `externalEmbedBaseUrl` / `externalRerankBaseUrl` 时，如果换到另一个 scheme/host/端口而对应 Key 留空，配置保存直接 400，不再沿用旧 Key；只改路径（`/v1` → `/v2`）仍可复用。嵌入/重排留空会回退主 Key，因此换到另一个 origin 时也会被拦截，避免主 Key 被带到新地址。测试覆盖跨 origin 拒绝、同 origin 路径变更复用、显式新 Key 允许和 embed 回退主 Key 拦截。
 - **面板请求身份改为标签页显式会话**：新增 `x-ai-for-memory-session` 请求头，由当前标签页的 DSH 主视图会话填充；API 的读取、导出、会话设置和工具目标都使用它判断“谁在请求”，`activity.js` 只保留为面板默认选择。多标签页/多对话交错时不再把请求当成最近活动会话，私有数据不会被错误放行，自己的数据也不会被错误拒绝；下载链接无法带请求头时携带同一 `identity` 查询参数。
 - **补齐用户层与 hit-rate 写授权**：用户画像 verify/delete 现在走 `{ write: true }`，只有本对话能确认或删除；hit-rate 重置同样要求写权限，目标会话缺失或无权时会失败关闭，不再退回共享根目录误重置共享统计。测试覆盖“有读授权但没有写授权”和“目标缺失不回退 shared”。
+- **上下文存档不再用首尾 seq 构造区间**：surface 的 `seq` 非单调（续接包可能比后面的节点更新）时，旧的 `startSeq <= seq <= endSeq` 会得到空区间，`raw_events` 漏存。现在按选中 surface 节点在事件日志中的位置取连续行，并补上节点 seq 集合，工具调用、developer 消息等 log-only 行也会一并存档；回归测试构造 `startSeq=6, endSeq=1` 的非单调前缀。
+- **同一窗口重清出时不再只看 seq 是否增长**：`store-context.saveContext` 在 seq 集合没有增长时，现在还会检查完成轮次数、正文长度、chars 或摘要是否增长；新增完成轮次/摘要即使没有新 seq 也会更新原存档，不会返回旧文件丢掉可恢复内容。
 
 ## 0.7.10（2026-12-11）
 

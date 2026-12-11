@@ -727,6 +727,47 @@ test('a window archived again updates one file instead of adding a near copy', (
   }
 });
 
+test('a re-clear with unchanged raw seqs keeps newly completed turns and summary', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const raw = [100, 101, 102].map((seq) => ({
+      type: 'assistant/message', seq, data: { text: `event ${seq}` },
+    }));
+    const window = {
+      label: 'auto-pressure', sessionId: 's-body', turnFrom: 1, turnTo: 1,
+    };
+    const first = store.saveContext({
+      ...window, chars: 10,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }],
+      text: 'a',
+      raw_events: raw,
+    });
+    // The finished turn count, rendered text and summary can grow while the
+    // incoming raw seq set is completely unchanged.
+    const second = store.saveContext({
+      ...window, chars: 40,
+      turns: [
+        { turn: 1, user: 'a', assistant: 'b' },
+        { turn: 2, user: 'c', assistant: 'd' },
+      ],
+      text: 'abcd',
+      model_summary: '新增完成轮次',
+      raw_events: raw,
+    });
+    assert.equal(second.context_id, first.context_id);
+    assert.equal(store.listContexts().length, 1);
+    const stored = store.loadContext(first.context_id);
+    assert.equal(stored.turn_count, 2);
+    assert.equal(stored.chars, 40);
+    assert.equal(stored.text, 'abcd');
+    assert.equal(stored.model_summary, '新增完成轮次');
+    assert.deepEqual(stored.raw_events.map((event) => event.seq), [100, 101, 102]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('disjoint partial-reset batches in one turn stay in the archive', () => {
   const root = tempRoot();
   try {

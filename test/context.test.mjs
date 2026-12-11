@@ -1,4 +1,4 @@
-﻿import './test-home.mjs';
+import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1827,6 +1827,58 @@ test('model-switch handoff survives a failed clear and blocks the next request',
     await preStep(payload, () => { nextCalls += 1; });
     assert.equal(nextCalls, 1);
     assert.equal(runtime.modelSwitchHandoffs.has(String(session.id)), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('non-monotonic surface seqs still archive the cleared event rows', async () => {
+  const root = tempRoot();
+  try {
+    const { session, nodes } = fakeSession(onTopicEvents());
+    // A replacement note can carry a newer seq than the nodes after it. Build
+    // exactly that shape: the cleared prefix starts at 6 and ends at 1.
+    const first = nodes.shift();
+    const moved = nodes.splice(2, 1)[0];
+    nodes.unshift(moved);
+    nodes.splice(3, 0, first);
+    assert.deepEqual(nodes.slice(0, 4), [6, 2, 5, 1]);
+    assert.ok(nodes[0] > nodes[3]);
+
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: () => undefined,
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      keepRecentTurns: 2,
+      minClearChars: 0,
+    });
+    const runtime = {
+      counters: new Map(),
+      pending: new Map(),
+      activity: new Map(),
+      modelSwitchHandoffs: new Set(['session-clear']),
+    };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      step: 1,
+      turn: 9,
+      messages: [{ role: 'user', content: [{ type: 'text', text: '换一个模型继续清理' }] }],
+      signal: new AbortController().signal,
+    }, async () => {});
+
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    const archived = store.loadContext(store.listContexts()[0].context_id);
+    const seqs = archived.raw_events.map((event) => event.seq).sort((left, right) => left - right);
+    // The old numeric interval [6, 1] was empty; every cleared log row (including
+    // log-only tool/developer rows inside the surface positions) must survive.
+    assert.deepEqual(seqs, [1, 2, 3, 4, 5, 6]);
+    assert.ok(archived.raw_events.some((event) => event.type === 'assistant/message'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
