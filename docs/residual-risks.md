@@ -119,20 +119,21 @@
 
 **为什么保留**：它减少的是重复失败搜索的成本，不是对记忆正确性的裁决；所有动作都可清空、可观察、会在语料变化时失效。已加**反事实探针日志**和**误抑制率**，但它们只支持“观察到多少次压制是错的”，还不是置信区间或 regret 上界；下一步应积累样本并做按触发类型的置信区间/停止规则，而不是继续调阈值。测试见 `test/hit-rate.test.mjs` 的 delivery-does-not-clear-cooldown / forced-probe，`test/counterfactual.test.mjs` 的 journal/stats，以及 `test/trigger.test.mjs` 的 cold-downrank。
 
-## 10. 每轮延迟 SLO 只覆盖插件侧
+## 10. 每轮延迟 / token SLO 只覆盖插件侧，token 是估算
 
-**现状**：`metrics/turn-latency.json` 在 `turn/end` 记录该轮所有 `agent/pre-step` 的同步耗时（从 hook 进入到调用 `next()`），并在 `lib/latency.js` 里按最近 200 轮计算 p50/p95/p99/max。SLO：单次 pre-step p95 ≤150 ms、p99 ≤400 ms；每轮累计 p95 ≤500 ms、p99 ≤1500 ms；至少 20 个样本才判定，否则状态是 `insufficient`。
+**现状**：`metrics/turn-latency.json` 在 `turn/end` 记录该轮所有 `agent/pre-step` 的同步耗时（从 hook 进入到调用 `next()`）以及插件实际 append 的文本 token 估算，并在 `lib/latency.js` 里按最近 200 轮计算 p50/p95/p99/max。时间 SLO：单次 pre-step p95 ≤150 ms、p99 ≤400 ms；每轮累计 p95 ≤500 ms、p99 ≤1500 ms。token SLO：单次 pre-step 新增 800/1200、每轮 2000/4000；至少 20 个样本才判定，否则状态是 `insufficient`。
 
-**边界**：这不承诺端到端每轮延迟。模型推理、网络、工具执行、`turn/end` 清理、fire-and-forget 的预取/建库都不在计时范围内；这些时间可能远大于插件开销，但插件不能控制，也不应该把它们算成自己的达标项。反过来，插件侧达标不代表用户等待时间达标。
+**边界**：这不承诺端到端每轮延迟或真实账单。模型推理、网络、工具执行、`turn/end` 清理、fire-and-forget 的预取/建库都不在计时范围内；token 只统计插件作者注入的文本（触发便条、用户画像、请求锚点、清理提示），不包含模型输出、工具 schema/projection 或提供方自己的系统提示。优先用 DSH `tokenMeter.estimateMessage`，缺失时用 CJK/拉丁字符启发式，因此数字是**成本代理**，不是 tokenizer 精确值。
 
 **残余风险**：
 
 - 采样只在 `turn/end` 落盘；进程崩溃/强制结束会丢掉该轮样本，长 turn 没有 `turn/end` 也永远不结算；
 - 只有 200 轮的滚动窗口，长期缓慢退化可能被窗口尾部掩盖；
-- 超预算只标记 `breach`，不自动降级；没有“超预算就跳过 trigger/prefetch”的控制器，避免把性能问题变成静默的正确性问题；
+- 旧样本没有 `stepTokens` 字段时保持 `insufficient`，不会把未测当成 0；新样本的估算在无 `tokenMeter` 时可能高估或低估，不能直接当提供方账单；
+- 超预算只标记 `breach`，不自动降级；没有“超预算就跳过 trigger/prefetch”的控制器，避免把性能/成本问题变成静默的正确性问题；
 - Windows 上 `performance.now()` 的分辨率/调度抖动会进入样本，阈值不是硬实时保证。
 
-**怎么改进**：要承诺端到端 SLO，应把模型/工具的 request/step 时间也纳入，并按 provider/model 分层；要做自动降级，应先定义“跳过什么、如何恢复、如何证明没漏记忆”，不能只按 p95 一刀切。
+**怎么改进**：要承诺端到端 SLO，应把模型/工具的 request/step 时间和真实 usage 也纳入，并按 provider/model 分层；要做自动降级，应先定义“跳过什么、如何恢复、如何证明没漏记忆”，不能只按 p95 一刀切。token 预算若要成为硬成本门，应先换成提供方 tokenizer 并单独标定中文/代码误差。
 
 **2026-12-10 补了 claim 级冲突检测，但没有把 R@1 变成新结论。** `lib/claims.js` 不再依赖 Jaccard ≥0.55：它识别同一 Subject 下的默认状态、令牌要求、唯一性、可见范围、绑定地址、归档语义、恢复预算、导出授权和数值属性冲突；写入路径 `findConflicts` 会把这些报成待确认冲突，检索路径输出 `claim_conflicts` 并给相关命中加语义冲突标记。它能覆盖本基准里的 `k_mcp_auth`/`k_mcp_open`、`k_sqlite_mirror`/`k_sqlite_only`、`k_snapshot_state`/`k_snapshot_archive`、引擎绑定等已知陷阱。
 

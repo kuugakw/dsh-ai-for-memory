@@ -9,6 +9,7 @@
 - **claim 数值冲突不再比较整段数字集合**：`lib/claims.js` 原来只要两段文本都出现任一数值属性，就把全文数字集合拿来做差集，导致“端口 8081，超时 30000”与“端口 8081，重试 3”、“版本 22.15”与“版本 22”这类不同属性/不同单位被稳定误报。现在数值属性由单次 token 扫描解析（属性、数字、标点同一条正则，状态机决定归属），并把“提取文本特征”和“成对比较”拆成两段：先分析文本，再比较信号/数值，不再在比较时叠加多层正则。只对同一属性的不相交值集报告 `numeric-value`；重叠值（如 `8080/8081` vs `8081`）视为不冲突。
 - **六条检索路径的默认值收口到一处**：新增 `lib/retrieval-defaults.js`，`defaultTopK=5`、默认 `mode=bm25`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2、本地 hybrid 权重 1:0.1 都由它定义；裸 `search()` / `MemoryStore.search()` 不再默认 hybrid 或把时间序默认成 0，配置、store、RAG、工具层的 fallback 统一读取同一套值。README 里过期的 `recencyWeight=0.02` 也改回 0.35，并在 `docs/search.md` 写明六条路径的默认口径与 SQL 列表例外。
 - **触发统计不再把“注入”当成功**：`injected` 现在明确只是“便条送达”，`hit-rate.json` 的比率改称注入率，面板不再叫命中率；注入不再写入 `knowledge/_usage.json`，避免“注入→看起来被使用→权重升高→再次注入”的自反馈；强制探针送达便条也不提前解除签名冷却，冷却按时间过期，探针继续保底。真正的“模型用了这条记忆”仍无信号，文档里不再把它写成成功。
+- **延迟 SLO 同时记录插件新增 token**：`metrics/turn-latency.json` 的每个 turn 样本新增 `stepTokens` / `tokens` / `chars`，按 `agent/pre-step` 实际 append 的触发便条、用户画像、请求锚点和清理提示估算（优先 `tokenMeter.estimateMessage`，否则 CJK/拉丁启发式）。SLO 增加 pre-step token p95/p99 800/1200、每轮 2000/4000；时间达标但 token 超预算同样算 `breach`，旧样本缺 token 字段保持 `insufficient`，不会把“没测”当 0 达标。面板和 `npm run latency:slo` 同时显示时间与 token。
 
 ## 0.7.9（2026-12-10）
 

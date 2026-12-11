@@ -186,16 +186,20 @@ sessions/s_<hash>/
 
 这些指标不参与排序，只用于评估控制器；探针样本少时不要据此调阈值。
 
-### 3.6 每轮插件延迟 SLO
+### 3.6 每轮插件延迟 / token SLO
 
-先把边界说清楚：这个 SLO **只覆盖插件加到每轮请求前的同步开销**（`agent/pre-step` 从进入到调用 `next()`），不覆盖模型推理、工具执行和 fire-and-forget 的预取/建库。模型慢不是插件能承诺的；插件能承诺的是自己不在请求前偷偷花掉几百毫秒。
+先把边界说清楚：这个 SLO **只覆盖插件加到每轮请求前的同步开销**（`agent/pre-step` 从进入到调用 `next()`），不覆盖模型推理、工具执行和 fire-and-forget 的预取/建库。模型慢不是插件能承诺的；插件能承诺的是自己不在请求前偷偷花掉几百毫秒，也不在请求里悄悄塞进大量 token。
 
 | 指标 | 预算 |
 |---|---|
 | 单次 pre-step p95 / p99 | 150 ms / 400 ms |
 | 每轮累计插件开销 p95 / p99 | 500 ms / 1500 ms |
+| 单次 pre-step 插件新增 token p95 / p99 | 800 / 1200 |
+| 每轮插件新增 token p95 / p99 | 2000 / 4000 |
 
-采样窗口是最近 200 轮；少于 20 个样本时状态是 `insufficient`，不会显示“达标”。`turn/end` 时把本轮所有 pre-step 样本写进 `metrics/turn-latency.json`（共享/会话各自一份），面板「每轮插件延迟 SLO」和 `npm run latency:slo` 都能看；`p50/p95/p99/max`、样本数和超预算项一起显示。超过预算只标记 `breach` 并列出 p95/p99，不会因为延迟指标自动跳过记忆检索——那会把性能问题变成静默的正确性问题。
+token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.estimateMessage`，否则 CJK 约 1 token/字、拉丁/代码约 4 字符/token），只统计**插件作者注入的文本**（触发便条、用户画像、请求锚点、清理提示），不是模型输出，也不是提供方账单。时间达标但 token 超预算同样算 `breach`；旧样本没有 token 字段时状态保持 `insufficient`，不会把“没测”当“0 token 达标”。
+
+采样窗口是最近 200 轮；少于 20 个样本时状态是 `insufficient`，不会显示“达标”。`turn/end` 时把本轮所有 pre-step 样本写进 `metrics/turn-latency.json`（共享/会话各自一份），面板「每轮插件延迟 / token SLO」和 `npm run latency:slo` 都能看；`p50/p95/p99/max`、样本数和超预算项一起显示。超过预算只标记 `breach` 并列出 p95/p99，不会因为延迟或 token 指标自动跳过记忆检索——那会把性能/成本问题变成静默的正确性问题。
 
 面板总览的「触发注入率（持久化）」显示 `注入/尝试`、冷门文档（仅降权）和暂停签名数。同一张卡片还显示「读缓存命中率（进程内）」：`file-json` / `file-jsonl` / `hot-data` 三个解析缓存的 hits/misses/换出次数，只用于诊断慢读，不落盘。
 
