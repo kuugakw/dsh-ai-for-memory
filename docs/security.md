@@ -16,7 +16,7 @@
 - 跨对话默认关闭，需要你在面板里逐个开放；
 - 上下文存档包含完整对话，可能包含敏感信息，请务必排除出 Git；
 - 外部模型模式会把相关内容发送到你配置的服务；敏感项目优先使用本地 Ollama / LM Studio / llama.cpp；
-- API Key 只保存在本机配置里，面板只显示“是否已保存”，不会把密钥回读给浏览器；
+- API Key 只保存在本机配置里，面板只显示“是否已保存”，不会把密钥回读给浏览器；保存时 Key 绑定当前 endpoint 的 **origin**（scheme + host + 端口），换到另一个 origin 而 Key 留空会直接拒绝保存，避免把旧地址的 Key 发给新地址；只改路径（`/v1` → `/v2`）仍可复用；
 - **MCP 出口默认关闭**，需要时在面板打开；开启后会在 `$DSH_HOME/ai-for-memory/mcp-token` 生成令牌，所有 MCP 请求都必须带 `Authorization: Bearer`。它只接受回环监听器，但本机进程可以直接 POST，所以不用时保持关闭；
 - MCP 的 `aim_remember` 固定写共享层，标记 `source: mcp`、`provenance: model`，面板显示 **MCP** 标记，仍按模型自述处理；
 - 模型写入的知识默认未确认，不会直接当作项目事实。

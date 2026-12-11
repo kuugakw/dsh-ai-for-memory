@@ -160,9 +160,9 @@
 | `externalModel` | 空 | 外部 Chat 模型 id（改写/路由/提炼时使用） |
 | `externalEmbedBaseUrl` | 空 | Embedding 专用地址；空=跟随 `externalBaseUrl` |
 | `externalRerankBaseUrl` | 空 | Rerank 专用地址；空=跟随 `externalBaseUrl` |
-| `externalApiKey` | 空 | 外部主模型凭据；面板不回显明文，只写不读 |
-| `externalEmbedApiKey` | 空 | Embedding 凭据；空=跟随 `externalApiKey` |
-| `externalRerankApiKey` | 空 | Rerank 凭据；空=跟随 `externalApiKey` |
+| `externalApiKey` | 空 | 外部主模型凭据；面板不回显明文，只写不读；绑定 `externalBaseUrl` 的 origin，换 scheme/host/端口必须重填 |
+| `externalEmbedApiKey` | 空 | Embedding 凭据；空=跟随 `externalApiKey`；绑定生效 Embedding 地址的 origin，换地址必须重填 |
+| `externalRerankApiKey` | 空 | Rerank 凭据；空=跟随 `externalApiKey`；绑定生效 Rerank 地址的 origin，换地址必须重填 |
 | `archiveExternal` | `false` | 归档整理时允许调用外部模型做分类/摘要；默认关闭，保持本地规则 |
 | `knowledgeExternal` | `false` | 知识提炼时允许调用外部模型；默认关闭 |
 | `externalEmbedModel` | 空 | Embedding 模型 |

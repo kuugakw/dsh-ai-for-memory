@@ -7,6 +7,7 @@
 ### 修复
 
 - **模型切换清理失败不再吞掉 handoff**：`runTopicalClear` 的 immediate 路径新增 `throwOnError`，清理失败仍写 `state=error`，但模型切换 handoff 会收到 rejection；`modelSwitchHandoffs` 只在清理成功后消费，失败/中止时保留。若 handoff 待处理而当前是后续工具步骤或没有新的用户请求，直接中止本次请求并提示发送新消息重试，不再执行 `proceed()` 把旧窗口交给新服务商。回归测试覆盖“第一次清理失败 → 下一步仍被阻断 → 新请求重试成功后才消费 handoff”。
+- **外部检索 Key 绑定 endpoint origin**：面板保存 `externalBaseUrl` / `externalEmbedBaseUrl` / `externalRerankBaseUrl` 时，如果换到另一个 scheme/host/端口而对应 Key 留空，配置保存直接 400，不再沿用旧 Key；只改路径（`/v1` → `/v2`）仍可复用。嵌入/重排留空会回退主 Key，因此换到另一个 origin 时也会被拦截，避免主 Key 被带到新地址。测试覆盖跨 origin 拒绝、同 origin 路径变更复用、显式新 Key 允许和 embed 回退主 Key 拦截。
 
 ## 0.7.10（2026-12-11）
 

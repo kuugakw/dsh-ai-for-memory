@@ -902,6 +902,100 @@ test('panel config save reaches the editor only after validation', async () => {
   }
 });
 
+test('config save refuses to carry an API key across endpoint origins', async () => {
+  const harness = setup();
+  const { root, registryDir, deps, routes } = harness;
+  let saved = null;
+  try {
+    const current = normalizeConfig({
+      root,
+      externalBaseUrl: 'https://provider-a.example/v1',
+      externalApiKey: 'A_KEY',
+    });
+    deps.config = current;
+    deps.entry = { id: 'entry' };
+    deps.editor = {
+      async edit(_entry, merge) { saved = merge(current); },
+    };
+
+    const moved = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalBaseUrl: 'https://provider-b.example/v1',
+        externalApiKey: '',
+      },
+    });
+    assert.equal(moved.statusCode, 400, moved.body);
+    assert.match(json(moved).error, /externalApiKey/);
+    assert.equal(saved, null, 'a cross-origin key must not reach the config editor');
+
+    // Same origin, different path is still the same server and may keep the key.
+    const sameOrigin = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalBaseUrl: 'https://provider-a.example/v2',
+        externalApiKey: '',
+      },
+    });
+    assert.equal(sameOrigin.statusCode, 200, sameOrigin.body);
+    assert.equal(saved.externalApiKey, 'A_KEY');
+    assert.equal(saved.externalBaseUrl, 'https://provider-a.example/v2');
+
+    // Re-entering a key is an explicit decision and may move to a new origin.
+    saved = null;
+    const explicit = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalBaseUrl: 'https://provider-b.example/v1',
+        externalApiKey: 'B_KEY',
+      },
+    });
+    assert.equal(explicit.statusCode, 200, explicit.body);
+    assert.equal(saved.externalApiKey, 'B_KEY');
+
+    // An explicit clear is allowed; the old key is not retained for the new
+    // origin. (The caller is responsible for entering B's key before use.)
+    saved = null;
+    const cleared = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalBaseUrl: 'https://provider-b.example/v1',
+        externalApiKey: '-',
+      },
+    });
+    assert.equal(cleared.statusCode, 200, cleared.body);
+    assert.equal(saved.externalApiKey, '');
+
+    // An empty embed key inherits the main key; changing the embed endpoint to
+    // another origin would forward that retained main key there.
+    deps.config = current;
+    const embedMoved = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalEmbedBaseUrl: 'https://provider-b.example/v1',
+        externalEmbedApiKey: '',
+      },
+    });
+    assert.equal(embedMoved.statusCode, 400, embedMoved.body);
+    assert.match(json(embedMoved).error, /externalEmbedApiKey/);
+
+    // Clearing the layer key with "-" is not a bypass: the layer would inherit
+    // the main key, which still belongs to provider A.
+    const embedCleared = await call(routes, `${PREFIX}/config`, {
+      body: {
+        root,
+        externalEmbedBaseUrl: 'https://provider-b.example/v1',
+        externalEmbedApiKey: '-',
+      },
+    });
+    assert.equal(embedCleared.statusCode, 400, embedCleared.body);
+    assert.match(json(embedCleared).error, /主 Key/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
 test('panel conversation and validation routes answer without crashing', async () => {
   const { root, routes, deps } = setup();
   const key = sessionKey('routes-conversation');
