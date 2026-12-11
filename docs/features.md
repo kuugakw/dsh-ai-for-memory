@@ -683,8 +683,8 @@ JSON 导出是无损副本，保留证据、来源、确认、变更等全部字
 
 `knowledgeBackend=sqlite` 时：
 
-- JSON 仍是 canonical 底座；
-- SQLite 是派生只读镜像，用于 SQL 查询；
+- JSON 仍是 canonical 底座；JSON 人工修正优先于镜像，恢复过期知识会同步重建 SQL/FTS 行；
+- SQLite 是派生只读镜像，用于 SQL 查询；主表和 FTS 的写入在同一事务里，启动时按正文 token 签名检测并重建不一致的 FTS，而不是只比较行数；
 - 镜像同时维护 `knowledge_fts` FTS5 表（预分词：中文单字 + 双字、英文词），`aim_search` 可用 `mode=fts5` 走这个索引，中文双字查询也能命中；
 - 没有 `node:sqlite` 或 SQLite 未编译 FTS5 时自动回退 JSON；诊断页会分别探测 `node:sqlite` 和 FTS5（含失败原因），`mode=fts5` 会明确报错，提示改用 `knowledgeBackend=sqlite` 或 `bm25`。
 

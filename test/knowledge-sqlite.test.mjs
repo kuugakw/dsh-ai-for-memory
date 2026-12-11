@@ -132,6 +132,37 @@ test('sqlite database maps malformed legacy rows to defaults', (t) => {
   }
 });
 
+test('reopening rebuilds FTS after an equal-count body update', (t) => {
+  if (!fts5Available()) {
+    t.skip('SQLite FTS5 unavailable');
+    return;
+  }
+  const base = root();
+  const first = openKnowledgeDatabase(base);
+  first.upsert(doc('k_body_change', { text: 'alpha deployment pipeline' }));
+  first.close();
+
+  // Simulate an external SQL edit that updates the canonical row but not its
+  // derived FTS tokens. Row counts stay identical.
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const raw = new DatabaseSync(knowledgeDatabasePath(base));
+  raw.prepare('UPDATE knowledge_docs SET text = ? WHERE doc_id = ?')
+    .run('beta deployment pipeline', 'k_body_change');
+  raw.close();
+
+  const reopened = openKnowledgeDatabase(base);
+  try {
+    assert.equal(reopened.count(), 1);
+    assert.deepEqual(reopened.searchFts('alpha'), []);
+    const hits = reopened.searchFts('beta');
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].doc_id, 'k_body_change');
+  } finally {
+    reopened.close();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('opening the same database twice is idempotent', (t) => {
   if (!sqliteAvailable()) {
     t.skip('node:sqlite unavailable');

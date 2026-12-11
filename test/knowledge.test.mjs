@@ -277,6 +277,43 @@ test('knowledge TTL archives expired notes and never deletes the body', () => {
   }
 });
 
+test('restoring expired knowledge rebuilds the SQLite/FTS mirror', (t) => {
+  if (!sqliteAvailable() || !fts5Available()) {
+    t.skip('node:sqlite with FTS5 is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite', ttlDays: 30 });
+    store.remember({
+      doc_id: 'k_restore_sql',
+      text: 'restore needle 令牌',
+      category: 'ui_facts',
+      source: 'staging',
+      provenance: 'model',
+    });
+    const file = path.join(root, 'knowledge', 'k_restore_sql.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.expires_at = '2020-01-01T00:00:00.000Z';
+    fs.writeFileSync(file, JSON.stringify(record), 'utf8');
+    store._bumpEpoch();
+
+    const moved = store.sweepExpired({ apply: true, force: true });
+    assert.equal(moved.moved, 1);
+    assert.equal(store.knowledgeSql.getById('k_restore_sql'), null);
+
+    const back = store.restoreExpired();
+    assert.equal(back.restored, 1);
+    assert.ok(store.knowledgeSql.getById('k_restore_sql'));
+    assert.equal(store.search('restore needle', { mode: 'fts5' }).some((hit) => hit.doc_id === 'k_restore_sql'), true);
+  } finally {
+    try { store?.close(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('a small ttlDays waits for the grace window and a batch cap', () => {
   const root = tempRoot();
   try {
@@ -1820,6 +1857,56 @@ test('SQLite knowledge backend imports JSON rows, mirrors writes and deletes', (
   assert.equal(back.documents().length, 1);
 });
 
+test('JSON is the previous source even when the SQLite mirror is stale', (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    const jsonStore = new MemoryStore(root).init();
+    jsonStore.remember({
+      doc_id: 'k_json_primary',
+      text: '旧正文',
+      category: 'ui_facts',
+      source: 'user',
+    });
+    const store = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    store.knowledgeStore();
+    // Simulate a manual JSON correction made after the mirror was written.
+    const file = path.join(root, 'knowledge', 'k_json_primary.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.text = 'JSON 人工修正';
+    record.revision = 7;
+    record.created_at = 'json-created';
+    fs.writeFileSync(file, JSON.stringify(record, null, 2), 'utf8');
+    // The SQLite row still carries the old text/revision.
+    const db = new DatabaseSync(knowledgeDatabasePath(root));
+    const stale = db.prepare('SELECT text, revision FROM knowledge_docs WHERE doc_id = ?').get('k_json_primary');
+    assert.equal(stale.text, '旧正文');
+    assert.equal(Number(stale.revision), 1);
+    db.close();
+
+    const updated = store.remember({
+      doc_id: 'k_json_primary',
+      text: '再次更新',
+      category: 'ui_facts',
+      source: 'user',
+    }, { confirm: true });
+    // JSON previous (revision 7) wins over the stale mirror (revision 1).
+    assert.equal(updated.revision, 8);
+    assert.equal(updated.created_at, 'json-created');
+    const mirror = new DatabaseSync(knowledgeDatabasePath(root));
+    const row = mirror.prepare('SELECT text FROM knowledge_docs WHERE doc_id = ?').get('k_json_primary');
+    mirror.close();
+    assert.equal(row.text, '再次更新');
+    store.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('SQL routing keeps a content guard when a category or tag is present', () => {
   // A recognised category/tag used to bypass the content guard entirely, so a
   // question about one document's steps was answered "n=1" with SQL and never
@@ -2178,7 +2265,7 @@ test('SQL view keeps provenance/changes and counts copies across conversations',
     assert.match(formatSqlResult('列出未确认的模型自述', listed), /模型自述/);
   } finally {
     try { store.knowledgeSql?.close?.(); } catch { /* ignore */ }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 
@@ -2922,7 +3009,7 @@ test('FTS5 mode ranks the SQLite mirror and keeps Chinese bigrams searchable', (
     }
   } finally {
     try { store?.knowledgeSql?.close?.(); } catch { /* ignore */ }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 
@@ -2943,6 +3030,6 @@ test('FTS5 fallback evidence keeps the database row order', () => {
     assert.deepEqual(hits.map((hit) => hit.doc_id), ['k_first', 'k_second']);
     assert.ok(hits.every((hit) => Number(hit.bm25_score) > 0));
   } finally {
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
