@@ -54,7 +54,7 @@ test('a signature that never produces a note is parked after the sample floor', 
   }
 });
 
-test('a parked signature is forced to probe and a success clears the cooldown', () => {
+test('delivery does not count as success: a parked signature stays parked after a probe', () => {
   const root = tempRoot();
   try {
     const key = 'error:ENOENT config.json';
@@ -76,7 +76,8 @@ test('a parked signature is forced to probe and a success clears the cooldown', 
     recordTriggerOutcome(root, {
       kind: 'error', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'], probe: true,
     });
-    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, false, 'a successful note clears the cooldown');
+    assert.equal(skipTrigger(root, { kind: 'error', key }).skip, true,
+      'delivery is not success; it must not clear the cooldown');
     assert.equal(counterfactualStats(root).signature.probes, 1);
     assert.equal(counterfactualStats(root).signature.misSuppressionRate, 1);
   } finally {
@@ -95,7 +96,7 @@ test('a signature already parked becomes usable again after its cooldown', () =>
     writeHitRate(root, data);
     assert.equal(skipTrigger(root, { kind: 'cue', key }).skip, false);
     recordTriggerOutcome(root, { kind: 'cue', key, retrieved: 1, injected: 1, docs: ['k_hit'], injectedDocs: ['k_hit'] });
-    assert.equal(hitRateStats(root).kinds.cue.rate, 1);
+    assert.equal(hitRateStats(root).kinds.cue.deliveryRate, 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

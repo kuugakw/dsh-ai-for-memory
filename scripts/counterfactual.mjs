@@ -41,15 +41,15 @@ if (process.argv.includes('--json')) {
     ? '—'
     : `${(value.low * 100).toFixed(1)}%–${(value.high * 100).toFixed(1)}%`);
   console.log(`反事实探针：${stats.file}`);
-  console.log(`强制签名探针 ${stats.signature.probes}｜有用 ${stats.signature.useful}｜`
-    + `误抑制率 ${rate(stats.signature.misSuppressionRate)}（95% CI ${interval(stats.signature.confidence95)}）`
+  console.log(`强制签名探针 ${stats.signature.probes}｜送达 ${stats.signature.delivered}｜`
+    + `误抑制率（送达） ${rate(stats.signature.misSuppressionRate)}（95% CI ${interval(stats.signature.confidence95)}）`
     + `${stats.signature.reliable ? '' : '｜样本不足，不要据此调阈值'}`);
   console.log(`冷文档机会 ${stats.cold.opportunities}｜恢复 ${stats.cold.recovered}｜`
     + `观察恢复率 ${rate(stats.cold.recoveryRate)}（95% CI ${interval(stats.cold.confidence95)}，非因果）`);
   if (Object.keys(stats.signature.byKind).length > 0) {
     console.log('按触发类型：');
     for (const [kind, row] of Object.entries(stats.signature.byKind)) {
-      console.log(`  ${kind}: ${row.useful}/${row.probes} = ${rate(row.rate)}`);
+      console.log(`  ${kind}: ${row.delivered}/${row.probes} = ${rate(row.rate)}`);
     }
   }
   if (rows.length > 0) {

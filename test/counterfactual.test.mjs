@@ -52,10 +52,11 @@ test('counterfactual journal distinguishes forced signature probes from cold obs
     assert.equal(rows.length, 4);
     assert.match(rows[3].signature, /REDACTED:api-key/);
     assert.ok(!rows[3].signature.includes('sk-1234567890abcdef'));
+    assert.equal(rows[3].outcome, 'delivered');
 
     const stats = counterfactualStats(root);
     assert.equal(stats.signature.probes, 2);
-    assert.equal(stats.signature.useful, 1);
+    assert.equal(stats.signature.delivered, 1);
     assert.equal(stats.signature.misSuppressionRate, 0.5);
     assert.ok(stats.signature.confidence95.low < 0.5 && stats.signature.confidence95.high > 0.5);
     assert.equal(stats.signature.reliable, false);

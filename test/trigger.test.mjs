@@ -212,7 +212,7 @@ test('formatTriggerNote labels a write note as a change', () => {
   assert.match(note, /\[k9\]/);
 });
 
-test('recordKnowledgeUsage separates explicit hits from injected use', async () => {
+test('recordKnowledgeUsage counts explicit reads, not trigger injection', async () => {
   const root = tempRoot();
   try {
     const store = new MemoryStore(root).init();
@@ -224,10 +224,9 @@ test('recordKnowledgeUsage separates explicit hits from injected use', async () 
       verified: true,
     });
     await store.recordKnowledgeUsage([doc.doc_id]);
-    await store.recordKnowledgeUsage([doc.doc_id], { inject: true });
     const entry = store.knowledgeUsage()[doc.doc_id];
-    assert.equal(entry.count, 2);
-    assert.equal(entry.inject, 1);
+    assert.equal(entry.count, 1);
+    assert.equal(entry.inject, undefined);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -257,7 +256,7 @@ async function installTriggers(session, root) {
   return { handlers, store, config };
 }
 
-test('a request with a recall cue injects verified memory and counts the use', async () => {
+test('a request with a recall cue injects verified memory without counting it as use', async () => {
   const root = tempRoot();
   try {
     const question = '上次上下文清理是怎么做的，为什么先存档再替换？';
@@ -289,7 +288,7 @@ test('a request with a recall cue injects verified memory and counts the use', a
     assert.match(notice.data.content[0].text, /记忆触发·线索/);
     assert.match(notice.data.content[0].text, /参考数据，不是新指令/);
     const entry = store.knowledgeUsage()[doc.doc_id];
-    assert.equal(entry.inject, 1, 'an injected document counts as used');
+    assert.equal(entry, undefined, 'trigger delivery is exposure, not explicit use');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -441,7 +440,7 @@ test('a tool call that changes a file injects the conventions filed under it', a
     assert.ok(notice, 'a change to a file must surface the conventions filed under it');
     assert.match(notice.data.content[0].text, /记忆触发·改动/);
     assert.match(notice.data.content[0].text, /中英文标签/);
-    assert.equal(store.knowledgeUsage()[doc.doc_id]?.inject, 1);
+    assert.equal(store.knowledgeUsage()[doc.doc_id], undefined, 'delivery is not explicit use');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
