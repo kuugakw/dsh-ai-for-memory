@@ -69,7 +69,7 @@
 
 ### 保留策略
 
-- `stagingRetentionDays` 默认 30 天：只删除“整份都已归档”的旧过程记录文件，未归档内容永不因保留策略丢失；
+- `stagingRetentionDays` 默认 30 天：只删除“整份都已归档”的旧过程记录文件，未归档内容永不因保留策略丢失；文件里若还有无法解析/非对象的损坏行，即使其余记录都已归档也整份保留，留待人工恢复；
 - `contextRetentionDays` 默认 0：不自动删除上下文存档，因为它是 restore 的来源；
 - `decisionRetentionDays` 默认 0：不自动删除决策审计；
 - `autoDecisionRetentionDays` 默认 30 天：只删除 `decision_auto_*` 这类每轮自动活动记录，同时保留最多 2000 条，让决策扫描有界；这类记录是仪表盘，不参与 `aim_search` 检索；`aim_decide` 的审查记录不归它管，仍由上面那条控制。

@@ -686,6 +686,31 @@ test('cache views invalidate across store instances and retention is archive-saf
   }
 });
 
+test('staging retention keeps a file with a malformed line', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.stage({ content: '归档记录', kind: 'action' });
+    const stagingFile = listJsonlFiles(store.stagingDir)[0];
+    store.archive();
+    // One valid archived row plus one line readJsonl cannot parse. The valid
+    // row must not make retention delete the damaged line's only copy.
+    const validLine = fs.readFileSync(stagingFile, 'utf8').trimEnd();
+    fs.writeFileSync(stagingFile, `${validLine}\n{"kind":"action","content":\n`, 'utf8');
+    const old = new Date(Date.now() - 31 * 86400000);
+    fs.utimesSync(stagingFile, old, old);
+    assert.equal(store.pruneStaging(30), 0);
+    assert.equal(fs.existsSync(stagingFile), true);
+
+    fs.writeFileSync(stagingFile, `${validLine}\n`, 'utf8');
+    fs.utimesSync(stagingFile, old, old);
+    assert.equal(store.pruneStaging(30), 1);
+    assert.equal(fs.existsSync(stagingFile), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a locked save reloads another process range entries before merging', () => {
   const root = tempRoot();
   try {

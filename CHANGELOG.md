@@ -14,6 +14,7 @@
 - **同一窗口重清出时不再只看 seq 是否增长**：`store-context.saveContext` 在 seq 集合没有增长时，现在还会检查完成轮次数、正文长度、chars 或摘要是否增长；新增完成轮次/摘要即使没有新 seq 也会更新原存档，不会返回旧文件丢掉可恢复内容。
 - **JSON 主数据与 SQLite 镜像重新对齐**：`_rememberLocked` 先读 JSON 再回退 SQLite，人工修正的 JSON 不会被旧镜像回滚；恢复过期知识时同时 upsert SQLite 行和 FTS token；SQLite 的主表/FTS 写入放进同一事务；启动时按正文 token 签名（而非只比行数）重建不一致的 FTS 索引。测试覆盖旧镜像不覆盖 JSON、恢复后 FTS 可搜、同数正文修改重开可检测。
 - **补齐跨进程写锁**：`saveContext` 的读取窗口、合并和写回整段持有 `context-ranges.json` 文件锁，两个进程不再用后写结果覆盖先写的新增事件；TTL sweep/restore 持有知识写锁，避免把另一进程刚确认的知识归档；同一文档再次过期时，已存在的归档名会让位给带时间戳/随机后缀的新文件，两次保存的正文都保留。
+- **staging 保留策略不再删除含损坏行的文件**：`pruneStaging` 在“每条成功解析的记录都已归档”之外，还要求非空物理行数等于解析记录数；`readJsonl` 静默跳过的 malformed/non-object 行会让整份文件保留，人工仍可恢复。
 
 ## 0.7.10（2026-12-11）
 
