@@ -34,6 +34,36 @@ test('claim conflict detection does not fire on unrelated facts', () => {
   assert.equal(detectClaimConflict(byId.k_snapshot_state.text, byId.k_restore_tail.text), null);
 });
 
+test('numeric conflicts compare values per attribute, not the whole number set', () => {
+  // A real conflict: the same attribute has disjoint values.
+  assert.match(
+    detectClaimConflict(byId.k_port_fixed.text, byId.k_port_9090.text)?.type ?? '',
+    /numeric-value/,
+  );
+
+  // These used to look like contradictions because both documents contained
+  // *some* numeric attribute and different numbers somewhere else.
+  assert.equal(detectClaimConflict(
+    '知识库端口 8081，超时 30000',
+    '知识库端口 8081，重试 3',
+  ), null);
+  assert.equal(detectClaimConflict(
+    'Node 版本 22.15 以上',
+    'Node 版本 22 以上',
+  ), null);
+  assert.equal(detectClaimConflict(
+    '端口 8080/8081',
+    '端口 8081',
+  ), null);
+
+  // A shared port value does not mask a real budget conflict.
+  assert.equal(detectClaimConflict(
+    '知识库端口 8081，预算 120000',
+    '知识库端口 8081，预算 30000',
+  )?.type ?? '', 'numeric-value');
+});
+
+
 test('the write gate reports a semantic conflict even below the lexical floor', () => {
   const conflicts = findConflicts(byId.k_mcp_open.text, [byId.k_mcp_auth]);
   assert.equal(conflicts.length, 1);
