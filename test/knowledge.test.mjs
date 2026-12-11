@@ -277,6 +277,43 @@ test('knowledge TTL archives expired notes and never deletes the body', () => {
   }
 });
 
+test('a sweep reloads a confirmation another process just made', () => {
+  const root = tempRoot();
+  /** @type {any} */
+  let first = null;
+  /** @type {any} */
+  let second = null;
+  try {
+    first = new MemoryStore(root, { ttlDays: 30 });
+    first.remember({
+      doc_id: 'k_confirm_lock',
+      text: '另一进程会确认这条知识',
+      category: 'ui_facts',
+      source: 'staging',
+      provenance: 'model',
+    });
+    const file = path.join(root, 'knowledge', 'k_confirm_lock.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.expires_at = '2020-01-01T00:00:00.000Z';
+    fs.writeFileSync(file, JSON.stringify(record), 'utf8');
+    first._bumpEpoch();
+
+    second = new MemoryStore(root, { ttlDays: 30 });
+    // Prime the second store's document cache before the confirmation.
+    assert.equal(second.documents()[0].expires_at, '2020-01-01T00:00:00.000Z');
+    first.verifyKnowledge('k_confirm_lock');
+    // The sweep must reload under the knowledge lock; the stale cache still
+    // says the document is expired and would archive it.
+    const swept = second.sweepExpired({ apply: true, force: true });
+    assert.equal(swept.moved, 0);
+    assert.ok(fs.existsSync(file));
+  } finally {
+    try { first?.close(); } catch { /* ignore */ }
+    try { second?.close(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('restoring expired knowledge rebuilds the SQLite/FTS mirror', (t) => {
   if (!sqliteAvailable() || !fts5Available()) {
     t.skip('node:sqlite with FTS5 is unavailable on this Node build');
@@ -308,6 +345,101 @@ test('restoring expired knowledge rebuilds the SQLite/FTS mirror', (t) => {
     assert.equal(back.restored, 1);
     assert.ok(store.knowledgeSql.getById('k_restore_sql'));
     assert.equal(store.search('restore needle', { mode: 'fts5' }).some((hit) => hit.doc_id === 'k_restore_sql'), true);
+  } finally {
+    try { store?.close(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('restoring and expiring again keeps both archived bodies', () => {
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { ttlDays: 30 });
+    store.remember({
+      doc_id: 'k_twice',
+      text: 'first archived body',
+      category: 'ui_facts',
+      source: 'staging',
+      provenance: 'model',
+    });
+    const file = path.join(root, 'knowledge', 'k_twice.json');
+    const expire = (text) => {
+      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+      record.text = text;
+      record.expires_at = '2020-01-01T00:00:00.000Z';
+      fs.writeFileSync(file, JSON.stringify(record), 'utf8');
+      store._bumpEpoch();
+    };
+
+    let locks = 0;
+    const locked = store._withKnowledgeLock;
+    store._withKnowledgeLock = (fn) => {
+      locks += 1;
+      return locked.call(store, fn);
+    };
+
+    expire('first archived body');
+    assert.equal(store.sweepExpired({ apply: true, force: true }).moved, 1);
+    // Simulate a copy-back restore that leaves the archive copy in place (a git
+    // sync / backup restore does this); the archive must still keep both bodies.
+    const archiveDir = path.join(root, 'archive', 'knowledge-expired');
+    fs.copyFileSync(path.join(archiveDir, 'k_twice.json'), file);
+    expire('second archived body');
+    assert.equal(store.sweepExpired({ apply: true, force: true }).moved, 1);
+    const bodies = fs.readdirSync(archiveDir)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => JSON.parse(fs.readFileSync(path.join(archiveDir, name), 'utf8')).text)
+      .sort();
+    assert.deepEqual(bodies, ['first archived body', 'second archived body']);
+    // Both sweep and restore take the knowledge write lock.
+    assert.ok(locks >= 2);
+    store.restoreExpired();
+    assert.ok(locks >= 3);
+  } finally {
+    try { store?.close(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('sweep and restore fall back to copy+unlink across volumes', () => {
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { ttlDays: 30 });
+    store.remember({
+      doc_id: 'k_cross_volume',
+      text: 'cross volume body',
+      category: 'ui_facts',
+      source: 'staging',
+      provenance: 'model',
+    });
+    const file = path.join(root, 'knowledge', 'k_cross_volume.json');
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.expires_at = '2020-01-01T00:00:00.000Z';
+    fs.writeFileSync(file, JSON.stringify(record), 'utf8');
+    store._bumpEpoch();
+
+    const originalRename = fs.renameSync;
+    fs.renameSync = (from, to) => {
+      if ((String(from).includes('k_cross_volume.json') && String(to).includes('knowledge-expired'))
+        || (String(from).includes('knowledge-expired') && String(to).includes('k_cross_volume.json'))) {
+        const error = new Error('cross-device link');
+        error.code = 'EXDEV';
+        throw error;
+      }
+      return originalRename(from, to);
+    };
+    try {
+      assert.equal(store.sweepExpired({ apply: true, force: true }).moved, 1);
+      assert.equal(fs.existsSync(file), false);
+      assert.equal(store.restoreExpired().restored, 1);
+      assert.equal(fs.existsSync(file), true);
+    } finally {
+      fs.renameSync = originalRename;
+    }
   } finally {
     try { store?.close(); } catch { /* ignore */ }
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });

@@ -686,6 +686,50 @@ test('cache views invalidate across store instances and retention is archive-saf
   }
 });
 
+test('a locked save reloads another process range entries before merging', () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const first = new MemoryStore(memoryRoot);
+    const second = new MemoryStore(memoryRoot);
+    // Prime the second store's range cache while the first store has nothing;
+    // a blind write-back would drop the first store's entry.
+    second._loadContextRanges();
+    first.saveContext({
+      label: 'first', sessionId: 's-a', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    second.saveContext({
+      label: 'second', sessionId: 's-b', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'c', assistant: 'd' }], text: 'cd',
+    });
+    const fresh = new MemoryStore(memoryRoot);
+    assert.equal(Object.keys(fresh._loadContextRanges()).length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('saveContext holds the range lock across read-merge-write', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    let lockSeen = false;
+    const original = store._saveContextLocked;
+    store._saveContextLocked = (input) => {
+      lockSeen = fs.existsSync(`${store.contextRangesFile()}.lock`);
+      return original.call(store, input);
+    };
+    store.saveContext({
+      label: 'locked', sessionId: 's-lock', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    assert.equal(lockSeen, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a window archived again updates one file instead of adding a near copy', () => {
   const root = tempRoot();
   try {
