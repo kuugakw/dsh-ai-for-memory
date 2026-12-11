@@ -55,6 +55,14 @@ test('numeric conflicts compare values per attribute, not the whole number set',
     '端口 8080/8081',
     '端口 8081',
   ), null);
+  assert.equal(detectClaimConflict(
+    '知识库端口 8081 超时 30000',
+    '知识库端口 8081 重试 3',
+  ), null);
+  assert.match(
+    detectClaimConflict('知识库端口 8081 超时 30000', '知识库端口 9090 超时 30000')?.type ?? '',
+    /numeric-value/,
+  );
 
   // A shared port value does not mask a real budget conflict.
   assert.equal(detectClaimConflict(
