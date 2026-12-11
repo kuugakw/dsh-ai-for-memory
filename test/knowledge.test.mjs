@@ -2039,6 +2039,46 @@ test('JSON is the previous source even when the SQLite mirror is stale', (t) => 
   }
 });
 
+test('case-variant doc ids get distinct JSON files and SQLite rows', (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' }).init();
+    fs.mkdirSync(store.knowledgeDir, { recursive: true });
+    // Simulate the case-insensitive filesystem shape even on Linux: the plain
+    // `foo.json` path is already occupied by a differently-cased id.
+    fs.writeFileSync(path.join(store.knowledgeDir, 'foo.json'), JSON.stringify({
+      doc_id: 'Foo',
+      text: 'upper body',
+      category: 'ui_facts',
+      source: 'user',
+    }), 'utf8');
+    store._bumpEpoch();
+
+    const lower = store.remember({
+      doc_id: 'foo',
+      text: 'lower body',
+      category: 'ui_facts',
+      source: 'user',
+    }, { confirm: true });
+    assert.notEqual(path.basename(lower.file), 'foo.json');
+    assert.match(path.basename(lower.file), /^foo_[0-9a-f]{8}\.json$/);
+    const ids = store.documents().map((doc) => doc.doc_id).sort();
+    assert.deepEqual(ids, ['Foo', 'foo']);
+    assert.equal(store.knowledgeSql.getById('Foo').text, 'upper body');
+    assert.equal(store.knowledgeSql.getById('foo').text, 'lower body');
+    assert.notEqual(store.knowledgeFilePath('Foo'), store.knowledgeFilePath('foo'));
+  } finally {
+    try { store?.close(); } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('SQL routing keeps a content guard when a category or tag is present', () => {
   // A recognised category/tag used to bypass the content guard entirely, so a
   // question about one document's steps was answered "n=1" with SQL and never
