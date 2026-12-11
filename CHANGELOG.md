@@ -7,6 +7,7 @@
 ### 修复
 
 - **claim 数值冲突不再比较整段数字集合**：`lib/claims.js` 原来只要两段文本都出现任一数值属性，就把全文数字集合拿来做差集，导致“端口 8081，超时 30000”与“端口 8081，重试 3”、“版本 22.15”与“版本 22”这类不同属性/不同单位被稳定误报。现在按属性分别取邻近值、在下一属性或标点处截断、统一数字写法，只对同一属性的不相交值集报告 `numeric-value`；重叠值（如 `8080/8081` vs `8081`）视为不冲突。
+- **六条检索路径的默认值收口到一处**：新增 `lib/retrieval-defaults.js`，`defaultTopK=5`、默认 `mode=bm25`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2、本地 hybrid 权重 1:0.1 都由它定义；裸 `search()` / `MemoryStore.search()` 不再默认 hybrid 或把时间序默认成 0，配置、store、RAG、工具层的 fallback 统一读取同一套值。README 里过期的 `recencyWeight=0.02` 也改回 0.35，并在 `docs/search.md` 写明六条路径的默认口径与 SQL 列表例外。
 
 ## 0.7.9（2026-12-10）
 

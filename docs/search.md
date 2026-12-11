@@ -2,6 +2,21 @@
 
 > 返回 [主 README](../README.md)。默认是**自动**：没有本地模型时就是轻量本地检索；有现成模型时自动利用。需要控制质量/成本看 [默认自动与高质量额外选项](quality-modes.md)，Embedding / Rerank 都按需配置。
 
+## 六条检索路径的默认值口径
+
+六条路径可以同时存在，但**用户可见的默认值只有一套**，定义在 [`lib/retrieval-defaults.js`](../lib/retrieval-defaults.js)：默认 `mode=bm25`、`topK=5`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2。BM25 / vector / hybrid / FTS5 / RAG 的返回条数都从这一套默认值取；内部候选窗口（本地 BM25 前 40、RAG 前 20、重排前 24）不是用户默认值。
+
+| 路径 | 默认入口 | 默认条数 | 时间序 | 边界 |
+|---|---|---|---:|---|
+| 本地 BM25 | `aim_search mode=bm25`（默认） | 5 | 追问句 0.35 | 零模型主路径 |
+| 本地 vector | 显式 `mode=vector` | 5 | 关闭 | 纯向量，便于评测对比 |
+| 本地 hybrid | 显式 `mode=hybrid` | 5 | 追问句 0.35 | 128 维哈希向量只作 tie-breaker |
+| SQLite FTS5 | 显式 `mode=fts5` 且 `knowledgeBackend=sqlite` | 5 | 关闭 | 只走 FTS5 词面索引，不套时间序 |
+| SQL 路由 | `route=sql` 或 `auto` 解析到 SQL | 列表 10（聚合最多 50） | 关闭 | 列表条数是展示例外，不是 `defaultTopK` |
+| RAG | `retrievalMode=auto/embedding/hybrid` 且模型就绪 | 5 | 本地通道追问句 0.35 | RAG 通道本身不叠加时间序 |
+
+`aim_context search` 复用本地 BM25 的候选生成，但它是上下文原文检索，不是知识命中，默认同样取 `defaultTopK`。
+
 ## 检索是怎么工作的
 
 ### 本地检索

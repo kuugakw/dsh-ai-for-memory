@@ -12,6 +12,7 @@ import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, 
 import { fts5Available, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
 import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
+import { RETRIEVAL_DEFAULTS } from '../lib/retrieval-defaults.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
 import { queryVariants, shouldPreferLocalQuery } from '../lib/query-understanding.js';
 import { readRouteMisroutes } from '../lib/route-journal.js';
@@ -24,6 +25,45 @@ import { localRrfRows } from '../lib/tool-core.js';
 import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
+
+test('retrieval entry points share one user-visible default profile', () => {
+  const docs = Array.from({ length: 7 }, (_, index) => ({
+    doc_id: `d${index}`,
+    category: 'errors_fixes',
+    text: 'alpha beta',
+    provenance: 'user',
+    confidence: 0.9,
+    verified: true,
+  }));
+  // The bare API, the tool path and the store path must all start on BM25 and
+  // the same result window; the library used to default to hybrid and a
+  // recency weight of 0 while the product default was BM25/0.35.
+  assert.equal(RETRIEVAL_DEFAULTS.mode, 'bm25');
+  assert.equal(RETRIEVAL_DEFAULTS.route, 'auto');
+  assert.equal(RETRIEVAL_DEFAULTS.topK, 5);
+  assert.equal(RETRIEVAL_DEFAULTS.recencyWeight, 0.35);
+  assert.deepEqual(
+    search(docs, 'alpha').map((hit) => hit.doc_id),
+    search(docs, 'alpha', { mode: 'bm25' }).map((hit) => hit.doc_id),
+  );
+  assert.equal(search(docs, 'alpha').length, RETRIEVAL_DEFAULTS.topK);
+
+  const store = new MemoryStore(tempRoot()).init();
+  assert.equal(store.defaultTopK, RETRIEVAL_DEFAULTS.topK);
+  assert.equal(store.recencyWeight, RETRIEVAL_DEFAULTS.recencyWeight);
+  assert.equal(store.recencyWindowHours, RETRIEVAL_DEFAULTS.recencyWindowHours);
+  assert.equal(store.recencyGapFill, RETRIEVAL_DEFAULTS.recencyGapFill);
+  store.remember({ doc_id: 'k_alpha', text: 'alpha beta', category: 'errors_fixes' });
+  assert.deepEqual(
+    store.search('alpha').map((hit) => hit.doc_id),
+    store.search('alpha', { mode: 'bm25' }).map((hit) => hit.doc_id),
+  );
+
+  const config = normalizeConfig({});
+  assert.equal(config.defaultTopK, RETRIEVAL_DEFAULTS.topK);
+  assert.equal(config.recencyWeight, RETRIEVAL_DEFAULTS.recencyWeight);
+  assert.equal(config.recencyGapFill, RETRIEVAL_DEFAULTS.recencyGapFill);
+});
 
 test('tokenizer folds accents so unaccented queries still match', () => {
   assert.ok(tokenize('café').includes('cafe'));
