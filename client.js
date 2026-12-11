@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
         diagHealth: '运行环境',
         diagNode: 'Node',
         diagSqlite: 'node:sqlite',
+        diagFts5: 'SQLite FTS5',
         diagGit: 'Git',
         diagLlama: 'llama-server',
         diagModels: '本地模型目录',
@@ -809,6 +810,7 @@ window.__ModuleLoader__.load({
         storageSqlOn: '已启用：每次写入 JSON 后同步一份 knowledge/knowledge.sqlite，供 SQL 工具查询；关掉不影响 JSON，也不影响 RAG。',
         storageSqlOff: '未启用：只写 JSON 底座；SQL 查询仍会从 JSON 临时建只读表，RAG 也不受影响。',
         storageSqliteUnavailable: '当前 Node 不支持 node:sqlite（需要 Node 22.5+），会继续只用 JSON。',
+        storageFts5Unavailable: '当前 SQLite 未编译 FTS5：SQL 镜像仍可用，但 aim_search mode=fts5 会报错；请改用 bm25，或换一个带 FTS5 的 Node/SQLite。',
         searchPlaceholder: '搜索知识库（id/正文/分类/来源/标签）',
         filterCategory: '分类',
         filterSource: '来源',
@@ -949,6 +951,7 @@ window.__ModuleLoader__.load({
         diagHealth: 'Runtime',
         diagNode: 'Node',
         diagSqlite: 'node:sqlite',
+        diagFts5: 'SQLite FTS5',
         diagGit: 'Git',
         diagLlama: 'llama-server',
         diagModels: 'Local models',
@@ -1715,6 +1718,7 @@ window.__ModuleLoader__.load({
         storageSqlOn: 'On: every JSON write also syncs knowledge/knowledge.sqlite for SQL tools. Turning it off does not affect JSON or RAG.',
         storageSqlOff: 'Off: JSON stays the only base; SQL queries still build a temporary read-only table from JSON, and RAG is unaffected.',
         storageSqliteUnavailable: 'This Node build has no node:sqlite (Node 22.5+ required); JSON only.',
+        storageFts5Unavailable: 'This SQLite build has no FTS5: the SQL mirror still works, but aim_search mode=fts5 will error. Use bm25, or a Node/SQLite build with FTS5.',
         searchPlaceholder: 'Search the knowledge base (id, text, category, source, tag)',
         filterCategory: 'Category',
         filterSource: 'Source',
@@ -6239,6 +6243,11 @@ window.__ModuleLoader__.load({
       const diagHealthRows = [
         [t.diagNode, diag.node ?? '—'],
         [t.diagSqlite, diag.sqlite === true ? t.diagAvailable : t.diagUnavailable],
+        [t.diagFts5, diag.fts5 == null
+          ? '—'
+          : diag.fts5.available === true
+            ? t.diagAvailable
+            : `${t.diagUnavailable}${diag.fts5.reason ? `（${diag.fts5.reason}）` : ''}`],
         [t.diagGit, diag.git?.available === true ? t.diagAvailable : t.diagUnavailable],
         [t.diagLlama, diag.llamaServer ?? t.diagUnavailable],
         [t.diagModels, diag.models?.root ?? '—'],
@@ -8349,6 +8358,11 @@ window.__ModuleLoader__.load({
           h('p', { style: styles.hint }, formStorage === 'sqlite' ? t.storageSqlOn : t.storageSqlOff),
           formStorage === 'sqlite' && data?.knowledgeStorage?.sqliteAvailable === false
             ? h('p', { style: styles.hint }, t.storageSqliteUnavailable)
+            : null,
+          formStorage === 'sqlite'
+          && data?.knowledgeStorage?.sqliteAvailable !== false
+          && data?.knowledgeStorage?.fts5Available === false
+            ? h('p', { style: styles.hint }, t.storageFts5Unavailable)
             : null,
           h('div', { style: styles.modeRow },
             h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.defaultPublic),

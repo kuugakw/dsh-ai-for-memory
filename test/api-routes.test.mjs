@@ -220,6 +220,25 @@ test('GET state does not write the root registry', async () => {
   }
 });
 
+test('diagnostics reports the FTS5 probe next to node:sqlite', async () => {
+  const harness = setup();
+  try {
+    const res = await call(harness.routes, `${PREFIX}/diagnostics`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(harness.root)}`,
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const body = json(res);
+    assert.equal(typeof body.sqlite, 'boolean');
+    assert.equal(typeof body.fts5?.available, 'boolean');
+    assert.equal(typeof body.fts5?.reason, 'string');
+    if (body.sqlite === false) assert.equal(body.fts5.available, false);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
 test('state exposes the prefetch and trigger knobs the panel edits', async () => {
   const { root, routes } = setup();
   try {
@@ -237,6 +256,8 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.triggerOnWrite, true);
     assert.equal(body.triggerMaxHits, 3);
     assert.equal(body.triggerBudgetChars, 480);
+    assert.equal(typeof body.knowledgeStorage.fts5Available, 'boolean');
+    assert.equal(typeof body.knowledgeStorage.fts5Index, 'boolean');
     // Live status card: defaults are "nothing pending, nothing cleared yet".
     assert.equal(body.live.pending, null);
     assert.equal(body.live.lastClear, null);

@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   KNOWLEDGE_DB_FILE,
   fts5Available,
+  fts5Probe,
   knowledgeDatabasePath,
   openKnowledgeDatabase,
   sqliteAvailable,
@@ -42,6 +43,10 @@ test('sqlite helpers report the database file and feature availability', () => {
   assert.equal(knowledgeDatabasePath(base), path.join(base, 'knowledge', KNOWLEDGE_DB_FILE));
   assert.equal(typeof sqliteAvailable(), 'boolean');
   assert.equal(typeof fts5Available(), 'boolean');
+  const probe = fts5Probe();
+  assert.equal(typeof probe.available, 'boolean');
+  assert.equal(probe.available, fts5Available());
+  assert.equal(typeof probe.reason, 'string');
 });
 
 test('sqlite database upserts, reads, replaces and removes documents', (t) => {
@@ -156,6 +161,8 @@ test('sqlite helpers fail closed when the builtin module is unavailable', () => 
     });
     assert.equal(sqliteAvailable(), false);
     assert.equal(fts5Available(), false);
+    assert.equal(fts5Probe().available, false);
+    assert.match(fts5Probe().reason, /node:sqlite/);
     assert.throws(() => openKnowledgeDatabase(base), /node:sqlite/);
   } finally {
     Object.defineProperty(process, 'getBuiltinModule', {

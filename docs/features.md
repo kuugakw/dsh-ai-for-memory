@@ -686,7 +686,7 @@ JSON 导出是无损副本，保留证据、来源、确认、变更等全部字
 - JSON 仍是 canonical 底座；
 - SQLite 是派生只读镜像，用于 SQL 查询；
 - 镜像同时维护 `knowledge_fts` FTS5 表（预分词：中文单字 + 双字、英文词），`aim_search` 可用 `mode=fts5` 走这个索引，中文双字查询也能命中；
-- 没有 `node:sqlite` 或 SQLite 未编译 FTS5 时自动回退 JSON；`mode=fts5` 会明确报错，提示改用 `knowledgeBackend=sqlite` 或 `bm25`。
+- 没有 `node:sqlite` 或 SQLite 未编译 FTS5 时自动回退 JSON；诊断页会分别探测 `node:sqlite` 和 FTS5（含失败原因），`mode=fts5` 会明确报错，提示改用 `knowledgeBackend=sqlite` 或 `bm25`。
 
 ---
 
@@ -789,7 +789,7 @@ models/
 
 ### 9.4 诊断页
 
-- Node 版本、`node:sqlite`、Git、`llama-server`、模型目录、记忆目录可写性、gitignore、磁盘占用；
+- Node 版本、`node:sqlite` 与 SQLite FTS5 探测（含失败原因）、Git、`llama-server`、模型目录、记忆目录可写性、gitignore、磁盘占用；
 - **存储自诊断**：检查根目录、写权限、可用空间、不可读目录/文件、残留临时文件和 JSON 层解析错误；只读，不自动改数据。面板显示问题列表，也可用 `aim_memory_admin action=diagnose` 或 `npm run storage:doctor` 在工具/终端里运行；
 - 知识命中次数与当前权重；
 - 未命中条目优先显示，便于发现死条目；

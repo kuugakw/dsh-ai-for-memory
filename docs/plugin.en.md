@@ -90,7 +90,7 @@ Authorization is asymmetric (A opening itself to B does not require B to open it
 
 ### 5.1 The local (zero-model) stack
 
-`mode=bm25` is the default for `aim_search`. The local stack fuses three channels (plus an optional SQLite FTS5 channel via `mode=fts5` when `knowledgeBackend=sqlite`):
+`mode=bm25` is the default for `aim_search`. The local stack fuses three channels (plus an optional SQLite FTS5 channel via `mode=fts5` when `knowledgeBackend=sqlite`; the Diagnostics page probes `node:sqlite` and FTS5 separately and reports the failure reason):
 
 1. **Lexical BM25** over the document text plus classification, tags and source. Metadata terms that do not appear in the body are added to the index once (they are not double-counted), so a tag or a source can retrieve a document whose text never mentions it. Documents longer than 600 characters are chunked at 360 characters with 80 characters of overlap, preferring paragraph and sentence boundaries; the returned hit is still the parent document, annotated with `chunked`, `chunk_index`, `chunk_start` and `chunk_chars`.
 2. **Hash vector** — a deterministic 128-dimensional FNV-1a token vector. It is a cheap semantic-ish channel, not a substitute for a real embedding model; documents that share no token with the query score zero and never enter `vector`/`hybrid` results through collisions alone.

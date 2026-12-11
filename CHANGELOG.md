@@ -10,6 +10,7 @@
 - **六条检索路径的默认值收口到一处**：新增 `lib/retrieval-defaults.js`，`defaultTopK=5`、默认 `mode=bm25`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2、本地 hybrid 权重 1:0.1 都由它定义；裸 `search()` / `MemoryStore.search()` 不再默认 hybrid 或把时间序默认成 0，配置、store、RAG、工具层的 fallback 统一读取同一套值。README 里过期的 `recencyWeight=0.02` 也改回 0.35，并在 `docs/search.md` 写明六条路径的默认口径与 SQL 列表例外。
 - **触发统计不再把“注入”当成功**：`injected` 现在明确只是“便条送达”，`hit-rate.json` 的比率改称注入率，面板不再叫命中率；注入不再写入 `knowledge/_usage.json`，避免“注入→看起来被使用→权重升高→再次注入”的自反馈；强制探针送达便条也不提前解除签名冷却，冷却按时间过期，探针继续保底。真正的“模型用了这条记忆”仍无信号，文档里不再把它写成成功。
 - **延迟 SLO 同时记录插件新增 token**：`metrics/turn-latency.json` 的每个 turn 样本新增 `stepTokens` / `tokens` / `chars`，按 `agent/pre-step` 实际 append 的触发便条、用户画像、请求锚点和清理提示估算（优先 `tokenMeter.estimateMessage`，否则 CJK/拉丁启发式）。SLO 增加 pre-step token p95/p99 800/1200、每轮 2000/4000；时间达标但 token 超预算同样算 `breach`，旧样本缺 token 字段保持 `insufficient`，不会把“没测”当 0 达标。面板和 `npm run latency:slo` 同时显示时间与 token。
+- **诊断页增加 FTS5 独立探测**：`fts5Probe()` 在内存 SQLite 里实际执行 `CREATE VIRTUAL TABLE … USING fts5`，返回 `{available, reason}`；诊断页与 `/diagnostics` 在 `node:sqlite` 旁单独显示 FTS5 是否可用及失败原因，设置页在 SQLite 模式下也会提前提示“镜像可用但 FTS5 不可用”。`knowledgeBackendInfo` / 状态行同步暴露 `fts5Available` 与当前索引的 `fts5Index`。
 
 ## 0.7.9（2026-12-10）
 
