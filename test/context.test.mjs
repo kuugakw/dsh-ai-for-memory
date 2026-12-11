@@ -1768,6 +1768,70 @@ test('usage pressure resets the whole window instead of keeping topic-similar tu
   }
 });
 
+test('model-switch handoff survives a failed clear and blocks the next request', async () => {
+  const root = tempRoot();
+  try {
+    const { session } = fakeSession(onTopicEvents(), 'session-handoff');
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: () => undefined,
+    };
+    const config = normalizeConfig({ root: path.join(root, 'memory') });
+    const runtime = {
+      counters: new Map(),
+      pending: new Map(),
+      activity: new Map(),
+      modelSwitchHandoffs: new Set([String(session.id)]),
+    };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+    const preStep = handlers.get('agent/pre-step');
+    const payload = {
+      agent: { session },
+      turn: 9,
+      step: 1,
+      messages: [{ role: 'user', content: [{ type: 'text', text: '在新服务商上继续这个任务' }] }],
+      signal: new AbortController().signal,
+    };
+
+    const originalSaveContext = MemoryStore.prototype.saveContext;
+    MemoryStore.prototype.saveContext = () => {
+      throw new Error('disk full while archiving the old window');
+    };
+    try {
+      let nextCalls = 0;
+      await assert.rejects(
+        () => preStep(payload, () => { nextCalls += 1; }),
+        /模型切换前的上下文清理失败/,
+      );
+      assert.equal(nextCalls, 0, 'a failed handoff clear must not reach the model request');
+      assert.equal(runtime.modelSwitchHandoffs.has(String(session.id)), true,
+        'the handoff must stay queued for a retry');
+
+      // A continuation step has no new user text; it must still be blocked,
+      // not allowed to fall through with the old window.
+      await assert.rejects(
+        () => preStep({ ...payload, step: 2, messages: [] }, () => { nextCalls += 1; }),
+        /上下文清理尚未完成/,
+      );
+      assert.equal(nextCalls, 0);
+      assert.equal(runtime.modelSwitchHandoffs.has(String(session.id)), true);
+    } finally {
+      MemoryStore.prototype.saveContext = originalSaveContext;
+    }
+
+    // The next attempt retries the same handoff, clears successfully and only
+    // then consumes it.
+    let nextCalls = 0;
+    await preStep(payload, () => { nextCalls += 1; });
+    assert.equal(nextCalls, 1);
+    assert.equal(runtime.modelSwitchHandoffs.has(String(session.id)), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('manual clear runs at the next pre-step and keeps the in-flight turn', async () => {
   const root = tempRoot();
   try {
