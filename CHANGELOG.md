@@ -16,6 +16,10 @@
 - **补齐跨进程写锁**：`saveContext` 的读取窗口、合并和写回整段持有 `context-ranges.json` 文件锁，两个进程不再用后写结果覆盖先写的新增事件；TTL sweep/restore 持有知识写锁，避免把另一进程刚确认的知识归档；同一文档再次过期时，已存在的归档名会让位给带时间戳/随机后缀的新文件，两次保存的正文都保留。
 - **staging 保留策略不再删除含损坏行的文件**：`pruneStaging` 在“每条成功解析的记录都已归档”之外，还要求非空物理行数等于解析记录数；`readJsonl` 静默跳过的 malformed/non-object 行会让整份文件保留，人工仍可恢复。
 - **知识 ID 大小写不再互相覆盖**：Windows/macOS 上 `Foo` 与 `foo` 会落到同一个 `foo.json`；知识层新增大小写安全的文件解析，普通名被另一大小写占用时改用稳定的 `<stem>_<hash8(id)>.json`，JSON 与 SQLite 都保留两条，不再一条覆盖另一条。写入锁内同时重载文档缓存，避免另一进程刚写入的大小写变体不可见。
+- **云端限流等待现在真正有上限**：`maxWaitMs` 从 reserve 开始计时，覆盖排队、并发槽和窗口等待；排队超时或并发槽一直不释放会以 `RATE_LIMIT_EXHAUSTED` 拒绝，并取消尚未开始的请求，不再让同模型请求无限挂起。usage 只有 `totalTokens` 时不再把估算输出重复计入。
+- **本地引擎启动与停止的竞态**：`startLocalEngine` 在等待 adoption 之前就登记 per-model 启动锁；等待期间 `stopLocalEngine` 会登记取消并立即返回，启动流程之后不会再 spawn 子进程。启动锁 finally 同时清理迟到的取消标记。
+- **每轮引擎停止失败不再丢 id**：`context-engine` 清空 claim 时把失败/抛错的停止目标保留在待停止集合，并按 `retryStopMs`（默认 30 秒）后台重试；新 turn 重新 claim 后才取消。停止失败不会再留下“所有权还在、但没人再停”的孤儿引擎。
+- **外部输入统一加资源上限**：`probeCloudApi` 的模型响应按 Content-Length + 流式读取限制在 2 MiB；`importSkill` 先 stat 再读 `SKILL.md`，超过 `SKILL_MAX_BYTES` 直接拒绝；知识导出按 `maxMemoryExportBytes` 预检，SQLite/RAG 增加异步分块构建，超限返回 413 而不是同步复制完整副本。
 
 ## 0.7.10（2026-12-11）
 

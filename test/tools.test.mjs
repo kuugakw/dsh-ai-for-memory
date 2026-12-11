@@ -19,6 +19,7 @@ import { listDshModels, probeCloudApi, saveCloudProvider, selectDshModel } from 
 import { createCloudLimiter, estimateTokens, readCloudLimits, readModelContextWindow, readModelLimit, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { checkPublicTarget, classifyAddress } from '../lib/net-guard.js';
 import { ENGINE_OWNER, buildServerArgs, findModelFile, idleReleaseStillValid, localEngineStatus, missingLocalEngineKinds, resolveModel, restoreLocalEngines, startLocalEngine, stopAllLocalEngines, stopLocalEngine, turnMayClaimEngine, updateModelConfig } from '../lib/local-engine.js';
+import { engineState } from '../lib/local-engine-base.js';
 import { configuredEndpointBase, configuredEndpointIsDedicated, createEndpointGate } from '../lib/engine-gate.js';
 import { commitSync, initSync, pullSync, pushSync, readSyncConfig, syncStatus, writeSyncConfig, parseGitRemote, probeHost } from '../lib/git-sync.js';
 import { ensureMcpToken, mcpTokenPath } from '../lib/mcp-token.js';
@@ -1084,6 +1085,47 @@ test('probeCloudApi refuses private targets and never follows a redirect', async
   assert.equal(local.ok, true);
 });
 
+test('probeCloudApi bounds the model response before parsing it', async () => {
+  let jsonCalls = 0;
+  const declared = await probeCloudApi({ base_url: 'https://api.example/v1' }, async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => String(8 * 1024 * 1024) },
+    async json() { jsonCalls += 1; return { data: [] }; },
+  }), { allowPrivate: true });
+  assert.equal(declared.ok, false);
+  assert.match(declared.error, /响应体过大|上限/);
+  assert.equal(jsonCalls, 0, 'a declared oversized body must not be parsed');
+
+  const encoder = new TextEncoder();
+  const huge = await probeCloudApi({ base_url: 'https://api.example/v1' }, async () => ({
+    ok: true,
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"data":['));
+        controller.enqueue(encoder.encode('x'.repeat(3 * 1024 * 1024)));
+        controller.close();
+      },
+    }),
+  }), { allowPrivate: true });
+  assert.equal(huge.ok, false);
+  assert.match(huge.error, /上限/);
+
+  const normal = await probeCloudApi({ base_url: 'https://api.example/v1' }, async () => ({
+    ok: true,
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(JSON.stringify({ data: [{ id: 'chat-a' }] })));
+        controller.close();
+      },
+    }),
+  }), { allowPrivate: true });
+  assert.equal(normal.ok, true);
+  assert.deepEqual(normal.models, ['chat-a']);
+});
+
 test('the public-target guard classifies special-use addresses', async () => {
   for (const address of ['127.0.0.1', '10.0.0.1', '172.16.5.4', '192.168.1.1',
     '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255']) {
@@ -1293,6 +1335,42 @@ test('the local engine reminder only names runnable llama.cpp kinds that are not
   );
   // Cloud-only setups have no local models: stay silent.
   assert.deepEqual(missingLocalEngineKinds({ categories: [] }, []), []);
+});
+
+test('a stop during startup adoption cannot be followed by a spawn', async () => {
+  const root = tempRoot();
+  let releaseAdoption;
+  const adoption = new Promise((resolve) => { releaseAdoption = resolve; });
+  try {
+    const models = path.join(root, 'models');
+    const modelDir = path.join(models, 'Embedding', 'deferred');
+    fs.mkdirSync(modelDir, { recursive: true });
+    fs.writeFileSync(path.join(modelDir, 'deferred.gguf'), '');
+    const fakeServer = path.join(root, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
+    fs.copyFileSync(process.execPath, fakeServer);
+    fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({
+      binary: fakeServer,
+      startupTimeoutMs: 1000,
+    }));
+
+    // Simulate restoreLocalEngines still probing old processes. The start must
+    // reserve its lock before this await or a stop can return "ok" too early.
+    engineState.adoptionPromise = adoption;
+    const pending = startLocalEngine({ modelsRoot: models, modelId: 'Embedding/deferred' });
+    const stopped = await stopLocalEngine('Embedding/deferred', { cancelStart: true });
+    assert.equal(stopped.ok, true);
+    assert.equal(stopped.cancelled, true, JSON.stringify(stopped));
+    releaseAdoption();
+    const started = await pending;
+    assert.equal(started.ok, false);
+    assert.equal(started.cancelled, true, JSON.stringify(started));
+    assert.equal(localEngineStatus().some((row) => row.id === 'Embedding/deferred'), false);
+  } finally {
+    engineState.adoptionPromise = null;
+    releaseAdoption?.();
+    await stopAllLocalEngines();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('cancelling a starting engine reports cancellation, not a crash', async (t) => {

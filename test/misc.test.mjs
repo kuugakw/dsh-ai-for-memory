@@ -13,7 +13,7 @@ import { evaluateDecision } from '../lib/decision.js';
 import { applyDisclosure } from '../lib/retrieval.js';
 import { listJsonFiles, clipBoth } from '../lib/util.js';
 import { listLocalModels } from '../lib/model-catalog.js';
-import { createCloudLimiter } from '../lib/cloud-rate-limit.js';
+import { createCloudLimiter, saveModelLimit, wrapCloudStream } from '../lib/cloud-rate-limit.js';
 import { buildServerArgs, resolveModel, updateModelConfig } from '../lib/local-engine.js';
 import { collectTurnDigest } from '../lib/auto.js';
 import { collectTurns, snapshotOfTurns } from '../lib/context.js';
@@ -527,6 +527,49 @@ test('an exhausted daily window fails fast instead of sleeping until reset', asy
   // fails fast again instead of queueing behind a day-long sleep.
   await assert.rejects(limiter.reserve(row, 1, 1), (error) => error.code === 'RATE_LIMIT_EXHAUSTED');
   assert.equal(clock, 0, 'no window wait happened');
+});
+
+test('maxWaitMs bounds queue and concurrency waits, not just window sleeps', async () => {
+  const row = {
+    provider: 'acme', model: 'chat-slot', enabled: true,
+    rpm: 0, rpd: 0, tpm: 0, tpd: 0, itpm: 0, otpm: 0, concurrency: 1, qps: 0,
+  };
+  let clock = 0;
+  const limiter = createCloudLimiter('', {
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+    maxWaitMs: 40,
+  });
+  const first = await limiter.reserve(row, 1, 1);
+  const started = Date.now();
+  await assert.rejects(limiter.reserve(row, 1, 1), (error) => {
+    assert.equal(error.code, 'RATE_LIMIT_EXHAUSTED');
+    assert.match(error.message, /等待并发槽|排队/);
+    return true;
+  });
+  assert.ok(Date.now() - started < 1000, 'the wait must be bounded by maxWaitMs');
+  first?.settle(1, 1);
+});
+
+test('usage with only totalTokens is not counted a second time as estimated output', async () => {
+  const root = tempRoot();
+  try {
+    saveModelLimit(root, 'acme', 'chat-usage', { enabled: true, tpm: 10000 });
+    /** @type {any[]} */
+    const settled = [];
+    const limiter = {
+      reserve: async () => ({ settle: (input, output) => { settled.push([input, output]); } }),
+    };
+    const next = async function* () {
+      yield { type: 'usage', usage: { totalTokens: 100 } };
+    };
+    for await (const _chunk of wrapCloudStream(
+      { provider: 'acme', model: 'chat-usage' }, next, root, limiter,
+    )) { /* drain */ }
+    assert.deepEqual(settled, [[100, 0]]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('loose GGUF files are classified by name and can be marked by the user', () => {

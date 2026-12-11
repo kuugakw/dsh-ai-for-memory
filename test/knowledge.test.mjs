@@ -11,7 +11,7 @@ import { importanceOf, expiresAtFor, isExpired } from '../lib/importance.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 
 import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/rag.js';
-import { buildKnowledgeExport, exportArtifact, knowledgeExportPayload, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeKnowledgeExport } from '../lib/export.js';
+import { buildKnowledgeExport, exportArtifact, exportArtifactAsync, knowledgeExportPayload, knowledgeSqlitePayload, knowledgeSqlitePayloadAsync, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeExportArtifactsAsync, writeKnowledgeExport } from '../lib/export.js';
 import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
@@ -1920,6 +1920,53 @@ test('knowledge, SQL and RAG exports can be selected in any combination', async 
   const exportedRag = JSON.parse(rag.buffer.toString('utf8'));
   assert.ok(exportedRag.docs.k_a);
   assert.equal(exportedRag.docs.k_a.text, '组合导出必须完整');
+
+  const ragCapped = exportArtifact(store, { type: 'rag', maxBytes: 64 });
+  assert.equal(ragCapped.ok, false);
+  assert.equal(ragCapped.status, 413);
+  const ragAsync = await exportArtifactAsync(store, { type: 'rag' });
+  assert.equal(ragAsync.ok, true);
+  assert.ok(JSON.parse(ragAsync.buffer.toString('utf8')).docs.k_a);
+});
+
+test('export caps reject oversized artifacts and async SQLite builds the same copy', async (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'k_cap', text: '导出的资源上限必须生效', category: 'project_facts', source: 'user' });
+
+    const tiny = knowledgeExportPayload(store, { maxBytes: 64 });
+    assert.equal(tiny.ok, false);
+    assert.equal(tiny.status, 413);
+    assert.match(tiny.error, /上限/);
+
+    const sqlTiny = knowledgeSqlitePayload(store, { maxBytes: 64 });
+    assert.equal(sqlTiny.ok, false);
+    assert.equal(sqlTiny.status, 413);
+
+    const writtenTiny = await writeExportArtifactsAsync(store, {
+      types: ['knowledge'], dest: 'too-small.json', maxBytes: 64,
+    });
+    assert.equal(writtenTiny.ok, false);
+    assert.match(writtenTiny.error, /上限/);
+
+    const sql = await knowledgeSqlitePayloadAsync(store, { maxBytes: 1024 * 1024 });
+    assert.equal(sql.ok, true);
+    assert.ok(sql.bytes > 0);
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+    const dbFile = path.join(root, 'async.sqlite');
+    fs.writeFileSync(dbFile, sql.buffer);
+    const db = new DatabaseSync(dbFile);
+    const rows = db.prepare('SELECT doc_id FROM knowledge_docs').all();
+    db.close();
+    assert.deepEqual(rows.map((row) => row.doc_id), ['k_cap']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('knowledge backend config accepts json / sqlite and rejects unknown values', () => {

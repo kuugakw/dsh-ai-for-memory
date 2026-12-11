@@ -33,6 +33,7 @@ function makeLifecycle(options = {}) {
       engineApi,
       runnableModels: () => models,
       endpointGate: options.endpointGate ?? { configuredEndpointReachable: async () => false },
+      retryStopMs: options.retryStopMs,
     },
   );
   return { lifecycle, calls };
@@ -251,6 +252,10 @@ test('a failed or throwing stop keeps the engine claim', async () => {
   await flush();
   await failing.lifecycle.stop(0);
   assert.equal(failing.calls.stopped.length, 1);
+  // The failed id must survive the claim clear: a later idle pass retries it
+  // instead of believing the process was already stopped.
+  await failing.lifecycle.stop(0);
+  assert.equal(failing.calls.stopped.length, 2);
 
   const throwing = makeLifecycle({
     engineApi: {
@@ -262,6 +267,25 @@ test('a failed or throwing stop keeps the engine claim', async () => {
   await throwing.lifecycle.ensure('turn');
   await flush();
   await throwing.lifecycle.stop(0);
+});
+
+test('a failed stop is retried on a timer without another turn', async () => {
+  const failing = makeLifecycle({
+    retryStopMs: 10,
+    engineApi: {
+      stopLocalEngine: async (id, stopOptions) => {
+        failing.calls.stopped.push([id, stopOptions]);
+        return { ok: false, error: 'busy' };
+      },
+    },
+  });
+  await failing.lifecycle.ensure('turn');
+  await flush();
+  await failing.lifecycle.stop(0);
+  assert.equal(failing.calls.stopped.length, 1);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.ok(failing.calls.stopped.length >= 2, 'the pending stop must be retried');
+  failing.lifecycle.dispose();
 });
 
 test('active turns are shared through the runtime and the returned set', () => {

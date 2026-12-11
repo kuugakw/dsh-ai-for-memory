@@ -8,7 +8,7 @@ import path from 'node:path';
 import { normalizeConfig } from '../lib/config.js';
 import { createTools, selectTools, CORE_TOOL_NAMES } from '../lib/tools.js';
 import {
-  disabledSkillNames, importSkill, parseSkillMarkdown, readSkill, removeSkill, scanSkills,
+  disabledSkillNames, importSkill, parseSkillMarkdown, readSkill, removeSkill, scanSkills, SKILL_MAX_BYTES,
   searchSkills, setSkillEnabled, skillRoots,
 } from '../lib/skill.js';
 
@@ -99,6 +99,24 @@ test('read truncates by maxChars and lists bundled resources', () => {
     assert.equal(read.truncated, true);
     assert.match(read.body, /已截断/);
     assert.ok(read.resources.some((file) => file.startsWith('references/notes.md')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('import rejects an oversized SKILL.md before buffering it', () => {
+  const root = tempRoot();
+  try {
+    const source = path.join(root, 'vendor', 'huge');
+    fs.mkdirSync(source, { recursive: true });
+    const header = '---\nname: huge\ndescription: oversized\n---\n\n';
+    fs.writeFileSync(path.join(source, 'SKILL.md'),
+      header + 'x'.repeat(SKILL_MAX_BYTES + 1024), 'utf8');
+    const imported = importSkill(root, {}, root, source);
+    assert.equal(imported.ok, false);
+    assert.match(imported.error, /上限/);
+    const { managed } = skillRoots(root, {}, root);
+    assert.equal(fs.existsSync(path.join(managed, 'huge')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

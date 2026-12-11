@@ -123,7 +123,7 @@
 | `maxClearTurns` | 8 | 单次最多清出轮数 |
 | `minClearChars` | 200 | 少于这个字符数不清理 |
 | `maxClearChars` | 120000 | 单次清出字符上限 |
-| `maxMemoryExportBytes` | 67108864 | 一键完整快照的字节上限（含六层准确性层 + 用户层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
+| `maxMemoryExportBytes` | 67108864 | 一键完整快照和知识/SQLite/RAG 导出的字节上限（快照含六层准确性层 + 用户层原始文件）；超限返回 413，避免同步读取/序列化冻结宿主进程 |
 | `restoreMaxChars` | 12000 | 单次 restore 最多注入字符数 |
 | `restoreReasoningChars` | 2000 | 单次 restore 中存档推理摘录的总字符预算（从最新步骤往回分配，每步最多 200 字符；`0` 关闭）。存档里的 `reasoning` 是“当时为什么那么答”的记录，摘录会逐条标注“存档推理，非当前推理” |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
