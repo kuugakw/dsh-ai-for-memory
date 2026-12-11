@@ -22,6 +22,57 @@ window.__ModuleLoader__.load({
 
     const API = '/ai-for-memory/api';
     const PANEL_ID = 'ai-for-memory';
+    // The DSH page knows which conversation this tab is showing. The Host must
+    // not infer it from process-wide activity: another tab may be newer.
+    let panelSessionSource = null;
+    let lastPanelSessionId = '';
+    function currentPanelSessionId() {
+      try {
+        const key = panelSessionSource?.getSnapshot?.()?.key;
+        if (typeof key === 'string' && key !== '') lastPanelSessionId = key;
+      } catch {
+        // A disposed Client generation may briefly reject the snapshot read.
+      }
+      return lastPanelSessionId;
+    }
+    function bindPanelSessionSource(clientCtx) {
+      let source = null;
+      try {
+        const sessionScope = typeof clientCtx?.get === 'function'
+          ? clientCtx.get('uiSession')
+          : clientCtx?.uiSession;
+        source = sessionScope?.adapter?.current ?? null;
+        if (!source) {
+          // `uiSession` is an internal adapter; the public `sessions` list also
+          // records which conversation this tab currently keeps in the main
+          // view. Use it as a fallback so the panel still knows its own tab.
+          const sessions = typeof clientCtx?.get === 'function'
+            ? clientCtx.get('sessions')
+            : clientCtx?.sessions;
+          const list = sessions?.list;
+          if (list && typeof list.getSnapshot === 'function') {
+            source = {
+              getSnapshot() {
+                const state = list.getSnapshot();
+                const current = Object.entries(state?.byId ?? {})
+                  .find(([, row]) => (row?.retainedBy?.mainView ?? 0) > 0);
+                return { key: current?.[0] };
+              },
+              subscribe(listener) { return list.subscribe(listener); },
+            };
+          }
+        }
+      } catch {
+        source = null;
+      }
+      if (!source || typeof source.getSnapshot !== 'function') return;
+      panelSessionSource = source;
+      currentPanelSessionId();
+      if (typeof source.subscribe !== 'function') return;
+      const subscribe = () => source.subscribe(() => { currentPanelSessionId(); });
+      if (typeof clientCtx.effect === 'function') clientCtx.effect(subscribe);
+      else subscribe();
+    }
     const lang = (() => {
       const value = typeof navigator !== 'undefined' ? String(navigator.language || '') : '';
       return value.toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -1958,9 +2009,12 @@ window.__ModuleLoader__.load({
 
     async function callApiAt(url, options) {
       const method = options?.method ?? 'GET';
+      const headers = options?.body === undefined ? {} : { 'content-type': 'application/json' };
+      const panelSessionId = currentPanelSessionId();
+      if (panelSessionId !== '') headers['x-ai-for-memory-session'] = panelSessionId;
       const response = await fetch(url, {
         method,
-        headers: options?.body === undefined ? {} : { 'content-type': 'application/json' },
+        headers,
         body: options?.body === undefined ? undefined : JSON.stringify(options.body),
       });
       const text = await response.text();
@@ -3724,11 +3778,11 @@ window.__ModuleLoader__.load({
               root: selectedRoot,
               full: full === true,
               scope: scope?.kind === 'shared' ? 'shared' : 'session',
-              // The scope picker is the authorization target; the process-wide
-              // currentSessionId may still point at another conversation.
+              // The scope picker is the target; the tab identity is only a
+              // fallback and never the process-wide recent conversation.
               session: data?.selectedSession?.session_id
                 || (scope?.kind === 'session' ? scope?.key : '')
-                || data?.currentSessionId
+                || currentPanelSessionId()
                 || '',
             },
           });
@@ -3777,9 +3831,10 @@ window.__ModuleLoader__.load({
         params.set('scope', scope?.kind === 'shared' ? 'shared' : scope?.kind === 'all' ? 'all' : 'session');
         const session = data?.selectedSession?.session_id
           || (scope?.kind === 'session' ? scope?.key : '')
-          || data?.currentSessionId
+          || currentPanelSessionId()
           || '';
         if (scope?.kind !== 'all' && session) params.set('session', session);
+        if (currentPanelSessionId() !== '') params.set('identity', currentPanelSessionId());
         return `${apiBase()}/ai-for-memory/api/memory/export?${params.toString()}`;
       };
       const exportSelected = () => {
@@ -3800,9 +3855,10 @@ window.__ModuleLoader__.load({
         params.set('scope', scope?.kind === 'shared' ? 'shared' : scope?.kind === 'all' ? 'all' : 'session');
         const session = data?.selectedSession?.session_id
           || (scope?.kind === 'session' ? scope?.key : '')
-          || data?.currentSessionId
+          || currentPanelSessionId()
           || '';
         if (scope?.kind !== 'all' && session) params.set('session', session);
+        if (currentPanelSessionId() !== '') params.set('identity', currentPanelSessionId());
         params.set('format', exportFormat);
         const base = apiBase();
         exportTypes.forEach((type, index) => {
@@ -3847,7 +3903,7 @@ window.__ModuleLoader__.load({
         setNotice(null);
         const docScope = doc.session_scope === 'shared' ? 'shared' : 'session';
         const docSession = doc.session_key
-          || (docScope === 'session' ? (data?.currentSessionId || scope?.key || '') : '');
+          || (docScope === 'session' ? (currentPanelSessionId() || scope?.key || '') : '');
         try {
           await callApi('/knowledge/verify', {
             method: 'POST',
@@ -3875,7 +3931,7 @@ window.__ModuleLoader__.load({
         setNotice(null);
         const docScope = doc.session_scope === 'shared' ? 'shared' : 'session';
         const docSession = doc.session_key
-          || (docScope === 'session' ? (data?.currentSessionId || scope?.key || '') : '');
+          || (docScope === 'session' ? (currentPanelSessionId() || scope?.key || '') : '');
         try {
           await callApi('/knowledge/edit', {
             method: 'POST',
@@ -3908,7 +3964,7 @@ window.__ModuleLoader__.load({
           for (const doc of chosen) {
             const scopeKind = doc.session_scope === 'shared' ? 'shared' : 'session';
             const session = doc.session_key
-              || (scopeKind === 'session' ? (data?.currentSessionId || scope?.key || '') : '');
+              || (scopeKind === 'session' ? (currentPanelSessionId() || scope?.key || '') : '');
             const key = `${scopeKind}:${session}`;
             if (!groups.has(key)) groups.set(key, { scope: scopeKind, session, ids: [] });
             groups.get(key).ids.push(doc.doc_id);
@@ -3953,12 +4009,11 @@ window.__ModuleLoader__.load({
         }
       };
 
-      // The panel scope is the target. `currentSessionId` is only the most
-      // recently active conversation in the process, which can differ when the
-      // user picks another conversation in the scope selector.
+      // The panel scope is the target. The tab's own session is only a
+      // fallback when the user did not pick a conversation in the selector.
       const panelSession = data?.selectedSession?.session_id
         || (scope?.kind === 'session' ? scope?.key : '')
-        || data?.currentSessionId
+        || currentPanelSessionId()
         || '';
       const panelScope = scope?.kind === 'shared'
         ? 'shared'
@@ -4213,7 +4268,7 @@ window.__ModuleLoader__.load({
               // Injection happens into the live conversation, not into the
               // archive's source. The context id may live in any visible
               // conversation; the write target is still the current chat.
-              session: data?.currentSessionId || panelSession,
+              session: currentPanelSessionId() || panelSession,
               context_id: row.context_id,
               scope: 'all',
             },
@@ -4944,6 +4999,7 @@ window.__ModuleLoader__.load({
                       h('a', {
                         href: `/ai-for-memory/api/record/download?${new URLSearchParams({
                           root: selectedRoot, scope: 'session', session: row.session_key || panelSession,
+                          identity: currentPanelSessionId(),
                           kind: 'snapshot', id: row.snapshot_id,
                         }).toString()}`,
                         target: '_blank',
@@ -5406,6 +5462,7 @@ window.__ModuleLoader__.load({
                         root: selectedRoot,
                         scope: doc.session_scope === 'shared' ? 'shared' : 'session',
                         session: doc.session_key || panelSession || '',
+                        identity: currentPanelSessionId(),
                         kind: 'knowledge',
                         id: doc.doc_id,
                       }).toString()}`,
@@ -5613,6 +5670,7 @@ window.__ModuleLoader__.load({
                     h('a', {
                       href: `/ai-for-memory/api/record/download?${new URLSearchParams({
                         root: selectedRoot, scope: rowScope, session: row.session_key || panelSession,
+                        identity: currentPanelSessionId(),
                         kind: 'context', id: row.context_id,
                       }).toString()}`,
                       target: '_blank',
@@ -5624,6 +5682,7 @@ window.__ModuleLoader__.load({
                     h('a', {
                       href: `/ai-for-memory/api/record/download?${new URLSearchParams({
                         root: selectedRoot, scope: rowScope, session: row.session_key || panelSession,
+                        identity: currentPanelSessionId(),
                         kind: 'context', id: row.context_id, format: 'markdown',
                       }).toString()}`,
                       target: '_blank',
@@ -8669,8 +8728,9 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'sessions'],
       apply(clientCtx) {
+        bindPanelSessionSource(clientCtx);
         if (typeof clientCtx.effect === 'function') {
           clientCtx.effect(() => installMotionStyles());
         } else {

@@ -61,16 +61,18 @@ function response() {
   };
 }
 
-function call(routes, route, { method = 'POST', body = {}, query = '', headers = {} } = {}) {
+function call(routes, route, { method = 'POST', body = {}, query = '', headers = {}, session = '' } = {}) {
+  const requestHeaders = {
+    host: HOST,
+    'sec-fetch-site': 'same-origin',
+    'content-type': 'application/json',
+    ...(session === '' ? {} : { 'x-ai-for-memory-session': session }),
+    ...headers,
+  };
   const req = {
     method,
     url: route + query,
-    headers: {
-      host: HOST,
-      'sec-fetch-site': 'same-origin',
-      'content-type': 'application/json',
-      ...headers,
-    },
+    headers: requestHeaders,
     socket: { remoteAddress: '127.0.0.1', localPort: PORT },
     async *[Symbol.asyncIterator]() {
       if (method !== 'GET') yield Buffer.from(JSON.stringify(body));
@@ -613,6 +615,20 @@ test('export routes reject conversations the current session cannot see', async 
       });
       assert.equal(res.statusCode, 403, `${route} private: ${res.body}`);
 
+      // The actual owner tab can export its own private conversation, and a
+      // download link carries the same identity when it cannot set a header.
+      res = await call(routes, route, {
+        method: 'GET',
+        query: `?root=${encodeURIComponent(root)}&scope=session&session=private-export-session`,
+        session: 'private-export-session',
+      });
+      assert.equal(res.statusCode, 200, `${route} own private: ${res.body}`);
+      res = await call(routes, route, {
+        method: 'GET',
+        query: `?root=${encodeURIComponent(root)}&scope=session&session=private-export-session&identity=private-export-session`,
+      });
+      assert.equal(res.statusCode, 200, `${route} identity link: ${res.body}`);
+
       res = await call(routes, route, {
         method: 'GET',
         query: `?root=${encodeURIComponent(root)}&scope=session&session=missing-export-session`,
@@ -738,6 +754,63 @@ test('state and session settings enforce conversation visibility', async () => {
       body: { root, scope: 'session', session: 'public-panel-session', doc_id: 'k_fact' },
     });
     assert.equal(res.statusCode, 400, res.body);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('panel identity comes from the tab header, not process-wide recent activity', async () => {
+  const { root, routes, deps } = setup();
+  try {
+    const scopes = new MemoryScopes(root);
+    scopes.ensureSession('tab-a', { public: false });
+    scopes.ensureSession('tab-b', { public: false });
+    // B is the newest activity, but this request comes from tab A.
+    deps.runtime = { activity: new Map([['tab-b', Date.now()]]) };
+
+    let res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: '?session=tab-a',
+      session: 'tab-a',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).currentSessionId, 'tab-a');
+
+    // Without a tab header, recent activity must not select a private
+    // conversation for data reads.
+    res = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(json(res).selectedSession, null);
+
+    // A cannot read B just because B is the newest active conversation.
+    res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: '?session=tab-b',
+      session: 'tab-a',
+    });
+    assert.equal(res.statusCode, 403, res.body);
+
+    // A can still rename itself even while B is newest.
+    res = await call(routes, `${PREFIX}/session`, {
+      body: { root, session: 'tab-a', label: 'tab A' },
+      session: 'tab-a',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+
+    // A cannot write B.
+    res = await call(routes, `${PREFIX}/session`, {
+      body: { root, session: 'tab-b', label: 'hijacked' },
+      session: 'tab-a',
+    });
+    assert.equal(res.statusCode, 403, res.body);
+
+    // Reversing the tab header reverses the identity, independent of activity.
+    res = await call(routes, '/ai-for-memory/api/state', {
+      method: 'GET',
+      query: '?session=tab-a',
+      session: 'tab-b',
+    });
+    assert.equal(res.statusCode, 403, res.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -998,57 +1071,58 @@ test('config save refuses to carry an API key across endpoint origins', async ()
 
 test('panel conversation and validation routes answer without crashing', async () => {
   const { root, routes, deps } = setup();
+  const callAs = (route, options = {}) => call(routes, route, { ...options, session: 'routes-conversation' });
   const key = sessionKey('routes-conversation');
   deps.runtime = { activity: new Map([['routes-conversation', Date.now()]]) };
   try {
     const scopes = new MemoryScopes(root);
     scopes.setPublic(key, false);
-    let res = await call(routes, '/ai-for-memory/api/conversations/bulk', {
+    let res = await callAs('/ai-for-memory/api/conversations/bulk', {
       body: { root, action: 'open', keys: [key] },
     });
     assert.equal(res.statusCode, 200, res.body);
-    res = await call(routes, '/ai-for-memory/api/conversations/bulk', {
+    res = await callAs('/ai-for-memory/api/conversations/bulk', {
       body: { root, action: 'nope', keys: [key] },
     });
     assert.equal(res.statusCode, 400);
-    res = await call(routes, '/ai-for-memory/api/conversations/bulk', {
+    res = await callAs('/ai-for-memory/api/conversations/bulk', {
       body: { root, action: 'open', keys: [] },
     });
     assert.equal(res.statusCode, 400);
 
-    res = await call(routes, '/ai-for-memory/api/session', {
+    res = await callAs('/ai-for-memory/api/session', {
       body: { root, session: key, label: 'renamed' },
     });
     assert.equal(res.statusCode, 200, res.body);
-    res = await call(routes, '/ai-for-memory/api/session', { body: { root } });
+    res = await callAs('/ai-for-memory/api/session', { body: { root } });
     assert.equal(res.statusCode, 400);
 
-    res = await call(routes, '/ai-for-memory/api/rag/index', { body: { root, scope: 'shared' } });
+    res = await callAs('/ai-for-memory/api/rag/index', { body: { root, scope: 'shared' } });
     assert.equal(res.statusCode, 400, res.body);
 
-    res = await call(routes, '/ai-for-memory/api/record/download', {
+    res = await callAs('/ai-for-memory/api/record/download', {
       method: 'GET',
       query: `?root=${encodeURIComponent(root)}&kind=knowledge&id=missing`,
     });
     assert.equal(res.statusCode, 404, res.body);
 
-    res = await call(routes, '/ai-for-memory/api/mcp/rotate', { body: {} });
+    res = await callAs('/ai-for-memory/api/mcp/rotate', { body: {} });
     assert.equal(res.statusCode, 400, res.body);
 
-    res = await call(routes, '/ai-for-memory/api/local-engine/config', { body: { modelId: 'missing' } });
+    res = await callAs('/ai-for-memory/api/local-engine/config', { body: { modelId: 'missing' } });
     assert.equal(res.statusCode, 400, res.body);
 
-    res = await call(routes, '/ai-for-memory/api/local-engine', { method: 'GET' });
+    res = await callAs('/ai-for-memory/api/local-engine', { method: 'GET' });
     assert.equal(res.statusCode, 200, res.body);
 
     // Local paths are validated before the config editor is consulted, so a
     // relative model root / executable path cannot be saved.
-    res = await call(routes, '/ai-for-memory/api/config', {
+    res = await callAs('/ai-for-memory/api/config', {
       body: { localModelsRoot: 'relative-models' },
     });
     assert.equal(res.statusCode, 400, res.body);
     assert.match(json(res).error, /绝对路径/);
-    res = await call(routes, '/ai-for-memory/api/config', {
+    res = await callAs('/ai-for-memory/api/config', {
       body: { localLlamaServer: 'llama.cpp/llama-server' },
     });
     assert.equal(res.statusCode, 400, res.body);
@@ -1170,7 +1244,7 @@ test('hit-rate auxiliary route reads counters and clears only the ledger', async
     assert.ok(fs.existsSync(hitRateFile(harness.root)));
 
     const read = await call(harness.routes, `${PREFIX}/hit-rate`, {
-      method: 'GET', query: `?root=${encodeURIComponent(harness.root)}`,
+      method: 'GET', query: `?root=${encodeURIComponent(harness.root)}&scope=shared`,
     });
     assert.equal(read.statusCode, 200, read.body);
     const body = json(read);
@@ -1182,12 +1256,57 @@ test('hit-rate auxiliary route reads counters and clears only the ledger', async
     assert.equal(body.counterfactual.signature.probes, 0);
     assert.equal(body.counterfactual.signature.misSuppressionRate, null);
 
-    const reset = await call(harness.routes, `${PREFIX}/hit-rate`, { body: { root: harness.root } });
+    const reset = await call(harness.routes, `${PREFIX}/hit-rate`, { body: { root: harness.root, scope: 'shared' } });
     assert.equal(reset.statusCode, 200, reset.body);
     assert.equal(json(reset).summary.kinds.error.attempts, 0);
     assert.equal(readHitRate(harness.root).signatures && Object.keys(readHitRate(harness.root).signatures).length, 0);
     // Clearing the layer never touches the knowledge it described.
     assert.equal(harness.store.knowledgeStats().documents >= 2, true);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('hit-rate reset cannot fall back to the shared ledger', async () => {
+  const harness = setup();
+  try {
+    const scopes = new MemoryScopes(harness.root);
+    const ownKey = scopes.ensureSession('hit-own', { public: false });
+    const otherKey = scopes.ensureSession('hit-other', { public: false });
+    await scopes.setViewers(otherKey, ['hit-own']);
+    const ownRoot = scopes.sessionStore(ownKey).root;
+    const otherRoot = scopes.sessionStore(otherKey).root;
+
+    recordTriggerAttempt(harness.root, { kind: 'error', key: 'shared-marker' });
+    recordTriggerAttempt(ownRoot, { kind: 'error', key: 'own-marker' });
+    recordTriggerAttempt(otherRoot, { kind: 'error', key: 'other-marker' });
+    const sharedBefore = readHitRate(harness.root);
+
+    // A missing target must fail closed instead of clearing the shared ledger.
+    let res = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      body: { root: harness.root, scope: 'session', session: 'missing-hit-session' },
+      session: 'hit-own',
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.deepEqual(readHitRate(harness.root), sharedBefore);
+
+    // A read grant on another conversation is not permission to reset it.
+    res = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      body: { root: harness.root, scope: 'session', session: 'hit-other' },
+      session: 'hit-own',
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.deepEqual(readHitRate(harness.root), sharedBefore);
+
+    // The tab may reset its own ledger; the shared ledger stays untouched.
+    res = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      body: { root: harness.root, scope: 'session', session: 'hit-own' },
+      session: 'hit-own',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(readHitRate(harness.root), sharedBefore);
+    assert.equal(Object.keys(readHitRate(ownRoot).signatures ?? {}).length, 0);
   } finally {
     fs.rmSync(harness.root, { recursive: true, force: true });
     fs.rmSync(harness.registryDir, { recursive: true, force: true });
@@ -1235,6 +1354,40 @@ test('user layer route confirms and deletes a shared or conversation entry', asy
     });
     assert.equal(removed.statusCode, 200, removed.body);
     assert.equal(new UserProfile(harness.root).get(id), null);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('user profile verify and delete require ownership, not a read grant', async () => {
+  const harness = setup();
+  try {
+    const scopes = new MemoryScopes(harness.root);
+    scopes.ensureSession('user-own', { public: false });
+    const otherKey = scopes.ensureSession('user-other', { public: false });
+    await scopes.setViewers(otherKey, ['user-own']);
+    const otherProfile = new UserProfile(scopes.sessionStore(otherKey).root);
+    const { added } = otherProfile.remember([{ text: '另一个对话的私有画像', category: 'style' }]);
+    const docId = added[0].id;
+
+    // Read access is granted above, but neither verify nor delete is a write
+    // grant.
+    for (const action of ['verify', 'delete']) {
+      const res = await call(harness.routes, `${PREFIX}/user-profile`, {
+        body: {
+          root: harness.root,
+          scope: 'session',
+          session: 'user-other',
+          action,
+          doc_id: docId,
+        },
+        session: 'user-own',
+      });
+      assert.equal(res.statusCode, 400, `${action}: ${res.body}`);
+    }
+    assert.equal(otherProfile.get(docId)?.verified, false);
+    assert.ok(otherProfile.get(docId), 'the denied delete must not remove the entry');
   } finally {
     fs.rmSync(harness.root, { recursive: true, force: true });
     fs.rmSync(harness.registryDir, { recursive: true, force: true });

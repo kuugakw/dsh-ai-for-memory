@@ -74,8 +74,9 @@ test('the panel module registers a sidebar entry and the main panel', () => {
     if (name === 'react') return React;
     throw new Error(`unexpected require: ${name}`);
   });
-  assert.equal(clientModule.inject.length, 1);
+  assert.equal(clientModule.inject.length, 2);
   assert.equal(clientModule.inject[0], 'slots');
+  assert.equal(clientModule.inject[1], 'sessions');
   assert.equal(typeof clientModule.apply, 'function');
 
   const registered = [];
