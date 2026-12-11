@@ -289,6 +289,7 @@ test('tools are registered and executable against the session workspace', async 
     }, exec);
     const hits = await searchTool.execute({ query: '超时', mode: 'hybrid', include_shared: true }, exec);
     assert.match(hits, /err_1/);
+    assert.match(hits, /\[1\]/);
 
     // The SQL view must obey the same category filter as the supplement. A
     // global count next to category-only documents is a contradictory hybrid.
