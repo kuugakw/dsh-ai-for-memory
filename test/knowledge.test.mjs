@@ -2101,6 +2101,33 @@ test('rememberAsync mirrors through the SQLite worker', async (t) => {
   }
 });
 
+test('searchAsync returns the same FTS5 hits through the SQLite worker', async (t) => {
+  if (!sqliteAvailable() || !fts5Available()) {
+    t.skip('node:sqlite with FTS5 unavailable');
+    return;
+  }
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' }).init();
+    store.remember({
+      doc_id: 'k_fts_worker',
+      text: '上下文清理先按相似度选轮次，再写存档',
+      category: 'workflow_rules',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    const syncHits = store.search('上下文清理', { mode: 'fts5', topK: 3, detail: 'full' });
+    const asyncHits = await store.searchAsync('上下文清理', { mode: 'fts5', topK: 3, detail: 'full' });
+    assert.deepEqual(asyncHits.map((hit) => hit.doc_id), syncHits.map((hit) => hit.doc_id));
+    assert.equal(asyncHits[0]?.text, syncHits[0]?.text);
+  } finally {
+    store?.close();
+    await closeSqliteAsync(root);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('SQLite knowledge backend imports JSON rows, mirrors writes and deletes', (t) => {
   if (!sqliteAvailable()) {
     t.skip('node:sqlite is unavailable on this Node build');
