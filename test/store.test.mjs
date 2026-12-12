@@ -735,21 +735,88 @@ test('a locked save reloads another process range entries before merging', () =>
   }
 });
 
-test('saveContext holds the range lock across read-merge-write', () => {
+test('saveContext holds a per-session lock, not the shared range lock, across the body', () => {
   const root = tempRoot();
   try {
     const store = new MemoryStore(path.join(root, 'memory'));
-    let lockSeen = false;
+    let sessionLockSeen = false;
+    let rangeLockSeen = false;
     const original = store._saveContextLocked;
-    store._saveContextLocked = (input) => {
-      lockSeen = fs.existsSync(`${store.contextRangesFile()}.lock`);
-      return original.call(store, input);
+    store._saveContextLocked = (input, ranges) => {
+      sessionLockSeen = fs.readdirSync(store.contextDir)
+        .some((name) => name.startsWith('.save-') && name.endsWith('.lock'));
+      rangeLockSeen = fs.existsSync(`${store.contextRangesFile()}.lock`);
+      return original.call(store, input, ranges);
     };
     store.saveContext({
       label: 'locked', sessionId: 's-lock', turnFrom: 1, turnTo: 1, chars: 2,
       turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
     });
-    assert.equal(lockSeen, true);
+    assert.equal(sessionLockSeen, true);
+    // The range lock is deliberately released before the body so another
+    // conversation can archive at the same time; it is reacquired only for the
+    // short ranges/index write-back.
+    assert.equal(rangeLockSeen, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('saving in two conversations uses different per-session lock files', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const locks = new Set();
+    const original = store._saveContextLocked;
+    store._saveContextLocked = (input, ranges) => {
+      for (const name of fs.readdirSync(store.contextDir)) {
+        if (name.startsWith('.save-') && name.endsWith('.lock')) locks.add(name);
+      }
+      return original.call(store, input, ranges);
+    };
+    store.saveContext({
+      label: 'a', sessionId: 's-lock-a', turnFrom: 1, turnTo: 1, chars: 1,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'a',
+    });
+    store.saveContext({
+      label: 'b', sessionId: 's-lock-b', turnFrom: 1, turnTo: 1, chars: 1,
+      turns: [{ turn: 1, user: 'c', assistant: 'd' }], text: 'b',
+    });
+    assert.equal(locks.size, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('concurrent conversations archive without dropping each other ranges', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const storeUrl = pathToFileURL(path.join(REPO_ROOT, 'lib', 'store.js')).href;
+    const child = path.join(root, 'saver.mjs');
+    fs.writeFileSync(child, [
+      `import { MemoryStore } from ${JSON.stringify(storeUrl)};`,
+      'const root = process.argv[2];',
+      'const sessionId = process.argv[3];',
+      'const store = new MemoryStore(root).init();',
+      'for (let i = 1; i <= 5; i += 1) {',
+      '  store.saveContext({',
+      '    label: sessionId + "-" + i, sessionId, turnFrom: i, turnTo: i, chars: 2,',
+      '    turns: [{ turn: i, user: "a", assistant: "b" }], text: "ab",',
+      '  });',
+      '}',
+    ].join('\n'));
+    const workers = ['s-concurrent-a', 's-concurrent-b'].map((sessionId) => new Promise((resolve, reject) => {
+      const cp = spawn(process.execPath, [child, memoryRoot, sessionId], { stdio: ['ignore', 'ignore', 'pipe'] });
+      let stderr = '';
+      cp.stderr.on('data', (chunk) => { stderr += chunk; });
+      cp.on('exit', (code) => (code === 0 ? resolve(undefined) : reject(new Error(`saver exited ${code}: ${stderr}`))));
+      cp.on('error', reject);
+    }));
+    await Promise.all(workers);
+    const fresh = new MemoryStore(memoryRoot);
+    assert.equal(fresh.listContexts().length, 10);
+    assert.equal(Object.keys(fresh._loadContextRanges()).length, 10);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
