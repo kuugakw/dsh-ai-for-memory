@@ -6,6 +6,7 @@
 
 ### 优化
 
+- **文件读取并发与 libuv 线程池对齐**：RAG 分片读取和异步 prune 的 `mapLimit(..., 8)` 降为 4，与 Node 默认 `UV_THREADPOOL_SIZE=4` 一致，避免“8 路并发”实际在 4 个线程上排队并和 dns/crypto/其他异步 fs 抢占同一个池。
 - **异步保存不再走同步上下文索引锁**：新增 `_saveContextIndexRowForSessionAsync` / `_saveContextRangesForSessionAsync`，`saveContextAsync` 等待 `.context-index.lock` 和 `context-ranges.json` 聚合锁时改用 `withFileLock`；异步 prune 也走 `_saveContextRangesAsync` / `_saveContextIndexAsync`，不再在删除后落回同步锁。同步方法保留给同步 API。
 - **读路径索引持久化改为非阻塞尝试**：`listContexts` 用 `_saveContextIndex(..., { bestEffort: true })` 和新增的 `tryFileLockSync`，锁被占用时只更新内存视图，不再等 5 秒；共享盘上也不会因 foreign 锁扩展等待。
 - **知识索引修复改用单次尝试锁**：`_maybeRepairKnowledgeIndex` 从 `withFileLockSync(timeoutMs:1)`（foreign 锁实际可等约 30 秒）改为 `tryFileLockSync`，一次拿不到就跳过，与“读路径不等待”一致，也避免写路径自争用白等一个轮询。
