@@ -2279,6 +2279,23 @@ test('knowledge snapshot avoids reparsing JSON files after a restart', () => {
   }
 });
 
+test('documentsById reuses the documents cache without rebuilding the map', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'by_id_1', text: '映射缓存测试事实', category: 'project_facts' });
+    const first = store.documentsById();
+    const second = store.documentsById();
+    assert.equal(first, second, 'the map is reused while the cache is fresh');
+    assert.equal(first.get('by_id_1')?.doc_id, 'by_id_1');
+    store.forgetKnowledge('by_id_1');
+    const after = store.documentsById();
+    assert.equal(after.get('by_id_1'), undefined, 'a write invalidates the map');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('knowledge hot layer skips reparsing unchanged document files', () => {
   const root = tempRoot();
   try {
