@@ -17,7 +17,7 @@ import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, transla
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
 import { detectPolarityConflicts } from '../lib/polarity.js';
-import { SCHEMA_VERSION, readJson, redactSecrets, writeJson } from '../lib/util.js';
+import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { ensureCloudRateLimit, hasConfiguredLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
@@ -581,6 +581,39 @@ test('store search cache keys the effective per-call recency options', () => {
     // result must not reuse the recency-enabled cache entry.
     const pure = reader.search('刚才那个 端口冲突', { mode: 'hybrid', recencyWeight: 0 });
     assert.ok(pure.every((hit) => hit.recency_rank === null));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('rememberAsync waits for the writer lock without parking the event loop', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const lockFile = path.join(store.knowledgeDir, '.write.lock');
+    /** @type {(() => void) | null} */
+    let release = null;
+    const held = withFileLock(lockFile, () => new Promise((resolve) => { release = () => resolve(undefined); }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const pending = store.rememberAsync({
+      doc_id: 'k_async_lock',
+      text: '异步等待写入锁时不阻塞事件循环',
+      category: 'workflow_rules',
+      source: 'user',
+    });
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 5);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    clearInterval(timer);
+    assert.ok(ticks >= 2, 'timers must run while rememberAsync waits for the lock');
+    assert.equal(store.documents().length, 0, 'the write must not land before the lock is released');
+
+    release?.();
+    await held;
+    const written = await pending;
+    assert.equal(written.doc_id, 'k_async_lock');
+    assert.equal(store.documents().length, 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

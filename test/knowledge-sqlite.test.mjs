@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import {
   KNOWLEDGE_DB_FILE,
+  SQLITE_BUSY_TIMEOUT_MS,
   fts5Available,
   fts5Probe,
   knowledgeDatabasePath,
@@ -58,6 +59,7 @@ test('sqlite database upserts, reads, replaces and removes documents', (t) => {
   const db = openKnowledgeDatabase(base);
   try {
     assert.equal(db.fts5, fts5Available());
+    assert.equal(db.busyTimeoutMs, SQLITE_BUSY_TIMEOUT_MS);
     db.upsert(doc('k_sqlite_a'));
     db.upsert(doc('k_sqlite_b', { category: 'ui_facts', text: '面板主题跟随 DSH' }));
     assert.equal(db.count(), 2);

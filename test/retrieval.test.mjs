@@ -2376,6 +2376,34 @@ test('a dead embedding endpoint is not retried on every search', async () => {
   }
 });
 
+test('searchWithRag reuses query embeddings within one embedding space', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    let calls = 0;
+    globalThis.fetch = async (url, init) => {
+      calls += 1;
+      const body = JSON.parse(init.body);
+      const inputs = Array.isArray(body.input) ? body.input : [body.input];
+      return new Response(JSON.stringify({
+        data: inputs.map(() => ({ embedding: [1, 0, 0] })),
+      }), { status: 200 });
+    };
+    const config = normalizeConfig({
+      ragMode: 'embedding',
+      externalEmbedBaseUrl: 'http://127.0.0.1:59997',
+      externalEmbedModel: 'mock-query-cache',
+    });
+    const query = 'query-cache-unique-sentence';
+    const first = await searchWithRag(config, [], query, {});
+    const second = await searchWithRag(config, [], query, {});
+    assert.equal(first.ok, false);
+    assert.equal(second.ok, false);
+    assert.equal(calls, 1, 'the second identical query must use the cached vector');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test('local engine routing never swallows a user-configured loopback service', () => {
   const active = [{ baseUrl: 'http://127.0.0.1:53042' }];
   // A local engine's own old/current port is routable.

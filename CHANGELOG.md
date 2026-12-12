@@ -15,6 +15,14 @@
 - **上下文恢复的跨存储查找并行**：`aim_context restore` 先对候选存储并发执行 `loadContextAsync()`，再按原有优先级取第一个命中；`loadContextAsync()` 把精确 id 的读盘/解析移出同步路径，并复用同一热缓存。
 - **质量门禁并行执行**：`npm run check` 改为并行运行 lint、typecheck、noImplicitAny ratchet、元数据和文档检查，保留 `check:serial` 作为串行排障入口；Node 测试文件本身已由 `node --test` 并行调度。
 
+- **知识写入等待不再阻塞事件循环**：新增 `rememberAsync` / `verifyKnowledgeAsync` / `editKnowledgeAsync` / `unverifyKnowledgeAsync` / `forgetKnowledgeAsync`，走 `withFileLock` 的异步等待；工具和面板 API 已改用异步版本，等待其他写者时 HTTP、MCP 和流式 token 仍能继续。同步方法保留，兼容脚本与已有测试。
+- **知识写入的冲突检测不再全量 Jaccard**：文档 token 按 `doc_id + 正文` 复用缓存；新事实先按共享 token 过滤候选，只对相关文档做重复/冲突检测。常见“写一条与大部分语料无关的新事实”不再对全库每个文档计算 Jaccard。
+- **缓存 TTL 从 1 秒放宽到 10 秒**：大型任务步骤间隔通常超过 1 秒，旧 TTL 让每次注入/触发都全量重扫；写入仍会立即 bump epoch 并失效，手工改文件的最坏可见延迟变为 10 秒（`cacheTtlMs` 仍可覆盖）。
+- **RAG 查询期哈希改为按文档对象缓存**：同一 store 视图内的文档/分片不再为每个查询变体重复计算 SHA-256；缓存同时校验正文/上下文，文档对象被改写时仍会重算。
+- **SQLite 镜像等待写锁而不是立即失败**：每个连接设置 `busy_timeout=5000`，面板和工具持有不同 store 同时写 FTS 时不再立刻抛 `database is locked`。
+- **面板 API 增加并发上限与背压**：最多 8 个请求同时进入路由，超出后排最多 32 个；队列也满时返回 503，不再让全量状态/导出/搜索无限叠加在同一个事件循环上。
+- **查询向量短期缓存**：`searchWithRag()` 按 embedding space + 查询变体缓存成功向量 2 分钟（最多 64 组），同一大型任务重复检索同一句话时不再重复排队外部 Embedding；失败仍走原有 30 秒冷却，不缓存失败。
+
 ### 修复
 
 - **RAG 分片路径限制在 `rag/` 内**：manifest 的 `shard.file` 必须是单一 JSON 文件名；读取和导出预检统一走 `resolveRagShardPath()`，先拒绝绝对路径、盘符、`..` 和路径分隔符，再对实际文件做 realpath 边界校验。`../outside.json` 以及指向 `rag/` 外的符号链接都会被拒绝；同步/异步索引读取和导出预检不会再读到目录外的 JSON。
