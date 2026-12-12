@@ -1548,13 +1548,18 @@ test('a failed auto RAG refresh retries with backoff instead of only logging', a
     }), true);
 
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    await wait(20);
-    assert.equal(calls, 1, 'the debounced attempt runs');
-    await wait(70);
-    assert.equal(calls, 2, 'a failure schedules the first retry');
-    await wait(70);
-    assert.equal(calls, 3, 'and a second retry');
-    await wait(100);
+    // Real timers are deliberately used here; a loaded CI runner can fire the
+    // 50 ms retries before the next fixed sleep observes them. Poll for the
+    // target instead of asserting an exact count at one wall-clock instant.
+    const waitForCalls = async (target) => {
+      const deadline = Date.now() + 2000;
+      while (calls < target && Date.now() < deadline) await wait(10);
+      return calls;
+    };
+    assert.equal(await waitForCalls(1), 1, 'the debounced attempt runs');
+    assert.ok(await waitForCalls(2) >= 2, 'a failure schedules the first retry');
+    assert.equal(await waitForCalls(3), 3, 'and a second retry');
+    await wait(120);
     assert.equal(calls, 3, 'the retry budget is spent, not an endless loop');
     assert.ok(warnings.some((line) => line.includes('自动 RAG 索引刷新失败')), 'failures stay visible in the log');
     // The schedule itself is the shipped one when no test hook is given.
