@@ -735,6 +735,63 @@ test('a locked save reloads another process range entries before merging', () =>
   }
 });
 
+test('a stale range rebuild keeps an unseen live session shard', () => {
+  const root = tempRoot();
+  try {
+    const storeRoot = path.join(root, 'memory');
+    const store = new MemoryStore(storeRoot);
+    const a = store.saveContext({
+      label: 'a', sessionId: 's-seen', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    const b = store.saveContext({
+      label: 'b', sessionId: 's-unseen', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'c', assistant: 'd' }], text: 'cd',
+    });
+    // Simulate a prune pass that loaded its view before session B saved: the
+    // aggregate is still the old one, while B's shard is already on disk.
+    const stale = store._loadContextRanges();
+    delete stale['s-unseen|1|1'];
+    const rootOnly = { ...JSON.parse(fs.readFileSync(store.contextRangesFile(), 'utf8')) };
+    delete rootOnly['s-unseen|1|1'];
+    fs.writeFileSync(store.contextRangesFile(), JSON.stringify(rootOnly), 'utf8');
+
+    store._saveContextRanges(stale);
+
+    assert.equal(fs.existsSync(store.contextRangesShardFile('s-unseen')), true);
+    const fresh = new MemoryStore(storeRoot)._loadContextRanges();
+    assert.equal(fresh['s-seen|1|1'].context_id, a.context_id);
+    assert.equal(fresh['s-unseen|1|1'].context_id, b.context_id);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a stale index rebuild keeps an unseen live archive row', () => {
+  const root = tempRoot();
+  try {
+    const storeRoot = path.join(root, 'memory');
+    const store = new MemoryStore(storeRoot);
+    store.saveContext({
+      label: 'a', sessionId: 's-index-seen', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    const b = store.saveContext({
+      label: 'b', sessionId: 's-index-unseen', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'c', assistant: 'd' }], text: 'cd',
+    });
+    const stale = store._loadContextIndex();
+    delete stale.files[`${b.context_id}.json`];
+    store._saveContextIndex(stale);
+
+    assert.equal(fs.existsSync(store.contextIndexShardFile('s-index-unseen')), true);
+    const fresh = new MemoryStore(storeRoot);
+    assert.equal(fresh.listContexts().length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a long-lived range cache sees another process shard write', () => {
   const root = tempRoot();
   try {

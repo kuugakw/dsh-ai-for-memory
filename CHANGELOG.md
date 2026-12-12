@@ -6,7 +6,7 @@
 
 ### 优化
 
-- **上下文 range shard 清理与顺序修复**：`_saveContextRanges` 先写 shard、再删除没有条目的 session shard、最后写 root 聚合；prune 删掉最后一个归档后不会再有 shard 把幽灵 range 合回来。shard 是读取时 canonical，因此先写 shard 也避免崩溃后旧 shard 覆盖新 root。
+- **上下文 range shard 清理不再误删并发会话**：`_saveContextRanges` 只删除 `context_id` 对应归档确实不存在的条目，并把磁盘上仍存活的 shard 合并回聚合；并发保存的新会话即使不在 prune 调用方的旧视图里，也不会被当成孤儿删掉。全量重建与单会话聚合更新共用 `context-ranges.json` 的短锁，root 最后发布；索引重建同样只清孤儿、先 shard 后 root。
 - **range 缓存按目录/聚合 mtime 失效**：长驻进程命中 `_contextRanges` 前比较 `context-ranges.d` 与 `context-ranges.json` 的 mtime，另一进程写 shard 后立即可见。
 - **index shard 重建加锁并保留并发新增**：`_saveContextIndex` 与 `_saveContextIndexRowForSession` 共用 `.context-index.lock`；全量重建先合并磁盘上仍指向现存归档的新 shard，再写 shard、删除孤儿 shard、最后写 root，不再先清空整个目录。
 - **generation 变更检测补 ctime/ino**：`.generation` 的 `mtime + size` 之外再比较 `ctime` 与 inode，降低低精度文件系统上同长度内容漏判的概率。
