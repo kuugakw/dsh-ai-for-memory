@@ -619,6 +619,23 @@ test('rememberAsync waits for the writer lock without parking the event loop', a
   }
 });
 
+test('knowledge writes publish a generation and keep the parsed cache warm', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const first = store.remember({ text: '第一条写入', category: 'notes', source: 'user' }, { confirm: true });
+    const generation = store._knowledgeGeneration;
+    assert.equal(typeof generation, 'string');
+    assert.ok(generation.length > 0);
+    const second = store.remember({ text: '第二条写入', category: 'notes', source: 'user' }, { confirm: true });
+    assert.notEqual(store._knowledgeGeneration, generation);
+    assert.ok(store._documentsCache);
+    assert.deepEqual(store.documents().map((doc) => doc.doc_id).sort(), [first.doc_id, second.doc_id].sort());
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a hand-edited body invalidates the trustedRevision token cache', () => {
   const root = tempRoot();
   try {

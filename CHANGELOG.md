@@ -24,6 +24,7 @@
 - **查询向量短期缓存**：`searchWithRag()` 按 embedding space + 查询变体缓存成功向量 2 分钟（最多 64 组），同一大型任务重复检索同一句话时不再重复排队外部 Embedding；失败仍走原有 30 秒冷却，不缓存失败。
 - **上下文存档锁按会话拆分**：`saveContext` 不再用 `context-ranges.json` 的 root 级锁包住整个读-合并-写；不同会话各持自己的 `.save-<hash>.lock` 并行写归档，只在读取范围表和最终写回 `context-ranges.json` / `context-index.json` 时短暂获取共享锁。等待上限从 30 秒降到 10 秒。
 - **RAG 语义索引上限可调并提高到 1000**：新增 `ragMaxDocs`（50–10000，默认 1000），工具、面板和自动刷新都把它传给 `buildRagIndex`；超过上限的文档仍由 BM25 覆盖，manifest 的 `truncated` 会如实计数。
+- **知识写入不再每次丢弃文档缓存**：新增 `knowledge/.generation` 侧车，在同一把写锁内更新；同进程连续写入复用已解析语料，只在另一个进程写入或 10 秒 TTL 到期时重扫。`remember`/`verify`/`edit`/`forget` 都走这条路径。
 
 ### 修复
 
