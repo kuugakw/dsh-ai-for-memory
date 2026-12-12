@@ -1443,3 +1443,54 @@ test('panel search scope=all keeps shared out unless include_shared is explicit'
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('knowledge verify routes await the async lock twins', async () => {
+  const { root, routes } = setup();
+  const proto = MemoryStore.prototype;
+  const original = {
+    verify: proto.verifyKnowledge,
+    verifyAsync: proto.verifyKnowledgeAsync,
+    unverify: proto.unverifyKnowledge,
+    unverifyAsync: proto.unverifyKnowledgeAsync,
+  };
+  let syncCalls = 0;
+  let asyncCalls = 0;
+  proto.verifyKnowledge = function (...args) {
+    syncCalls += 1;
+    return original.verify.apply(this, args);
+  };
+  proto.verifyKnowledgeAsync = async function (...args) {
+    asyncCalls += 1;
+    return original.verifyAsync.apply(this, args);
+  };
+  proto.unverifyKnowledge = function (...args) {
+    syncCalls += 1;
+    return original.unverify.apply(this, args);
+  };
+  proto.unverifyKnowledgeAsync = async function (...args) {
+    asyncCalls += 1;
+    return original.unverifyAsync.apply(this, args);
+  };
+  try {
+    let res = await call(routes, '/ai-for-memory/api/knowledge/verify', {
+      body: { root, scope: 'shared', doc_id: 'k_claim' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    res = await call(routes, '/ai-for-memory/api/knowledge/verify/batch', {
+      body: { root, scope: 'shared', doc_ids: ['k_fact', 'missing'] },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    res = await call(routes, '/ai-for-memory/api/knowledge/unverify', {
+      body: { root, scope: 'shared', doc_id: 'k_claim' },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(syncCalls, 0, 'no verify route may take the synchronous file lock');
+    assert.ok(asyncCalls >= 4, 'single, batch and unverify all use the async twins');
+  } finally {
+    proto.verifyKnowledge = original.verify;
+    proto.verifyKnowledgeAsync = original.verifyAsync;
+    proto.unverifyKnowledge = original.unverify;
+    proto.unverifyKnowledgeAsync = original.unverifyAsync;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

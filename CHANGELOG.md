@@ -6,6 +6,11 @@
 
 ### 优化
 
+- **知识确认路由补齐异步锁**：`knowledge/verify`、`knowledge/verify/batch` 和 `knowledge/unverify` 改走 `verifyKnowledgeAsync` / `unverifyKnowledgeAsync`（保留同步 fallback）；批量确认不再在单个 HTTP 请求里连续拿同步文件锁，等待其他写者时不再冻结事件循环。
+- **读路径检查跨进程 generation**：`documents()` / `documentsById()` 的缓存命中额外 stat 一次 `.generation` 的 `mtime/size`，其他进程写入后立即可见，不再等 10 秒 TTL。
+- **快照不再固化手改前的旧正文**：`_writeKnowledgeIndexSnapshot()` 发现缓存文档的 `_file_mtime` / `_file_size` 与磁盘不一致时重新读取 JSON，只写入最新正文；并丢弃被纠正的旧文档缓存。
+- **读路径不再删除索引 sidecar**：全量扫描只把 `.index-snapshot` / `.index-log` 标记为无效，由下一次写者在知识写锁内清理重建，避免删掉其他进程正在追加的 mutation 日志。
+
 - **RAG 查询期哈希与文档映射复用**：`docTextHash` / `docEmbedHash` / `chunkContentHash` 在文档 `_file_mtime` 未变时直接返回缓存，不再为每个文档/分片重建上下文前缀字符串；`ragCandidates` 改用 `documentsById()`，复用 documents() 缓存里的 `doc_id → doc` 映射，避免每次查询重建全量 Map。
 - **本地 embedding/rerank 默认并发槽位 2→4**：`engineParallelSlots` 默认提高到 4，覆盖 hybrid 查询、prefetch 和自动 RAG 刷新同时到达的常见并发；`engineStartCount` 仍只控制每类备用 GGUF 的启动数量，不是请求并发数。
 - **上下文存档 sidecar 按会话分片**：`saveContext` / `saveContextAsync` 不再获取 root 级 `context-ranges.json` 锁；每个会话写自己的 `context-ranges.d/<session>.json` 和 `context-index.d/<session>.json`，慢会话只占自己的 `.save-*.lock`。根文件保留为兼容聚合，由各会话尽力更新；读取时合并聚合与分片。

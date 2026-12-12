@@ -3378,3 +3378,66 @@ test('FTS5 fallback evidence keeps the database row order', () => {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
+
+test('read path sees another process write inside the documents TTL', () => {
+  const root = tempRoot();
+  try {
+    const reader = new MemoryStore(root).init();
+    reader.remember({ doc_id: 'visible_a', text: '读取端先看到第一条事实', category: 'project_facts' });
+    assert.equal(reader.documents().length, 1, 'cache the first view');
+
+    const writer = new MemoryStore(root).init();
+    writer.remember({ doc_id: 'visible_b', text: '另一个进程刚写入的事实', category: 'project_facts' });
+
+    const docs = reader.documents();
+    assert.equal(docs.length, 2, 'generation marker must invalidate the hot cache immediately');
+    assert.deepEqual(docs.map((doc) => doc.doc_id).sort(), ['visible_a', 'visible_b']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('snapshot writer re-reads a hand-edited file instead of pinning stale text', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'hand_edit', text: '插件缓存里的旧正文', category: 'project_facts' });
+    const docs = store.documents();
+    assert.equal(docs.length, 1);
+
+    const file = store.knowledgeFilePath('hand_edit');
+    const data = readJson(file);
+    data.text = '用户手改后的新正文';
+    writeJson(file, data);
+    fs.utimesSync(file, new Date(), new Date(Date.now() + 2000));
+
+    // The write path still has the old parsed body in memory; snapshot writing
+    // must notice the file mtime changed and read the newest JSON.
+    store._writeKnowledgeIndexSnapshot(store._documentsCache.docs, store._knowledgeGenerationSeq);
+
+    const reloaded = new MemoryStore(root).init().documents();
+    assert.equal(reloaded.length, 1);
+    assert.equal(reloaded[0].text, '用户手改后的新正文');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('read-path index invalidation leaves the sidecar for the writer to rebuild', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'race_doc', text: '读路径不能删除正在追加的索引', category: 'project_facts' });
+    const snapshot = store.knowledgeIndexFile();
+    const log = store.knowledgeIndexLogFile();
+    assert.equal(fs.existsSync(snapshot), true);
+    fs.appendFileSync(log, 'not-json\n', 'utf8');
+
+    const reader = new MemoryStore(root).init();
+    assert.equal(reader.documents().length, 1);
+    assert.equal(fs.existsSync(snapshot), true, 'snapshot is left for the next writer');
+    assert.equal(fs.existsSync(log), true, 'an appending writer must not lose its log');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
