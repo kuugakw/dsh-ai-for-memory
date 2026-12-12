@@ -619,6 +619,33 @@ test('rememberAsync waits for the writer lock without parking the event loop', a
   }
 });
 
+test('rememberAsync warms tokens for a large corpus before taking the write lock', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    let firstId = '';
+    for (let index = 0; index < 80; index += 1) {
+      const saved = store.remember({
+        text: `deployment ${index} ${Array.from({ length: 170 }, (_, part) => `token${index}_${part}`).join(' ')}`,
+        category: 'project_facts',
+        source: 'user',
+      }, { confirm: true });
+      if (index === 0) firstId = saved.doc_id;
+    }
+    const written = await store.rememberAsync({
+      doc_id: 'k_after_large_token_warm',
+      text: '一个与大型语料无关的新事实',
+      category: 'project_facts',
+      source: 'user',
+    });
+    assert.equal(written.doc_id, 'k_after_large_token_warm');
+    assert.equal(store.documents().length, 81);
+    assert.ok(store._knowledgeTokens?.get(firstId)?.tokens?.size > 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('knowledge writes publish a generation and keep the parsed cache warm', () => {
   const root = tempRoot();
   try {

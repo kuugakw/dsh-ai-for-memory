@@ -6,6 +6,7 @@
 
 ### 优化
 
+- **知识冲突检测的分词预热移入 worker 线程**：`rememberAsync` 在获取知识写锁前，把当前语料中缺失的 token 批量交给同一个 worker；缓存仍按 `doc_id + 正文` 校验，锁内只做 Jaccard 比较。worker 不可用时保持原来的同步分词。
 - **RAG 文档哈希移入 worker 线程**：新增 `lib/cpu-worker.js` / `lib/cpu-pool.js`，当一次重建的语料正文超过 256 KiB 时，文档级 `textHash` / embedding 哈希和长文档分片哈希由单例 worker 计算，主线程只接收短摘要；worker 启动失败或异常时自动退回同步哈希。分片和检索结果不变。
 
 ## 0.7.13（2026-12-12）
