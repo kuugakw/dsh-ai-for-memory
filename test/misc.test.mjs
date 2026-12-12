@@ -792,8 +792,8 @@ test('buildServerArgs falls back to the kind ctx size, not the embedding 2048', 
 test('embedding/rerank engines get more than one llama-server slot', () => {
   const base = { modelPath: 'x.gguf', extraArgs: [] };
   const parallel = (args) => args[args.indexOf('--parallel') + 1];
-  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding' }, 19001)), '2');
-  assert.equal(parallel(buildServerArgs({ ...base, kind: 'rerank' }, 19002)), '2');
+  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding' }, 19001)), '4');
+  assert.equal(parallel(buildServerArgs({ ...base, kind: 'rerank' }, 19002)), '4');
   assert.equal(buildServerArgs({ ...base, kind: 'chat' }, 19003).includes('--parallel'), false);
   // A model.json extraArgs override must win over the fallback.
   assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding', extraArgs: ['--parallel', '4'] }, 19004)), '4');

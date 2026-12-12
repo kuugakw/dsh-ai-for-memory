@@ -6,6 +6,7 @@
 
 ### 优化
 
+- **本地 embedding/rerank 默认并发槽位 2→4**：`engineParallelSlots` 默认提高到 4，覆盖 hybrid 查询、prefetch 和自动 RAG 刷新同时到达的常见并发；`engineStartCount` 仍只控制每类备用 GGUF 的启动数量，不是请求并发数。
 - **上下文存档 sidecar 按会话分片**：`saveContext` / `saveContextAsync` 不再获取 root 级 `context-ranges.json` 锁；每个会话写自己的 `context-ranges.d/<session>.json` 和 `context-index.d/<session>.json`，慢会话只占自己的 `.save-*.lock`。根文件保留为兼容聚合，由各会话尽力更新；读取时合并聚合与分片。
 - **知识库持久冲突索引**：`knowledge/.index-snapshot` 保存已解析文档和文件 `mtime/size`，`.index-log` 追加每次写入/删除；新进程先 stat 校验再复用快照，不再逐文件读取解析，手工改文件或文件集合变化时自动回退全量扫描。索引是派生物，可随时删除；写入仍以 JSON 文档为准。
 
