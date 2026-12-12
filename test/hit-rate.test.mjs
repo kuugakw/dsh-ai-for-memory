@@ -8,7 +8,7 @@ import {
   HIT_RATE_LEGACY_FILE, HIT_RATE_LIMITS, coldDocIds, hitRateFile, hitRateDetail, hitRateStats,
   readHitRate, recordTriggerAttempt, recordTriggerOutcome, resetHitRate, skipTrigger, writeHitRate,
 } from '../lib/hit-rate.js';
-import { cacheHitStats, fileJsonCache } from '../lib/store-core.js';
+import { cacheHitStats, configureReadCaches, fileJsonCache, hotDataCache } from '../lib/store-core.js';
 import { counterfactualStats } from '../lib/counterfactual.js';
 
 function tempRoot() {
@@ -198,5 +198,18 @@ test('a knowledge edit invalidates parked signatures and cold documents', () => 
     assert.equal(coldDocIds(root).has('k_cold'), false, 'corpus edit reopens cold documents');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('configureReadCaches applies production file and hot-data budgets', () => {
+  const fileBefore = fileJsonCache.stats().maxBytes;
+  const hotBefore = hotDataCache.stats().maxBytes;
+  try {
+    configureReadCaches({ fileBytes: 8 * 1024 * 1024, hotBytes: 16 * 1024 * 1024 });
+    assert.equal(fileJsonCache.stats().maxBytes, 8 * 1024 * 1024);
+    assert.equal(hotDataCache.stats().maxBytes, 16 * 1024 * 1024);
+  } finally {
+    configureReadCaches({ fileBytes: fileBefore, hotBytes: hotBefore });
   }
 });

@@ -30,6 +30,7 @@ export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
 import { setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
 import { configureLibraryCache } from './lib/retrieval.js';
+import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
@@ -67,6 +68,10 @@ export function apply(ctx, config) {
       maxBytes: resolved.libraryCacheBytes,
       minEntries: resolved.libraryCacheMinEntries,
       minBytes: resolved.libraryCacheMinBytes,
+    });
+    configureReadCaches({
+      fileBytes: resolved.fileCacheBytes,
+      hotBytes: resolved.hotCacheBytes,
     });
     setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
   } catch {

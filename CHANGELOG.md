@@ -25,6 +25,8 @@
 - **上下文存档锁按会话拆分**：`saveContext` 不再用 `context-ranges.json` 的 root 级锁包住整个读-合并-写；不同会话各持自己的 `.save-<hash>.lock` 并行写归档，只在读取范围表和最终写回 `context-ranges.json` / `context-index.json` 时短暂获取共享锁。等待上限从 30 秒降到 10 秒。
 - **RAG 语义索引上限可调并提高到 1000**：新增 `ragMaxDocs`（50–10000，默认 1000），工具、面板和自动刷新都把它传给 `buildRagIndex`；超过上限的文档仍由 BM25 覆盖，manifest 的 `truncated` 会如实计数。
 - **知识写入不再每次丢弃文档缓存**：新增 `knowledge/.generation` 侧车，在同一把写锁内更新；同进程连续写入复用已解析语料，只在另一个进程写入或 10 秒 TTL 到期时重扫。`remember`/`verify`/`edit`/`forget` 都走这条路径。
+- **读缓存预算可配置并提高默认值**：新增 `fileCacheBytes`（默认 48 MiB）和 `hotCacheBytes`（默认 96 MiB），插件加载时应用到进程级 JSON/JSONL 与 hot-data 缓存；多项目同时运行时可以调大，减少互驱逐导致的冷扫描。
+- **每轮模式的空闲释放不再被活跃 turn 永久挡住**：空闲窗口在每次会话事件上重新计时；即使 turn 仍活跃，只要连续 120 秒没有任何事件/检索，就释放本地引擎，下一事件再通过 `ensure` 拉起。长时间工具调用或思考阶段不再无限占住显存。
 
 ### 修复
 
