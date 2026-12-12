@@ -1622,6 +1622,7 @@ test('retrieval modes apply globally and per feature', () => {
   const defaults = normalizeConfig({});
   assert.equal(defaults.retrievalMode, 'auto');
   assert.equal(defaults.ragMode, 'auto');
+  assert.equal(defaults.ragMaxDocs, 1000);
   assert.equal(normalizeConfig({ retrievalMode: 'local' }).retrievalMode, 'local');
   // Auto is the default, but an explicit local mode remains the opt-out.
   assert.equal(normalizeConfig({ retrievalMode: 'auto' }).retrievalMode, 'auto');

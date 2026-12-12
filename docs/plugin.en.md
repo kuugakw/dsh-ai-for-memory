@@ -125,7 +125,7 @@ The mode can be overridden per feature: **knowledge-base search** (`aim_search` 
 
 When RAG is active:
 
-- only the newest `maxDocs=500` knowledge documents are indexed; the manifest records `considered`, `truncated` and `deduped` (cosine ≥ 0.95 within a category) separately;
+- only the newest `maxDocs=1000` knowledge documents are indexed (`ragMaxDocs`, 50–10000); the manifest records `considered`, `truncated` and `deduped` (cosine ≥ 0.95 within a category) separately;
 - long documents are embedded chunk by chunk; each chunk and short document carries a deterministic context header (category / tags / source), and the index stores only that small header plus the text reference instead of a second full copy of the body;
 - the index is cached by manifest content hash, not file mtime; rebuilding uses an async cross-process write lock that never blocks the Node event loop;
 - with a loopback Embedding endpoint (local llama.cpp / Ollama / LM Studio), knowledge writes — including those written by automatic tidying — trigger a debounced incremental rebuild after 7 seconds; cloud endpoints never auto-upload new memory and require an explicit `action=index`. Failed rebuilds retry after 30 s / 2 min / 5 min, then give up until the next write;

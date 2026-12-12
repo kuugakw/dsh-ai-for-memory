@@ -23,6 +23,7 @@
 - **面板 API 增加并发上限与背压**：最多 8 个请求同时进入路由，超出后排最多 32 个；队列也满时返回 503，不再让全量状态/导出/搜索无限叠加在同一个事件循环上。
 - **查询向量短期缓存**：`searchWithRag()` 按 embedding space + 查询变体缓存成功向量 2 分钟（最多 64 组），同一大型任务重复检索同一句话时不再重复排队外部 Embedding；失败仍走原有 30 秒冷却，不缓存失败。
 - **上下文存档锁按会话拆分**：`saveContext` 不再用 `context-ranges.json` 的 root 级锁包住整个读-合并-写；不同会话各持自己的 `.save-<hash>.lock` 并行写归档，只在读取范围表和最终写回 `context-ranges.json` / `context-index.json` 时短暂获取共享锁。等待上限从 30 秒降到 10 秒。
+- **RAG 语义索引上限可调并提高到 1000**：新增 `ragMaxDocs`（50–10000，默认 1000），工具、面板和自动刷新都把它传给 `buildRagIndex`；超过上限的文档仍由 BM25 覆盖，manifest 的 `truncated` 会如实计数。
 
 ### 修复
 

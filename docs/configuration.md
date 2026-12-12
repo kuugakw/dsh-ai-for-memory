@@ -156,6 +156,7 @@
 | `triggerOnWrite` | `true` | 上一步改动了文件、本步即将读或改它时，按该文件检索约定与旧决策（`workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes`） |
 | `triggerMaxHits` | 3 | 单次触发最多注入几条（1–5） |
 | `triggerBudgetChars` | 480 | 单次触发注入的字符预算（160–2000）；只收已确认条目 |
+| `ragMaxDocs` | 1000 | 每个存储进入语义索引的最大文档数（50–10000）；BM25 仍覆盖全部知识，调低可减少 Embedding 成本 |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
 | `externalModel` | 空 | 外部 Chat 模型 id（改写/路由/提炼时使用） |
