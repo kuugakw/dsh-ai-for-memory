@@ -288,6 +288,62 @@ test('a failed stop is retried on a timer without another turn', async () => {
   failing.lifecycle.dispose();
 });
 
+test('a timed stop retry makes a new turn wait instead of killing its engine', async () => {
+  let ready = false;
+  let stopCalls = 0;
+  /** @type {(() => void) | null} */
+  let releaseStop = null;
+  const { lifecycle, calls } = makeLifecycle({
+    retryStopMs: 10,
+    engineApi: {
+      localEngineStatus: () => (ready ? [{ id: 'Embedding/fake', ready: true }] : []),
+      startLocalEngine: async (input) => {
+        calls.started.push(input);
+        ready = true;
+        return { ok: true };
+      },
+      stopLocalEngine: async (id, stopOptions) => {
+        calls.stopped.push([id, stopOptions]);
+        stopCalls += 1;
+        if (stopCalls === 1) return { ok: false, error: 'busy' };
+        // Hold the retry's stop open, exactly like a slow process exit.
+        await new Promise((resolve) => { releaseStop = () => resolve(undefined); });
+        ready = false;
+        return { ok: true };
+      },
+      turnMayClaimEngine: () => true,
+    },
+  });
+  try {
+    await lifecycle.ensure('turn');
+    await flush();
+    assert.equal(calls.started.length, 1);
+    await lifecycle.stop(0);
+    assert.equal(stopCalls, 1);
+
+    // Wait for the timer to start the second, delayed stop.
+    const deadline = Date.now() + 500;
+    while (stopCalls < 2 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.equal(stopCalls, 2, 'the failed stop must be retried');
+
+    // A new turn arrives while the retry is still inside stopLocalEngine.
+    const ensure = lifecycle.ensure('turn');
+    let settled = false;
+    ensure.then(() => { settled = true; });
+    await flush();
+    assert.equal(settled, false, 'ensure must wait for the timed idle stop');
+
+    releaseStop?.();
+    await ensure;
+    assert.equal(calls.started.length, 2, 'the new turn starts the engine after the stop settles');
+  } finally {
+    releaseStop?.();
+    lifecycle.dispose();
+  }
+});
+
 test('active turns are shared through the runtime and the returned set', () => {
   const runtime = {};
   const { lifecycle } = makeLifecycle();
