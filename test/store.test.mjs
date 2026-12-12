@@ -796,6 +796,40 @@ test('a window archived again updates one file instead of adding a near copy', (
   }
 });
 
+test('re-saving a window preserves non-monotonic raw event order', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const raw = (seq, text) => ({
+      type: 'assistant/message', seq, data: { text },
+    });
+    const window = { sessionId: 's-order', turnFrom: 1, turnTo: 1, label: 'order' };
+    const first = store.saveContext({
+      ...window,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }],
+      text: 'a',
+      chars: 1,
+      raw_events: [raw(20, 'twenty'), raw(10, 'ten')],
+    });
+    // The incoming array is deliberately in numeric order. A merge must not
+    // reorder the already archived [20, 10], because restore renders array
+    // order and seq is an identity, not a clock.
+    const second = store.saveContext({
+      ...window,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }, { turn: 2, user: 'c', assistant: 'd' }],
+      text: 'abcd',
+      chars: 4,
+      raw_events: [raw(10, 'ten'), raw(20, 'twenty'), raw(30, 'thirty')],
+    });
+    assert.equal(second.context_id, first.context_id);
+    const stored = store.loadContext(first.context_id);
+    assert.deepEqual(stored.raw_events.map((event) => event.seq), [20, 10, 30]);
+    assert.equal(stored.raw_events[2].data.text, 'thirty');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a re-clear with unchanged raw seqs keeps newly completed turns and summary', () => {
   const root = tempRoot();
   try {
