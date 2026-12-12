@@ -3441,3 +3441,27 @@ test('read-path index invalidation leaves the sidecar for the writer to rebuild'
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
+
+test('read path repairs an invalid index under the writer lock', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'repair_hand', text: '插件缓存里的旧正文', category: 'project_facts' });
+    store.documents();
+    const file = store.knowledgeFilePath('repair_hand');
+    const data = readJson(file);
+    data.text = '读路径修复后的新正文';
+    writeJson(file, data);
+    fs.utimesSync(file, new Date(), new Date(Date.now() + 2000));
+
+    const reader = new MemoryStore(root).init();
+    const docs = reader.documents();
+    assert.equal(docs[0].text, '读路径修复后的新正文');
+    assert.equal(reader._knowledgeIndexInvalid, false, 'the scan published a fresh snapshot');
+    const snapshot = readJson(reader.knowledgeIndexFile());
+    const row = snapshot.docs.find((entry) => entry.doc?.doc_id === 'repair_hand');
+    assert.equal(row.doc.text, '读路径修复后的新正文');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});

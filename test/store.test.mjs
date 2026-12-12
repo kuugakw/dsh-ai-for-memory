@@ -735,6 +735,24 @@ test('a locked save reloads another process range entries before merging', () =>
   }
 });
 
+test('a long-lived range cache sees another process shard write', () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const reader = new MemoryStore(memoryRoot);
+    const writer = new MemoryStore(memoryRoot);
+    reader._loadContextRanges();
+    writer.saveContext({
+      label: 'other process', sessionId: 's-other', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    const ranges = reader._loadContextRanges();
+    assert.equal(ranges['s-other|1|1']?.context_id, writer._contextRanges?.['s-other|1|1']?.context_id);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a held save lock for one session does not block another session', async () => {
   const root = tempRoot();
   try {
@@ -1157,11 +1175,17 @@ test('retention prunes the archive file and its sidecar entries together', () =>
       label: 'a', sessionId: 's-ret', turnFrom: 2, turnTo: 2, chars: 5,
       turns: [{ turn: 2, user: 'c', assistant: 'd' }], text: 'c',
     });
+    const ghost = store.saveContext({
+      label: 'ghost', sessionId: 's-ghost', turnFrom: 1, turnTo: 1, chars: 5,
+      turns: [{ turn: 1, user: 'e', assistant: 'f' }], text: 'e',
+    });
     const oldFile = path.join(storeRoot, 'contexts', `${old.context_id}.json`);
+    const ghostFile = path.join(storeRoot, 'contexts', `${ghost.context_id}.json`);
     const past = new Date(Date.now() - 5 * 86400000);
     fs.utimesSync(oldFile, past, past);
+    fs.utimesSync(ghostFile, past, past);
 
-    assert.equal(store.pruneContexts(1), 1);
+    assert.equal(store.pruneContexts(1), 2);
     // A range entry left pointing at a deleted archive would make the next reset
     // reuse an id that no longer resolves.
     const ranges = JSON.parse(fs.readFileSync(path.join(storeRoot, 'context-ranges.json'), 'utf8'));
@@ -1169,6 +1193,15 @@ test('retention prunes the archive file and its sidecar entries together', () =>
     assert.equal(ranges['s-ret|2|2'].context_id, kept.context_id);
     const index = JSON.parse(fs.readFileSync(path.join(storeRoot, 'context-index.json'), 'utf8'));
     assert.deepEqual(Object.keys(index.files), [`${kept.context_id}.json`]);
+    // The session whose only archive was pruned must not leave a shard behind:
+    // a new process would merge that ghost back into the aggregate.
+    assert.equal(fs.existsSync(store.contextRangesShardFile('s-ghost')), false);
+    assert.equal(fs.existsSync(store.contextIndexShardFile('s-ghost')), false);
+    const fresh = new MemoryStore(storeRoot);
+    const freshRanges = fresh._loadContextRanges();
+    assert.equal(freshRanges['s-ghost|1|1'], undefined);
+    assert.equal(freshRanges['s-ret|1|1'], undefined);
+    assert.equal(freshRanges['s-ret|2|2'].context_id, kept.context_id);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

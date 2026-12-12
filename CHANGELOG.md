@@ -6,6 +6,13 @@
 
 ### 优化
 
+- **上下文 range shard 清理与顺序修复**：`_saveContextRanges` 先写 shard、再删除没有条目的 session shard、最后写 root 聚合；prune 删掉最后一个归档后不会再有 shard 把幽灵 range 合回来。shard 是读取时 canonical，因此先写 shard 也避免崩溃后旧 shard 覆盖新 root。
+- **range 缓存按目录/聚合 mtime 失效**：长驻进程命中 `_contextRanges` 前比较 `context-ranges.d` 与 `context-ranges.json` 的 mtime，另一进程写 shard 后立即可见。
+- **index shard 重建加锁并保留并发新增**：`_saveContextIndex` 与 `_saveContextIndexRowForSession` 共用 `.context-index.lock`；全量重建先合并磁盘上仍指向现存归档的新 shard，再写 shard、删除孤儿 shard、最后写 root，不再先清空整个目录。
+- **generation 变更检测补 ctime/ino**：`.generation` 的 `mtime + size` 之外再比较 `ctime` 与 inode，降低低精度文件系统上同长度内容漏判的概率。
+- **无效知识索引在读路径机会式修复**：全量扫描后若不等待即可拿到知识写锁、且 generation 未变，就用扫描结果重写 snapshot 并清空 log；手改文件后不再每个 TTL 都重复扫描目录。拿不到锁时保持只读，不抢写者。
+- **删除未使用的 `_saveContextIndexRow`**。
+
 - **知识确认路由补齐异步锁**：`knowledge/verify`、`knowledge/verify/batch` 和 `knowledge/unverify` 改走 `verifyKnowledgeAsync` / `unverifyKnowledgeAsync`（保留同步 fallback）；批量确认不再在单个 HTTP 请求里连续拿同步文件锁，等待其他写者时不再冻结事件循环。
 - **读路径检查跨进程 generation**：`documents()` / `documentsById()` 的缓存命中额外 stat 一次 `.generation` 的 `mtime/size`，其他进程写入后立即可见，不再等 10 秒 TTL。
 - **快照不再固化手改前的旧正文**：`_writeKnowledgeIndexSnapshot()` 发现缓存文档的 `_file_mtime` / `_file_size` 与磁盘不一致时重新读取 JSON，只写入最新正文；并丢弃被纠正的旧文档缓存。
