@@ -14,7 +14,7 @@
 ├── staging/        # 过程记录
 ├── archive/        # 分类归档
 ├── snapshots/      # 快照
-├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json
+├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json；.index-snapshot/.index-log 是可删的派生索引
 ├── decisions/      # 决策审查
 ├── contexts/       # 上下文存档
 ├── metrics/        # 辅助统计：hit-rate.json、counterfactual.jsonl、turn-latency.json（触发/降权/探针/每轮延迟与 token；不是一层）

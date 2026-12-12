@@ -2196,12 +2196,46 @@ test('library hot-swap floor keeps two resident libraries above budget', () => {
   }
 });
 
+test('knowledge snapshot avoids reparsing JSON files after a restart', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'index_1', text: '部署端口是 8080', category: 'project_facts' });
+    store.remember({ doc_id: 'index_2', text: '构建命令使用 pnpm', category: 'workflow_rules' });
+    assert.ok(fs.existsSync(store.knowledgeIndexFile()), 'a write should publish the derived index');
+    assert.ok(fs.statSync(store.knowledgeIndexFile()).size > 0);
+
+    const second = new MemoryStore(root).init();
+    let reads = 0;
+    const original = second._readJsonCached.bind(second);
+    second._readJsonCached = (file, meta) => { reads += 1; return original(file, meta); };
+    const docs = second.documents();
+    assert.deepEqual(docs.map((doc) => doc.doc_id).sort(), ['index_1', 'index_2']);
+    assert.equal(reads, 0, 'the snapshot is stat-validated, not re-parsed');
+
+    store.forgetKnowledge('index_2');
+    const third = new MemoryStore(root).init();
+    let thirdReads = 0;
+    const originalRead = third._readJsonCached.bind(third);
+    third._readJsonCached = (file, meta) => { thirdReads += 1; return originalRead(file, meta); };
+    assert.deepEqual(third.documents().map((doc) => doc.doc_id), ['index_1']);
+    assert.equal(thirdReads, 0, 'a logged removal applies without reparsing');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('knowledge hot layer skips reparsing unchanged document files', () => {
   const root = tempRoot();
   try {
     const store = new MemoryStore(root).init();
     store.remember({ doc_id: 'hot_1', text: '热层缓存测试事实', category: 'project_facts' });
 
+    // This test isolates the hot data layer. Remove the derived index so the
+    // first read really parses the JSON file instead of coming from the new
+    // snapshot sidecar.
+    fs.rmSync(store.knowledgeIndexFile(), { force: true });
+    fs.rmSync(store.knowledgeIndexLogFile(), { force: true });
     store._documentsCache = null;
     const original = store._readJsonCached.bind(store);
     let reads = 0;
