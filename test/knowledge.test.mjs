@@ -2036,6 +2036,82 @@ test('SQLite knowledge backend imports JSON rows, mirrors writes and deletes', (
   assert.equal(back.documents().length, 1);
 });
 
+test('opening the SQLite mirror drops rows deleted from canonical JSON', (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  let store = null;
+  let reopened = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    store.remember({
+      doc_id: 'k_orphan', text: '已被删除的镜像行', category: 'ui_facts', source: 'user-confirmed',
+    });
+    store.remember({
+      doc_id: 'k_valid', text: '仍在 JSON 里的有效知识', category: 'ui_facts', source: 'user-confirmed',
+    });
+    store.close();
+
+    // A manual delete / git checkout removes the canonical file without
+    // calling forgetKnowledge(), so the SQLite row and its FTS entry survive.
+    fs.rmSync(path.join(root, 'knowledge', 'k_orphan.json'));
+
+    reopened = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    const sql = reopened.knowledgeStore();
+    assert.equal(sql.getById('k_orphan'), null);
+    assert.ok(sql.getById('k_valid'));
+    assert.deepEqual(sql.documents().map((doc) => doc.doc_id), ['k_valid']);
+    if (fts5Available()) {
+      assert.deepEqual(sql.searchFts('知识', { topK: 5 }).map((row) => row.doc_id), ['k_valid']);
+    }
+  } finally {
+    try { store?.close(); } catch { /* already closed */ }
+    try { reopened?.close(); } catch { /* already closed */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('FTS search overfetches past mirror orphans before canonical filtering', (t) => {
+  if (!fts5Available()) {
+    t.skip('SQLite FTS5 is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  let store = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' });
+    store.remember({
+      doc_id: 'k_orphan',
+      text: 'needle needle needle needle needle',
+      category: 'ui_facts',
+      source: 'user-confirmed',
+    });
+    store.remember({
+      doc_id: 'k_valid',
+      text: 'needle with a much longer body that also mentions other words',
+      category: 'ui_facts',
+      source: 'user-confirmed',
+    });
+    // The orphan is the raw FTS top hit, which is why a bare topK=1 would hide
+    // the live document after the canonical filter.
+    assert.equal(store.knowledgeSql.searchFts('needle', { topK: 1 })[0]?.doc_id, 'k_orphan');
+
+    // Delete the canonical JSON while this process keeps the SQLite handle:
+    // the mirror is not reconciled again until the next open.
+    fs.rmSync(path.join(root, 'knowledge', 'k_orphan.json'));
+    store._documentsCache = null;
+    store._searchCache.clear();
+
+    const hits = store.search('needle', { mode: 'fts5', topK: 1 });
+    assert.deepEqual(hits.map((hit) => hit.doc_id), ['k_valid']);
+  } finally {
+    try { store?.close(); } catch { /* already closed */ }
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('JSON is the previous source even when the SQLite mirror is stale', (t) => {
   if (!sqliteAvailable()) {
     t.skip('node:sqlite is unavailable on this Node build');
