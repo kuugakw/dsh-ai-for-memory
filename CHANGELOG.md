@@ -6,6 +6,10 @@
 
 ### 优化
 
+- **异步保存不再走同步上下文索引锁**：新增 `_saveContextIndexRowForSessionAsync` / `_saveContextRangesForSessionAsync`，`saveContextAsync` 等待 `.context-index.lock` 和 `context-ranges.json` 聚合锁时改用 `withFileLock`；异步 prune 也走 `_saveContextRangesAsync` / `_saveContextIndexAsync`，不再在删除后落回同步锁。同步方法保留给同步 API。
+- **读路径索引持久化改为非阻塞尝试**：`listContexts` 用 `_saveContextIndex(..., { bestEffort: true })` 和新增的 `tryFileLockSync`，锁被占用时只更新内存视图，不再等 5 秒；共享盘上也不会因 foreign 锁扩展等待。
+- **知识索引修复改用单次尝试锁**：`_maybeRepairKnowledgeIndex` 从 `withFileLockSync(timeoutMs:1)`（foreign 锁实际可等约 30 秒）改为 `tryFileLockSync`，一次拿不到就跳过，与“读路径不等待”一致，也避免写路径自争用白等一个轮询。
+
 - **上下文 range shard 清理不再误删并发会话**：`_saveContextRanges` 只删除 `context_id` 对应归档确实不存在的条目，并把磁盘上仍存活的 shard 合并回聚合；并发保存的新会话即使不在 prune 调用方的旧视图里，也不会被当成孤儿删掉。全量重建与单会话聚合更新共用 `context-ranges.json` 的短锁，root 最后发布；索引重建同样只清孤儿、先 shard 后 root。
 - **range 缓存按目录/聚合 mtime 失效**：长驻进程命中 `_contextRanges` 前比较 `context-ranges.d` 与 `context-ranges.json` 的 mtime，另一进程写 shard 后立即可见。
 - **index shard 重建加锁并保留并发新增**：`_saveContextIndex` 与 `_saveContextIndexRowForSession` 共用 `.context-index.lock`；全量重建先合并磁盘上仍指向现存归档的新 shard，再写 shard、删除孤儿 shard、最后写 root，不再先清空整个目录。

@@ -16,7 +16,7 @@ import { externalConfigFrom, embedEndpoint, rerankEndpoint } from '../lib/extern
 import { evaluateDecision } from '../lib/decision.js';
 import { realPathInside } from '../lib/safe-path.js';
 import { search, __retrievalCacheStats, __setLibraryCacheBudget, __setLibraryCacheFloor } from '../lib/retrieval.js';
-import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, renameWithRetry, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
+import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, renameWithRetry, tryFileLockSync, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, resetLocalModelsCache } from '../lib/model-catalog.js';
@@ -1948,6 +1948,49 @@ test('file lock serializes read-modify-write across processes', async () => {
     }));
     await Promise.all(workers);
     assert.equal(readJson(file)?.n, 100, '4 个进程各加 25 次，一次更新都不能丢');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('saveContextAsync never takes the synchronous index lock', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory')).init();
+    let syncCalls = 0;
+    const original = store._withContextIndexLock;
+    store._withContextIndexLock = (fn) => {
+      syncCalls += 1;
+      return original.call(store, fn);
+    };
+    const saved = await store.saveContextAsync({
+      label: 'async', sessionId: 's-async-index', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    assert.ok(saved.context_id);
+    assert.equal(syncCalls, 0, 'the async save must await the index lock');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tryFileLockSync returns immediately when the lock is held', () => {
+  const root = tempRoot();
+  try {
+    const file = path.join(root, 'state.json');
+    writeJson(file, { ok: true });
+    const lockDir = `${file}.lock`;
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
+      pid: process.pid, host: os.hostname(), at: Date.now(),
+    }));
+    const started = Date.now();
+    const attempt = tryFileLockSync(file, () => 'never');
+    assert.equal(attempt.acquired, false);
+    assert.ok(Date.now() - started < 1000, 'a held lock must not wait for staleMs');
+    assert.equal(fs.existsSync(lockDir), true, 'the holder keeps its lock');
+    fs.rmSync(lockDir, { recursive: true, force: true });
+    assert.deepEqual(tryFileLockSync(file, () => 'ran'), { acquired: true, value: 'ran' });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
