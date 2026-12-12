@@ -735,6 +735,60 @@ test('a locked save reloads another process range entries before merging', () =>
   }
 });
 
+test('a held save lock for one session does not block another session', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory')).init();
+    const slowLock = path.join(store.contextDir, `.save-${store.contextShardKey('s-slow')}.lock`);
+    /** @type {(() => void) | null} */
+    let release = null;
+    const held = withFileLock(slowLock, () => new Promise((resolve) => {
+      release = () => resolve(undefined);
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const pending = store.saveContextAsync({
+      label: 'fast', sessionId: 's-fast', turnFrom: 1, turnTo: 2, text: 'fast path',
+    });
+    const winner = await Promise.race([
+      pending.then(() => 'saved'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 500)),
+    ]);
+    assert.equal(winner, 'saved', 'sessions must not queue on one another');
+    release?.();
+    await held;
+    assert.ok((await pending).context_id);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('context sidecars are sharded per session and keep a compatibility aggregate', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    const a = store.saveContext({
+      label: 'a', sessionId: 's-shard-a', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'a', assistant: 'b' }], text: 'ab',
+    });
+    const b = store.saveContext({
+      label: 'b', sessionId: 's-shard-b', turnFrom: 1, turnTo: 1, chars: 2,
+      turns: [{ turn: 1, user: 'c', assistant: 'd' }], text: 'cd',
+    });
+    assert.ok(fs.existsSync(store.contextRangesShardFile('s-shard-a')));
+    assert.ok(fs.existsSync(store.contextRangesShardFile('s-shard-b')));
+    assert.ok(fs.existsSync(store.contextIndexShardFile('s-shard-a')));
+    assert.ok(fs.existsSync(store.contextIndexShardFile('s-shard-b')));
+    const ranges = JSON.parse(fs.readFileSync(store.contextRangesFile(), 'utf8'));
+    assert.equal(ranges['s-shard-a|1|1'].context_id, a.context_id);
+    assert.equal(ranges['s-shard-b|1|1'].context_id, b.context_id);
+    const index = JSON.parse(fs.readFileSync(store.contextIndexFile(), 'utf8'));
+    assert.ok(index.files[`${a.context_id}.json`]);
+    assert.ok(index.files[`${b.context_id}.json`]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('saveContext holds a per-session lock, not the shared range lock, across the body', () => {
   const root = tempRoot();
   try {

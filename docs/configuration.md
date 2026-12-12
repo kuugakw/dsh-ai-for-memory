@@ -10,6 +10,8 @@
 <workspace>/.ai-for-memory/
 ├── schema.json     # 数据版本与迁移记录
 ├── context-index.json   # 上下文存档列表索引（缓存，可删，按文件 mtime+size 重建）
+├── context-ranges.d/    # 每会话窗口索引分片（写入路径；根 context-ranges.json 是兼容聚合）
+├── context-index.d/     # 每会话列表索引分片（写入路径；根 context-index.json 是兼容聚合）
 ├── context-ranges.json  # 上下文窗口 → 存档 id 映射（缓存，可删，按存档文件头重建）
 ├── staging/        # 过程记录
 ├── archive/        # 分类归档
@@ -44,8 +46,8 @@
 - 锁是数据文件旁的 `<file>.lock/` 目录（`mkdir` 原子创建，目录里的 `owner.json` 记录 pid/主机/时间），进程结束即删；
 - 写者发现锁超过 10 秒没更新，会认定持有者已崩溃并接管（`staleMs`）；如果锁的 owner 记录里是同一台机器上已经不存在的 pid，则立即接管；如果锁目录里根本没有 owner 记录（崩溃发生在「建目录」和「写 owner」之间）且已存在超过 1 秒，也会被接管；等待超过 5 秒仍未拿到锁会抛错，而不是静默写入（`timeoutMs`）；释放前会校验 owner 的 nonce/pid/host，锁被接管后旧持有者不会删掉新锁；
 - **记忆目录不支持跨机器共享**：锁的存活判断依赖同机 pid 和本机时钟，跨机器（NFS/SMB 同时挂载）时活锁只能等 `staleMs` 超时，而调用方通常先超时。需要多机访问时请每台机器各自用自己的记忆目录（或用 Git 同步，但别同时写）；
-- 覆盖范围：知识用量权重 `_usage.json`、待确认/待提炼队列、提炼账本、`roots.json`、`session.json`、上下文存档的 `context-ranges.json` / `context-index.json` 读改写、过期知识 sweep/restore、以及带 fsync 的 JSONL 追加；`staging` 这类高频日志仍走无锁追加（单行 O_APPEND，读侧容忍半行）。
-- **上下文存档按会话分锁**：归档正文写在自己的 `.save-<hash>.lock` 下，不同会话可以并行；共享的 `context-ranges.json` 和 `context-index.json` 只在读取范围表、最终写回时短暂加锁，不再让 A 会话的整段存档阻塞 B 会话。
+- 覆盖范围：知识用量权重 `_usage.json`、待确认/待提炼队列、提炼账本、`roots.json`、`session.json`、上下文存档的每会话 `context-ranges.d/` / `context-index.d/` 分片读改写、过期知识 sweep/restore、以及带 fsync 的 JSONL 追加；根 `context-ranges.json` / `context-index.json` 只是兼容聚合，不参与存档锁；`staging` 这类高频日志仍走无锁追加（单行 O_APPEND，读侧容忍半行）。
+- **上下文存档按会话分锁并分片**：归档正文、`context-ranges.d/<session>.json` 和 `context-index.d/<session>.json` 都写在自己的 `.save-<hash>.lock` 下，不同会话可以并行；根 `context-ranges.json` / `context-index.json` 仅作为兼容聚合无锁尽力更新，不再让 A 会话的整段存档或 sidecar 写回阻塞 B 会话。
 - **同步锁与异步锁**：宿主钩子（`ensureSession`/`setTitle`）和迁移、登记表用同步锁；检索热路径（`recordKnowledgeUsage`）、知识写入（`rememberAsync` 等）和面板写（`session.json` 的 `touchAsync`/`setPublic`/`setViewers`）改用异步锁，等待时不再用 `Atomics.wait` 卡住事件循环。异步锁对同步回调会在释放后才返回，避免「同进程异步持有 + 同步等待」的互等。
 - **未加锁的部分**：RAG 索引重建不做整段锁——它要调外部 Embedding 服务，锁可能被持有几分钟；分片和 manifest 都是原子替换，并发重建以最后一次为准。SQLite 镜像由 SQLite 自己加锁。
 

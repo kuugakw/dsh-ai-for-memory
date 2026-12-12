@@ -6,6 +6,7 @@
 
 ### 优化
 
+- **上下文存档 sidecar 按会话分片**：`saveContext` / `saveContextAsync` 不再获取 root 级 `context-ranges.json` 锁；每个会话写自己的 `context-ranges.d/<session>.json` 和 `context-index.d/<session>.json`，慢会话只占自己的 `.save-*.lock`。根文件保留为兼容聚合，由各会话尽力更新；读取时合并聚合与分片。
 - **知识库持久冲突索引**：`knowledge/.index-snapshot` 保存已解析文档和文件 `mtime/size`，`.index-log` 追加每次写入/删除；新进程先 stat 校验再复用快照，不再逐文件读取解析，手工改文件或文件集合变化时自动回退全量扫描。索引是派生物，可随时删除；写入仍以 JSON 文档为准。
 
 ## 0.7.12（2026-12-12）
@@ -28,7 +29,6 @@
 - **SQLite 镜像等待写锁而不是立即失败**：每个连接设置 `busy_timeout=5000`，面板和工具持有不同 store 同时写 FTS 时不再立刻抛 `database is locked`。
 - **面板 API 增加并发上限与背压**：最多 8 个请求同时进入路由，超出后排最多 32 个；队列也满时返回 503，不再让全量状态/导出/搜索无限叠加在同一个事件循环上。
 - **查询向量短期缓存**：`searchWithRag()` 按 embedding space + 查询变体缓存成功向量 2 分钟（最多 64 组），同一大型任务重复检索同一句话时不再重复排队外部 Embedding；失败仍走原有 30 秒冷却，不缓存失败。
-- **上下文存档锁按会话拆分**：`saveContext` 不再用 `context-ranges.json` 的 root 级锁包住整个读-合并-写；不同会话各持自己的 `.save-<hash>.lock` 并行写归档，只在读取范围表和最终写回 `context-ranges.json` / `context-index.json` 时短暂获取共享锁。等待上限从 30 秒降到 10 秒。
 - **RAG 语义索引上限可调并提高到 1000**：新增 `ragMaxDocs`（50–10000，默认 1000），工具、面板和自动刷新都把它传给 `buildRagIndex`；超过上限的文档仍由 BM25 覆盖，manifest 的 `truncated` 会如实计数。
 - **知识写入不再每次丢弃文档缓存**：新增 `knowledge/.generation` 侧车，在同一把写锁内更新；同进程连续写入复用已解析语料，只在另一个进程写入或 10 秒 TTL 到期时重扫。`remember`/`verify`/`edit`/`forget` 都走这条路径。
 - **读缓存预算可配置并提高默认值**：新增 `fileCacheBytes`（默认 48 MiB）和 `hotCacheBytes`（默认 96 MiB），插件加载时应用到进程级 JSON/JSONL 与 hot-data 缓存；多项目同时运行时可以调大，减少互驱逐导致的冷扫描。

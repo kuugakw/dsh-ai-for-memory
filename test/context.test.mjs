@@ -3162,7 +3162,7 @@ test('prune reports unlink failures instead of claiming deletion', () => {
 });
 
 
-test('saveContextAsync waits for the ranges lock without parking the event loop', async () => {
+test('saveContextAsync does not take the root ranges lock', async () => {
   const root = tempRoot();
   try {
     const store = new MemoryStore(root).init();
@@ -3179,12 +3179,11 @@ test('saveContextAsync waits for the ranges lock without parking the event loop'
       turnTo: 2,
       text: '异步保存上下文',
     });
-    let ticks = 0;
-    const timer = setInterval(() => { ticks += 1; }, 5);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    clearInterval(timer);
-    assert.ok(ticks >= 2, 'timers must run while saveContextAsync waits for the ranges lock');
-    assert.equal(store.loadContext('nonexistent'), null);
+    const winner = await Promise.race([
+      pending.then(() => 'saved'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 500)),
+    ]);
+    assert.equal(winner, 'saved', 'the per-session save must not queue on context-ranges.json');
     release?.();
     await held;
     const saved = await pending;
@@ -3194,3 +3193,4 @@ test('saveContextAsync waits for the ranges lock without parking the event loop'
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+

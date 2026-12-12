@@ -52,8 +52,15 @@ function header(file) {
 }
 
 const referenced = new Set();
-const rangesFile = path.join(root, 'context-ranges.json');
-if (fs.existsSync(rangesFile)) {
+const rangesFiles = [path.join(root, 'context-ranges.json')];
+const rangesShardDir = path.join(root, 'context-ranges.d');
+if (fs.existsSync(rangesShardDir)) {
+  for (const name of fs.readdirSync(rangesShardDir)) {
+    if (name.endsWith('.json')) rangesFiles.push(path.join(rangesShardDir, name));
+  }
+}
+for (const rangesFile of rangesFiles) {
+  if (!fs.existsSync(rangesFile)) continue;
   try {
     const raw = JSON.parse(fs.readFileSync(rangesFile, 'utf8'));
     for (const entry of Object.values(raw)) {
@@ -66,7 +73,7 @@ if (fs.existsSync(rangesFile)) {
       }
     }
   } catch {
-    console.error('context-ranges.json unreadable; refusing to delete anything it might reference');
+    console.error(`${rangesFile} unreadable; refusing to delete anything it might reference`);
     process.exit(2);
   }
 }
