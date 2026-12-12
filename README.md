@@ -6,13 +6,13 @@
 [![dsh.so install · dsh 0.2.3-alpha.4](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.3-alpha.4.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.3](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.3.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
-[![Status](https://img.shields.io/badge/status-stable%200.7.12-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.12-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.13-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.13-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.12 是并发与缓存补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把知识写入等待、上下文存档等待和面板 API 从阻塞/串行改为有界并发，给读缓存与 RAG 语义索引加上可配置预算，并缩短云端限额等待、为 embedding/rerank 增加默认槽位；0.7.11 的资源边界修复保持不变。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.13 是并发、缓存与跨进程一致性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把知识确认、上下文保存/prune、列表索引持久化和无效知识索引修复移出同步锁等待；上下文 range/index shard 重建会合并并发会话、只清真正孤儿，读缓存按目录/聚合身份失效；归档 snapshot 不再固化手改前正文；RAG 哈希与文档映射复用，embedding/rerank 默认四个并发槽位，文件读取并发与 Node 默认线程池对齐。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.12）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.13）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -136,7 +136,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.12
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.13
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -231,10 +231,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.12**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.13**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.13**：并发、缓存与跨进程一致性补丁——知识确认路由与上下文保存/prune/列表索引持久化不再走同步锁等待；range/index shard 重建合并并发会话、只清真正孤儿，读缓存按目录/聚合 `mtime+ctime+ino` 失效；归档 snapshot 不再固化手改前正文，知识 generation 检测补 `ctime/ino`；RAG 查询哈希与文档映射复用，embedding/rerank 默认四槽，文件读取并发与 libuv 默认线程池对齐；
 - **0.7.12**：并发与缓存补丁——知识写入等待、上下文存档等待和面板 API 从阻塞/串行改为有界并发；知识写入复用已解析语料，读缓存预算与 RAG 语义索引上限可配置，读写缓存默认预算提高；云端限额等待默认 30 秒并可配置，embedding/rerank 默认两个 llama-server 槽位；修复云端限流预算、引擎空闲释放和上下文异步等待等边界；
 - **0.7.11**：资源边界与生命周期补丁——云端限流的 `maxWaitMs` 真正覆盖排队、并发槽和窗口等待，usage 只有 `totalTokens` 时不再重复计入估算输出；本地引擎在 adoption 前登记启动锁，停止期间的启动会被取消而不会事后 spawn；每轮空闲停止失败的引擎保留 id 并定时重试；`probeCloudApi`、`aim_skill` 导入和知识/SQLite/RAG 导出补上字节上限，SQLite/RAG 改为异步分块构建；
 - **0.7.10**：可观测性与诊断补丁——每轮插件 SLO 新增 token 增量统计与预算（`stepTokens`/`tokens`/`chars`，触发便条、用户画像、请求锚点、清理提示；时间达标但 token 超预算同样报 `breach`）；诊断页与 `/diagnostics` 新增 SQLite FTS5 独立探测（`fts5Probe()` 实际建 FTS5 表并返回失败原因），设置页/状态行提前提示 FTS5 不可用；
