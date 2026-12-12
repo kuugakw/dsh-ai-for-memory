@@ -6,6 +6,7 @@
 
 ### 优化
 
+- **大块归档/RAG 分片 JSON 解析移到 worker 线程**：`readRagIndexAsync` 在分片正文合计超过 256 KiB 时批量交给 worker 解析，解析失败仍按原来的 null 条目处理；`loadContextAsync` 对超过 256 KiB 的单个归档同样走 worker。小对象保持主线程解析。
 - **SQLite 镜像写入移到 worker 线程**：`rememberAsync` 先在 worker 打开的 `DatabaseSync` 连接上按 JSON 补齐镜像行，写入仍由 JSON 主路径完成，镜像 upsert 在锁释放后异步提交；worker 不可用时回退到原来的同步镜像。同步 `remember()` 和同步 FTS/SQL 读取仍走原连接。
 - **知识冲突检测的分词预热移入 worker 线程**：`rememberAsync` 在获取知识写锁前，把当前语料中缺失的 token 批量交给同一个 worker；缓存仍按 `doc_id + 正文` 校验，锁内只做 Jaccard 比较。worker 不可用时保持原来的同步分词。
 - **RAG 文档哈希移入 worker 线程**：新增 `lib/cpu-worker.js` / `lib/cpu-pool.js`，当一次重建的语料正文超过 256 KiB 时，文档级 `textHash` / embedding 哈希和长文档分片哈希由单例 worker 计算，主线程只接收短摘要；worker 启动失败或异常时自动退回同步哈希。分片和检索结果不变。

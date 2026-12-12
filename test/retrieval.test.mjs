@@ -1159,6 +1159,9 @@ test('a large RAG rebuild produces the same hashes through the CPU worker', asyn
     const entry = index.docs.k_worker;
     assert.equal(entry.hash, textHash(text));
     assert.equal(index.docs.k_worker_short.hash, textHash(short));
+    const asyncIndex = await readRagIndexAsync(root);
+    assert.equal(asyncIndex.docs.k_worker.hash, textHash(text));
+    assert.equal(asyncIndex.docs.k_worker_short.hash, textHash(short));
     assert.ok(entry.chunks.length > 0);
     assert.ok(entry.chunks.every((chunk) => Array.isArray(chunk.vector) && chunk.vector.length === 2));
   } finally {
