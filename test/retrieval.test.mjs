@@ -7,7 +7,7 @@ import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { embed, normalizeExternal, parseEmbeddingResponse, parseRerankResponse, probe } from '../lib/external.js';
 import { classifyRecord } from '../lib/external-ops.js';
-import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex, readRagIndexAsync, sameEmbeddingSpace } from '../lib/rag.js';
+import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex, readRagIndexAsync, sameEmbeddingSpace, textHash } from '../lib/rag.js';
 import { ragIndexPayload } from '../lib/export.js';
 import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import { fts5Available, sqliteAvailable } from '../lib/knowledge-sqlite.js';
@@ -1134,6 +1134,36 @@ test('probe deep reports embedding and rerank capabilities', async () => {
   const plain = await probe(localExternal(), noEmbed, { deep: true });
   assert.equal(plain.capabilities.embeddings.ok, false);
   assert.equal(plain.capabilities.rerank.ok, false);
+});
+
+test('a large RAG rebuild produces the same hashes through the CPU worker', async () => {
+  const root = tempRoot();
+  try {
+    const text = 'worker hash '.repeat(30000);
+    const short = 'short fact after a long document';
+    const store = {
+      root,
+      documents: () => [
+        { doc_id: 'k_worker', text, category: 'project_facts', source: 'agent' },
+        { doc_id: 'k_worker_short', text: short, category: 'project_facts', source: 'agent' },
+      ],
+    };
+    const fake = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const inputs = Array.isArray(body.input) ? body.input : [body.input];
+      return new Response(JSON.stringify({ data: inputs.map(() => ({ embedding: [1, 0] })) }), { status: 200 });
+    };
+    const built = await buildRagIndex(store, localExternal(), { fetchImpl: fake });
+    assert.equal(built.ok, true, built.error);
+    const index = readRagIndex(root);
+    const entry = index.docs.k_worker;
+    assert.equal(entry.hash, textHash(text));
+    assert.equal(index.docs.k_worker_short.hash, textHash(short));
+    assert.ok(entry.chunks.length > 0);
+    assert.ok(entry.chunks.every((chunk) => Array.isArray(chunk.vector) && chunk.vector.length === 2));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('RAG full rebuild ignores cached vectors even when the embedding space is unchanged', async () => {
