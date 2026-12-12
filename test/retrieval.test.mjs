@@ -7,7 +7,8 @@ import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { embed, normalizeExternal, parseEmbeddingResponse, parseRerankResponse, probe } from '../lib/external.js';
 import { classifyRecord } from '../lib/external-ops.js';
-import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex, sameEmbeddingSpace } from '../lib/rag.js';
+import { buildRagIndex, embeddingIdentity, ragCandidates, ragManifestPath, ragModeStatus, ragModelStatus, ragStats, readRagIndex, readRagIndexAsync, sameEmbeddingSpace } from '../lib/rag.js';
+import { ragIndexPayload } from '../lib/export.js';
 import { AUTO_INDEX_RETRY_MS, cancelRagRefresh, flushRagRefresh, retryDelayFor, scheduleLocalRagRefresh } from '../lib/rag-auto.js';
 import { fts5Available, sqliteAvailable } from '../lib/knowledge-sqlite.js';
 import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowledgeQuery, runSqlQuery, translateToSql } from '../lib/knowledge-query.js';
@@ -1322,6 +1323,67 @@ test('single-file RAG indexes are rejected and deleted on rebuild', async () => 
   assert.equal(fs.existsSync(ragManifestPath(root)), true);
   assert.equal(readRagIndex(root).docs.k_new.hash.length > 0, true);
   assert.equal(ragStats(root).layout, 'sharded');
+});
+
+test('RAG shard names cannot escape rag/', async () => {
+  const root = tempRoot();
+  try {
+    const ragDir = path.join(root, 'rag');
+    fs.mkdirSync(ragDir, { recursive: true });
+    const outside = path.join(root, 'outside.json');
+    fs.writeFileSync(outside, JSON.stringify({
+      docs: { k_outside: { hash: 'h', vector: [1, 0], text: 'outside' } },
+    }));
+    fs.writeFileSync(ragManifestPath(root), JSON.stringify({
+      version: 4,
+      layout: 'sharded',
+      model: 'm',
+      endpoint: 'http://local',
+      dim: 2,
+      shards: [{ id: 'bad', file: '../outside.json', docs: 1, hash: 'h' }],
+    }));
+
+    assert.equal(readRagIndex(root), null);
+    assert.equal(await readRagIndexAsync(root), null);
+    assert.equal(ragStats(root).built, false);
+    const exported = ragIndexPayload({ root });
+    assert.equal(exported.ok, false);
+    assert.equal(exported.buffer, undefined);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a shard symlink pointing outside rag/ is rejected', (t) => {
+  const root = tempRoot();
+  try {
+    const ragDir = path.join(root, 'rag');
+    fs.mkdirSync(ragDir, { recursive: true });
+    const outside = path.join(root, 'outside.json');
+    fs.writeFileSync(outside, JSON.stringify({
+      docs: { k_outside: { hash: 'h', vector: [1, 0], text: 'outside' } },
+    }));
+    try {
+      fs.symlinkSync(outside, path.join(ragDir, 'shard-link.json'), 'file');
+    } catch {
+      t.skip('current platform cannot create a file symlink');
+      return;
+    }
+    fs.writeFileSync(ragManifestPath(root), JSON.stringify({
+      version: 4,
+      layout: 'sharded',
+      model: 'm',
+      endpoint: 'http://local',
+      dim: 2,
+      shards: [{ id: 'link', file: 'shard-link.json', docs: 1, hash: 'h' }],
+    }));
+
+    assert.equal(readRagIndex(root), null);
+    assert.equal(ragStats(root).built, false);
+    assert.equal(ragIndexPayload({ root }).ok, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('RAG requires both embedding and rerank models', () => {
