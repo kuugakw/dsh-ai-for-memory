@@ -8,6 +8,13 @@
 
 - **记忆引用信号**：`aim_search` 和记忆触发便条给每条结果加 `[n]` 引用编号（仍保留 `doc_id`），并在回答引用 `[n]` 或完整 `doc_id` 时把对应文档记入本对话的 `_usage.json`。检索返回/注入本身仍只是 exposure；只有回答真正引用才追加一次使用，`aim_ask` 的来源编号使用独立命名空间，不会误记成记忆引用。
 
+### 优化
+
+- **RAG 分片改为有界并行读取**：`readRagIndexAsync()` 以最多 8 个并发读取分片，并按 manifest 顺序合并；异步读取结果写入与 `readRagIndex()` 共用的索引缓存。`searchWithRag()` 在按来源打分前用最多 4 个并发预热各存储的索引，多对话 RAG 不再按来源串行读盘，随后同步的 `ragCandidates()` 直接命中缓存。
+- **上下文清理走侧车判定并并行解析**：`listContexts()` 的行现在缓存 `empty_shell`；`pruneEmptyContexts()` 对已判定非空壳的存档不再读取正文，`pruneEmptyContextsAsync()` 只对旧格式/未判定行做最多 8 路并发读取。`aim_context prune` 改走异步路径。
+- **上下文恢复的跨存储查找并行**：`aim_context restore` 先对候选存储并发执行 `loadContextAsync()`，再按原有优先级取第一个命中；`loadContextAsync()` 把精确 id 的读盘/解析移出同步路径，并复用同一热缓存。
+- **质量门禁并行执行**：`npm run check` 改为并行运行 lint、typecheck、noImplicitAny ratchet、元数据和文档检查，保留 `check:serial` 作为串行排障入口；Node 测试文件本身已由 `node --test` 并行调度。
+
 ### 修复
 
 - **RAG 分片路径限制在 `rag/` 内**：manifest 的 `shard.file` 必须是单一 JSON 文件名；读取和导出预检统一走 `resolveRagShardPath()`，先拒绝绝对路径、盘符、`..` 和路径分隔符，再对实际文件做 realpath 边界校验。`../outside.json` 以及指向 `rag/` 外的符号链接都会被拒绝；同步/异步索引读取和导出预检不会再读到目录外的 JSON。

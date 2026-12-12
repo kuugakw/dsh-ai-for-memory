@@ -3089,6 +3089,43 @@ test('pruneEmptyContexts removes only shell archives and keeps step archives', (
   }
 });
 
+test('prune uses the cached shell decision and the async batch reader', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const shell = store.saveContext({
+      label: 'auto-pressure-1pct',
+      sessionId: 'session-a',
+      turnFrom: 0,
+      turnTo: 0,
+      turns: [],
+      text: '（第 0 轮进行中）',
+      chars: 0,
+      raw_events: [],
+    });
+    const steps = store.saveContext({
+      label: 'auto-pressure-2pct',
+      sessionId: 'session-a',
+      turnFrom: 1,
+      turnTo: 1,
+      turns: [],
+      text: '步骤存档',
+      chars: 0,
+      raw_events: [{ type: 'tool/call', data: { tool: 'read' }, seq: 2 }],
+    });
+    const rows = store.listContexts();
+    assert.equal(rows.find((row) => row.context_id === shell.context_id).empty_shell, true);
+    assert.equal(rows.find((row) => row.context_id === steps.context_id).empty_shell, false);
+
+    // A sidecar row with the decision must not read the archive body again.
+    store.loadContext = () => { throw new Error('body read during prune'); };
+    const preview = await store.pruneEmptyContextsAsync({ dryRun: true });
+    assert.deepEqual(preview.candidates.map((row) => row.context_id), [shell.context_id]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('prune reports unlink failures instead of claiming deletion', () => {
   const root = tempRoot();
   const originalUnlink = fs.unlinkSync;

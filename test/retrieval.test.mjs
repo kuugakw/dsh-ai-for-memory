@@ -1213,6 +1213,34 @@ test('RAG index is sharded and rewrites only changed shards', async () => {
   assert.equal(hashes3.errors_fixes, hashes1.errors_fixes);
 });
 
+test('readRagIndexAsync merges shards and primes the sync index cache', async () => {
+  const root = tempRoot();
+  try {
+    const docs = [
+      { doc_id: 'k_a', text: 'aaaa', category: 'ui_facts', source: 'user' },
+      { doc_id: 'k_b', text: 'bbbb', category: 'errors_fixes', source: 'user' },
+    ];
+    const store = { root, documents: () => docs };
+    const fake = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const inputs = Array.isArray(body.input) ? body.input : [body.input];
+      return new Response(JSON.stringify({
+        data: inputs.map((text) => ({ embedding: [text.length, 1, 0] })),
+      }), { status: 200 });
+    };
+    assert.equal((await buildRagIndex(store, localExternal(), { fetchImpl: fake })).ok, true);
+
+    const asyncIndex = await readRagIndexAsync(root);
+    assert.ok(asyncIndex);
+    assert.deepEqual(Object.keys(asyncIndex.docs).sort(), ['k_a', 'k_b']);
+    // ragCandidates()/readRagIndex() are synchronous. A prefetch must leave the
+    // same parsed generation in the shared cache, not force a second shard read.
+    assert.equal(readRagIndex(root), asyncIndex);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('RAG reports the maxDocs cap and the dedupe reduction separately', async () => {
   const root = tempRoot();
   try {
