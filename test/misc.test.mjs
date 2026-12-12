@@ -789,6 +789,16 @@ test('buildServerArgs falls back to the kind ctx size, not the embedding 2048', 
   assert.equal(ctxOf(buildServerArgs({ ...base, kind: 'chat', ctxSize: 4096 }, 19001)), 4096);
 });
 
+test('embedding/rerank engines get more than one llama-server slot', () => {
+  const base = { modelPath: 'x.gguf', extraArgs: [] };
+  const parallel = (args) => args[args.indexOf('--parallel') + 1];
+  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding' }, 19001)), '2');
+  assert.equal(parallel(buildServerArgs({ ...base, kind: 'rerank' }, 19002)), '2');
+  assert.equal(buildServerArgs({ ...base, kind: 'chat' }, 19003).includes('--parallel'), false);
+  // A model.json extraArgs override must win over the fallback.
+  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding', extraArgs: ['--parallel', '4'] }, 19004)), '4');
+});
+
 test('sentence splitting keeps leading dates and counts, strips only list markers', () => {
   assert.equal(splitSentenceDetails('2026 年 12 月上线')[0].text, '2026 年 12 月上线');
   assert.equal(splitSentenceDetails('3 次重试后必须记录')[0].text, '3 次重试后必须记录');

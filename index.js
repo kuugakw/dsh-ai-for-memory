@@ -28,7 +28,7 @@ import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 // existing callers and tests that import it from the plugin entry point.
 export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
-import { setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
+import { setEngineParallelSlotsDefault, setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
 import { configureLibraryCache } from './lib/retrieval.js';
 import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
@@ -74,6 +74,7 @@ export function apply(ctx, config) {
       hotBytes: resolved.hotCacheBytes,
     });
     setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
+    setEngineParallelSlotsDefault(resolved.engineParallelSlots);
   } catch {
     // Cache/engine tuning must never prevent the plugin from loading.
   }
@@ -96,7 +97,7 @@ export function apply(ctx, config) {
   // Only intercept the host's model waterfall when some model actually has
   // throttling enabled: a plugin that never throttles must not sit on every
   // request. A panel save calls ensureCloudRateLimit again to install it.
-  ensureCloudRateLimit(ctx, registryDir);
+  ensureCloudRateLimit(ctx, registryDir, { maxWaitMs: resolved.cloudLimitMaxWaitMs });
   const runtime = {
     counters: new Map(),
     pending: new Map(),

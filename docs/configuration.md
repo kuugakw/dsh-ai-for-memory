@@ -101,6 +101,8 @@
 | `libraryCacheMinEntries` | 1 | 缓存最少驻留条目（1–64）；用于钉住活跃索引，宁可超预算也不换出 |
 | `libraryCacheMinBytes` | 0 | 缓存最少驻留字节（0–256 MiB）；与 `libraryCacheMinEntries` 一起构成驻留下限 |
 | `fileCacheBytes` | 50331648 | 进程级 JSON/JSONL 解析缓存预算（4–512 MiB）；多项目同时运行时调大可减少冷重扫 |
+| `cloudLimitMaxWaitMs` | 30000 | 单个云端请求等待限流的预算（1–600 秒）；超过后直接返回 `RATE_LIMIT_EXHAUSTED`，不再静默排队两分钟 |
+| `engineParallelSlots` | 2 | 本地 embedding/rerank 的 llama-server 槽位数（1–8）；1 会让并发检索在服务端串行，2 可让一个请求执行时另一个排队 |
 | `hotCacheBytes` | 100663296 | 进程级 hot-data（已解析文档/上下文）预算（4 MiB–1 GiB）；与 `fileCacheBytes` 一起构成读缓存总预算 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项。**它原本是给上下文窗口较小的外部（web/第三方）模型兜底**：大窗口上会先于百分比触发（如 1M 窗口的 80,000 只占 7.6%），只按百分比预算时设为 `0` |

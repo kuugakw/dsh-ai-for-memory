@@ -27,6 +27,8 @@
 - **知识写入不再每次丢弃文档缓存**：新增 `knowledge/.generation` 侧车，在同一把写锁内更新；同进程连续写入复用已解析语料，只在另一个进程写入或 10 秒 TTL 到期时重扫。`remember`/`verify`/`edit`/`forget` 都走这条路径。
 - **读缓存预算可配置并提高默认值**：新增 `fileCacheBytes`（默认 48 MiB）和 `hotCacheBytes`（默认 96 MiB），插件加载时应用到进程级 JSON/JSONL 与 hot-data 缓存；多项目同时运行时可以调大，减少互驱逐导致的冷扫描。
 - **每轮模式的空闲释放不再被活跃 turn 永久挡住**：空闲窗口在每次会话事件上重新计时；即使 turn 仍活跃，只要连续 120 秒没有任何事件/检索，就释放本地引擎，下一事件再通过 `ensure` 拉起。长时间工具调用或思考阶段不再无限占住显存。
+- **云端限流等待默认从 120 秒降到 30 秒并可配置**：新增 `cloudLimitMaxWaitMs`（1–600 秒），启动时传给限流器；超过预算直接返回 `RATE_LIMIT_EXHAUSTED`，不再让请求静默排在长队里。
+- **本地 embedding/rerank 默认开两个 llama-server 槽位**：新增 `engineParallelSlots`（1–8，默认 2）；`buildServerArgs` 只对非 chat 引擎注入 `--parallel`，chat 保持单槽以免双倍 KV 显存；model.json 的 `extraArgs` 显式 `--parallel` 仍然优先。
 
 ### 修复
 

@@ -1273,6 +1273,9 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   const limiter = createCloudLimiter(services.registryDir, {
     now: () => clock,
     sleep: async (ms) => { clock += ms; },
+    // This test deliberately advances the fake clock past a full RPM window;
+    // give it a budget larger than that window so the limiter qualifies.
+    maxWaitMs: 120_000,
   });
   saveModelLimit(services.registryDir, 'acme-gateway', 'chat-a', { enabled: true, rpm: 2, tpm: '2M' });
   assert.equal(readCloudLimits(services.registryDir).models[0].tpm, 2_000_000);
