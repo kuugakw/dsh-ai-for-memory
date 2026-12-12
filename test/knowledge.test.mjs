@@ -13,6 +13,7 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/rag.js';
 import { buildKnowledgeExport, exportArtifact, exportArtifactAsync, knowledgeExportPayload, knowledgeSqlitePayload, knowledgeSqlitePayloadAsync, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeExportArtifactsAsync, writeKnowledgeExport } from '../lib/export.js';
 import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
+import { closeSqliteAsync } from '../lib/sqlite-async.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
@@ -2056,6 +2057,48 @@ test('knowledge backend config accepts json / sqlite and rejects unknown values'
   // normalized there, otherwise the store silently falls back to JSON.
   assert.equal(validator({ knowledgeBackend: 'sql' }).value.knowledgeBackend, 'sqlite');
   assert.ok(validator({ knowledgeBackend: 'mysql' }).issues);
+});
+
+test('rememberAsync mirrors through the SQLite worker', async (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite unavailable');
+    return;
+  }
+  const root = tempRoot();
+  /** @type {any} */
+  let store = null;
+  try {
+    store = new MemoryStore(root, { knowledgeBackend: 'sqlite' }).init();
+    store.remember({
+      doc_id: 'k_sql_worker_seed',
+      text: 'SQLite worker seed fact',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    const written = await store.rememberAsync({
+      doc_id: 'k_sql_worker_async',
+      text: 'SQLite worker async mirror fact',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    assert.equal(written.doc_id, 'k_sql_worker_async');
+    assert.equal(store._sqliteAsyncReady, true);
+    const sqlite = store.knowledgeStore();
+    assert.ok(sqlite);
+    assert.ok(sqlite.getById('k_sql_worker_async'));
+
+    const edited = await store.editKnowledgeAsync('k_sql_worker_async', { text: 'edited through the worker' });
+    assert.equal(edited.doc_id, 'k_sql_worker_async');
+    assert.equal(sqlite.getById('k_sql_worker_async').text, 'edited through the worker');
+
+    const forgotten = await store.forgetKnowledgeAsync('k_sql_worker_async');
+    assert.equal(forgotten.deleted, true);
+    assert.equal(sqlite.getById('k_sql_worker_async'), null);
+  } finally {
+    store?.close();
+    await closeSqliteAsync(root);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
 
 test('SQLite knowledge backend imports JSON rows, mirrors writes and deletes', (t) => {
