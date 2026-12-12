@@ -14,6 +14,7 @@ import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/r
 import { buildKnowledgeExport, exportArtifact, exportArtifactAsync, knowledgeExportPayload, knowledgeSqlitePayload, knowledgeSqlitePayloadAsync, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeExportArtifactsAsync, writeKnowledgeExport } from '../lib/export.js';
 import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
 import { closeSqliteAsync } from '../lib/sqlite-async.js';
+import { shutdownRetrievalWorker } from '../lib/retrieval-async.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
@@ -2098,6 +2099,34 @@ test('rememberAsync mirrors through the SQLite worker', async (t) => {
     store?.close();
     await closeSqliteAsync(root);
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('searchAsync returns the same BM25/hybrid hits through the retrieval worker', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({
+      doc_id: 'k_search_worker_a',
+      text: 'deployment pipeline uses the release workflow and artifact registry',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    store.remember({
+      doc_id: 'k_search_worker_b',
+      text: 'the panel shows memory statistics and storage diagnostics',
+      category: 'ui_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    const syncBm25 = store.search('deployment pipeline', { mode: 'bm25', topK: 3, detail: 'full' });
+    const asyncBm25 = await store.searchAsync('deployment pipeline', { mode: 'bm25', topK: 3, detail: 'full' });
+    assert.deepEqual(asyncBm25.map((hit) => hit.doc_id), syncBm25.map((hit) => hit.doc_id));
+    const syncHybrid = store.search('deployment pipeline', { mode: 'hybrid', topK: 3, detail: 'full' });
+    const asyncHybrid = await store.searchAsync('deployment pipeline', { mode: 'hybrid', topK: 3, detail: 'full' });
+    assert.deepEqual(asyncHybrid.map((hit) => hit.doc_id), syncHybrid.map((hit) => hit.doc_id));
+  } finally {
+    shutdownRetrievalWorker();
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

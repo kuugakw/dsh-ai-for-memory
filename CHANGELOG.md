@@ -6,6 +6,8 @@
 
 ### 优化
 
+- **RAG cosine 打分移到 worker 线程**：新增 `rag-worker`，`searchWithRag` 把每个 store 的知识快照按 generation 缓存到 worker，后续查询只传 query vector 和选项；worker 自己读取分片索引并执行 stale 校验与 cosine，主线程只合并候选。worker 失败时回退同步 `ragCandidates`。
+- **BM25/本地向量检索移到 worker 线程**：新增 `retrieval-worker`，`searchAsync` 在非 FTS5 模式下把语料按 generation 缓存到 worker，后续查询只传 query/options；`aim_search` 的本地检索走该异步路径。worker 失败或语料被逐出时回退同步/重发。RAG 的 `ragCandidates` cosine 仍在主线程。
 - **FTS5 读取支持异步 worker 路径**：新增 `searchFtsAsync` 和 `store.searchAsync`，`aim_search` 的本地检索改为异步查询变体；FTS5 模式在 SQLite worker 中执行 MATCH/BM25，主线程不再进入同步 `DatabaseSync` 查询。非 FTS5 模式仍复用原有同步检索。
 - **大块归档/RAG 分片 JSON 解析移到 worker 线程**：`readRagIndexAsync` 在分片正文合计超过 256 KiB 时批量交给 worker 解析，解析失败仍按原来的 null 条目处理；`loadContextAsync` 对超过 256 KiB 的单个归档同样走 worker。小对象保持主线程解析。
 - **SQLite 镜像写入移到 worker 线程**：`rememberAsync` 先在 worker 打开的 `DatabaseSync` 连接上按 JSON 补齐镜像行，写入仍由 JSON 主路径完成，镜像 upsert 在锁释放后异步提交；worker 不可用时回退到原来的同步镜像。同步 `remember()` 和同步 FTS/SQL 读取仍走原连接。
