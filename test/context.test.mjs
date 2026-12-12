@@ -23,6 +23,7 @@ import { buildChatSourcePrompt } from '../lib/tools.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
 import { UserProfile } from '../lib/user-profile.js';
 import { tempRoot, restoreDshHome, localExternal, fakeSession, onTopicEvents, offTopicEvents } from './helpers.mjs';
+import { withFileLock } from '../lib/util.js';
 
 test('snapshot and context ids cannot escape their layer directories', () => {
   const root = tempRoot();
@@ -3157,5 +3158,39 @@ test('prune reports unlink failures instead of claiming deletion', () => {
   } finally {
     fs.unlinkSync = originalUnlink;
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+
+test('saveContextAsync waits for the ranges lock without parking the event loop', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    /** @type {(() => void) | null} */
+    let release = null;
+    const held = withFileLock(store.contextRangesFile(), () => new Promise((resolve) => {
+      release = () => resolve(undefined);
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const pending = store.saveContextAsync({
+      label: 'async',
+      sessionId: 's-async',
+      turnFrom: 1,
+      turnTo: 2,
+      text: '异步保存上下文',
+    });
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 5);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    clearInterval(timer);
+    assert.ok(ticks >= 2, 'timers must run while saveContextAsync waits for the ranges lock');
+    assert.equal(store.loadContext('nonexistent'), null);
+    release?.();
+    await held;
+    const saved = await pending;
+    assert.equal(saved.label, 'async');
+    assert.ok(store.loadContext(saved.context_id));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

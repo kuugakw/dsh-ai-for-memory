@@ -29,6 +29,7 @@
 - **每轮模式的空闲释放不再被活跃 turn 永久挡住**：空闲窗口在每次会话事件上重新计时；即使 turn 仍活跃，只要连续 120 秒没有任何事件/检索，就释放本地引擎，下一事件再通过 `ensure` 拉起。长时间工具调用或思考阶段不再无限占住显存。
 - **云端限流等待默认从 120 秒降到 30 秒并可配置**：新增 `cloudLimitMaxWaitMs`（1–600 秒），启动时传给限流器；超过预算直接返回 `RATE_LIMIT_EXHAUSTED`，不再让请求静默排在长队里。
 - **本地 embedding/rerank 默认开两个 llama-server 槽位**：新增 `engineParallelSlots`（1–8，默认 2）；`buildServerArgs` 只对非 chat 引擎注入 `--parallel`，chat 保持单槽以免双倍 KV 显存；model.json 的 `extraArgs` 显式 `--parallel` 仍然优先。
+- **上下文保存新增异步等待路径**：`saveContextAsync` 等待会话锁和共享 ranges 锁时不再阻塞事件循环；`context` 工具的 save / clear 已改用该路径，正文写入仍在锁内完成。
 
 ### 修复
 
