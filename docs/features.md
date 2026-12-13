@@ -201,6 +201,17 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 采样窗口是最近 200 轮；少于 20 个样本时状态是 `insufficient`，不会显示“达标”。`turn/end` 时把本轮所有 pre-step 样本写进 `metrics/turn-latency.json`（共享/会话各自一份），面板「每轮插件延迟 / token SLO」和 `npm run latency:slo` 都能看；`p50/p95/p99/max`、样本数和超预算项一起显示。超过预算只标记 `breach` 并列出 p95/p99，不会因为延迟或 token 指标自动跳过记忆检索——那会把性能/成本问题变成静默的正确性问题。
 
+### 3.7 每轮注入量（独立）
+
+延迟 SLO 里的 token 是“插件新增 token”的聚合值，和延迟混在同一份样本里，排查“哪一轮突然塞了很多东西”不方便。`metrics/turn-injection.json` 单独记录每轮注入量：
+
+- `tokens` / `chars` / `blocks`：本轮插件追加到模型可见上下文的估算 token、字符数和文本块数；
+- `bySource`：按来源拆分，`profile`（用户画像）、`anchor`（任务锚点）、`trigger`（触发便条）、`reset`（上下文清理提示）、`other`；
+- 0 注入的轮次也会记录，因此 `zeroTurns` 能看出“多少轮完全没注入”；
+- 最近 20 轮通过 `/api/diagnostics` 的 `injection.recent` 和面板诊断页「每轮注入量」卡片查看；总览卡片显示最近一轮、p95 和最近来源。
+
+它和 `turn-latency.json` 一样按根目录/会话分开存储，都是辅助统计，不是记忆层，也不影响检索排序。
+
 面板总览的「触发注入率（持久化）」显示 `注入/尝试`、冷门文档（仅降权）和暂停签名数。同一张卡片还显示「读缓存命中率（进程内）」：`file-json` / `file-jsonl` / `hot-data` 三个解析缓存的 hits/misses/换出次数，只用于诊断慢读，不落盘。
 
 详细表格与「清空注入统计」在**诊断与修复**页的「触发注入率（辅助统计）」卡片里；它不展示记忆正文，只展示 id 与计数。`/ai-for-memory/api/hit-rate` 提供同样的只读 JSON；`GET` 读、`POST {root}` 清空。它不进入完整快照的 `layers`，也不计入六层统计；清空只丢学习结果，不删任何记忆。

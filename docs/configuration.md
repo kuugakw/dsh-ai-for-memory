@@ -19,7 +19,7 @@
 ├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json；.index-snapshot/.index-log 是可删的派生索引
 ├── decisions/      # 决策审查
 ├── contexts/       # 上下文存档
-├── metrics/        # 辅助统计：hit-rate.json、counterfactual.jsonl、turn-latency.json（触发/降权/探针/每轮延迟与 token；不是一层）
+├── metrics/        # 辅助统计：hit-rate.json、counterfactual.jsonl、turn-latency.json、turn-injection.json（触发/降权/探针/每轮延迟与独立注入量；不是一层）
 ├── user/           # 第七层：profile.json（面向 AI 的用户画像，跨对话共享）
 ├── exports/        # 导出目录（按需创建）
 ├── sessions/

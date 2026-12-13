@@ -7,6 +7,7 @@
 ### 优化
 
 - **worker 全局预算与低核降级**：新增 `worker-policy` / `worker-limiter`，按 `availableParallelism()` 和总内存把重任务并发限制为 1–3 个；双核四线程默认只允许 1 个重 worker 任务，SQLite worker 默认最多 1 个，空闲 60 秒回收；CPU、retrieval、RAG 的 worker 也会在空闲后释放。可通过 `AI_FOR_MEMORY_WORKERS`、`AI_FOR_MEMORY_SQLITE_WORKERS`、`AI_FOR_MEMORY_WORKER_IDLE_MS`、`AI_FOR_MEMORY_WORKER_QUEUE` 覆盖。
+- **独立每轮注入量测量**：新增 `metrics/turn-injection.json`，按轮记录插件注入的 tokens/字符/块数、来源（画像/锚点/触发/清理/其他）和 0 注入轮次；不混入延迟样本。总览显示最近一轮与 p95，诊断页有最近 20 轮明细和来源拆分。
 - **消费级 8GB 收紧**：内存预算预留从 2GB 提到 3GB，4C8T/8GB 从 3 个重任务降到 2 个，语料缓存从 4 份降到 2 份；≤8 逻辑核的 worker 启动阈值保持 256KB，不再为 128KB 小任务启动 worker。
 - **极端机器边界**：worker 预算同时受逻辑核与内存约束，内存优先读 `process.constrainedMemory()` / cgroup 限额；1 核时 IO、引擎槽位、UV 池都降到 1，1 核 1GB 的 `auto` 直接关闭 worker；`max` 也受内存预算约束，不再在 1GB 机器上开 4 个 worker。worker 队列增加字节上限，worker 启动阈值、超时和语料缓存条数按核数/内存缩放。
 - **workerMode 开关与诊断卡片**：新增 `workerMode: auto|off|max`，面板「检索与模型」可切换；`off` 不启动 worker、检索回主线程，`max` 把重任务/SQLite 上限提高到 4。诊断页新增 Worker 预算卡片，显示机器核数/内存、活跃/排队任务、SQLite worker、IO 并发和空闲回收。

@@ -92,6 +92,15 @@ window.__ModuleLoader__.load({
         diagSubtitle: '运行时健康、知识命中权重、对话占用和面板操作审计。',
         diagRefresh: '重新检查',
         diagHealth: '运行环境',
+        diagInjection: '每轮注入量（独立）',
+        diagInjectionHint: '只记录插件追加到模型可见上下文的文本：tokens、字符、块数和来源；0 注入的轮次也保留，不与延迟混在一起。',
+        diagInjectionNoData: '还没有完成的轮次样本',
+        diagInjectionSamples: '个样本',
+        diagInjectionLast: '最近一轮',
+        diagInjectionP95: 'p95',
+        diagInjectionTotal: '累计 tokens',
+        diagInjectionZero: '0 注入轮次',
+        diagInjectionRecent: '最近轮次',
         diagWorkers: 'Worker 预算',
         diagWorkersHint: '当前进程的 worker 上限、活跃/排队任务和空闲回收时间；修改执行模式后保存设置。',
         diagWorkerMachine: '机器',
@@ -187,6 +196,10 @@ window.__ModuleLoader__.load({
         liveLatencyInsufficient: '样本不足',
         liveLatencyNoData: '无样本',
         liveLatencyText: 'p95 {p95} ms / 预算 {budget} ms · token p95 {tokens} / 预算 {tokenBudget} · {status}',
+        liveInjection: '每轮注入量（独立）',
+        liveInjectionNoData: '无样本',
+        liveInjectionText: '本轮 {tokens} tokens / {chars} 字符 · p95 {p95} · 样本 {n}',
+        liveInjectionSources: '最近注入来源',
         liveCache: '读缓存命中率（进程内）',
         hitRateColdDocs: '冷门文档（仅降权）',
         hitRatePaused: '暂停签名',
@@ -1008,6 +1021,15 @@ window.__ModuleLoader__.load({
         diagSubtitle: 'Runtime health, knowledge hit weights, conversation disk use and panel audit.',
         diagRefresh: 'Check again',
         diagHealth: 'Runtime',
+        diagInjection: 'Per-turn injection (independent)',
+        diagInjectionHint: 'Only plugin-appended model-visible text: tokens, chars, blocks and source. Zero-injection turns are kept too and not mixed with latency.',
+        diagInjectionNoData: 'No completed turn samples yet',
+        diagInjectionSamples: 'samples',
+        diagInjectionLast: 'Last turn',
+        diagInjectionP95: 'p95',
+        diagInjectionTotal: 'Total tokens',
+        diagInjectionZero: 'Zero-injection turns',
+        diagInjectionRecent: 'Recent turns',
         diagWorkers: 'Worker budget',
         diagWorkersHint: 'Per-process worker caps, active/queued tasks and idle reclamation; change the execution mode and save settings to apply.',
         diagWorkerMachine: 'Machine',
@@ -1103,6 +1125,10 @@ window.__ModuleLoader__.load({
         liveLatencyInsufficient: 'low sample',
         liveLatencyNoData: 'no samples',
         liveLatencyText: 'p95 {p95} ms / budget {budget} ms · token p95 {tokens} / budget {tokenBudget} · {status}',
+        liveInjection: 'Per-turn injection (independent)',
+        liveInjectionNoData: 'no samples',
+        liveInjectionText: 'last turn {tokens} tokens / {chars} chars · p95 {p95} · samples {n}',
+        liveInjectionSources: 'recent injection sources',
         liveCache: 'Read-cache hit rate (in-process)',
         hitRateColdDocs: 'cold docs (downranked)',
         hitRatePaused: 'paused signatures',
@@ -6108,6 +6134,22 @@ window.__ModuleLoader__.load({
             ? String(Math.round(Number(latencyRun.preStepTokens?.p95) || 0)) : '—')
           .replace('{tokenBudget}', String(Math.round(Number(latencyRun.slo?.preStepTokensP95) || 0)))
           .replace('{status}', latencyStatus);
+      const injectionRun = live?.injection ?? null;
+      const liveInjectionText = !injectionRun || injectionRun.samples === 0
+        ? t.liveInjectionNoData
+        : t.liveInjectionText
+          .replace('{tokens}', String(Math.round(Number(injectionRun.last?.tokens) || 0)))
+          .replace('{chars}', String(Math.round(Number(injectionRun.last?.chars) || 0)))
+          .replace('{p95}', injectionRun.tokens?.p95 === null ? '—' : String(Math.round(Number(injectionRun.tokens?.p95) || 0)))
+          .replace('{n}', String(injectionRun.samples ?? 0));
+      const injectionSourceText = !injectionRun || !injectionRun.bySource
+        ? '—'
+        : Object.entries(injectionRun.bySource)
+          .filter(([, row]) => Number(row?.tokens) > 0)
+          .sort((left, right) => Number(right[1].tokens) - Number(left[1].tokens))
+          .slice(0, 4)
+          .map(([source, row]) => `${source} ${Math.round(Number(row.tokens) || 0)}`)
+          .join(' · ') || '—';
       const toolsRun = live?.tools ?? null;
       const toolCounts = toolsRun && toolsRun.byTool && typeof toolsRun.byTool === 'object'
         ? Object.entries(toolsRun.byTool).sort((left, right) => Number(right[1]) - Number(left[1])).slice(0, 4)
@@ -6229,6 +6271,8 @@ window.__ModuleLoader__.load({
             liveItem(t.liveTrigger, liveTriggerText),
             liveItem(t.liveHitRate, liveHitRateText),
             liveItem(t.liveLatency, liveLatencyText),
+            liveItem(t.liveInjection, liveInjectionText),
+            liveItem(t.liveInjectionSources, injectionSourceText),
             liveItem(t.liveCache, liveCacheText),
             liveItem(t.liveTools, liveToolsText, { gridColumn: '1 / -1' }),
             liveItem(t.liveProfile, liveProfileText, { gridColumn: '1 / -1' }))),
@@ -6359,6 +6403,7 @@ window.__ModuleLoader__.load({
         [t.diagWorkerIo, String(workers.ioParallelism ?? '—')],
         [t.diagWorkerIdle, `${Math.round(Number(workers.idleMs ?? 0) / 1000)}s`],
       ];
+      const injectionDiag = diag.injection ?? null;
       const diagUsage = Array.isArray(diag.usage) ? diag.usage : [];
       const diagConversations = Array.isArray(diag.conversations) ? diag.conversations : [];
       const diagAudit = Array.isArray(diag.audit) ? diag.audit : [];
@@ -6466,6 +6511,27 @@ window.__ModuleLoader__.load({
             },
             h('span', { style: { color: colors.secondary, flex: '0 0 96px' } }, label),
             h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, String(value)))))),
+        injectionDiag === null ? null : h('details', { style: styles.card },
+          h('summary', { style: styles.summary }, `${t.diagInjection} · ${injectionDiag.samples ?? 0} ${t.diagInjectionSamples}`),
+          h('p', { style: styles.hint }, t.diagInjectionHint),
+          injectionDiag.samples === 0
+            ? h(Empty, { text: t.diagInjectionNoData })
+            : h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '6px', marginBottom: '8px' } },
+              h('div', { style: styles.tile }, h('span', { style: styles.tileLabel }, t.diagInjectionLast), h('span', { style: styles.tileValue }, `${injectionDiag.last?.tokens ?? 0} tokens`), h('span', { style: styles.hint }, `${injectionDiag.last?.chars ?? 0} chars · ${injectionDiag.last?.blocks ?? 0} blocks`)),
+              h('div', { style: styles.tile }, h('span', { style: styles.tileLabel }, t.diagInjectionP95), h('span', { style: styles.tileValue }, `${injectionDiag.tokens?.p95 ?? '—'} tokens`), h('span', { style: styles.hint }, `max ${injectionDiag.tokens?.max ?? '—'}`)),
+              h('div', { style: styles.tile }, h('span', { style: styles.tileLabel }, t.diagInjectionTotal), h('span', { style: styles.tileValue }, `${injectionDiag.tokens?.total ?? 0}`), h('span', { style: styles.hint }, `avg ${injectionDiag.tokens?.avg ?? 0}`)),
+              h('div', { style: styles.tile }, h('span', { style: styles.tileLabel }, t.diagInjectionZero), h('span', { style: styles.tileValue }, `${injectionDiag.zeroTurns ?? 0}`))),
+          h('h4', { style: { margin: '10px 0 4px' } }, t.diagInjectionRecent),
+          h('div', { style: styles.list },
+            ...(injectionDiag.recent ?? []).slice().reverse().slice(0, 12).map((row) => h('div', { key: `${row.turn}-${row.at}`, style: styles.row },
+              h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, `T${row.turn ?? '—'} · ${row.tokens ?? 0} tokens`),
+                h('span', { style: styles.meta }, `${row.chars ?? 0} chars · ${row.blocks ?? 0} blocks`),
+                row.at ? h('span', { style: styles.meta }, formatTime(row.at)) : null),
+              h('div', { style: { ...styles.meta, marginTop: '2px' } },
+                Object.entries(row.bySource ?? {}).filter(([, source]) => Number(source?.tokens) > 0)
+                  .map(([source, value]) => `${source} ${value.tokens}`).join(' · ') || '—'))))),
+
         h('details', { style: styles.card, open: storageHealth !== null && storageHealth.healthy !== true, },
           h('summary', { style: styles.summary }, t.diagStorageIssues),
           h('p', { style: styles.hint }, t.diagStorageIssuesHint),
