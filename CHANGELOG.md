@@ -22,6 +22,7 @@
 - **RAG 提交改为 compare-and-set**：manifest 增加单调 `seq` 提交令牌；构建开始时记录代际，取锁后发现索引已被其他进程推进就放弃本次提交（返回 `stale`），不再用旧快照覆盖新索引。
 - **`MemoryScopes` 收敛到单一构造器**：面板 API 的 11 处手写 options 副本改为 `createScopes()`；此前这些副本漏传 `knowledgeBackend`/`bm25K1`/`bm25B`/`redactSecrets`，`knowledgeBackend=sqlite` 时面板与工具会读到不同后端、导出也不复检脱敏配置。
 - **worker 有统一回收点**：新增 `worker-supervisor`，插件卸载/重载时停止 CPU/RAG/检索 worker 与所有 per-root SQLite worker；此前这些单例只有 `unref()` 与空闲定时器，卸载后的旧闭包仍可能运行并停掉新实例的 worker。
+- **迁移与写入互斥**：迁移在重写/备份数据时同时持有 `staging/.write.lock`、`archive/.write.lock`、`knowledge/.write.lock` 与 `contexts/.write.lock`，写者不再能在迁移窗口内把新数据写进稍后被旧快照覆盖的文件；`saveContext`/`saveContextAsync` 与 `pruneContexts` 也走 `contexts/.write.lock`。
 
 ## 0.7.15（2026-12-13）
 
