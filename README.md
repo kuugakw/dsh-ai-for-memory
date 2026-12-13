@@ -46,7 +46,6 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.35`，只对追问句生效，普通查询不付时间税；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
-- **Qwen 入口**：[国际版](https://qwen.ai/) · [国内版](https://www.tongyi.com/qianwen/)
 
 默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，但当前 RAG 路径仍是 **1:1 RRF**，不是 dense-only，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮、或占用达到窗口 50%、或单次请求超过 60000 tokens 时触发，清出前一律先存档，`aim_context search` 可先按问题定位存档，`aim_context restore` 再按预算调回，不想要就在面板切「手动」。
 
@@ -186,6 +185,13 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - 启动后由既有 OpenAI 兼容客户端调用。
 
 参考资源：Qwen3-Embedding-4B Q4 模型约 **2.33GB**；100,001 条中文段落建索引约 **73 分钟**、进程峰值内存约 **4.6GB**、向量缓存约 **1.024GB**。这是 CPU/内存实测，未单独测独显 VRAM；低配机器建议保持本地 BM25，不要为了“默认自动”去下载这些权重。
+
+实测用的两个 Qwen 开源模型，国际版在 Hugging Face，国内版在魔搭社区：
+
+| 模型 | 国际（Hugging Face） | 国内（魔搭社区） |
+|---|---|---|
+| Qwen3-Embedding-4B | [Qwen/Qwen3-Embedding-4B](https://huggingface.co/Qwen/Qwen3-Embedding-4B) | [Qwen/Qwen3-Embedding-4B](https://modelscope.cn/models/Qwen/Qwen3-Embedding-4B) |
+| Qwen3-Reranker-4B | [Qwen/Qwen3-Reranker-4B](https://huggingface.co/Qwen/Qwen3-Reranker-4B) | [Qwen/Qwen3-Reranker-4B](https://modelscope.cn/models/Qwen/Qwen3-Reranker-4B) |
 
 详细步骤见 [模型与本地推理引擎](docs/models.md)，面板说明见 [面板导览](docs/panel.md)。
 
