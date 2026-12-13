@@ -27,6 +27,7 @@
 - **出口统一为 `artifact-egress`**：导出、`record/download`、工具导出共用 `writeArtifactAtomic`（临时文件 + fsync + rename）与出口侧脱敏；`redactSecrets` 关闭后写入的旧文档在下载/导出时也会被脱敏，SQL 导出的 SQLite 二进制不参与文本脱敏。
 - **worker 预算账本**：新增 `worker-budget`，把线程 / SQLite client / IO 并行度 / 队列字节 / 检索缓存字节收进一份 `workerBudgetSnapshot()`，诊断 API 同时给出上限与实时占用，不再靠各模块自报。
 - **`tools.js` 开始拆分**：episodic 检索（`collectEpisodeHits` / `rerankEpisodicHits` / `formatEpisodeHits` / `hasTopicalSubject`）迁到 `episode-hits.js`，`tools.js` 只负责组合工具；这是 0.8.0 `tools.js` 拆分的第一步，不改变行为。
+- **`tools.js` 再拆两块**：`aim_skill` 迁到 `tools-skill.js`、`aim_user` 迁到 `tools-user.js`，都由 `create*Tool(config, deps, runtime)` 工厂注册；`tools.js` 从 2525 行降到 2262 行，行为不变。
 
 ## 0.7.15（2026-12-13）
 
