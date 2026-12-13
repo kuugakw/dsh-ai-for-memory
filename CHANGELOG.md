@@ -25,6 +25,7 @@
 - **迁移与写入互斥**：迁移在重写/备份数据时同时持有 `staging/.write.lock`、`archive/.write.lock`、`knowledge/.write.lock` 与 `contexts/.write.lock`，写者不再能在迁移窗口内把新数据写进稍后被旧快照覆盖的文件；`saveContext`/`saveContextAsync` 与 `pruneContexts` 也走 `contexts/.write.lock`。
 - **本地引擎接管时不再带走云端 Key**：`effectivePluginConfig` 把 base 换成 `127.0.0.1:<port>` 时，对应的 `external*ApiKey` 一并置空（`routedKey`），Key 只发往它被绑定过的 origin。
 - **出口统一为 `artifact-egress`**：导出、`record/download`、工具导出共用 `writeArtifactAtomic`（临时文件 + fsync + rename）与出口侧脱敏；`redactSecrets` 关闭后写入的旧文档在下载/导出时也会被脱敏，SQL 导出的 SQLite 二进制不参与文本脱敏。
+- **worker 预算账本**：新增 `worker-budget`，把线程 / SQLite client / IO 并行度 / 队列字节 / 检索缓存字节收进一份 `workerBudgetSnapshot()`，诊断 API 同时给出上限与实时占用，不再靠各模块自报。
 
 ## 0.7.15（2026-12-13）
 

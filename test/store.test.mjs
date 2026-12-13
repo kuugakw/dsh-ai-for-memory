@@ -31,6 +31,8 @@ import { AUTO_SNAPSHOT_PREFIX } from '../lib/snapshot.js';
 import { defaultRegistryDir, listRootRows, rememberRoot, resolveRegisteredRoot } from '../lib/registry.js';
 import { repairSessionLog, resolveSessionLogTarget } from '../lib/session-repair.js';
 import { isTextArtifactMime, writeArtifactAtomic } from '../lib/artifact-egress.js';
+import { workerBudgetSnapshot } from '../lib/worker-budget.js';
+import { WORKER_POLICY } from '../lib/worker-policy.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, Config, installContextManagement, normalizeConfig } from '../index.js';
 import { tempRoot, makeDirLink, tryHardLink, restoreDshHome, freePort, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice, REPO_ROOT } from './helpers.mjs';
@@ -2619,4 +2621,19 @@ test('artifact egress writes atomically and only redacts text formats', () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('worker budget reports one limit per resource and live usage beside it', () => {
+  const budget = workerBudgetSnapshot();
+  assert.equal(budget.mode, WORKER_POLICY.effectiveMode);
+  assert.equal(budget.limits.heavyWorkers, WORKER_POLICY.workersDisabled ? 0 : WORKER_POLICY.heavyWorkers);
+  assert.equal(budget.limits.sqliteWorkers, WORKER_POLICY.workersDisabled ? 0 : WORKER_POLICY.sqliteWorkers);
+  assert.equal(budget.limits.ioParallelism, WORKER_POLICY.ioParallelism);
+  assert.equal(budget.limits.queueBytes, WORKER_POLICY.queueBytes);
+  for (const [name, value] of Object.entries(budget.usage)) {
+    assert.equal(typeof value, 'number', `${name} is numeric`);
+    assert.ok(Number.isFinite(value), `${name} is finite`);
+  }
+  // Cache usage can never exceed what the budget allows it to hold.
+  assert.ok(budget.cache.totalBytes <= budget.cache.budgetBytes + budget.cache.minBytes);
 });
