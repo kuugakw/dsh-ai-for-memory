@@ -30,6 +30,7 @@ import { packageVersion } from '../lib/version.js';
 import { AUTO_SNAPSHOT_PREFIX } from '../lib/snapshot.js';
 import { defaultRegistryDir, listRootRows, rememberRoot, resolveRegisteredRoot } from '../lib/registry.js';
 import { repairSessionLog, resolveSessionLogTarget } from '../lib/session-repair.js';
+import { isTextArtifactMime, writeArtifactAtomic } from '../lib/artifact-egress.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, Config, installContextManagement, normalizeConfig } from '../index.js';
 import { tempRoot, makeDirLink, tryHardLink, restoreDshHome, freePort, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice, REPO_ROOT } from './helpers.mjs';
@@ -2597,6 +2598,24 @@ test('readJsonState separates a missing file from an unreadable one', () => {
     const good = path.join(root, 'good.json');
     fs.writeFileSync(good, '{"doc_id":"k_ok"}', 'utf8');
     assert.deepEqual(readJsonState(good), { ok: true, value: { doc_id: 'k_ok' } });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('artifact egress writes atomically and only redacts text formats', () => {
+  const root = tempRoot();
+  try {
+    const file = path.join(root, 'artifact.json');
+    writeArtifactAtomic(file, '{"a":1}');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"a":1}');
+    const leftovers = fs.readdirSync(root).filter((name) => name.includes('.tmp-'));
+    assert.deepEqual(leftovers, [], 'no temporary file survives a successful write');
+
+    // A binary SQLite artifact must not be re-serialized as text.
+    assert.equal(isTextArtifactMime('application/x-sqlite3'), false);
+    assert.equal(isTextArtifactMime('application/json'), true);
+    assert.equal(isTextArtifactMime('text/markdown; charset=utf-8'), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

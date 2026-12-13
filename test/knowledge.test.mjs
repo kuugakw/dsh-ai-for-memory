@@ -1812,6 +1812,64 @@ test('record download cannot escape the knowledge directory', async () => {
   }
 });
 
+test('record download redacts secrets at exit, not only at write time', async () => {
+  const root = tempRoot();
+  try {
+    new MemoryStore(root).init();
+    // A document written by an older build (or before redactSecrets was on)
+    // sits on disk in plaintext. The exit must not hand it out verbatim.
+    const file = path.join(root, 'knowledge', 'k_legacy_secret.json');
+    fs.writeFileSync(file, JSON.stringify({
+      doc_id: 'k_legacy_secret',
+      text: 'key=sk-ABCDEFGHIJKLMNOPQRSTUV',
+      category: 'project_facts',
+      schema_version: 2,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }), 'utf8');
+
+    const handlers = new Map();
+    const ctx = {
+      inject(_names, callback) {
+        callback({
+          webServer: {
+            register({ path: routePath, handler }) {
+              handlers.set(routePath, handler);
+              return () => {};
+            },
+          },
+          effect(fn) { return fn(); },
+        });
+      },
+    };
+    installApi(ctx, {
+      config: { root, capabilityExport: true },
+      registryDir: path.join(root, 'registry'),
+    });
+    const handler = handlers.get('/ai-for-memory/api/record/download');
+    let body = '';
+    const response = {
+      headersSent: false,
+      statusCode: 0,
+      setHeader() {},
+      writeHead(status) { this.statusCode = status; this.headersSent = true; },
+      end(chunk) { body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : (chunk ?? ''); },
+    };
+    const query = new URLSearchParams({ root, scope: 'shared', kind: 'knowledge', id: 'k_legacy_secret' });
+    await handler({
+      method: 'GET',
+      url: `/ai-for-memory/api/record/download?${query.toString()}`,
+      headers: { host: '127.0.0.1:59164', 'sec-fetch-site': 'same-origin' },
+      socket: { remoteAddress: '127.0.0.1', localPort: 59164 },
+    }, response);
+    assert.equal(response.statusCode, 200, body);
+    assert.doesNotMatch(body, /sk-ABCDEFGHIJKLMNOPQRSTUV/);
+    assert.match(body, /\[REDACTED:/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('RAG candidates honour the category filter and rerank falls back to embeddings', async () => {
   const root = tempRoot();
   const docs = [
