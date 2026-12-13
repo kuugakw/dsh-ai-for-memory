@@ -954,6 +954,8 @@ window.__ModuleLoader__.load({
         capabilityExportLabel: '允许导出记忆',
         capabilityForgetLabel: '允许删除知识',
         capabilityRepairLabel: '允许修复会话日志',
+        allowLocalValidatorWriteLabel: '宿主校验器不可用时仍按本地规则写回',
+        allowLocalValidatorWriteHint: '默认关闭：宿主校验器不可用时，会话日志修复只做预演。打开后仍会先写备份，但写回规则是插件逆向实现的——DSH 改版后可能不适用。',
         capabilityMcpLabel: '允许启用 MCP 出口',
         capabilityApiLabel: '允许修改 DSH 云端模型 API',
         mcpUrlLabel: 'MCP 地址',
@@ -1886,7 +1888,9 @@ window.__ModuleLoader__.load({
         capabilityHint: 'Deleting knowledge, exporting memory, repairing session logs and MCP egress are off by default; enable only what the workflow needs.',
         capabilityExportLabel: 'Allow memory export',
         capabilityForgetLabel: 'Allow knowledge deletion',
-        capabilityRepairLabel: 'Allow session log repair',
+      capabilityRepairLabel: 'Allow session log repair',
+      allowLocalValidatorWriteLabel: 'Write with local rules when the host validator is unavailable',
+      allowLocalValidatorWriteHint: 'Off by default: when the host validator cannot be loaded, session-log repair only previews. Enabling still writes a backup first, but the rules are the plugin’s reverse-engineered ones and may not apply after a DSH upgrade.',
         capabilityMcpLabel: 'Allow MCP egress',
         capabilityApiLabel: 'Allow editing DSH cloud model APIs',
         mcpUrlLabel: 'MCP URL',
@@ -2716,6 +2720,7 @@ window.__ModuleLoader__.load({
       const [formCapabilityExport, setFormCapabilityExport] = React.useState(false);
       const [formCapabilityForget, setFormCapabilityForget] = React.useState(false);
       const [formCapabilityRepair, setFormCapabilityRepair] = React.useState(false);
+      const [formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite] = React.useState(false);
       const [formCapabilityMcp, setFormCapabilityMcp] = React.useState(false);
       const [formCapabilityApi, setFormCapabilityApi] = React.useState(false);
       const [formMcpTools, setFormMcpTools] = React.useState([]);
@@ -2886,7 +2891,8 @@ window.__ModuleLoader__.load({
           if (typeof payload.mcpEnabled === 'boolean') setFormMcpEnabled(payload.mcpEnabled);
           if (typeof payload.capabilityExport === 'boolean') setFormCapabilityExport(payload.capabilityExport);
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
-          if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
+      if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
+      if (typeof payload.allowLocalValidatorWrite === 'boolean') setFormAllowLocalValidatorWrite(payload.allowLocalValidatorWrite);
           if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
           if (typeof payload.capabilityApi === 'boolean') setFormCapabilityApi(payload.capabilityApi);
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
@@ -3424,6 +3430,7 @@ window.__ModuleLoader__.load({
           capabilityExport: formCapabilityExport,
           capabilityForget: formCapabilityForget,
           capabilityRepair: formCapabilityRepair,
+          allowLocalValidatorWrite: formAllowLocalValidatorWrite,
           capabilityMcp: formCapabilityMcp,
           capabilityApi: formCapabilityApi,
           mcpTools: formMcpTools,
@@ -3529,6 +3536,7 @@ window.__ModuleLoader__.load({
           && payload.capabilityExport === body.capabilityExport
           && payload.capabilityForget === body.capabilityForget
           && payload.capabilityRepair === body.capabilityRepair
+          && payload.allowLocalValidatorWrite === body.allowLocalValidatorWrite
           && payload.capabilityMcp === body.capabilityMcp
           && payload.capabilityApi === body.capabilityApi
           && (body.mcpEnabled !== true || payload.mcpHasToken === true)
@@ -8886,6 +8894,25 @@ window.__ModuleLoader__.load({
               style: { ...styles.switchOption, ...(value !== true ? styles.switchOptionOn : {}) },
               onClick: () => setter(false),
             }, t.switchOff)))),
+          h('div', { style: styles.modeRow },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.allowLocalValidatorWriteLabel),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': formAllowLocalValidatorWrite === true,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formAllowLocalValidatorWrite === true ? styles.switchOptionOn : {}) },
+              onClick: () => setFormAllowLocalValidatorWrite(true),
+            }, t.switchOn),
+            h('button', {
+              type: 'button',
+              role: 'switch',
+              'aria-checked': formAllowLocalValidatorWrite !== true,
+              className: 'aim-switch',
+              style: { ...styles.switchOption, ...(formAllowLocalValidatorWrite !== true ? styles.switchOptionOn : {}) },
+              onClick: () => setFormAllowLocalValidatorWrite(false),
+            }, t.switchOff)),
+          h('p', { style: styles.hint }, t.allowLocalValidatorWriteHint),
           h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'flex-end' } },
             h('button', {
               type: 'button',

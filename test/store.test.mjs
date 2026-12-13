@@ -1904,7 +1904,7 @@ test('session repair: POSIX permissions survive backup and write-back', async (t
   try {
     const { file } = writeSyntheticSessionLog(root, eventsWithMisplacedNotice('harness'));
     fs.chmodSync(file, 0o600);
-    const applied = await repairSessionLog(file, { apply: true });
+    const applied = await repairSessionLog(file, { apply: true, allowLocalValidatorWrite: true });
     assert.equal(applied.repaired, true);
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.equal(fs.statSync(applied.backupPath).mode & 0o777, 0o600);

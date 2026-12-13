@@ -1222,6 +1222,7 @@ test('RAG index is sharded and rewrites only changed shards', async () => {
   assert.equal(first.shards, 2);
   const manifest1 = JSON.parse(fs.readFileSync(ragManifestPath(root), 'utf8'));
   assert.equal(manifest1.layout, 'sharded');
+  assert.equal(manifest1.seq, 1, 'the first commit carries the CAS token');
   assert.equal(manifest1.count, 2);
   assert.equal(manifest1.shards.length, 2);
   assert.equal(fs.existsSync(path.join(root, 'rag', 'index.json')), false);
@@ -1234,6 +1235,7 @@ test('RAG index is sharded and rewrites only changed shards', async () => {
   const second = await buildRagIndex(store, localExternal(), { fetchImpl: fake });
   assert.equal(second.embedded, 0);
   const manifest2 = JSON.parse(fs.readFileSync(ragManifestPath(root), 'utf8'));
+  assert.equal(manifest2.seq, 2, 'every commit advances the token');
   assert.deepEqual(Object.fromEntries(manifest2.shards.map((shard) => [shard.id, shard.hash])), hashes1);
 
   // Only the touched category's shard changes.

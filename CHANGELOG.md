@@ -18,6 +18,8 @@
 - **启动失败真正可见**：诊断页新增「启动注册失败」卡片，展示 `/state` 的 `pluginHealth`（代码、详情、时间）；`archiveHealth` 与续接包 `brief` 是否展示仍待评估。
 - **RAG 状态读取不再解析全部分片**：`ragStats()` 只读 manifest（每次知识写入都会触发它，旧实现会按语料规模解析所有 shard）；重建时不再先删旧 shard 再写 manifest，并发读者不会看到「旧 manifest + 已删除 shard」的混代际状态。
 - **依赖方向修正**：`SIMILARITY_DEFAULT` 移入无依赖的 `retrieval-defaults.js`（`config` 不再拖入检索栈）；上下文层直接从 `tool-core.js` 取 `memoryContext/writeSource/externalOpEndpointFrom`，不再经由组合根 `tools.js` 反向依赖。
+- **会话日志写回闸**：`apply=true` 时若宿主校验器不可用，`aim_repair` 与面板修复默认只预演，新增 `allowLocalValidatorWrite`（默认关，面板「破坏性能力」下可开，写回仍先备份）显式放行；`doctor` 与 `repair` 改用同一个校验器判定，不再出现「repair 判无效、doctor 报正常」的分叉。
+- **RAG 提交改为 compare-and-set**：manifest 增加单调 `seq` 提交令牌；构建开始时记录代际，取锁后发现索引已被其他进程推进就放弃本次提交（返回 `stale`），不再用旧快照覆盖新索引。
 
 ## 0.7.15（2026-12-13）
 

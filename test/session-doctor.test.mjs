@@ -111,7 +111,9 @@ test('session doctor: reports a seq gap and truncates it only when asked', { ski
     assert.match(formatDoctorReport(before), /预演/);
     assert.equal(fs.readFileSync(file).length > 0, true);
 
-    const report = await doctorSessions({ env: { DSH_HOME: home }, repairLogs: true, apply: true });
+    const report = await doctorSessions({
+      env: { DSH_HOME: home }, repairLogs: true, apply: true, allowLocalValidatorWrite: true,
+    });
     assert.equal(report.actions[0].kind, 'truncate');
     // The apply report describes the state after the run: the row is no longer
     // a pending defect, so it must not keep showing up as "gap".
@@ -199,7 +201,9 @@ test('session doctor: a message without an id is reported and repaired in place'
     assert.match(formatDoctorReport(before), /消息身份缺失 1/);
     assert.match(formatDoctorReport(before), /预演/);
 
-    const report = await doctorSessions({ env: { DSH_HOME: home }, repairLogs: true, apply: true });
+    const report = await doctorSessions({
+      env: { DSH_HOME: home }, repairLogs: true, apply: true, allowLocalValidatorWrite: true,
+    });
     assert.equal(report.actions[0].kind, 'identity');
     assert.match(report.actions[0].detail, /补齐 1 条消息的身份/);
     assert.equal(report.rows[0].state, 'ok');

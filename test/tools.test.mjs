@@ -25,7 +25,7 @@ import { commitSync, initSync, pullSync, pushSync, readSyncConfig, syncStatus, w
 import { ensureMcpToken, mcpTokenPath } from '../lib/mcp-token.js';
 import { splitSentenceDetails } from '../lib/knowledge.js';
 import { readRoots } from '../lib/registry.js';
-import { decodeSeqRanges, decodeZstdLog, DEFAULT_MAX_DECODED_BYTES, encodeSeqRanges, encodeZstdLog, formatRepairReport, formatScanReport, repairSessionLog, resolveSessionLogTarget, scanSessionLogs, scanZstdFrames, validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported } from '../lib/session-repair.js';
+import { decodeSeqRanges, decodeZstdLog, DEFAULT_MAX_DECODED_BYTES, dshValidatorStatus, encodeSeqRanges, encodeZstdLog, formatRepairReport, formatScanReport, repairSessionLog, resolveSessionLogTarget, scanSessionLogs, scanZstdFrames, validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported } from '../lib/session-repair.js';
 import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, installContextManagement, normalizeConfig, selectTools, workspaceOf } from '../index.js';
 import { toRegistrableTool } from '../lib/tool-core.js';
 import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice } from './helpers.mjs';
@@ -2198,7 +2198,7 @@ test('session repair: an ai-for-memory developer note is salvaged as a user noti
     assert.equal(dry.dropped, 0);
     assert.equal(dry.repaired, false);
 
-    const applied = await repairSessionLog(file, { apply: true });
+    const applied = await repairSessionLog(file, { apply: true, allowLocalValidatorWrite: true });
     assert.equal(applied.repaired, true);
     assert.equal(applied.strategy, 'salvage');
     assert.equal(applied.after.events, 9);
@@ -2264,7 +2264,7 @@ test('session repair: a message without an id is repaired in place', async (t) =
     assert.equal(dry.after.events, events.length);
     assert.match(dry.message, /补上身份/);
 
-    const applied = await repairSessionLog(file, { apply: true });
+    const applied = await repairSessionLog(file, { apply: true, allowLocalValidatorWrite: true });
     assert.equal(applied.repaired, true);
     assert.equal(applied.strategy, 'identity');
     assert.equal(applied.after.events, events.length);
@@ -2361,7 +2361,7 @@ test('session repair: refuses a log format version it does not know', async (t) 
     assert.equal(scan.logs[0].status, 'unsupported');
     assert.match(scan.logs[0].error, /v5/);
 
-    const report = await repairSessionLog(file, { apply: true });
+    const report = await repairSessionLog(file, { apply: true, allowLocalValidatorWrite: true });
     assert.equal(report.ok, false);
     assert.match(report.error, /格式已变为 v5/);
     assert.match(report.error, /未写入任何文件/);
@@ -2376,7 +2376,7 @@ test('session repair: an unrecognized orphan event is truncated and closed', asy
   const root = tempRoot();
   try {
     const { file } = writeSyntheticSessionLog(root, eventsWithMisplacedNotice('harness'));
-    const applied = await repairSessionLog(file, { apply: true });
+    const applied = await repairSessionLog(file, { apply: true, allowLocalValidatorWrite: true });
     assert.equal(applied.repaired, true);
     assert.equal(applied.strategy, 'truncate');
     assert.equal(applied.after.events, 6);
@@ -2535,7 +2535,7 @@ test('session repair: compact re-frames a valid log without changing events', as
     assert.equal(dry.strategy, 'compact');
     assert.ok(dry.after.physicalBytes < originalBytes);
 
-    const applied = await repairSessionLog(file, { compact: true, apply: true });
+    const applied = await repairSessionLog(file, { compact: true, apply: true, allowLocalValidatorWrite: true });
     assert.equal(applied.repaired, true);
     assert.equal(applied.strategy, 'compact');
     assert.equal(applied.after.events, events.length);
@@ -2550,6 +2550,29 @@ test('session repair: compact re-frames a valid log without changing events', as
   }
 });
 
+test('session repair: writing with the local validator requires an explicit opt-in', async (t) => {
+  if (!zstdAvailable) { t.skip('node:zlib zstd is unavailable on this Node'); return; }
+  if (dshValidatorStatus().source === 'dsh') {
+    t.skip('host validator is available in this environment');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const { file } = writeSyntheticSessionLog(root, eventsWithMisplacedNotice());
+    const before = fs.readFileSync(file);
+    const refused = await repairSessionLog(file, { apply: true });
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /allowLocalValidatorWrite/);
+    assert.deepEqual(fs.readFileSync(file), before, 'refusal must not touch the log');
+    // A dry run still works and shows the plan.
+    const dry = await repairSessionLog(file, { apply: false });
+    assert.equal(typeof dry.ok, 'boolean');
+    assert.equal(fs.readFileSync(file).length, before.length);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('session repair: a log appended after the planning read is not overwritten', async (t) => {
   if (!zstdAvailable) { t.skip('node:zlib zstd is unavailable on this Node'); return; }
   const root = tempRoot();
@@ -2559,6 +2582,7 @@ test('session repair: a log appended after the planning read is not overwritten'
     let hooked = '';
     const applied = await repairSessionLog(file, {
       apply: true,
+      allowLocalValidatorWrite: true,
       _beforeWrite: (target) => {
         hooked = target;
         // Simulate DSH appending one committed batch while the plan is built.
@@ -2603,7 +2627,7 @@ test('session repair: compact refuses a corrupt log instead of repairing it', as
     const file = path.join(dir, 'session.v4.jsonl.zstd');
     fs.writeFileSync(file, encodeZstdLog(lines));
     const before = fs.readFileSync(file);
-    const report = await repairSessionLog(file, { compact: true, apply: true });
+    const report = await repairSessionLog(file, { compact: true, apply: true, allowLocalValidatorWrite: true });
     assert.equal(report.ok, false);
     assert.match(report.error, /compact 只重排有效日志/);
     assert.deepEqual(fs.readFileSync(file), before, 'compact must not write a corrupt log');
@@ -2637,6 +2661,7 @@ test('session compact: a log appended after the planning read is not re-framed',
     const applied = await repairSessionLog(file, {
       compact: true,
       apply: true,
+      allowLocalValidatorWrite: true,
       _beforeWrite: (target) => fs.appendFileSync(target, marker),
     });
     assert.equal(applied.ok, false);
