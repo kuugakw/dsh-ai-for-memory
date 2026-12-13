@@ -23,7 +23,7 @@ import { materialChange } from '../lib/knowledge.js';
 import { apply, createTools, normalizeConfig, searchWithRag } from '../index.js';
 import { __normalizedAcrossStores } from '../lib/tools.js';
 import { localRrfRows } from '../lib/tool-core.js';
-import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor } from '../lib/model-routing.js';
+import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor, routedKey } from '../lib/model-routing.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
 
@@ -1693,6 +1693,14 @@ test('retrieval modes apply globally and per feature', () => {
     normalizeConfig({ retrievalOverrides: { context: 'local', bogus: 'hybrid' } }).retrievalOverrides,
     { context: 'local' },
   );
+});
+
+test('a routed local base drops the cloud key bound to another origin', () => {
+  assert.equal(routedKey('sk-live', 'https://api.example.com/v1', 'https://api.example.com/v1'), 'sk-live');
+  // local engine routing replaces the base: the key must not follow it.
+  assert.equal(routedKey('sk-live', 'https://api.example.com/v1', 'http://127.0.0.1:54321/v1'), '');
+  assert.equal(routedKey('sk-live', '', 'http://127.0.0.1:54321/v1'), '');
+  assert.equal(routedKey('', 'https://api.example.com/v1', 'http://127.0.0.1:54321/v1'), '');
 });
 
 test('RAG modes distinguish embedding-only from the two-model mode', () => {
