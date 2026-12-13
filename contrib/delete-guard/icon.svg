@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Delete guard">
+  <path d="M32 5 55 13v18c0 14-9.6 23.8-23 28C18.6 54.8 9 45 9 31V13L32 5Z" fill="#1f6feb" opacity="0.14"/>
+  <path d="M32 5 55 13v18c0 14-9.6 23.8-23 28C18.6 54.8 9 45 9 31V13L32 5Z" fill="none" stroke="#1f6feb" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 22 42 42M42 22 22 42" stroke="#1f6feb" stroke-width="4" stroke-linecap="round"/>
+  <path d="M22 42 42 22" stroke="#0b1220" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+</svg>

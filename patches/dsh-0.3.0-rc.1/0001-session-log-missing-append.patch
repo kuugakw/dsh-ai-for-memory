@@ -1,0 +1,32 @@
+diff --git a/src/index.ts b/src/index.ts
+index d96acb8..fe2c85e 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1549,6 +1549,27 @@ export class JsonlSessionPersistence extends SessionPersistence {
+   private async appendLines(meta: SessionHeader, events: readonly SessionEvent[]): Promise<void> {
+     const content = await this.encodeEventBatch(events)
+     const path = logPath(this.root, meta.cwd, meta.id, this.compression)
++    // The log is materialized at session start. Anything outside DSH can remove
++    // it while the session is live: disk cleanup, an agent command that deletes
++    // the state directory, or antivirus. Opening with 'a' would silently create
++    // a header-less log and the next read would discard the rest of the session,
++    // so detect the missing file and fail with a self-describing error the agent
++    // loop can present as recoverable instead of a bare ENOENT.
++    try {
++      await stat(path)
++    } catch (error) {
++      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
++        const missing = new Error(
++          `session log is missing: ${path}\n`
++          + 'The file was removed while this session was live. Restore it from a backup '
++          + '(for example a copy of ~/.dsh/sessions) and resume, or start a new session; '
++          + 'the log is not recreated automatically.',
++        ) as NodeJS.ErrnoException
++        missing.code = 'SESSION_LOG_MISSING'
++        throw missing
++      }
++      throw error
++    }
+     const handle = await open(path, 'a')
+     let closed = false
+     const closeAppendHandle = async (): Promise<void> => {

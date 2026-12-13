@@ -2,7 +2,19 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 2026-12-13 数据丢失事件（必读）
+
+2026-12-13，一台开发机上的会话脚本把 `$home` 当作临时目录变量赋值。PowerShell 中 `$home` 是只读自动变量 `$HOME` 的别名，赋值被拒绝后，随后的 `Remove-Item -LiteralPath $home -Recurse -Force` 删除了真实主目录：`~/.dsh` 里的会话日志、存储和插件 profile 被清空，`~/.workbuddy` 部分受损。DSH 进程没有退出，下一次追加写报 `ENOENT ... session.v4.jsonl.zstd`，那一轮失败，会话从列表消失。
+
+这不是本插件的数据损坏——恰恰相反，本插件的记忆档案（`.ai-for-memory/sessions/*/contexts/` 的上下文快照）是这次恢复的主要来源：12 个会话的对话正文被重建，另有 1 个会话日志从副本逐字节还原；9 个没有快照的会话只剩轮次台账。完整复盘见 [docs/incident-2026-12-13.md](docs/incident-2026-12-13.md)。
+
+本版把三条可选措施写进仓库，全部**默认不启用**，用不用由用户决定：
+
+- [patches/](patches/README.md)：DSH `0.3.0-rc.1` 内核补丁，让会话日志被外部删除时抛带恢复提示的 `SESSION_LOG_MISSING`，而不是裸 `ENOENT`；
+- [contrib/delete-guard](contrib/delete-guard)：独立 DSH bundle，在工具执行前拦截递归删除主目录、盘符根、`.dsh`/`.ssh` 等状态目录的命令；
+- 给 `~/.dsh` 做只追加镜像的建议（`robocopy /E`，不会跟着源端删除）。
+
+## 0.7.14（2026-12-13）
 
 ### 修复
 

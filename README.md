@@ -6,17 +6,17 @@
 [![dsh.so install · dsh 0.2.3-alpha.4](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.3-alpha.4.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.3](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.3.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
-[![Status](https://img.shields.io/badge/status-stable%200.7.13-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.13-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.14-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.14-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.13 是并发、缓存与跨进程一致性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版把知识确认、上下文保存/prune、列表索引持久化和无效知识索引修复移出同步锁等待；上下文 range/index shard 重建会合并并发会话、只清真正孤儿，读缓存按目录/聚合身份失效；归档 snapshot 不再固化手改前正文；RAG 哈希与文档映射复用，embedding/rerank 默认四个并发槽位，文件读取并发与 Node 默认线程池对齐。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.14 是安全与数据保护补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版修复 DSH 0.3 的配置表单兼容（`Config` 同时是 native Schemastery 图与 Standard Schema 校验器），并把 2026-12-13 数据丢失事件的可选措施一并开源：DSH 内核补丁、独立删除护栏 bundle 和只追加备份建议，三者默认都不启用，用不用由用户决定，详见 [事件复盘](docs/incident-2026-12-13.md)。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.13）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.14）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
-**快速入口：** [English overview](docs/plugin.en.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [更新记录](CHANGELOG.md)
+**快速入口：** [English overview](docs/plugin.en.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
 
 ---
 
@@ -136,7 +136,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.13
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.14
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -240,10 +240,11 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.13**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.14**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **0.7.14**：安全与数据保护补丁——修复 DSH 0.3 配置表单兼容（native Schemastery + Standard Schema）；仓库新增可选的 DSH 内核补丁、独立删除护栏 bundle 与 2026-12-13 数据丢失事件复盘，三者默认都不启用；
 - **0.7.13**：并发、缓存与跨进程一致性补丁——知识确认路由与上下文保存/prune/列表索引持久化不再走同步锁等待；range/index shard 重建合并并发会话、只清真正孤儿，读缓存按目录/聚合 `mtime+ctime+ino` 失效；归档 snapshot 不再固化手改前正文，知识 generation 检测补 `ctime/ino`；RAG 查询哈希与文档映射复用，embedding/rerank 默认四槽，文件读取并发与 libuv 默认线程池对齐；
 - **0.7.12**：并发与缓存补丁——知识写入等待、上下文存档等待和面板 API 从阻塞/串行改为有界并发；知识写入复用已解析语料，读缓存预算与 RAG 语义索引上限可配置，读写缓存默认预算提高；云端限额等待默认 30 秒并可配置，embedding/rerank 默认两个 llama-server 槽位；修复云端限流预算、引擎空闲释放和上下文异步等待等边界；
 - **0.7.11**：资源边界与生命周期补丁——云端限流的 `maxWaitMs` 真正覆盖排队、并发槽和窗口等待，usage 只有 `totalTokens` 时不再重复计入估算输出；本地引擎在 adoption 前登记启动锁，停止期间的启动会被取消而不会事后 spawn；每轮空闲停止失败的引擎保留 id 并定时重试；`probeCloudApi`、`aim_skill` 导入和知识/SQLite/RAG 导出补上字节上限，SQLite/RAG 改为异步分块构建；

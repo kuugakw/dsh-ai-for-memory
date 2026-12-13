@@ -18,6 +18,7 @@ export default [
       'models/**',
       'locale/**',
       '.ai-for-memory/**',
+      'contrib/**',
     ],
   },
   js.configs.recommended,

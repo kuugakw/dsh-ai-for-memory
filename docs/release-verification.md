@@ -49,6 +49,8 @@ GitHub 页面上的 Verified 徽章还要求把 `docs/release-signing-key.pub` �
 
 签名私钥不在仓库里，默认位置 `~/.ssh/dsh-release-signing`，不要提交、不要上传到 CI secrets 之外的任何地方。丢失后需要生成新 key、更新 `allowed_signers` 与公钥文件，并发布新版本；**不要重签已发布 tag**，重签会改变 tag 对象。
 
+2026-12-13 轮换过一次：新 key 指纹 `SHA256:OEzuQTcV8I6AAmYEs5JUEuT/QsbqyRcMKVEYfuxvxe4`，旧 key（指纹 `SHA256:DExGgTqlHqON6nbJrv5jEmRoTY1Yy0Znt/zHzj47bLY`）随 `~/.ssh` 误删而丢失，已从 `allowed_signers` 移除。v0.6.0–v0.7.13 的旧 tag 签名不在当前 `allowed_signers` 的校验范围内；旧公钥仍可从本文件的历史提交找回。
+
 0.5.x 及更早的 tag 是 annotated-only，无法补签成“最初发布时的签名”；补签只能重写 tag，正确的做法就是从 0.6.0 开始签。
 
 ## 为什么 token 泄露不等于可以安静发恶意版本

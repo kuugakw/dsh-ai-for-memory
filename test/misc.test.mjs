@@ -15,6 +15,8 @@ import { listJsonFiles, clipBoth } from '../lib/util.js';
 import { listLocalModels } from '../lib/model-catalog.js';
 import { createCloudLimiter, saveModelLimit, wrapCloudStream } from '../lib/cloud-rate-limit.js';
 import { buildServerArgs, resolveModel, updateModelConfig } from '../lib/local-engine.js';
+import { setEngineParallelSlotsDefault } from '../lib/local-engine-config.js';
+import { WORKER_POLICY } from '../lib/worker-policy.js';
 import { collectTurnDigest } from '../lib/auto.js';
 import { collectTurns, snapshotOfTurns } from '../lib/context.js';
 import { boostScore, recencyWeight, USAGE_HALF_LIFE_DAYS } from '../lib/usage.js';
@@ -792,11 +794,20 @@ test('buildServerArgs falls back to the kind ctx size, not the embedding 2048', 
 test('embedding/rerank engines get more than one llama-server slot', () => {
   const base = { modelPath: 'x.gguf', extraArgs: [] };
   const parallel = (args) => args[args.indexOf('--parallel') + 1];
-  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding' }, 19001)), '4');
-  assert.equal(parallel(buildServerArgs({ ...base, kind: 'rerank' }, 19002)), '4');
-  assert.equal(buildServerArgs({ ...base, kind: 'chat' }, 19003).includes('--parallel'), false);
-  // A model.json extraArgs override must win over the fallback.
-  assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding', extraArgs: ['--parallel', '4'] }, 19004)), '4');
+  // The real default follows the worker budget: 2 on a constrained host (CI
+  // runners are 2-4 cores), up to 4 on a larger one. Pin it so this test
+  // checks `--parallel` injection instead of the host's core count, then
+  // restore the budget-derived value for any later test in this file.
+  setEngineParallelSlotsDefault(4);
+  try {
+    assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding' }, 19001)), '4');
+    assert.equal(parallel(buildServerArgs({ ...base, kind: 'rerank' }, 19002)), '4');
+    assert.equal(buildServerArgs({ ...base, kind: 'chat' }, 19003).includes('--parallel'), false);
+    // A model.json extraArgs override must win over the fallback.
+    assert.equal(parallel(buildServerArgs({ ...base, kind: 'embedding', extraArgs: ['--parallel', '4'] }, 19004)), '4');
+  } finally {
+    setEngineParallelSlotsDefault(Math.max(1, Math.min(4, WORKER_POLICY.heavyWorkers + 1, WORKER_POLICY.logicalCpus)));
+  }
 });
 
 test('sentence splitting keeps leading dates and counts, strips only list markers', () => {

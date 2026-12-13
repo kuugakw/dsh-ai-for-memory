@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Delete guard",
+    "description": "Refuses shell commands that would recursively delete the user profile root, a drive root, or the DSH, SSH, and other credential state directories."
+  }
+}
