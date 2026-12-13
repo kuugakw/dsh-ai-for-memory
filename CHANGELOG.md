@@ -16,6 +16,8 @@
 ### 优化
 
 - **启动失败真正可见**：诊断页新增「启动注册失败」卡片，展示 `/state` 的 `pluginHealth`（代码、详情、时间）；`archiveHealth` 与续接包 `brief` 是否展示仍待评估。
+- **RAG 状态读取不再解析全部分片**：`ragStats()` 只读 manifest（每次知识写入都会触发它，旧实现会按语料规模解析所有 shard）；重建时不再先删旧 shard 再写 manifest，并发读者不会看到「旧 manifest + 已删除 shard」的混代际状态。
+- **依赖方向修正**：`SIMILARITY_DEFAULT` 移入无依赖的 `retrieval-defaults.js`（`config` 不再拖入检索栈）；上下文层直接从 `tool-core.js` 取 `memoryContext/writeSource/externalOpEndpointFrom`，不再经由组合根 `tools.js` 反向依赖。
 
 ## 0.7.15（2026-12-13）
 
