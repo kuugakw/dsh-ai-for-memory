@@ -2,17 +2,34 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 2026-12-13 数据丢失事件（必读）
+## 未发布（2026-12-13）
 
-2026-12-13，一台开发机上的会话脚本把 `$home` 当作临时目录变量赋值。PowerShell 中 `$home` 是只读自动变量 `$HOME` 的别名，赋值被拒绝后，随后的 `Remove-Item -LiteralPath $home -Recurse -Force` 删除了真实主目录：`~/.dsh` 里的会话日志、存储和插件 profile 被清空，`~/.workbuddy` 部分受损。DSH 进程没有退出，下一次追加写报 `ENOENT ... session.v4.jsonl.zstd`，那一轮失败，会话从列表消失。
+### 修复
 
-这不是本插件的数据损坏——恰恰相反，本插件的记忆档案（`.ai-for-memory/sessions/*/contexts/` 的上下文快照）是这次恢复的主要来源：12 个会话的对话正文被重建，另有 1 个会话日志从副本逐字节还原；9 个没有快照的会话只剩轮次台账。完整复盘见 [docs/incident-2026-12-13.md](docs/incident-2026-12-13.md)。
+- **面板保存会抹掉非默认检索参数**：`/state` 少发 `recencyWeight`、`recencyGapFill`、`bm25K1`、`bm25B`、`ttlDays` 五个面板可编辑字段，表单永远看到初始值，任何一次保存都把改过的值重置为默认，并因回读比较缺键而每次等满 8 秒再报“仍在重载”。这五个键进入 `/state`；保存改为只提交与最近一次成功读取不同的键；面板从未成功读到配置时禁用保存并提示，避免把整包默认值写回 `config.json`。
+- **两个无门的数据出口**：`record/download` 直接回传 `knowledge/`、`contexts/`、`snapshots/` 原始字节，Git 的 `init/commit/push/pull` 会把会话与上下文推到远端，两者都不检查能力位。现在与 `knowledge/export`、`memory/export` 一样要求 `capabilityExport`，拒绝时写能力审计；导出落盘改为同目录临时文件 + fsync + rename，多制品导出不再留下半写的最终文件。
+- **派生写失败被当成事实写失败**：知识写入先落盘 JSON、再写 SQLite 镜像，镜像抛错（`SQLITE_BUSY`、WAL 满）会让已经成功的 `remember` 报错，调用方重试后可能被当成冲突。镜像与索引侧车改为 best-effort：失败只标记待重建，不再冒泡；派生索引刷新移出知识写锁的异常路径。
+- **不可读文档被当成“不存在”**：`readJson` 对损坏/被占用文件返回 `null`，SQLite 镜像重建据此把对应行 `pruneMissing` 掉。新增 `readJsonState` 区分 absent/unreadable，导入期间遇到任何不可读文档即跳过删除派生行。
+- **保留清理与写入不互斥**：staging 清理现在在 `staging/.write.lock` 内重新判定后删除，避免删掉另一个进程正在追加的小时文件；迁移备份清理在 `schema.json` 锁内执行，不再与迁移交错。
+- **MCP 白名单按内部名比对**：`mcpTools` 存的是 MCP 工具名（`aim_remember`、`aim_status`……），`runMcpTool` 却拿内部名（`aim_memory`）去匹配，一旦设置白名单，六个工具里有四个一调用就报“未授权”。判定保留在 `mcp.js`（按 MCP 名），删除内部名复检与已无意义的参数。
 
-本版把三条可选措施写进仓库，全部**默认不启用**，用不用由用户决定：
+### 优化
 
-- [patches/](patches/README.md)：DSH `0.3.0-rc.1` 内核补丁，让会话日志被外部删除时抛带恢复提示的 `SESSION_LOG_MISSING`，而不是裸 `ENOENT`；
-- [contrib/delete-guard](contrib/delete-guard)：独立 DSH bundle，在工具执行前拦截递归删除主目录、盘符根、`.dsh`/`.ssh` 等状态目录的命令；
-- 给 `~/.dsh` 做只追加镜像的建议（`robocopy /E`，不会跟着源端删除）。
+- **启动失败真正可见**：诊断页新增「启动注册失败」卡片，展示 `/state` 的 `pluginHealth`（代码、详情、时间）；`archiveHealth` 与续接包 `brief` 是否展示仍待评估。
+
+## 0.7.15（2026-12-13）
+
+### 修复
+
+- **面板「读取记忆失败：请求来源不受信任」**：Desktop 壳把面板请求转发到回环 `Host` 时会剥掉 `Origin` 与 `Sec-Fetch-Site`，旧的逐路由信任检查要求浏览器标记，于是面板拒绝了它自己的请求。信任闸门现在与 DSH 的 `isTrustedApiRequest` 同一规则：回环对端 + `Host` 字面量闸门；带 `Origin` 时必须同源，显式 `cross-site` 与 `null` 一律拒绝；10 份注释副本删除，MCP 继续用 Bearer token。面板请求改回永远同源相对路径，导出/下载不再变成跨站导航。
+- **续接包重复注入与状态错标**：任务锚点不变时续接包逐字复用；后续压力重置若范围没盖住旧包，新写入的只是「【上下文清理】…存档 …」指针，窗口里不再出现第二份续接包；锚点变化才折叠旧包写入新包。写不写与 `brief: new|reused` 使用同一个谓词，「最近进展」标注写于第几轮，旧进展不再被当成当前进展。
+- **进程级配置泄漏**：`apply` 里的 worker 模式、检索缓存预算、引擎槽位与超时默认值都先快照旧值，再通过 `ctx.effect` 注册回滚；配置保存（宿主会重跑 `apply`）不再把上一个 profile 的预算带进新激活，启动期安全体检只跑一次。
+
+### 优化
+
+- **启动失败可见**：工具、上下文钩子或面板 API 注册失败进入 `runtime.health`，`/state` 新增 `pluginHealth`（最近 20 条），排障时能直接看到缺的是哪个工具，而不是只有一行 `console.error`。
+- **检索融合与截断**：`rrfScore()` 成为唯一的秩函数，`STORE_RRF_K` 直接取 `RRF_K`（删掉重复的 `10`）；RAG 通道的时间信号改为与本地路径相同的 RRF 通道（同 `k`、同权重尺度），词面并列时由 recency 定序；`top_k` 真正到达 SQL 列表/标签/置信度计划，不再固定 `LIMIT 20`。
+- **引擎生命周期**：上下文引擎在插件卸载时调用 `dispose()` 释放空闲停止与失败重试定时器，重载后旧闭包不会再停掉新实例的本地引擎。
 
 ## 0.7.14（2026-12-13）
 
@@ -36,6 +53,18 @@
 - **SQLite 镜像写入移到 worker 线程**：`rememberAsync` 先在 worker 打开的 `DatabaseSync` 连接上按 JSON 补齐镜像行，写入仍由 JSON 主路径完成，镜像 upsert 在锁释放后异步提交；worker 不可用时回退到原来的同步镜像。同步 `remember()` 和同步 FTS/SQL 读取仍走原连接。
 - **知识冲突检测的分词预热移入 worker 线程**：`rememberAsync` 在获取知识写锁前，把当前语料中缺失的 token 批量交给同一个 worker；缓存仍按 `doc_id + 正文` 校验，锁内只做 Jaccard 比较。worker 不可用时保持原来的同步分词。
 - **RAG 文档哈希移入 worker 线程**：新增 `lib/cpu-worker.js` / `lib/cpu-pool.js`，当一次重建的语料正文超过 256 KiB 时，文档级 `textHash` / embedding 哈希和长文档分片哈希由单例 worker 计算，主线程只接收短摘要；worker 启动失败或异常时自动退回同步哈希。分片和检索结果不变。
+
+### 2026-12-13 数据丢失事件（0.7.14 起提供可选措施）
+
+2026-12-13，一台开发机上的会话脚本把 `$home` 当作临时目录变量赋值。PowerShell 中 `$home` 是只读自动变量 `$HOME` 的别名，赋值被拒绝后，随后的 `Remove-Item -LiteralPath $home -Recurse -Force` 删除了真实主目录：`~/.dsh` 里的会话日志、存储和插件 profile 被清空，`~/.workbuddy` 部分受损。DSH 进程没有退出，下一次追加写报 `ENOENT ... session.v4.jsonl.zstd`，那一轮失败，会话从列表消失。
+
+这不是本插件的数据损坏——恰恰相反，本插件的记忆档案（`.ai-for-memory/sessions/*/contexts/` 的上下文快照）是这次恢复的主要来源：12 个会话的对话正文被重建，另有 1 个会话日志从副本逐字节还原；9 个没有快照的会话只剩轮次台账。完整复盘见 [docs/incident-2026-12-13.md](docs/incident-2026-12-13.md)。
+
+0.7.14 把三条可选措施写进仓库，全部**默认不启用**，用不用由用户决定：
+
+- [patches/](patches/README.md)：DSH `0.3.0-rc.1` 内核补丁，让会话日志被外部删除时抛带恢复提示的 `SESSION_LOG_MISSING`，而不是裸 `ENOENT`；
+- [contrib/delete-guard](contrib/delete-guard)：独立 DSH bundle，在工具执行前拦截递归删除主目录、盘符根、`.dsh`/`.ssh` 等状态目录的命令；
+- 给 `~/.dsh` 做只追加镜像的建议（`robocopy /E`，不会跟着源端删除）。
 
 ## 0.7.13（2026-12-12）
 

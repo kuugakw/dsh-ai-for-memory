@@ -14,6 +14,7 @@
 | 0.5.11 | 缓存字节预算、异步锁、`aim_memory` 回显边界、带引号 JSON 键 | 又是逐个出口/键型 |
 | 0.5.12 | `promote`/`stage` 回显边界、迁移备份权限、JSONL 原子写 | 同上 |
 | 未发布 | SQL 只读通道关系白名单（`knowledge_docs` + JSON 表函数 + CTE，拒绝内部表/表函数） | 从「计数 `knowledge_docs`」改为「只允许已知关系」 |
+| 未发布 | 面板信任闸门与 Desktop 壳对齐：无 `Origin` 的转发请求按 `Host` 闸门放行 | 修正单点规则本身，不新增检查 |
 
 共同点：**每次都是「发现一条新路径 → 在这条路径上加一个检查」**。这类修复有两个结构性缺陷：
 
@@ -27,7 +28,7 @@
 **攻击者/风险源**
 
 - **同账户的本机进程**（脚本、npm postinstall、VS Code 扩展）：能直接读记忆文件、伪造 HTTP 头。插件无法在内做认证；真正的边界是操作系统账户与文件权限（0600/0700）。
-- **恶意网页**：DNS rebinding、跨站请求面板 API。靠 Host/Origin/Sec-Fetch 元数据拦截。
+- **恶意网页**：DNS rebinding、跨站请求面板 API。靠 `Host` 闸门（rebinding 只能改解析、改不了浏览器发的 `Host`）与同源 `Origin` / `Sec-Fetch-Site: cross-site` 拒绝拦截。
 - **被提示注入的模型**：把记忆/网页里的文字当指令执行。靠数据边界 + 写路径硬限制缓解，不保证。
 - **被污染的记忆/外部数据**：网页、MCP 客户端、外部模型写入的文本。
 - **越权访问**：跨对话读别人的存档（默认关闭，面板授权）。
@@ -49,7 +50,7 @@
 
 | # | 不变量 | 唯一执行点 | 现状 |
 |---|---|---|---|
-| I1 | 所有面板 HTTP 请求先过环回 + Host + Origin/Sec-Fetch 检查 | `lib/api.js` `register()` 的包装器（`isTrustedRequest`） | 已成立；11 个路由内的副本已注释关闭 |
+| I1 | 所有面板 HTTP 请求先过环回 + Host 闸门 + 同源 Origin 检查；无 Origin（同源 GET、本机脚本、Desktop 壳转发）按 Host 闸门放行 | `lib/api.js` `register()` 的包装器（`isTrustedRequest`） | 已成立；11 个路由内的副本已注释关闭；与 DSH 的 `isTrustedApiRequest` 同规则 |
 | I2 | MCP 出口额外要求 Bearer token（配置了才要求） | MCP 路由内部 `bearerMatches` | 已成立 |
 | I3 | 所有「记忆正文出门」都包在 `<<<MEMORY-DATA…>>>` 里，伪造结束标记被替换 | `lib/egress.js` `wrapMemoryData()` | 单一定义 + 不变量测试（出口仍逐调用点，未自动） |
 | I4 | 所有写入走 store 方法：校验 + 脱敏 + 配额 + 锁 + 0600/0700 | `lib/store.js` 的写方法 / `lib/util.js` 的 `writeJson`/`appendJsonLine`/`ensureDir` | 基本成立；导出、迁移各自有旁路 |
@@ -69,7 +70,7 @@
 
 ### P0（已完成，0.5.19）
 
-- **不变量测试**：`test/security-invariants.test.mjs` 用假的 web server 捕获 `installApi()` 注册的**全部**路由，断言：无 Fetch Metadata 的面板请求一律 403、同源请求放行、MCP 关闭 404、MCP 无 token 401，以及 MCP 豁免浏览器元数据后仍受可信 Host/Origin 与 token 约束。以后新增路由自动被覆盖，不需要逐条补测试。
+- **不变量测试**：`test/security-invariants.test.mjs` 用假的 web server 捕获 `installApi()` 注册的**全部**路由，断言：外部 `Host`（rebinding）的面板请求一律 403、同源请求与无 `Origin` 的转发请求放行、跨站 `Origin`/`Sec-Fetch-Site: cross-site` 拒绝、MCP 关闭 404、MCP 无 token 401，以及 MCP 与面板共用同一 Host 闸门后仍受 token 约束。以后新增路由自动被覆盖，不需要逐条补测试。
 - **把「单点」写进测试**：上述 403 断言是遍历捕获到的 `routes` 的；任何绕过 `register()` 直接 `server.register()` 的路由也会被抓进循环并因缺少统一门而失败。
 - 文档化信任等级与出口规则（本文）。
 
@@ -90,6 +91,7 @@
 
 - **能力令牌（已实现）**：`capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` 五个布尔能力默认全部关闭。删除知识（含面板按保留期批量清理）、导出记忆、`aim_repair` 写回、开启 MCP、写入 DSH 云端模型配置或切换模型都要先显式授权；未授权时工具返回带能力名的说明，拒绝事件写审计（`capability.denied`，带能力 id），放行事件写 `capability.granted`。面板「设置 → 破坏性能力」可开关，配置里直接改同样生效；`mcpEnabled=true` 但缺 `capabilityMcp` 时 MCP 保持关闭并写明原因。
 - **启动自检（已实现）**：新增 `lib/security-check.js`，只读检查记忆根/知识/快照/上下文/决策/会话/导出目录的 0700、知识文件抽样 0600、`audit.jsonl` 0600、迁移备份的存在与数量、schema 版本、MCP 能力与 token 文件是否匹配；Windows 上对根目录、各子目录和知识文件样本额外解析 `icacls`，报告 Users/Everyone/Authenticated Users 的宽泛写 ACE，不再只把 POSIX 检查标成“不适用”。插件启动时若配置了固定 `root` 就检查一次并写日志；面板「诊断」页新增「安全体检」区显示每条结果（不通过标明原因），也可直接 `GET /ai-for-memory/api/security/check`。自检永不阻塞操作。0.5.19 补齐 token 文件的 0600 检查、自定义 `mcpToken` 不要求自动 token 文件、Windows 上不再把不存在的 POSIX mode 报成失败。
+- **出口能力（未发布）**：`capabilityExport` 覆盖全部正文出口——`knowledge/export`、`memory/export`、`record/download`，以及 Git 同步的 `init/commit/push/pull`（`sessions/`、`contexts/` 在同步白名单里，属于同等敏感的 egress）。导出与下载都经过同一条原子写路径（临时文件 + fsync + rename），不会留下半写的最终文件。
 
 ### P3（进行中）
 - **P3-1 覆盖率抬升（已完成，0.5.22）**：补上面板 `state` / `diagnostics` / `session-logs` / `config` 的载荷用例后，`lib/api.js` 行覆盖从 31.00% 升到 51.07%（Node 22/26 一致），全局行覆盖 86%+；按文件地板把 `api.js` 从 27% 提到 48%（行）/40%（分支）/45%（函数），只升不降。

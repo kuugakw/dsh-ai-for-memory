@@ -6,13 +6,13 @@
 [![dsh.so install · dsh 0.2.3-alpha.4](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.3-alpha.4.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![dsh.so install · dsh 0.2.2-rc.3](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.3.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
-[![Status](https://img.shields.io/badge/status-stable%200.7.14-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.14-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.7.15-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.7.15-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.14 是安全与数据保护补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版修复 DSH 0.3 的配置表单兼容（`Config` 同时是 native Schemastery 图与 Standard Schema 校验器），并把 2026-12-13 数据丢失事件的可选措施一并开源：DSH 内核补丁、独立删除护栏 bundle 和只追加备份建议，三者默认都不启用，用不用由用户决定，详见 [事件复盘](docs/incident-2026-12-13.md)。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.15 是上下文续接与插件生命周期补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版让面板信任闸门与 Desktop 壳的转发形状对齐（不再报“请求来源不受信任”），续接包改为幂等（同一任务只保留一份），`apply` 的进程级设置可回滚、启动失败进入 `/state` 的 `pluginHealth`，并统一了检索秩函数与 SQL 截断窗口。0.7.14 的 DSH 0.3 配置表单兼容与 2026-12-13 数据丢失事件的可选措施继续有效（DSH 内核补丁、独立删除护栏 bundle、只追加备份建议默认都不启用），详见 [事件复盘](docs/incident-2026-12-13.md)。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.14）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
+> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.15）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >
 > 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
 
@@ -136,7 +136,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.14
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.15
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -240,10 +240,12 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 更新内容
 
-当前版本 **0.7.14**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.15**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
 
 近期更新（0.7.x / 0.6.x）：
 
+- **未发布（0.8.0 基础）**：数据出口与派生写正确性补丁——`/state` 补齐 `recencyWeight`、`recencyGapFill`、`bm25K1`、`bm25B`、`ttlDays` 五个面板字段（保存不再抹掉非默认值、不再误报“仍在重载”），面板保存改为只提交变更键、从未成功读取配置时禁用保存；`record/download` 与 Git `init/commit/push/pull` 纳入 `capabilityExport`，导出落盘改为临时文件 + fsync + rename；知识 SQLite 镜像与派生索引失败降级为 best-effort，不再把已落盘的 `remember` 报成失败，`readJsonState` 区分缺失/不可读、不可读时跳过 `pruneMissing`；staging 清理与迁移备份清理分别在 staging 写锁与 schema 锁内执行；MCP 白名单改按 MCP 工具名判定，诊断页新增「启动注册失败」卡片；
+- **0.7.15**：上下文续接与插件生命周期补丁——面板信任闸门与 Desktop 壳转发形状对齐（无 `Origin` 的转发请求按 `Host` 闸门放行，不再报“请求来源不受信任”），面板请求改回同源相对路径；续接包幂等（锚点不变逐字复用，后续压力重置只写存档指针，不再重复注入；`brief: new|reused` 与写入用同一谓词）；`apply` 的进程级设置先快照后注册回滚，配置保存重跑 `apply` 不再泄漏预算，启动失败进入 `/state` 的 `pluginHealth`；统一 `rrfScore()` 与 `RRF_K`（删掉 `STORE_RRF_K=10` 重复），RAG 通道的时间信号改为与本地路径同一 RRF 通道，`top_k` 真正到达 SQL 列表/标签/置信度计划（不再固定 `LIMIT 20`），引擎卸载时释放定时器；
 - **0.7.14**：安全与数据保护补丁——修复 DSH 0.3 配置表单兼容（native Schemastery + Standard Schema）；仓库新增可选的 DSH 内核补丁、独立删除护栏 bundle 与 2026-12-13 数据丢失事件复盘，三者默认都不启用；
 - **0.7.13**：并发、缓存与跨进程一致性补丁——知识确认路由与上下文保存/prune/列表索引持久化不再走同步锁等待；range/index shard 重建合并并发会话、只清真正孤儿，读缓存按目录/聚合 `mtime+ctime+ino` 失效；归档 snapshot 不再固化手改前正文，知识 generation 检测补 `ctime/ino`；RAG 查询哈希与文档映射复用，embedding/rerank 默认四槽，文件读取并发与 libuv 默认线程池对齐；
 - **0.7.12**：并发与缓存补丁——知识写入等待、上下文存档等待和面板 API 从阻塞/串行改为有界并发；知识写入复用已解析语料，读缓存预算与 RAG 语义索引上限可配置，读写缓存默认预算提高；云端限额等待默认 30 秒并可配置，embedding/rerank 默认两个 llama-server 槽位；修复云端限流预算、引擎空闲释放和上下文异步等待等边界；

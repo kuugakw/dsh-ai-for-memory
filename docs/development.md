@@ -74,6 +74,8 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 当前 `tsconfig.json` 的严格项是：`strict: true`（含 `noImplicitAny`、`strictNullChecks`、`strictFunctionTypes`、`strictBindCallApply`、`strictPropertyInitialization`、`noImplicitThis`、`alwaysStrict`）、显式 `useUnknownInCatchVariables`、`noImplicitOverride`、`forceConsistentCasingInFileNames`。`skipLibCheck: true` 只跳过依赖 `.d.ts` 的检查，不放宽项目源码。**未开启** `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noPropertyAccessFromIndexSignature`：这些会强制大量索引/可选属性改写，属于后续独立迁移；当前没有静默假装它们已开。历史上 0.5.22 说的“五个零错误严格子项”是当时的增量，不是今天的完整列表。
 
+**插件激活与卸载**：面板保存配置时宿主会在同一进程里重新 `apply` 一次。因此 `apply` 里的进程级设置（worker 模式、检索缓存预算、引擎槽位与超时默认值）都会先快照旧值，再通过 `ctx.effect` 注册撤回函数；卸载或重载时按相反顺序恢复，避免上一个 profile 的预算泄漏到下一次激活。启动期只做一次的工作（安全体检）由模块内的 `activatedOnce` 跳过第二次；工具、上下文钩子或面板路由注册失败不再只写 `console.error`，而是进入 `runtime.health`，由 `/state` 的 `pluginHealth` 返回最近 20 条，排障时能直接看到「少的是哪个工具」。
+
 **质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test`，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 
 主要代码（按领域分组；每个 lib 模块都可从这一层找到）：

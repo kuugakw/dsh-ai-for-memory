@@ -2837,6 +2837,78 @@ test('a long running turn is cleared mid-task and continues from a resume brief'
   }
 });
 
+test('repeated pressure resets keep exactly one resume brief in the window', async () => {
+  const root = tempRoot();
+  try {
+    const request = '当前任务：修复持久化层的锁顺序问题，先复现再改';
+    const events = [
+      { type: 'system/message', data: { turn: 0, step: 0, message: { role: 'system', content: [{ type: 'text', text: 'SYSTEM PROMPT' }] } } },
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: request }] } },
+    ];
+    for (let step = 1; step <= 12; step += 1) {
+      events.push(
+        { type: 'assistant/message', data: { turn: 1, step, message: { role: 'assistant', content: [{ type: 'text', text: `步骤 ${step} 的进展` }] } } },
+        { type: 'tool/result', data: { turn: 1, step, message: { role: 'tool', toolCallId: `call-${step}`, content: [{ type: 'text', text: `步骤 ${step} 的输出` }] } } },
+      );
+    }
+    const { session, log, nodes } = fakeSession(events);
+    let pressure = { pressureTokens: 90000, contextWindow: 100000 };
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'tokenMeter' ? { contextPressure: () => pressure } : undefined),
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: true,
+      autoEveryRounds: 100,
+      contextUsagePercent: 50,
+      keepRecentTurns: 1,
+      keepRecentSteps: 3,
+      contextResetCooldownSteps: 1,
+      contextResetsPerTurn: 3,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+    const preStep = handlers.get('agent/pre-step');
+    const signal = new AbortController().signal;
+    const message = { role: 'user', content: [{ type: 'text', text: request }] };
+    const briefCount = () => nodes
+      .map((seq) => log[seq])
+      .flatMap((event) => event.data?.content ?? [])
+      .map((block) => block.text ?? '')
+      .filter((text) => text.includes('【任务续接】')).length;
+
+    await preStep({ agent: { session }, step: 13, turn: 1, messages: [message], signal }, () => {});
+    const dbg = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    assert.equal(dbg.readCompactionStatus().state, 'reset');
+    assert.equal(briefCount(), 1, 'the first reset writes one brief');
+
+    // Six more steps arrive before the next model request, which crosses the
+    // pressure threshold again while the task anchor has not changed.
+    for (let step = 13; step <= 18; step += 1) {
+      session.append('assistant/message', {
+        turn: 1, step, message: { role: 'assistant', content: [{ type: 'text', text: `步骤 ${step} 的进展` }] },
+      });
+      session.append('tool/result', {
+        turn: 1, step, message: { role: 'tool', toolCallId: `call-${step}`, content: [{ type: 'text', text: `步骤 ${step} 的输出` }] },
+      });
+    }
+    await preStep({ agent: { session }, step: 19, turn: 1, messages: [message], signal }, () => {});
+
+    assert.equal(briefCount(), 1, 'the second reset does not restate the same brief');
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    assert.equal(store.readCompactionStatus().brief, 'reused');
+    const latest = String(log.filter((event) => event.surfaceOp?.op === 'replace').at(-1).data.content[0].text);
+    assert.doesNotMatch(latest, /【任务续接】/, 'the pointer note must not repeat the brief');
+    assert.match(latest, /原文完整保存在/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a resume brief inherits only confirmed memory and keeps the anchor across resets', async () => {
   const root = tempRoot();
   try {
@@ -3193,4 +3265,3 @@ test('saveContextAsync does not take the root ranges lock', async () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
-

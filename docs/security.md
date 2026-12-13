@@ -3,8 +3,8 @@
 > 返回 [主 README](../README.md)。系统性的威胁模型、不变量与路线图见 [安全架构](security-architecture.md)。
 
 - 记忆默认保存在本地，不需要联网；
-- 面板 API 只接受回环连接，且要求 `Host` 是字面量回环地址（`127.0.0.1` / `localhost` / `[::1]`，端口与监听端口一致）、`Origin` 同源；`Host` 为外部域名时直接 403，防 DNS rebinding；
-- 面板 API 还要求浏览器 Fetch Metadata（`Sec-Fetch-Site: same-origin`，或同源 `Origin`）：这挡的是「其他网页通过浏览器请求面板」（并且还要过 CORS），**不是脚本防护**——本机脚本可以自己加上 `Origin` / `Sec-Fetch-Site` 头，`none`（地址栏直接导航）也不再放行，因为脚本同样能发。真正的边界是系统账户与文件权限；MCP 出口用 Bearer token 是因为它面向非浏览器客户端，两者策略不同，不是漏掉一边；
+- 面板 API 只接受回环连接，且要求 `Host` 是字面量回环地址（`127.0.0.1` / `localhost` / `[::1]`，端口与监听端口一致）；`Host` 为外部域名时直接 403，这是防 DNS rebinding 的主闸门——攻击页面把域名解析到 `127.0.0.1`，但浏览器发来的 `Host` 仍是它自己的域名；
+- 带 `Origin` 的请求必须与 `Host` 同一个 authority，`Sec-Fetch-Site: cross-site` 和 `Origin: null` 一律拒绝：这挡的是「其他网页通过浏览器请求面板」（并且还要过 CORS）。**没有 `Origin` 的请求（同源 GET、本机脚本、Desktop 壳转发）按 `Host` 闸门放行**，与 DSH 自身给应用路由用的规则（`isTrustedApiRequest`）一致：Desktop 壳把面板从 `dsh-app://app` 转发到回环 Host 时会剥掉 `Origin`、`Sec-Fetch-Site` 和原 `Host` 再附上自己的凭据，要求浏览器标记等于把面板自己的请求拒掉。这不是脚本防护——本机脚本本来就能加 `Origin` / `Sec-Fetch-Site` 头，真正的边界是系统账户与文件权限；MCP 出口另外用 Bearer token 面向非浏览器客户端；
 - **新文件一律 0600、新目录 0700**（`writeJson` / `appendJsonLine` / `ensureDir` / 导出都带 mode）；旧版本写下的 0644 文件在首次初始化时做一次 `chmod` 扫描（标记 `.permissions-0600`，只跑一次），导出目录与导出文件也会在每次导出时纠正，共享主机或云盘同步场景下别的账户读不到；
 - **迁移备份含脱敏前的明文**：v1→v2 迁移会先把整份语料复制到 `backups/schema-v1-<时间戳>/` 再改写；备份里的 `api_key`、`DB_PASSWORD` 等是迁移**前**的原样内容，敏感等级高于当前语料。迁移成功后请手动删除该目录，或在面板/配置里把 `backupRetentionDays` 设成正数让保留清理顺带删掉。备份目录与记忆根同为 0700，但内容是明文，权限不是万能的；
 - **写入时脱敏**：知识库、过程记录、决策和上下文存档在落盘前会把常见凭证替换成 `[REDACTED:...]`（`sk-…`、`ghp_…`、`AKIA…`、JWT、`password=…`、`DB_PASSWORD=` 这类环境变量写法、`postgres://user:pass@…`、私钥块、Cookie / Set-Cookie、AWS/Azure 密钥、空用户名 DSN 等）。不只是正文：知识的 `tags` / `url` / `evidence`、上下文的 `label` / `model_summary`、快照的 `state`、审计日志的 `detail` 也会替换；`turns` / `raw_events` 深度替换，所以 `aim_context restore` 看到的是占位符而不是原文。`redactSecrets: false` 可以关掉（确实要记录配置行的用户），但默认开；v1→v2 迁移会把 0.5.7 之前落盘的旧数据也回填脱敏（逐文件备份，遵守同一个开关）；

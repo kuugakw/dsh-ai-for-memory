@@ -16,7 +16,7 @@ import { externalConfigFrom, embedEndpoint, rerankEndpoint } from '../lib/extern
 import { evaluateDecision } from '../lib/decision.js';
 import { realPathInside } from '../lib/safe-path.js';
 import { search, __retrievalCacheStats, __setLibraryCacheBudget, __setLibraryCacheFloor } from '../lib/retrieval.js';
-import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonl, renameWithRetry, tryFileLockSync, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
+import { BoundedCache, SCHEMA_VERSION, appendJsonLine, dshHome, hourKey, listJsonlFiles, readJson, readJsonState, readJsonl, renameWithRetry, tryFileLockSync, withFileLock, withFileLockSync, writeJson } from '../lib/util.js';
 import { migrateStore, planMigrations } from '../lib/migrate.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { listLocalModels, resetLocalModelsCache } from '../lib/model-catalog.js';
@@ -1855,8 +1855,7 @@ test('panel API rejects DNS-rebinding hosts and cross-site origins', () => {
     headers,
   });
 
-  // Same loopback origin in its usual spellings. A browser fetch also carries
-  // `Sec-Fetch-Site`, which is what the panel routes now require.
+  // Same loopback origin in its usual spellings.
   assert.equal(isTrustedRequest(request({ host: '127.0.0.1:56296', 'sec-fetch-site': 'same-origin' })), true);
   assert.equal(isTrustedRequest(request({ host: 'localhost:56296', 'sec-fetch-site': 'same-origin' })), true);
   assert.equal(isTrustedRequest(request({ host: '[::1]:56296', 'sec-fetch-site': 'same-origin' })), true);
@@ -1878,11 +1877,13 @@ test('panel API rejects DNS-rebinding hosts and cross-site origins', () => {
   assert.equal(isTrustedRequest(request({
     host: '127.0.0.1:56296', 'sec-fetch-site': 'cross-site',
   })), false);
-  // A local script (curl, an npm postinstall hook, a VS Code extension) sends
-  // neither Origin nor Fetch Metadata: the panel API must not treat it as a
-  // browser session.
-  assert.equal(isTrustedRequest(request({ host: '127.0.0.1:56296' })), false);
-  // The MCP route keeps its bearer token and accepts non-browser clients.
+  // With no Origin the Host fence is the whole decision. The Desktop shell
+  // forwards every application request after stripping Origin, Sec-Fetch-Site
+  // and the original Host, so a bare trusted Host must be admitted or the panel
+  // rejects its own requests. A local script is admitted the same way, which is
+  // DSH's own rule for application routes; the OS account stays the boundary.
+  assert.equal(isTrustedRequest(request({ host: '127.0.0.1:56296' })), true);
+  // The MCP route keeps its bearer token on top of the same fence.
   assert.equal(isTrustedRequest(request({ host: '127.0.0.1:56296' }), { allowNonBrowser: true }), true);
   assert.equal(isTrustedRequest(request({ host: '127.0.0.1:9999' })), false);
   assert.equal(isTrustedRequest({
@@ -2581,4 +2582,22 @@ test('BM25 tuning defaults and bounds survive config normalization', () => {
   const invalid = normalizeConfig({ bm25K1: 99, bm25B: -1 });
   assert.equal(invalid.bm25K1, 1.2);
   assert.equal(invalid.bm25B, 0.2);
+});
+
+test('readJsonState separates a missing file from an unreadable one', () => {
+  const root = tempRoot();
+  try {
+    const missing = path.join(root, 'missing.json');
+    assert.deepEqual(readJsonState(missing), { ok: false, reason: 'absent' });
+
+    const corrupt = path.join(root, 'corrupt.json');
+    fs.writeFileSync(corrupt, '{"doc_id": "k_half"', 'utf8');
+    assert.deepEqual(readJsonState(corrupt), { ok: false, reason: 'unreadable' });
+
+    const good = path.join(root, 'good.json');
+    fs.writeFileSync(good, '{"doc_id":"k_ok"}', 'utf8');
+    assert.deepEqual(readJsonState(good), { ok: true, value: { doc_id: 'k_ok' } });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

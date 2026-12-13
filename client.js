@@ -92,6 +92,9 @@ window.__ModuleLoader__.load({
         diagSubtitle: '运行时健康、知识命中权重、对话占用和面板操作审计。',
         diagRefresh: '重新检查',
         diagHealth: '运行环境',
+        diagPluginHealth: '启动注册失败',
+        diagPluginHealthHint: '工具、上下文钩子或面板 API 注册失败时记录在这里；重启插件或重新保存配置后重试。',
+        diagPluginHealthEmpty: '无注册失败记录',
         diagInjection: '每轮注入量（独立）',
         diagInjectionHint: '只记录插件追加到模型可见上下文的文本：tokens、字符、块数和来源；0 注入的轮次也保留，不与延迟混在一起。',
         diagInjectionNoData: '还没有完成的轮次样本',
@@ -404,6 +407,7 @@ window.__ModuleLoader__.load({
         refresh: '刷新',
         loading: '加载中…',
         loadFailed: '读取记忆失败',
+        settingsNeedLoad: '面板还没有成功读取当前配置，请先刷新再保存。',
         retry: '重试',
         copy: '复制路径',
         copied: '路径已复制',
@@ -1021,6 +1025,9 @@ window.__ModuleLoader__.load({
         diagSubtitle: 'Runtime health, knowledge hit weights, conversation disk use and panel audit.',
         diagRefresh: 'Check again',
         diagHealth: 'Runtime',
+        diagPluginHealth: 'Activation failures',
+        diagPluginHealthHint: 'Tool, context-hook or panel-API registration failures are recorded here. Restart the plugin or save the config again to retry.',
+        diagPluginHealthEmpty: 'No activation failures',
         diagInjection: 'Per-turn injection (independent)',
         diagInjectionHint: 'Only plugin-appended model-visible text: tokens, chars, blocks and source. Zero-injection turns are kept too and not mixed with latency.',
         diagInjectionNoData: 'No completed turn samples yet',
@@ -1332,7 +1339,8 @@ window.__ModuleLoader__.load({
         navLayersHint: 'Seven layers (six accuracy + user profile)',
         refresh: 'Refresh',
         loading: 'Loading…',
-        loadFailed: 'Failed to load memory',
+      loadFailed: 'Failed to load memory',
+      settingsNeedLoad: 'The panel has not loaded the current config yet. Refresh before saving.',
         retry: 'Retry',
         copy: 'Copy path',
         copied: 'Path copied',
@@ -2041,12 +2049,16 @@ window.__ModuleLoader__.load({
       };
     }
 
+    // Every panel request stays same-origin. In an ordinary browser the page is
+    // the Host's own origin already. In the Desktop shell the page is served
+    // from `dsh-app://app`, and the shell forwards each application request to
+    // the loopback Host while attaching its private credential; that forward
+    // only happens for same-origin URLs. Writing the Host's absolute
+    // `http://127.0.0.1:<port>` origin instead produces a cross-site request
+    // that the Host's own browser-trust fence refuses (and downloads would be a
+    // cross-site navigation), so there is exactly one spelling.
     function apiBase() {
-      const location = globalThis.location;
-      if (location && (location.protocol === 'http:' || location.protocol === 'https:')) return '';
-      const transport = globalThis.__DSH_TRANSPORT__;
-      const origin = transport && typeof transport.streamBaseUrl === 'string' ? transport.streamBaseUrl : '';
-      return origin.replace(/\/+$/, '');
+      return '';
     }
 
     async function callApiAt(url, options) {
@@ -2074,18 +2086,7 @@ window.__ModuleLoader__.load({
     }
 
     async function callApi(path, options) {
-      const base = apiBase();
-      const candidates = base === '' ? [''] : [base, ''];
-      let lastError = null;
-      for (const prefix of candidates) {
-        try {
-          return await callApiAt(prefix + API + path, options);
-        } catch (error) {
-          lastError = error;
-          if (!(error instanceof TypeError)) break;
-        }
-      }
-      throw lastError ?? new Error('request failed');
+      return callApiAt(apiBase() + API + path, options);
     }
 
     const colors = {
@@ -3586,8 +3587,41 @@ window.__ModuleLoader__.load({
           && payload.archiveExternal === body.archiveExternal
           && payload.knowledgeExternal === body.knowledgeExternal
           && payload.contextExternal === body.contextExternal;
+        // Send only what actually changed. A full body would rewrite every
+        // default into config.json, and after a failed /state read it would
+        // write 98 defaults over the user's real settings. `root` and
+        // `directoryName` always travel together with a rename.
+        const snapshot = data ?? null;
+        const patch = {};
+        if (snapshot === null) {
+          setNotice({ kind: 'err', text: t.settingsNeedLoad });
+          setSaving(false);
+          return;
+        }
+        {
+          for (const [key, value] of Object.entries(body)) {
+            if (key === 'root' || key === 'directoryName') {
+              patch[key] = value;
+              continue;
+            }
+            const current = snapshot[key];
+            if (current === undefined) {
+              // Secrets are never echoed by /state; send them only when typed.
+              if (typeof value === 'string' && value !== '') patch[key] = value;
+              continue;
+            }
+            const same = value !== null && typeof value === 'object'
+              ? JSON.stringify(current) === JSON.stringify(value)
+              : current === value;
+            if (!same) patch[key] = value;
+          }
+        }
         try {
-          await callApi('/config', { method: 'POST', body });
+          if (Object.keys(patch).length === 0) {
+            setNotice({ kind: 'ok', text: t.saved });
+            return;
+          }
+          await callApi('/config', { method: 'POST', body: patch });
           setNotice({ kind: 'ok', text: t.saved });
           // Secret inputs are cleared only after a successful save, never by a
           // background /state load that may race while the user is typing.
@@ -6491,6 +6525,7 @@ window.__ModuleLoader__.load({
                     `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.deliveryRate)}`)))));
         })());
 
+      const pluginHealthRows = Array.isArray(data?.pluginHealth) ? data.pluginHealth : [];
       const diagPage = h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
         h('details', { style: styles.card, open: true, },
           h('summary', { style: styles.summary }, t.diagHealth),
@@ -6501,6 +6536,19 @@ window.__ModuleLoader__.load({
             },
             h('span', { style: { color: colors.secondary, flex: '0 0 96px' } }, label),
             h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, String(value)))))),
+        h('details', { style: styles.card, open: pluginHealthRows.length > 0 },
+          h('summary', { style: styles.summary }, `${t.diagPluginHealth}${pluginHealthRows.length > 0 ? ` · ${pluginHealthRows.length}` : ''}`),
+          h('p', { style: styles.hint }, t.diagPluginHealthHint),
+          pluginHealthRows.length === 0
+            ? h(Empty, { text: t.diagPluginHealthEmpty })
+            : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+              ...pluginHealthRows.slice().reverse().map((row, index) => h('div', {
+                key: `${row.at}-${row.code}-${index}`,
+                style: { display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '12px', padding: '3px 0', borderTop: index === 0 ? 'none' : `1px solid ${colors.border}` },
+              },
+              h('span', { style: { flex: '0 0 120px', color: colors.error } }, row.code),
+              h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, row.detail || '—'),
+              row.at ? h('span', { style: styles.meta }, formatTime(row.at)) : null)))),
         workers === null ? null : h('details', { style: styles.card, open: true },
           h('summary', { style: styles.summary }, `${t.diagWorkers} · ${workerModeLabel}`),
           h('p', { style: styles.hint }, t.diagWorkersHint),
@@ -6909,7 +6957,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'aim-btn',
               style: styles.primary,
-              disabled: saving,
+              disabled: saving || data === null,
               onClick: saveConfig,
             }, saving ? t.saving : t.save)) : null,
 
@@ -8294,7 +8342,7 @@ window.__ModuleLoader__.load({
             }, retentionBusy ? t.retentionCleaning : t.retentionCleanup),
             h('button', {
               type: 'button', className: 'aim-btn', style: styles.primary,
-              disabled: saving, onClick: saveConfig,
+              disabled: saving || data === null, onClick: saveConfig,
             }, saving ? t.saving : t.save))) : null,
 
         isSettings && settingsSection === 'general'
@@ -8843,7 +8891,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'aim-btn',
               style: styles.primary,
-              disabled: saving,
+              disabled: saving || data === null,
               onClick: saveConfig,
             }, saving ? t.saving : t.save))) : null)
           )

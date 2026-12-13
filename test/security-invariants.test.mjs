@@ -77,18 +77,18 @@ const deps = () => ({
   runtime: {},
 });
 
-test('every panel route goes through the single trusted-request gate', async () => {
+test('every panel route rejects a rebinding Host before any handler runs', async () => {
   const routes = captureRoutes(deps());
   assert.ok(routes.size > 10, 'expected the panel API to register its routes');
-  // A request with no Fetch Metadata and no Origin is what a local script
-  // sends; the route wrapper must reject it before any handler runs. The MCP
-  // route is exempt by design (its clients are not browsers) and is covered by
-  // the token test below.
+  // The Host fence is the rebinding defense: a page on evil.example that
+  // resolves to 127.0.0.1 still sends its own Host. A request without Origin is
+  // admitted on the Host fence alone (the Desktop shell forwards that way), so
+  // this test checks the fence itself instead of requiring browser metadata.
   for (const [routePath, handler] of routes) {
     if (routePath === '/ai-for-memory/mcp') continue;
     const res = response();
-    await handler(request({}), res);
-    assert.equal(res.statusCode, 403, `${routePath} must reject an untrusted request`);
+    await handler(request({ host: 'evil.example:57578' }), res);
+    assert.equal(res.statusCode, 403, `${routePath} must reject a rebinding Host`);
   }
 });
 
@@ -145,13 +145,18 @@ test('the gate accepts a same-origin browser request', async () => {
   assert.notEqual(res.statusCode, 403);
 });
 
-test('isTrustedRequest rejects metadata the browser would not send', () => {
-  assert.equal(isTrustedRequest(request({})), false);
-  assert.equal(isTrustedRequest(request({ 'sec-fetch-site': 'none' })), false);
-  assert.equal(isTrustedRequest(request({ 'sec-fetch-site': 'cross-site' })), false);
+test('isTrustedRequest trusts the Host fence and refuses a cross-site origin', () => {
+  // No Origin is a same-origin read, a local client, or the Desktop shell's
+  // forwarded request: all three are admitted on the Host fence, exactly like
+  // DSH's own application routes.
+  assert.equal(isTrustedRequest(request({})), true);
+  assert.equal(isTrustedRequest(request({ 'sec-fetch-site': 'none' })), true);
   assert.equal(isTrustedRequest(request({ 'sec-fetch-site': 'same-origin' })), true);
+  assert.equal(isTrustedRequest(request({ 'sec-fetch-site': 'cross-site' })), false);
   assert.equal(isTrustedRequest(request({ origin: 'http://127.0.0.1:57578' })), true);
   assert.equal(isTrustedRequest(request({ origin: 'http://evil.example' })), false);
+  assert.equal(isTrustedRequest(request({ origin: 'null' })), false);
+  assert.equal(isTrustedRequest(request({ host: 'evil.example:57578' })), false);
 });
 
 test('the MCP route is denied without the capability bit even when enabled', async () => {

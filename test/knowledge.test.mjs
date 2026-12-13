@@ -1775,7 +1775,11 @@ test('record download cannot escape the knowledge directory', async () => {
         });
       },
     };
-    installApi(ctx, { config: { root }, registryDir: path.join(root, 'registry') });
+    // record/download is an egress path: it requires the export capability.
+    installApi(ctx, {
+      config: { root, capabilityExport: true },
+      registryDir: path.join(root, 'registry'),
+    });
     const handler = handlers.get('/ai-for-memory/api/record/download');
     assert.equal(typeof handler, 'function');
 
@@ -3587,6 +3591,31 @@ test('read path repairs an invalid index under the writer lock', () => {
     const snapshot = readJson(reader.knowledgeIndexFile());
     const row = snapshot.docs.find((entry) => entry.doc?.doc_id === 'repair_hand');
     assert.equal(row.doc.text, '读路径修复后的新正文');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('a failed SQLite mirror write does not fail an already-durable remember', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.knowledgeStore = () => ({
+      upsert() { throw new Error('SQLITE_BUSY'); },
+      remove() { throw new Error('SQLITE_BUSY'); },
+      pruneMissing() {},
+      getById() { return null; },
+    });
+    const saved = store.remember({
+      doc_id: 'mirror_busy',
+      text: 'JSON 已经落盘，镜像失败不应让写入变成异常',
+      category: 'errors_fixes',
+    });
+    assert.equal(saved.doc_id, 'mirror_busy');
+    assert.equal(readJson(store.knowledgeFilePath('mirror_busy')).doc_id, 'mirror_busy');
+    assert.equal(store._knowledgeMirrorDirty, true);
+    // The next open performs a full re-import; the flag is informational.
+    assert.equal(store.documents().some((row) => row.doc_id === 'mirror_busy'), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }

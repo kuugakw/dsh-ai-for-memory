@@ -260,6 +260,14 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.triggerBudgetChars, 480);
     assert.equal(typeof body.knowledgeStorage.fts5Available, 'boolean');
     assert.equal(typeof body.knowledgeStorage.fts5Index, 'boolean');
+    // These five were accepted in a save but never echoed by /state: the panel
+    // showed their initializers and every save silently reset a non-default
+    // value. They must round-trip like every other retrieval knob.
+    assert.equal(body.recencyWeight, normalizeConfig({}).recencyWeight);
+    assert.equal(body.recencyGapFill, normalizeConfig({}).recencyGapFill);
+    assert.equal(body.bm25K1, normalizeConfig({}).bm25K1);
+    assert.equal(body.bm25B, normalizeConfig({}).bm25B);
+    assert.equal(body.ttlDays, normalizeConfig({}).ttlDays);
     // Live status card: defaults are "nothing pending, nothing cleared yet".
     assert.equal(body.live.pending, null);
     assert.equal(body.live.lastClear, null);
@@ -290,6 +298,7 @@ test('state exposes live clear, prefetch and trigger status for the overview car
       lastAction: 'restore',
       lastOk: true,
     };
+    deps.runtime.health = [{ code: 'tool:aim_search', detail: 'boom', at: '2026-12-09T00:02:00.000Z' }];
     const res = await call(routes, '/ai-for-memory/api/state', { method: 'GET' });
     assert.equal(res.statusCode, 200, res.body);
     const body = json(res);
@@ -304,6 +313,9 @@ test('state exposes live clear, prefetch and trigger status for the overview car
     assert.equal(body.live.tools.byTool.aim_context, 3);
     assert.equal(body.live.tools.lastTool, 'aim_context');
     assert.equal(body.live.tools.lastAction, 'restore');
+    // Activation failures are surfaced instead of only reaching the console.
+    assert.equal(body.pluginHealth.length, 1);
+    assert.equal(body.pluginHealth[0].code, 'tool:aim_search');
     assert.equal(body.live.pending, null);
     assert.equal(body.live.prefetch.queued, false);
     // User layer: an empty root reports zero entries, not a missing field.
@@ -662,6 +674,14 @@ test('panel destructive and export routes require their capability grant', async
       }],
       ['/ai-for-memory/api/retention/cleanup', {
         body: { root },
+      }],
+      // A record download is memory content leaving the panel, and a git push
+      // uploads it to a remote: both are egress and obey the export grant.
+      ['/ai-for-memory/api/record/download', {
+        method: 'GET', query: `?root=${encodeURIComponent(root)}&scope=shared&kind=knowledge&id=k_fact`,
+      }],
+      ['/ai-for-memory/api/network/action', {
+        body: { root, action: 'push' },
       }],
     ]) {
       const res = await call(routes, route, options);
@@ -1147,6 +1167,50 @@ test('MCP HTTP route accepts a JSON-RPC batch array', async () => {
   const replies = json(res);
   assert.ok(Array.isArray(replies), res.body);
   assert.deepEqual(replies.map((row) => row.id), [1, 2]);
+});
+
+test('MCP allowlist matches MCP tool names, not internal tool names', async () => {
+  const { root, routes, deps } = setup();
+  deps.config.mcpEnabled = true;
+  deps.config.capabilityMcp = true;
+  deps.config.mcpTools = ['aim_remember'];
+  deps.mcpToken = 'allow-token';
+  deps.listMcpRoots = () => [{ root, workspace: root, label: root }];
+  const headers = { authorization: 'Bearer allow-token' };
+
+  const listed = await call(routes, '/ai-for-memory/mcp', {
+    headers,
+    body: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+  });
+  assert.equal(listed.statusCode, 200, listed.body);
+  assert.deepEqual(json(listed).result.tools.map((tool) => tool.name), ['aim_remember']);
+
+  // aim_remember dispatches internally to `aim_memory`; checking the internal
+  // name against the MCP allowlist rejected every allowed tool.
+  const remembered = await call(routes, '/ai-for-memory/mcp', {
+    headers,
+    body: {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'aim_remember', arguments: { root, text: '一条结论' } },
+    },
+  });
+  assert.equal(remembered.statusCode, 200, remembered.body);
+  assert.equal(json(remembered).result.isError ?? false, false, remembered.body);
+  assert.match(json(remembered).result.content[0].text, /tool:aim_memory/);
+
+  const rejected = await call(routes, '/ai-for-memory/mcp', {
+    headers,
+    body: {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'aim_search', arguments: { root, query: 'x' } },
+    },
+  });
+  assert.equal(rejected.statusCode, 200, rejected.body);
+  assert.equal(json(rejected).error.code, -32602);
 });
 
 test('skill routes list/read/import/remove and edit read-only roots', async () => {

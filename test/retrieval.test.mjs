@@ -1781,6 +1781,15 @@ test('query router sends metrics to SQL and fuzzy questions to vectors', () => {
   assert.equal(translateToSql('哪个方案最多坑'), null);
   assert.equal(translateToSql('哪个分类最多').kind, 'top');
   assert.equal(translateToSql('未确认的模型自述有几条').kind, 'unverified');
+  // The caller's top_k reaches SQL listings instead of a fixed LIMIT 20; a
+  // request without one keeps the historical window.
+  const listedClaims = translateToSql('列出未确认的模型自述', { limit: 7 });
+  assert.equal(listedClaims.kind, 'unverified');
+  assert.match(listedClaims.sql, /LIMIT 7$/);
+  const listedTag = translateToSql('标签项目事实有哪些', { limit: 9 });
+  assert.equal(listedTag.kind, 'tag');
+  assert.match(listedTag.sql, /LIMIT 9$/);
+  assert.match(translateToSql('列出未确认的模型自述').sql, /LIMIT 20$/);
   // Tag names are not greedy Chinese prefixes: "标签项目事实" used to capture
   // only "实" and search for '%实%'. Membership is exact now, not a LIKE.
   const tag = translateToSql('标签项目事实');

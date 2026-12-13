@@ -41,6 +41,11 @@ export const name = 'dsh-ai-for-memory';
 /** Only the tool registry is required; workspace comes from each call. */
 export const inject = ['tools'];
 
+// A config save re-runs `apply` in the same process (the loader swaps the
+// entry). Startup-only work is skipped on that second activation; the rest of
+// apply is idempotent by construction (undone by the effect registered below).
+let activatedOnce = false;
+
 // Configuration lives in lib/config.js; re-exported here for existing callers.
 import { auditCapability, normalizeConfig } from './lib/config.js';
 export { Config, DEFAULTS, NUMERIC_BOUNDS, PROMOTE_BOUNDARY_NOTE, normalizeConfig } from './lib/config.js';
@@ -62,23 +67,60 @@ export { installContextManagement, planPrefixReset } from './lib/context-managem
  */
 export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
-  configureWorkerMode(resolved.workerMode);
-  // Production entries for values that used to be hardcoded or test-only:
-  // a larger working set (and a slower disk) must be tunable without patching.
+  const reloading = activatedOnce;
+  activatedOnce = true;
+  const runtime = {
+    counters: new Map(),
+    pending: new Map(),
+    activity: new Map(),
+    modelSwitchHandoffs: new Set(),
+    modelSelections: new Map(),
+    // Startup/registration failures are otherwise console-only. The panel
+    // reads this list so "tools are missing" has an addressable cause.
+    health: /** @type {Array<{code: string, detail: string, at: string}>} */ ([]),
+  };
+  /** @param {string} code @param {string} detail */
+  const recordHealth = (code, detail) => {
+    runtime.health.push({ code, detail: String(detail ?? ''), at: new Date().toISOString() });
+  };
+  // Process-level defaults are module singletons shared by every store and
+  // cache in this process. A panel save re-runs `apply` in the same process, so
+  // every mutation here is paired with an undo: without it the previous
+  // profile's limits leak into the new activation (and into the next plugin).
+  /** @type {Array<() => void>} */
+  const processDefaultsUndo = [];
   try {
-    configureLibraryCache({
+    const previousMode = configureWorkerMode(resolved.workerMode);
+    processDefaultsUndo.push(() => configureWorkerMode(previousMode));
+    // Production entries for values that used to be hardcoded or test-only:
+    // a larger working set (and a slower disk) must be tunable without patching.
+    processDefaultsUndo.push(configureLibraryCache({
       maxBytes: resolved.libraryCacheBytes,
       minEntries: resolved.libraryCacheMinEntries,
       minBytes: resolved.libraryCacheMinBytes,
-    });
-    configureReadCaches({
+    }));
+    processDefaultsUndo.push(configureReadCaches({
       fileBytes: resolved.fileCacheBytes,
       hotBytes: resolved.hotCacheBytes,
-    });
-    setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
-    setEngineParallelSlotsDefault(resolved.engineParallelSlots);
-  } catch {
+    }));
+    const previousStartup = setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
+    processDefaultsUndo.push(() => setEngineStartupTimeoutDefault(previousStartup));
+    const previousSlots = setEngineParallelSlotsDefault(resolved.engineParallelSlots);
+    processDefaultsUndo.push(() => setEngineParallelSlotsDefault(previousSlots));
+  } catch (error) {
     // Cache/engine tuning must never prevent the plugin from loading.
+    recordHealth('process-defaults', errorMessage(error));
+  }
+  if (typeof ctx?.effect === 'function') {
+    ctx.effect(() => () => {
+      for (const undo of processDefaultsUndo.reverse()) {
+        try {
+          undo();
+        } catch {
+          // An undo must not mask the unload.
+        }
+      }
+    });
   }
   let workingDirectory;
   try {
@@ -100,23 +142,16 @@ export function apply(ctx, config) {
   // throttling enabled: a plugin that never throttles must not sit on every
   // request. A panel save calls ensureCloudRateLimit again to install it.
   ensureCloudRateLimit(ctx, registryDir, { maxWaitMs: resolved.cloudLimitMaxWaitMs });
-  const runtime = {
-    counters: new Map(),
-    pending: new Map(),
-    activity: new Map(),
-    modelSwitchHandoffs: new Set(),
-    modelSelections: new Map(),
-  };
-
   // Startup self-check, only when the memory root is fixed in the config: a
   // failing check is reported once and never blocks the plugin. The panel can
   // re-run it at any time through GET /ai-for-memory/api/security/check.
-  if (typeof resolved.root === 'string' && resolved.root !== '') {
+  if (!reloading && typeof resolved.root === 'string' && resolved.root !== '') {
     try {
       const report = runSecurityCheck({ root: resolved.root, config: resolved, registryDir });
       if (!report.ok) {
         const failed = report.checks.filter((check) => !check.ok).map((check) => check.id).join(', ');
         console.error(`[ai-for-memory] 安全体检未通过：${failed}（面板查看 /api/security/check）`);
+        recordHealth('security-check', failed);
         auditCapability('self-check', false, failed, registryDir);
       }
     } catch {
@@ -153,11 +188,10 @@ export function apply(ctx, config) {
     const workspace = typeof target.workspace === 'string' && target.workspace !== ''
       ? target.workspace
       : root;
-    if (target?.enforceMcpTools === true
-      && Array.isArray(resolved.mcpTools) && resolved.mcpTools.length > 0
-      && !resolved.mcpTools.includes(toolName)) {
-      throw new Error(`MCP 未授权工具：${toolName}`);
-    }
+    // The MCP allowlist is enforced in mcp.js against MCP tool names
+    // (`aim_status`, `aim_context_restore`, …) before dispatch; `toolName`
+    // here is the internal tool (`aim_memory`), so checking it against that
+    // list would reject every allowed tool.
     // MCP and panel calls go through the same wrapper as registered tools:
     // schema validation and SQLite scope cleanup must not be bypassed just
     // because the caller is not the DSH tool dispatcher.
@@ -207,6 +241,7 @@ export function apply(ctx, config) {
     installContextManagement(ctx, resolved, deps, runtime);
   } catch (error) {
     console.error(`[ai-for-memory] 上下文管理注册失败：${errorMessage(error)}`);
+    recordHealth('context-management', errorMessage(error));
   }
 
   // Tool schemas are re-sent on every request of every step. `toolsMode: 'core'`
@@ -222,6 +257,7 @@ export function apply(ctx, config) {
       }
     } catch (error) {
       console.error(`[ai-for-memory] 工具 ${tool.name} 注册失败：${errorMessage(error)}`);
+      recordHealth(`tool:${tool.name}`, errorMessage(error));
     }
   }
 
@@ -239,6 +275,7 @@ export function apply(ctx, config) {
     }).catch(console.error);
   } catch (error) {
     console.error(`[ai-for-memory] 本地引擎接管失败：${errorMessage(error)}`);
+    recordHealth('local-engine', errorMessage(error));
   }
 
   // The Web panel reads the same store over a small same-origin HTTP API.
@@ -272,5 +309,6 @@ export function apply(ctx, config) {
     });
   } catch (error) {
     console.error(`[ai-for-memory] 面板 API 注册失败：${errorMessage(error)}`);
+    recordHealth('panel-api', errorMessage(error));
   }
 }
