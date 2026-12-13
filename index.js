@@ -30,6 +30,7 @@ export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
 import { setEngineParallelSlotsDefault, setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
 import { configureWorkerMode } from './lib/worker-policy.js';
+import { disposeWorkers } from './lib/worker-supervisor.js';
 import { configureLibraryCache } from './lib/retrieval.js';
 import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
@@ -83,6 +84,16 @@ export function apply(ctx, config) {
   const recordHealth = (code, detail) => {
     runtime.health.push({ code, detail: String(detail ?? ''), at: new Date().toISOString() });
   };
+  // Worker threads and their idle timers are process-level singletons. Without
+  // a teardown, a reload leaves the old activation's worker alive to write (or
+  // stop) through files the new activation owns.
+  try {
+    if (typeof ctx?.effect === 'function') {
+      ctx.effect(() => () => { void disposeWorkers(); });
+    }
+  } catch (error) {
+    recordHealth('workers', errorMessage(error));
+  }
   // Process-level defaults are module singletons shared by every store and
   // cache in this process. A panel save re-runs `apply` in the same process, so
   // every mutation here is paired with an undo: without it the previous

@@ -21,6 +21,7 @@
 - **会话日志写回闸**：`apply=true` 时若宿主校验器不可用，`aim_repair` 与面板修复默认只预演，新增 `allowLocalValidatorWrite`（默认关，面板「破坏性能力」下可开，写回仍先备份）显式放行；`doctor` 与 `repair` 改用同一个校验器判定，不再出现「repair 判无效、doctor 报正常」的分叉。
 - **RAG 提交改为 compare-and-set**：manifest 增加单调 `seq` 提交令牌；构建开始时记录代际，取锁后发现索引已被其他进程推进就放弃本次提交（返回 `stale`），不再用旧快照覆盖新索引。
 - **`MemoryScopes` 收敛到单一构造器**：面板 API 的 11 处手写 options 副本改为 `createScopes()`；此前这些副本漏传 `knowledgeBackend`/`bm25K1`/`bm25B`/`redactSecrets`，`knowledgeBackend=sqlite` 时面板与工具会读到不同后端、导出也不复检脱敏配置。
+- **worker 有统一回收点**：新增 `worker-supervisor`，插件卸载/重载时停止 CPU/RAG/检索 worker 与所有 per-root SQLite worker；此前这些单例只有 `unref()` 与空闲定时器，卸载后的旧闭包仍可能运行并停掉新实例的 worker。
 
 ## 0.7.15（2026-12-13）
 
