@@ -193,6 +193,8 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 | Qwen3-Embedding-4B | [Qwen/Qwen3-Embedding-4B](https://huggingface.co/Qwen/Qwen3-Embedding-4B) | [Qwen/Qwen3-Embedding-4B](https://modelscope.cn/models/Qwen/Qwen3-Embedding-4B) |
 | Qwen3-Reranker-4B | [Qwen/Qwen3-Reranker-4B](https://huggingface.co/Qwen/Qwen3-Reranker-4B) | [Qwen/Qwen3-Reranker-4B](https://modelscope.cn/models/Qwen/Qwen3-Reranker-4B) |
 
+> **注意**：这两个仓库是原始权重（safetensors），插件不能直接加载，需要搭配 [llama.cpp](https://github.com/ggml-org/llama.cpp) 的 `llama-server` 使用，并把模型转成 **GGUF**。仓库里已有 GGUF 就直接用；没有就用 llama.cpp 的 `convert_hf_to_gguf.py` 转换并按需量化。
+
 详细步骤见 [模型与本地推理引擎](docs/models.md)，面板说明见 [面板导览](docs/panel.md)。
 
 ### 感谢 llama.cpp
