@@ -1,5 +1,4 @@
 import { errorMessage } from './lib/util.js';
-import { WORKER_POLICY } from './lib/worker-policy.js';
 /**
  * AI for Memory — layered project memory for DeepSeek Harness.
  *
@@ -35,10 +34,6 @@ import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
-
-// Best effort: libuv reads this when it creates the threadpool. An explicit
-// operator setting wins; otherwise match the worker budget on small machines.
-process.env.UV_THREADPOOL_SIZE ??= String(WORKER_POLICY.ioParallelism);
 
 export const name = 'dsh-ai-for-memory';
 
