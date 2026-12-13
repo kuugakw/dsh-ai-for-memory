@@ -92,6 +92,14 @@ window.__ModuleLoader__.load({
         diagSubtitle: '运行时健康、知识命中权重、对话占用和面板操作审计。',
         diagRefresh: '重新检查',
         diagHealth: '运行环境',
+        diagWorkers: 'Worker 预算',
+        diagWorkersHint: '当前进程的 worker 上限、活跃/排队任务和空闲回收时间；修改执行模式后保存设置。',
+        diagWorkerMachine: '机器',
+        diagWorkerHeavy: '重任务',
+        diagWorkerSqlite: 'SQLite',
+        diagWorkerIo: 'IO 并发',
+        diagWorkerIdle: '空闲回收',
+        diagWorkerQueue: '队列',
         diagNode: 'Node',
         diagSqlite: 'node:sqlite',
         diagFts5: 'SQLite FTS5',
@@ -1000,6 +1008,14 @@ window.__ModuleLoader__.load({
         diagSubtitle: 'Runtime health, knowledge hit weights, conversation disk use and panel audit.',
         diagRefresh: 'Check again',
         diagHealth: 'Runtime',
+        diagWorkers: 'Worker budget',
+        diagWorkersHint: 'Per-process worker caps, active/queued tasks and idle reclamation; change the execution mode and save settings to apply.',
+        diagWorkerMachine: 'Machine',
+        diagWorkerHeavy: 'Heavy tasks',
+        diagWorkerSqlite: 'SQLite',
+        diagWorkerIo: 'IO parallelism',
+        diagWorkerIdle: 'Idle reclaim',
+        diagWorkerQueue: 'Queued',
         diagNode: 'Node',
         diagSqlite: 'node:sqlite',
         diagFts5: 'SQLite FTS5',
@@ -2665,6 +2681,7 @@ window.__ModuleLoader__.load({
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
       const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
+      const [formWorkerMode, setFormWorkerMode] = React.useState('auto');
       const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
       // MCP egress for other local tools. The token is write-only: state only
       // reports whether one is stored, never the value.
@@ -2833,6 +2850,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.triggerBudgetChars)) setFormTriggerBudget(payload.triggerBudgetChars);
           if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
           if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
+          if (payload.workerMode === 'off' || payload.workerMode === 'max') setFormWorkerMode(payload.workerMode);
+          else setFormWorkerMode('auto');
           if (typeof payload.retrievalModeConfigured === 'string') setFormRetrievalMode(payload.retrievalModeConfigured);
           else if (typeof payload.ragModeConfigured === 'string') setFormRetrievalMode(payload.ragModeConfigured);
           if (payload.retrievalOverrides && typeof payload.retrievalOverrides === 'object'
@@ -3370,6 +3389,7 @@ window.__ModuleLoader__.load({
           triggerBudgetChars: numberOrDefault(formTriggerBudget, 480),
           defaultPublic: formDefaultPublic,
           topicalClear: formTopical,
+          workerMode: formWorkerMode,
           retrievalMode: formRetrievalMode,
           retrievalOverrides: formRetrievalOverrides,
           mcpEnabled: formMcpEnabled,
@@ -3475,6 +3495,7 @@ window.__ModuleLoader__.load({
           && payload.triggerBudgetChars === body.triggerBudgetChars
           && payload.defaultPublic === body.defaultPublic
           && payload.topicalClear === body.topicalClear
+          && payload.workerMode === body.workerMode
           && payload.retrievalModeConfigured === body.retrievalMode
           && JSON.stringify(payload.retrievalOverrides ?? {}) === JSON.stringify(body.retrievalOverrides ?? {})
           && payload.mcpEnabled === body.mcpEnabled
@@ -6322,6 +6343,22 @@ window.__ModuleLoader__.load({
           ? t.diagAvailable
           : `${t.diagUnavailable}（${diag.sessionRepairNeed ?? 'Node 22.15+'}，当前 ${diag.node ?? '?'}）`],
       ];
+      const workers = diag.workers ?? null;
+      const workerModeLabel = workers === null
+        ? '—'
+        : workers.workerMode === 'off'
+          ? t.workerModeOff
+          : workers.workerMode === 'max'
+            ? t.workerModeMax
+            : t.workerModeAuto;
+      const workerRows = workers === null ? [] : [
+        [t.diagWorkerMachine, `${workers.logicalCpus ?? '?'} 核 / ${Number(workers.totalMemoryGb ?? 0).toFixed(1)} GB`],
+        [t.workerModeTitle, workerModeLabel],
+        [t.diagWorkerHeavy, `${workers.heavy?.active ?? 0}/${workers.heavy?.limit ?? workers.heavyWorkers ?? 0}（${t.diagWorkerQueue} ${workers.heavy?.queued ?? 0}/${workers.queueMax ?? 0}）`],
+        [t.diagWorkerSqlite, `${workers.sqlite?.workers ?? 0}/${workers.sqlite?.limit ?? workers.sqliteWorkers ?? 0}`],
+        [t.diagWorkerIo, String(workers.ioParallelism ?? '—')],
+        [t.diagWorkerIdle, `${Math.round(Number(workers.idleMs ?? 0) / 1000)}s`],
+      ];
       const diagUsage = Array.isArray(diag.usage) ? diag.usage : [];
       const diagConversations = Array.isArray(diag.conversations) ? diag.conversations : [];
       const diagAudit = Array.isArray(diag.audit) ? diag.audit : [];
@@ -6414,6 +6451,16 @@ window.__ModuleLoader__.load({
           h('summary', { style: styles.summary }, t.diagHealth),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '6px' } },
             diagHealthRows.map(([label, value]) => h('div', {
+              key: label,
+              style: { display: 'flex', gap: '8px', fontSize: '12px', padding: '3px 0' },
+            },
+            h('span', { style: { color: colors.secondary, flex: '0 0 96px' } }, label),
+            h('span', { style: { ...styles.mono, overflowWrap: 'anywhere' } }, String(value)))))),
+        workers === null ? null : h('details', { style: styles.card, open: true },
+          h('summary', { style: styles.summary }, `${t.diagWorkers} · ${workerModeLabel}`),
+          h('p', { style: styles.hint }, t.diagWorkersHint),
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '6px' } },
+            workerRows.map(([label, value]) => h('div', {
               key: label,
               style: { display: 'flex', gap: '8px', fontSize: '12px', padding: '3px 0' },
             },
@@ -6936,6 +6983,17 @@ window.__ModuleLoader__.load({
               : formRetrievalMode === 'embedding' ? t.ragModeHintEmbedding
                 : formRetrievalMode === 'hybrid' ? t.ragModeHintHybrid
                   : t.ragModeHintAuto),
+          h('div', { style: { ...styles.modeRow, marginTop: '8px' } },
+            h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.workerModeTitle),
+            h('select', {
+              style: { ...styles.input, width: 'auto', minWidth: '260px' },
+              value: formWorkerMode,
+              onChange: (event) => setFormWorkerMode(event.target.value),
+            },
+            h('option', { value: 'auto' }, t.workerModeAuto),
+            h('option', { value: 'off' }, t.workerModeOff),
+            h('option', { value: 'max' }, t.workerModeMax))),
+          h('p', { style: styles.hint }, t.workerModeHint),
           h('div', { style: { ...styles.grid2, marginTop: '8px' } },
             h('label', { style: styles.label }, t.retrievalKnowledge,
               h('select', {

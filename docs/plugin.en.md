@@ -285,6 +285,7 @@ API keys are stored only in the local config. The panel shows whether a key is s
 
 | Key | Default | Meaning |
 | --- | --- | --- |
+| `workerMode` | `auto` | `auto` follows the machine budget; `off` runs retrieval on the main thread; `max` raises the worker caps to 4 |
 | `toolsMode` | `core` | `core` (5 tools: memory/search/context/decide/user) or `full` (9 tools) |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |

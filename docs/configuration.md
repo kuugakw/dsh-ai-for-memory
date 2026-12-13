@@ -90,6 +90,7 @@
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
+| `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算；`off` 不启动 worker，检索回主线程（内存最低，弱机器可能更慢）；`max` 把重任务/SQLite 上限提高到 4，适合高核机器。面板「检索与模型」可切换 |
 | `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 6 个 / full 10 个 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |

@@ -29,6 +29,7 @@ import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
 import { setEngineParallelSlotsDefault, setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
+import { configureWorkerMode } from './lib/worker-policy.js';
 import { configureLibraryCache } from './lib/retrieval.js';
 import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
@@ -61,6 +62,7 @@ export { installContextManagement, planPrefixReset } from './lib/context-managem
  */
 export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
+  configureWorkerMode(resolved.workerMode);
   // Production entries for values that used to be hardcoded or test-only:
   // a larger working set (and a slower disk) must be tunable without patching.
   try {
