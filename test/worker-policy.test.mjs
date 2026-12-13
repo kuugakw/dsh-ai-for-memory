@@ -10,6 +10,7 @@ test('worker policy is bounded and constrained machines stay at one heavy slot',
   assert.ok(WORKER_POLICY.sqliteWorkers >= 1 && WORKER_POLICY.sqliteWorkers <= 4);
   assert.ok(WORKER_POLICY.idleMs >= 5_000);
   assert.ok(WORKER_POLICY.queueMax >= 1);
+  assert.ok(WORKER_POLICY.ioParallelism >= 1 && WORKER_POLICY.ioParallelism <= 4);
   if (WORKER_POLICY.constrained) assert.equal(WORKER_POLICY.heavyWorkers, 1);
 });
 

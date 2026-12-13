@@ -7,6 +7,7 @@
 ### 优化
 
 - **worker 全局预算与低核降级**：新增 `worker-policy` / `worker-limiter`，按 `availableParallelism()` 和总内存把重任务并发限制为 1–3 个；双核四线程默认只允许 1 个重 worker 任务，SQLite worker 默认最多 1 个，空闲 60 秒回收；CPU、retrieval、RAG 的 worker 也会在空闲后释放。可通过 `AI_FOR_MEMORY_WORKERS`、`AI_FOR_MEMORY_SQLITE_WORKERS`、`AI_FOR_MEMORY_WORKER_IDLE_MS`、`AI_FOR_MEMORY_WORKER_QUEUE` 覆盖。
+- **低核 IO/引擎槽位跟随预算**：`mapLimit` 的并发从固定 4 改为 `WORKER_POLICY.ioParallelism`（受限机器 2）；`engineParallelSlots` 默认变为受限机器 2、其他机器最多 4；`index.js` 在启动时尽力设置 `UV_THREADPOOL_SIZE`（显式环境变量优先）。`/api/diagnostics` 新增 `workers` 字段，返回核数、内存、重任务槽位、SQLite 槽位、空闲回收与队列上限。
 - **worker 超时/繁忙不再自动同步重算**：检索和 RAG 的 worker 超时或限额排队满时返回明确错误/降级说明，不再在事件循环里重跑同步检索；SQLite worker 繁忙时跳过派生镜像，JSON 写入仍成功。
 - **RAG cosine 打分移到 worker 线程**：新增 `rag-worker`，`searchWithRag` 把每个 store 的知识快照按 generation 缓存到 worker，后续查询只传 query vector 和选项；worker 自己读取分片索引并执行 stale 校验与 cosine，主线程只合并候选。worker 失败时回退同步 `ragCandidates`。
 - **BM25/本地向量检索移到 worker 线程**：新增 `retrieval-worker`，`searchAsync` 在非 FTS5 模式下把语料按 generation 缓存到 worker，后续查询只传 query/options；`aim_search` 的本地检索走该异步路径。worker 失败或语料被逐出时回退同步/重发。RAG 的 `ragCandidates` cosine 仍在主线程。
