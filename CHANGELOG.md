@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 修复
+
+- **DSH 0.3 配置表单兼容**：`Config` 现在同时是 native Schemastery 图和 Standard Schema 校验器；DSH 0.3 的插件配置页不再显示 `unsupported`，能按字段类型/范围/枚举生成表单，原有的严格校验和默认值逻辑保持不变。
+
 ### 优化
 
 - **worker 全局预算与低核降级**：新增 `worker-policy` / `worker-limiter`，按 `availableParallelism()` 和总内存把重任务并发限制为 1–3 个；双核四线程默认只允许 1 个重 worker 任务，SQLite worker 默认最多 1 个，空闲 60 秒回收；CPU、retrieval、RAG 的 worker 也会在空闲后释放。可通过 `AI_FOR_MEMORY_WORKERS`、`AI_FOR_MEMORY_SQLITE_WORKERS`、`AI_FOR_MEMORY_WORKER_IDLE_MS`、`AI_FOR_MEMORY_WORKER_QUEUE` 覆盖。

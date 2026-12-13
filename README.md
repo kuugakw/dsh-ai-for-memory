@@ -10,7 +10,7 @@
 [![Version](https://img.shields.io/badge/version-0.7.13-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.13 是并发、缓存与跨进程一致性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体零外部依赖，只使用 Node 内置模块，所有记忆默认保存在本地。本版把知识确认、上下文保存/prune、列表索引持久化和无效知识索引修复移出同步锁等待；上下文 range/index shard 重建会合并并发会话、只清真正孤儿，读缓存按目录/聚合身份失效；归档 snapshot 不再固化手改前正文；RAG 哈希与文档映射复用，embedding/rerank 默认四个并发槽位，文件读取并发与 Node 默认线程池对齐。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **0.7.13 是并发、缓存与跨进程一致性补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版把知识确认、上下文保存/prune、列表索引持久化和无效知识索引修复移出同步锁等待；上下文 range/index shard 重建会合并并发会话、只清真正孤儿，读缓存按目录/聚合身份失效；归档 snapshot 不再固化手改前正文；RAG 哈希与文档映射复用，embedding/rerank 默认四个并发槽位，文件读取并发与 Node 默认线程池对齐。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
 >
 > **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.13）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
 >

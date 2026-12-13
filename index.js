@@ -11,10 +11,10 @@ import { errorMessage } from './lib/util.js';
  * conversation can be archived, compacted out of the live window, and later
  * restored through `agent.inject()`.
  *
- * The plugin is dependency-free on purpose: it only imports Node builtins and
- * its own modules, then registers plain tool definition objects on `ctx.tools`.
- * That keeps installation working across DSH versions and lets the whole store
- * be tested with `node --test` without booting the Harness.
+ * The runtime surface stays small: Node builtins, one native config-schema
+ * dependency (Schemastery), and the plugin's own modules. Tools are plain
+ * definition objects registered on `ctx.tools`, so the store still tests with
+ * `node --test` without booting the Harness.
  */
 
 
