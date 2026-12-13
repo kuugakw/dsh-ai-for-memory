@@ -123,3 +123,23 @@ test('thousands of cores stay capped and max is memory-bounded', () => {
   assert.equal(starved.heavyWorkers, 1);
   assert.equal(starved.sqliteWorkers, 1);
 });
+
+test('consumer defaults: 4C8T/8GB stays at two heavy workers', () => {
+  const laptop = runPolicy({ AI_FOR_MEMORY_CPUS: '8', AI_FOR_MEMORY_MEMORY_GB: '8' });
+  assert.equal(laptop.heavyWorkers, 2);
+  assert.equal(laptop.sqliteWorkers, 2);
+  assert.equal(laptop.ioParallelism, 4);
+  assert.equal(laptop.engineSlots, 3);
+  assert.equal(laptop.corpusCacheEntries, 2);
+  assert.equal(laptop.workerMinChars, 256 * 1024);
+
+  const desktop = runPolicy({ AI_FOR_MEMORY_CPUS: '8', AI_FOR_MEMORY_MEMORY_GB: '16' });
+  assert.equal(desktop.heavyWorkers, 4);
+  assert.equal(desktop.engineSlots, 4);
+  assert.equal(desktop.corpusCacheEntries, 4);
+  assert.equal(desktop.workerMinChars, 256 * 1024);
+
+  const big = runPolicy({ AI_FOR_MEMORY_CPUS: '12', AI_FOR_MEMORY_MEMORY_GB: '32' });
+  assert.equal(big.heavyWorkers, 4);
+  assert.equal(big.workerMinChars, 128 * 1024);
+});

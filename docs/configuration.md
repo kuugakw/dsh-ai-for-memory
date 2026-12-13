@@ -190,7 +190,9 @@
 | 1 核 / 1GB | 1（auto 实际关闭） | 0–1 | 1 | 1 | worker 不增加单核吞吐，内存优先 |
 | 1 核 / 4GB | 1 | 1 | 1 | 1 | 保留一个 worker 避免阻塞主线程 |
 | 4 线程 / 8GB | 1 | 1 | 2 | 2 | 默认受限档 |
+| 4C8T / 8GB | 2 | 2 | 4 | 3 | 消费级 8GB 收紧，语料缓存 2 份 |
+| 4C8T / 16GB | 4 | 2 | 4 | 4 | 常见消费级默认 |
 | 1000 核 / 1TB | 4 | 2 | 4 | 4 | 不随核数开千线程 |
 | 1000 核 / 1GB | 1 | 1 | 4 | 2 | 内存预算压过核数 |
 
-内存上限优先使用 `process.constrainedMemory()` 和 cgroup 限额，而不是只看 `os.totalmem()`；容器里宿主机内存很大但 cgroup 只有 1GB 时，worker 数会按 1GB 计算。
+内存上限优先使用 `process.constrainedMemory()` 和 cgroup 限额，而不是只看 `os.totalmem()`；容器里宿主机内存很大但 cgroup 只有 1GB 时，worker 数会按 1GB 计算。消费级 8GB 机器预留 3GB 给系统/主进程，4C8T 只给 2 个重任务；worker 启动阈值在 ≤8 逻辑核保持 256KB，避免为小任务启动 worker。
