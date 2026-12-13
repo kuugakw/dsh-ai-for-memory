@@ -29,6 +29,7 @@
 - **`tools.js` 开始拆分**：episodic 检索（`collectEpisodeHits` / `rerankEpisodicHits` / `formatEpisodeHits` / `hasTopicalSubject`）迁到 `episode-hits.js`，`tools.js` 只负责组合工具；这是 0.8.0 `tools.js` 拆分的第一步，不改变行为。
 - **`tools.js` 再拆两块**：`aim_skill` 迁到 `tools-skill.js`、`aim_user` 迁到 `tools-user.js`，都由 `create*Tool(config, deps, runtime)` 工厂注册；`tools.js` 从 2525 行降到 2262 行，行为不变。
 - **`tools.js` 继续瘦身**：`aim_decide` 迁到 `tools-decide.js`、`aim_api` 迁到 `tools-api.js`；`tools.js` 到 2055 行，剩余 `aim_memory`/`aim_search`/`aim_context`/`aim_ask`/`aim_repair`/`aim_memory_admin` 留待后续。
+- **`aim_repair` 迁出**：会话日志体检/修复/compact/doctor 到 `tools-repair.js`，写回仍走 `repair` 能力与“不碰进行中对话”守卫；`tools.js` 到 1952 行。
 
 ## 0.7.15（2026-12-13）
 
