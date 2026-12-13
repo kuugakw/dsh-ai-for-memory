@@ -285,12 +285,12 @@ API keys are stored only in the local config. The panel shows whether a key is s
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `workerMode` | `auto` | `auto` follows the machine budget; `off` runs retrieval on the main thread; `max` raises the worker caps to 4 |
+| `workerMode` | `auto` | `auto` follows CPU and memory (tiny hosts disable workers); `off` runs retrieval on the main thread; `max` raises caps to 4 within the memory budget |
 | `toolsMode` | `core` | `core` (5 tools: memory/search/context/decide/user) or `full` (9 tools) |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Alternate models auto-started per kind (0–20; 0 disables auto-start); not a request-concurrency knob |
-| `engineParallelSlots` | `2` on constrained hosts, `3–4` otherwise | llama-server slots for embedding/rerank (1–8); the default follows the worker budget |
+| `engineParallelSlots` | `1` on one core, `2` on constrained hosts, `4` otherwise | llama-server slots for embedding/rerank (1–8); the default follows the worker budget |
 | `engineStartupTimeoutMs` | `120000` | Global fallback startup timeout (1000–600000 ms); a model's own `startupTimeoutMs` wins |
 | `libraryCacheBytes` | `67108864` | Resident byte budget of the knowledge index/vector caches (1 MiB–1 GiB) |
 | `libraryCacheMinEntries` | `1` | Resident floor in entries (1–64), pinned instead of evicted |

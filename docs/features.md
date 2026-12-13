@@ -911,7 +911,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `engineLifecycle` | `manual` | 本地引擎运行方式：常闭 / 常开 / 每轮开关（空闲约 2 分钟后释放） |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | 空 | 常开/每轮开关时优先启动的同类模型 id；空=已运行优先，否则按目录 |
 | `engineStartCount` | 1 | 每类自动启动的备用模型数量：0=不自动启动，1=只启动默认模型，范围 0–20；它不控制并发请求数 |
-| `engineParallelSlots` | 受限机器 2，其他 3–4 | embedding/rerank 的 llama-server 并发槽位，1–8；默认跟随 worker 预算：低核机器为 2，8 逻辑核为 3，更大为 4；并发检索超过槽位才在服务端排队 |
+| `engineParallelSlots` | 1 核 1，受限机器 2，其他 4 | embedding/rerank 的 llama-server 并发槽位，1–8；默认跟随 worker 预算：1 核为 1，低核机器为 2，其他为 4；并发检索超过槽位才在服务端排队 |
 | `contextUsagePercent` | 50 | 占用达到多少百分比触发全量重置 |
 | `contextMaxTokens` | 60000 | 单次请求输入的绝对 token 上限（0=关闭）；与百分比任一超限即重置。本意是给上下文窗口较小的外部（web）模型兜底，大窗口上会先于百分比触发（80,000 ≈ 1M 窗口的 7.6%） |
 | `contextResetCooldownSteps` | 20 | 同一轮次内两次压力重置之间最少隔多少步（0=关闭冷却） |
@@ -921,7 +921,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `queryExpand` | `true` | 指代性短问题检索前从最近几轮补词（本地 BM25，原文优先） |
 | `localRerank` | `false` | 本地 BM25 前 24 条交给 Rerank 模型重排（显式出网，失败退回） |
 | `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
-| `workerMode` | `auto` | `auto` 跟随机器预算 / `off` 回主线程 / `max` 提高 worker 上限 |
+| `workerMode` | `auto` | `auto` 跟随机器预算（1 核 1GB 自动关闭）/ `off` 回主线程 / `max` 在内存预算内提高上限 |
 | `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（8 个，含管理工具） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |

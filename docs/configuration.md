@@ -90,7 +90,7 @@
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
-| `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算；`off` 不启动 worker，检索回主线程（内存最低，弱机器可能更慢）；`max` 把重任务/SQLite 上限提高到 4，适合高核机器。面板「检索与模型」可切换 |
+| `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
 | `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 6 个 / full 10 个 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
@@ -105,7 +105,7 @@
 | `libraryCacheMinBytes` | 0 | 缓存最少驻留字节（0–256 MiB）；与 `libraryCacheMinEntries` 一起构成驻留下限 |
 | `fileCacheBytes` | 50331648 | 进程级 JSON/JSONL 解析缓存预算（4–512 MiB）；多项目同时运行时调大可减少冷重扫 |
 | `cloudLimitMaxWaitMs` | 30000 | 单个云端请求等待限流的预算（1–600 秒）；超过后直接返回 `RATE_LIMIT_EXHAUSTED`，不再静默排队两分钟 |
-| `engineParallelSlots` | 受限机器 2，其他 3–4 | 本地 embedding/rerank 的 llama-server 槽位数（1–8）；1 会让并发检索在服务端串行。默认跟随 worker 预算：双核四线程/低内存机器为 2，8 逻辑核为 3，更大的机器为 4。`engineStartCount` 只控制备用 GGUF 的启动数量，不是请求并发数 |
+| `engineParallelSlots` | 1 核 1，受限机器 2，其他 4 | 本地 embedding/rerank 的 llama-server 槽位数（1–8）；1 会让并发检索在服务端串行。默认跟随 worker 预算：1 核为 1，双核四线程/低内存机器为 2，更大的机器为 4（不会超过逻辑核数）。`engineStartCount` 只控制备用 GGUF 的启动数量，不是请求并发数 |
 | `hotCacheBytes` | 100663296 | 进程级 hot-data（已解析文档/上下文）预算（4 MiB–1 GiB）；与 `fileCacheBytes` 一起构成读缓存总预算 |
 | `contextUsagePercent` | 50 | 上下文占用达到多少百分比触发全量重置；分母默认取 DSH 为当前模型报告的窗口，可按模型用 `context_window` 覆盖（见 [工具参考](tools.md#aim_api-dsh-云端模型-api)） |
 | `contextMaxTokens` | 60000 | 单次请求输入的**绝对** token 上限，与窗口大小无关；和 `contextUsagePercent` 任一超限即重置。大窗口模型上百分比不是预算（1M 窗口的 50% 仍是 50 万 token/请求），`0` 关闭该项。**它原本是给上下文窗口较小的外部（web/第三方）模型兜底**：大窗口上会先于百分比触发（如 1M 窗口的 80,000 只占 7.6%），只按百分比预算时设为 `0` |
@@ -183,3 +183,14 @@
 > **声明（绝对 token 上限的意图）**：`contextMaxTokens` 按单次请求的实际输入 token 数判断，面向上下文窗口不一定有 1M 的**外部（web/第三方）模型**，与本地窗口大小无关。两条预算先到先清，所以在 1M 这类大窗口上它通常先于 `contextUsagePercent` 触发：`80,000 ÷ 1,048,576 ≈ 7.6%`，百分比那条永远轮不到。想只按窗口比例清理就把它设为 `0`（等于只保留百分比预算）；想按比例保留一个绝对上限，就填「窗口 × 目标百分比」。
 
 ---
+### 极端机器的默认值
+
+| 机器 | 重任务 | SQLite | IO | 引擎槽位 | 说明 |
+|---|---:|---:|---:|---:|---|
+| 1 核 / 1GB | 1（auto 实际关闭） | 0–1 | 1 | 1 | worker 不增加单核吞吐，内存优先 |
+| 1 核 / 4GB | 1 | 1 | 1 | 1 | 保留一个 worker 避免阻塞主线程 |
+| 4 线程 / 8GB | 1 | 1 | 2 | 2 | 默认受限档 |
+| 1000 核 / 1TB | 4 | 2 | 4 | 4 | 不随核数开千线程 |
+| 1000 核 / 1GB | 1 | 1 | 4 | 2 | 内存预算压过核数 |
+
+内存上限优先使用 `process.constrainedMemory()` 和 cgroup 限额，而不是只看 `os.totalmem()`；容器里宿主机内存很大但 cgroup 只有 1GB 时，worker 数会按 1GB 计算。

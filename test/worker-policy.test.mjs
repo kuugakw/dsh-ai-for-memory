@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 import { WORKER_POLICY } from '../lib/worker-policy.js';
@@ -57,4 +60,66 @@ test('config accepts auto, off and max worker modes', () => {
   assert.equal(normalizeConfig({ workerMode: 'max' }).workerMode, 'max');
   assert.equal(normalizeConfig({ workerMode: 'auto' }).workerMode, 'auto');
   assert.equal(normalizeConfig({ workerMode: 'bogus' }).workerMode, 'auto');
+});
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** @param {Record<string,string>} extra */
+function runPolicy(extra) {
+  const env = { ...process.env, ...extra };
+  for (const key of [
+    'AI_FOR_MEMORY_WORKERS',
+    'AI_FOR_MEMORY_SQLITE_WORKERS',
+    'AI_FOR_MEMORY_WORKER_IDLE_MS',
+    'AI_FOR_MEMORY_WORKER_QUEUE',
+    'UV_THREADPOOL_SIZE',
+  ]) delete env[key];
+  const script = `
+    import { WORKER_POLICY, configureWorkerMode } from './lib/worker-policy.js';
+    import { DEFAULTS } from './lib/config.js';
+    configureWorkerMode('${extra.AI_FOR_MEMORY_TEST_MODE ?? 'auto'}');
+    console.log(JSON.stringify({ ...WORKER_POLICY, engineSlots: DEFAULTS.engineParallelSlots, uv: process.env.UV_THREADPOOL_SIZE }));
+  `;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT,
+    env,
+    encoding: 'utf8',
+  });
+  return JSON.parse(out.trim());
+}
+
+test('one-core machines clamp IO, engine slots and tiny auto off', () => {
+  const tiny = runPolicy({ AI_FOR_MEMORY_CPUS: '1', AI_FOR_MEMORY_MEMORY_GB: '1' });
+  assert.equal(tiny.tiny, true);
+  assert.equal(tiny.workersDisabled, true);
+  assert.equal(tiny.effectiveMode, 'off');
+  assert.equal(tiny.heavyWorkers, 1);
+  assert.equal(tiny.ioParallelism, 1);
+  assert.equal(tiny.engineSlots, 1);
+  assert.equal(tiny.uv, '1');
+  assert.equal(tiny.queueMax, 2);
+
+  const oneCore = runPolicy({ AI_FOR_MEMORY_CPUS: '1', AI_FOR_MEMORY_MEMORY_GB: '4' });
+  assert.equal(oneCore.tiny, false);
+  assert.equal(oneCore.workersDisabled, false);
+  assert.equal(oneCore.ioParallelism, 1);
+  assert.equal(oneCore.engineSlots, 1);
+  assert.equal(oneCore.uv, '1');
+});
+
+test('thousands of cores stay capped and max is memory-bounded', () => {
+  const huge = runPolicy({ AI_FOR_MEMORY_CPUS: '4096', AI_FOR_MEMORY_MEMORY_GB: '1024' });
+  assert.equal(huge.heavyWorkers, 4);
+  assert.equal(huge.sqliteWorkers, 2);
+  assert.equal(huge.ioParallelism, 4);
+  assert.equal(huge.engineSlots, 4);
+  assert.ok(huge.queueMax <= 32);
+
+  const starved = runPolicy({
+    AI_FOR_MEMORY_CPUS: '4096',
+    AI_FOR_MEMORY_MEMORY_GB: '1',
+    AI_FOR_MEMORY_TEST_MODE: 'max',
+  });
+  assert.equal(starved.heavyWorkers, 1);
+  assert.equal(starved.sqliteWorkers, 1);
 });

@@ -6346,15 +6346,15 @@ window.__ModuleLoader__.load({
       const workers = diag.workers ?? null;
       const workerModeLabel = workers === null
         ? '—'
-        : workers.workerMode === 'off'
+        : (workers.effectiveMode ?? workers.workerMode) === 'off'
           ? t.workerModeOff
-          : workers.workerMode === 'max'
+          : (workers.effectiveMode ?? workers.workerMode) === 'max'
             ? t.workerModeMax
             : t.workerModeAuto;
       const workerRows = workers === null ? [] : [
         [t.diagWorkerMachine, `${workers.logicalCpus ?? '?'} 核 / ${Number(workers.totalMemoryGb ?? 0).toFixed(1)} GB`],
         [t.workerModeTitle, workerModeLabel],
-        [t.diagWorkerHeavy, `${workers.heavy?.active ?? 0}/${workers.heavy?.limit ?? workers.heavyWorkers ?? 0}（${t.diagWorkerQueue} ${workers.heavy?.queued ?? 0}/${workers.queueMax ?? 0}）`],
+        [t.diagWorkerHeavy, `${workers.heavy?.active ?? 0}/${workers.heavy?.limit ?? workers.heavyWorkers ?? 0}（${t.diagWorkerQueue} ${workers.heavy?.queued ?? 0}/${workers.queueMax ?? 0} · ${formatBytes(workers.heavy?.queuedBytes ?? 0)}/${formatBytes(workers.heavy?.queueBytes ?? workers.queueBytes ?? 0)}）`],
         [t.diagWorkerSqlite, `${workers.sqlite?.workers ?? 0}/${workers.sqlite?.limit ?? workers.sqliteWorkers ?? 0}`],
         [t.diagWorkerIo, String(workers.ioParallelism ?? '—')],
         [t.diagWorkerIdle, `${Math.round(Number(workers.idleMs ?? 0) / 1000)}s`],
