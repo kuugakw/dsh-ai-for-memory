@@ -31,6 +31,7 @@
 - **`tools.js` 继续瘦身**：`aim_decide` 迁到 `tools-decide.js`、`aim_api` 迁到 `tools-api.js`；`tools.js` 到 2055 行，剩余 `aim_memory`/`aim_search`/`aim_context`/`aim_ask`/`aim_repair`/`aim_memory_admin` 留待后续。
 - **`aim_repair` 迁出**：会话日志体检/修复/compact/doctor 到 `tools-repair.js`，写回仍走 `repair` 能力与“不碰进行中对话”守卫；`tools.js` 到 1952 行。
 - **`aim_ask` 迁出**：外部端点 chat/embed/rerank/models/probe 到 `tools-ask.js`，来源编号与引用对照逻辑不变；`tools.js` 到 1794 行，仅剩 `aim_memory`/`aim_search`/`aim_context` 三个大工具。
+- **`tools.js` 拆分完成**：`aim_context` → `tools-context.js`、`aim_search` → `tools-search.js`、`aim_memory` → `tools-memory.js`；`tools.js` 从 2651 行降到 153 行，只保留 `createTools` 组装、`aim_memory_admin` 的 schema 拆分与 `selectTools`，工具行为与注册顺序不变。
 
 ## 0.7.15（2026-12-13）
 
