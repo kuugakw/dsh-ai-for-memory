@@ -115,6 +115,26 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
   assert.ok(chars(core) < chars(all) - 2000, `core ${chars(core)} vs all ${chars(all)}`);
 });
 
+test('the registry keeps its order and every tool comes from its factory', () => {
+  // The per-tool modules are an implementation detail: this freezes what the
+  // host sees after the split — same names, same order, same schema keys, and
+  // a fresh definition per createTools() call (no shared mutable singleton).
+  const names = createTools(normalizeConfig({}), {}).map((tool) => tool.name);
+  assert.deepEqual(names, [
+    'aim_memory', 'aim_memory_admin', 'aim_user', 'aim_skill', 'aim_search',
+    'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair',
+  ]);
+  const tools = createTools(normalizeConfig({}), {});
+  for (const tool of tools) {
+    assert.equal(typeof tool.execute, 'function', `${tool.name} has execute`);
+    assert.equal(typeof tool.parameters, 'object', `${tool.name} has parameters`);
+    assert.equal(typeof tool.description, 'string', `${tool.name} has a description`);
+  }
+  const again = createTools(normalizeConfig({}), {});
+  assert.notEqual(tools[0], again[0], 'factory returns a fresh definition');
+  assert.notEqual(tools[0].parameters, again[0].parameters, 'fresh parameters object');
+});
+
 test('aim_api covers list, models, save, limits, select and remove', async () => {
   const registryDir = tempRoot();
   try {

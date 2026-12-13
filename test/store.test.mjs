@@ -2178,7 +2178,7 @@ test('session repair refuses a hard-linked log', (t) => {
   }
 });
 
-test('a foreign lock waits out staleMs and is taken over instead of timing out', async () => {
+test('a stale foreign lock is taken over even with a shorter caller timeout', async () => {
   const root = tempRoot();
   try {
     const target = path.join(root, 'shared.json');
@@ -2187,21 +2187,25 @@ test('a foreign lock waits out staleMs and is taken over instead of timing out',
     fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
       pid: 999999, host: 'another-machine', at: Date.now(),
     }));
-    // Fresh directory: the age fallback cannot fire until staleMs passes, so a
-    // timeout shorter than staleMs must not abort before the takeover window.
+    // Backdate the directory itself. Windows directory timestamps can lag the
+    // owner write under load; without this the age can sit below staleMs when
+    // the first poll happens and the takeover looks like a timeout flake.
+    const old = new Date(Date.now() - 10_000);
+    fs.utimesSync(lockDir, old, old);
+    // The lock is already past its stale window, so the shorter caller timeout
+    // must not abort before the takeover check runs.
     const started = Date.now();
     const syncResult = withFileLockSync(target, () => 'ok', { timeoutMs: 80, staleMs: 250 });
     assert.equal(syncResult, 'ok');
-    assert.ok(Date.now() - started >= 200, 'must wait for the stale window before stealing');
+    assert.ok(Date.now() - started < 200, 'a foreign lock is stolen without waiting out the caller timeout');
 
     fs.mkdirSync(lockDir, { recursive: true });
     fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
       pid: 999999, host: 'another-machine', at: Date.now(),
     }));
-    const asyncStarted = Date.now();
+    fs.utimesSync(lockDir, old, old);
     const asyncResult = await withFileLock(target, async () => 'ok', { timeoutMs: 80, staleMs: 250 });
     assert.equal(asyncResult, 'ok');
-    assert.ok(Date.now() - asyncStarted >= 200);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

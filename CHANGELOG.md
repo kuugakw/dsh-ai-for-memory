@@ -32,6 +32,8 @@
 - **`aim_repair` 迁出**：会话日志体检/修复/compact/doctor 到 `tools-repair.js`，写回仍走 `repair` 能力与“不碰进行中对话”守卫；`tools.js` 到 1952 行。
 - **`aim_ask` 迁出**：外部端点 chat/embed/rerank/models/probe 到 `tools-ask.js`，来源编号与引用对照逻辑不变；`tools.js` 到 1794 行，仅剩 `aim_memory`/`aim_search`/`aim_context` 三个大工具。
 - **`tools.js` 拆分完成**：`aim_context` → `tools-context.js`、`aim_search` → `tools-search.js`、`aim_memory` → `tools-memory.js`；`tools.js` 从 2651 行降到 153 行，只保留 `createTools` 组装、`aim_memory_admin` 的 schema 拆分与 `selectTools`，工具行为与注册顺序不变。
+- **拆分后的注册契约测试**：固定 `createTools()` 返回的 10 个工具名与顺序、每个工具的 execute/parameters/description，以及每次调用返回全新定义（不共享可变单例）。
+- **修复锁测试抖动**：`a stale foreign lock is taken over…` 改为把锁目录时间戳显式回拨，避免 Windows 目录 mtime 在高负载下滞后导致「已过期却未接管」的假超时。
 
 ## 0.7.15（2026-12-13）
 
