@@ -40,6 +40,8 @@
 - **写路由的目标解析收敛**：6 处重复「`storeForScope(..., {write:true})` + null → 400『当前没有可用的对话』」统一为 `scopedWriteOrReply(...)`；读路径（search/reveal/download）与 retention 的 403 分支保持原样。
 - **同步/异步派发与 scope 归一收敛**：5 处手写 `typeof store.xAsync === 'function' ? await ... : store.x(...)` 收为 `runOnStore(store, name, ...args)`（batch 循环保持逐条顺序）；5 处 `body?.scope === 'shared' ? 'shared' : 'session'` 收为 `writeScopeOf(value)`。顺带删掉路由文件末尾一条没有对应路由的悬空注释。
 - **根目录前奏跨文件共享**：`rootOrReply(api, response, value)` 移到 `api-core.js`，memory 路由 13 处与 settings 路由 4 处（`rag/index`、`network/status`、`network`、`network/action`）共用同一实现；两处文件内不再各自复制。
+- **`_rememberLocked` 内部拆分**：把「与已存记录合并」整段（文件定位、revision/TTL、evidence/changes/tags/provenance/confirmed 折叠，约 85 行）抽成纯读的 `_mergeStoredKnowledge(doc, change)`，写入口只剩冲突门与持久化两步；行为不变，Merge 逻辑可单独读。
+- **user/skills 的根解析也复用 api-core**：新增 `resolveRootQuiet(api, value)`（不回复、失败返回空串），`api-routes-user.js` 两处与 `api-routes-skills.js` 一处改为调用它；两个文件保留各自的统一 400 文案，与共享的 `rootOrReply` 并存。
 
 ## 0.7.15（2026-12-13）
 

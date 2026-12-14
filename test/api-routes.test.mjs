@@ -164,6 +164,20 @@ test('the shared root preamble answers 400 for an unregistered root', async () =
     });
     assert.equal(exported.statusCode, 400);
     assert.match(json(exported).error, /记忆根目录不可用/);
+    // The user/skills tables resolve quietly and reply through their own
+    // uniform message; keep that contract after moving the lookup into api-core.
+    const user = await call(context.routes, `${PREFIX}/user-profile`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(unknown)}`,
+    });
+    assert.equal(user.statusCode, 400);
+    assert.match(json(user).error, /记忆根目录不可用/);
+    const skills = await call(context.routes, `${PREFIX}/skills`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(unknown)}`,
+    });
+    assert.equal(skills.statusCode, 400);
+    assert.match(json(skills).error, /记忆根目录不可用/);
   } finally {
     fs.rmSync(context.root, { recursive: true, force: true });
     fs.rmSync(context.registryDir, { recursive: true, force: true });
