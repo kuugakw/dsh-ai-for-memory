@@ -63,6 +63,7 @@
 - **共享运行时状态有主**：新增 `lib/runtime-state.js`，导出 `RuntimeState` 类型与 `createRuntimeState()`；`apply()` 不再内联构造这个可变袋，15 个共享键（含各模块懒加载的）有了集中定义。
 - **面板写路径不再同步等锁**：`clearPendingPromotionFor` 拆成锁内主体 + 同步/异步入口，pending 的 accept/reject 路由改走 `runOnStore` 的异步孪生；`api-routes-*` 里不再出现同步存储写，架构测试会拦住回退。
 - **面板契约有测试**：新增 `test/panel-contract.test.mjs`，从 `client.js` 提取面板实际读取的 `/state` 字段并断言服务端全部返回，同时钉住 `/search/hits` 每行必须有 `doc_id` 与 `session_key`——宿主改字段而面板没跟上时先红。
+- **修复面板三处 `undefined` 文案**：`workerModeTitle/Auto/Off/Max/Hint` 五个键被界面引用但中英文字典都没有定义，检索设置里的 worker 模式下拉与说明会直接显示 `undefined`；两种语言都已补齐，并新增 `test/panel-locale.test.mjs` 校验双语键集合一致、每个 `t.<key>` 引用都存在。
 
 ## 0.7.15（2026-12-13）
 

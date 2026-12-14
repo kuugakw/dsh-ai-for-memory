@@ -66,6 +66,8 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 `test/client-smoke.test.mjs` 在 VM 里加载 `client.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`，并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
+**面板为什么仍是单文件**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包默认只有一个入口脚本。宿主 0.3.0-rc.1 额外支持同包分片 `client.<name>.js`（入口用 `deps: ['./client.<name>.js']` 预加载后同步 `require`，或 `require.async()` 按需取；分片由 `/plugins/<包>/client.<name>.js` 提供）。0.2.0-rc.1 只支持 `require.async()` 形式的异步分片——其 README 明确写了“entry and chunk outputs cannot synchronously require another relative `client*.js` output”。因此把 1871 行双语 locale 字典拆成 `client.locales.js` 是可行的第一步，但要么把面板初始化改成异步（等分片到达再注册 slot），要么把最低 DSH 版本提到 0.3.0-rc.1；当前版本不静默假设哪个更合适，先保持单文件，用 `test/panel-contract.test.mjs`（`/state` 字段与 `/search/hits` 行形状）和 `test/panel-locale.test.mjs`（双语键一致、`t.<key>` 引用齐全）锁住面板契约。
+
 当前测试覆盖七层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模、召回与最终答案数据见 [规模压测](benchmarks.md)、[记忆召回基准](recall-benchmark.md) 和 [端到端答案基准](answer-benchmark.md)（`npm run bench:scale` / `npm run bench:recall` / `npm run bench:answer`，发布前手动跑）。
 
 全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`；`node --test` 默认按文件并行调度，同一文件内的用例保持顺序。`npm run check` 现在是并行门禁（`check:parallel` 的别名），排障时可用 `npm run check:serial`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
@@ -238,6 +240,7 @@ test/long-doc.test.mjs          # 长文档分块/索引
 test/layer-boundaries.test.mjs  # 分层边界
 test/architecture.test.mjs      # 依赖方向、无环、入口独一与面板独立
 test/panel-contract.test.mjs    # 面板读取的 /state 字段与 /search/hits 行形状
+test/panel-locale.test.mjs      # 面板 zh/en 字典键一致、t.<key> 引用齐全
 test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
