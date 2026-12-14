@@ -1,4 +1,5 @@
 /**
+ *
  * AI for Memory — Web panel.
  *
  * Registers a sidebar entry plus the matching main panel (`sidebar.panellist`
@@ -5565,6 +5566,231 @@ window.__ModuleLoader__.load({
     };
   }
 
+  /**
+   * Diagnostics data: the diagnostics/session-log states, their loaders and the
+   * two effects that fetch them (diagnostics view and overview). Kept at panel
+   * scope because sessionLogCard and the overview both read the same scan.
+   */
+  function useDiagnosticsState({
+    view,
+    selectedRoot,
+    setNotice,
+    setError,
+  }) {
+    const isDiagnostics = view === 'diagnostics';
+    const isOverview = view === 'overview';
+    const [diagnostics, setDiagnostics] = React.useState(null);
+    const [diagnosticsBusy, setDiagnosticsBusy] = React.useState(false);
+    const [securityCheck, setSecurityCheck] = React.useState(null);
+    const [selectedConversations, setSelectedConversations] = React.useState(() => new Set());
+    const [bulkBusy, setBulkBusy] = React.useState('');
+    const [sessionLogScan, setSessionLogScan] = React.useState(null);
+    const [sessionLogBusy, setSessionLogBusy] = React.useState('');
+    const [sessionLogArmed, setSessionLogArmed] = React.useState('');
+    const [sessionLogPreview, setSessionLogPreview] = React.useState(null);
+    const [sessionLogResult, setSessionLogResult] = React.useState('');
+    const [snapshotCompare, setSnapshotCompare] = React.useState({ left: '', right: '', result: null, error: '' });
+    React.useEffect(() => {
+      if (!isDiagnostics || selectedRoot === '') return undefined;
+      let cancelled = false;
+      setDiagnosticsBusy(true);
+      void callApi(`/diagnostics?root=${encodeURIComponent(selectedRoot)}`)
+        .then((payload) => {
+          if (!cancelled) {
+            setDiagnostics(payload ?? null);
+            setSelectedConversations(new Set());
+          }
+        })
+        .catch((diagError) => {
+          if (!cancelled) setError(String(diagError?.message ?? diagError));
+        })
+        .finally(() => {
+          if (!cancelled) setDiagnosticsBusy(false);
+        });
+      // Session logs live outside the memory root, so they are scanned on the
+      // same visit but independently: a shallow scan only decodes headers.
+      void callApi('/session-logs?deep=0')
+        .then((payload) => { if (!cancelled) setSessionLogScan(payload ?? null); })
+        .catch(() => {});
+      return () => { cancelled = true; };
+    }, [isDiagnostics, selectedRoot]);
+    React.useEffect(() => {
+      if (!isOverview) return undefined;
+      let cancelled = false;
+      void callApi('/session-logs?deep=0&limit=20')
+        .then((payload) => { if (!cancelled) setSessionLogScan(payload ?? null); })
+        .catch(() => {});
+      return () => { cancelled = true; };
+    }, [isOverview, selectedRoot]);
+    const loadSessionLogs = async (deep) => {
+      setSessionLogBusy(deep ? 'deep' : 'scan');
+      setSessionLogPreview(null);
+      setSessionLogArmed('');
+      setSessionLogResult('');
+      try {
+        const payload = await callApi(`/session-logs?deep=${deep ? '1' : '0'}${deep ? '&limit=20' : ''}`);
+        setSessionLogScan(payload ?? null);
+      } catch (scanError) {
+        setNotice({ kind: 'err', text: String(scanError?.message ?? scanError) });
+      } finally {
+        setSessionLogBusy('');
+      }
+    };
+    const runSessionLogRepair = async (file, compact = false, apply = false) => {
+      setSessionLogBusy(apply ? 'repair' : 'preview');
+      setSessionLogResult('');
+      try {
+        const payload = await callApi('/session-logs/repair', {
+          method: 'POST',
+          body: { session: file, compact, apply },
+        });
+        const report = payload?.report ?? {};
+        if (!apply) {
+          setSessionLogPreview({
+            file,
+            text: String(payload?.text ?? ''),
+            dropped: Number.isInteger(report.dropped) ? report.dropped : null,
+            strategy: report.strategy ?? (compact ? 'compact' : 'auto'),
+          });
+          setSessionLogArmed(file);
+          return;
+        }
+        setSessionLogArmed('');
+        setSessionLogPreview(null);
+        setSessionLogResult(String(payload?.text ?? t.diagSessionLogOk));
+        await loadSessionLogs(true);
+      } catch (repairError) {
+        setSessionLogResult(String(repairError?.message ?? repairError));
+        setSessionLogArmed('');
+        setSessionLogPreview(null);
+      } finally {
+        setSessionLogBusy('');
+      }
+    };
+    const sessionLogRow = (row) => {
+      const torn = Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail');
+      const statusText = torn ? t.diagSessionLogTorn
+        : row.status === 'ok' ? t.diagSessionLogOk
+          : row.status === 'corrupt' ? t.diagSessionLogCorrupt
+            : row.status === 'unreadable' ? t.diagSessionLogUnreadable
+              : row.status === 'unsupported' ? t.diagSessionLogUnsupported
+                : t.diagSessionLogUnknown;
+      const broken = row.status === 'corrupt' || row.status === 'unreadable' || torn;
+      const oversized = row.status === 'ok' && Array.isArray(row.anomalies) && row.anomalies.includes('oversized');
+      const actionable = broken || oversized;
+      const armed = sessionLogArmed === row.file;
+      const preview = sessionLogPreview && sessionLogPreview.file === row.file ? sessionLogPreview : null;
+      const sizeText = row.logicalBytes === null || row.logicalBytes === undefined
+        ? formatBytes(row.physicalBytes)
+        : `${formatBytes(row.logicalBytes)} / ${formatBytes(row.physicalBytes)}`;
+      const confirmText = preview
+        ? (preview.strategy === 'compact'
+          ? t.diagSessionLogCompactConfirm
+          : (preview.strategy === 'salvage'
+            ? t.diagSessionLogRepairConfirm
+            : t.diagSessionLogRepairConfirmDropped.replace('{n}', String(preview.dropped ?? 0))))
+        : null;
+      return h('div', {
+        key: row.file,
+        style: {
+          display: 'flex', alignItems: 'center', gap: '7px', padding: '3px 0',
+          borderTop: `1px solid ${colors.border}`, fontSize: '12px',
+        },
+      },
+      h('span', {
+        style: { ...styles.mono, flex: '1 1 180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+        title: row.file,
+      }, row.id),
+      h('span', { style: { flex: '0 0 62px', color: broken ? colors.error : colors.secondary } }, statusText),
+      h('span', { style: { ...styles.mono, flex: '0 0 132px', color: colors.secondary } }, sizeText),
+      h('span', { style: { ...styles.mono, flex: '0 0 58px', color: colors.secondary } },
+        row.events === null || row.events === undefined ? '—' : String(row.events)),
+      h('button', {
+        type: 'button',
+        className: 'aim-btn',
+        style: { ...styles.button, padding: '1px 7px', fontSize: '11px', marginLeft: 'auto' },
+        disabled: sessionLogBusy !== '' || !actionable,
+        onClick: () => {
+          if (armed && preview) void runSessionLogRepair(row.file, oversized && !broken, true);
+          else void runSessionLogRepair(row.file, oversized && !broken, false);
+        },
+      }, preview
+        ? confirmText
+        : (oversized && !broken ? t.diagSessionLogCompact : t.diagSessionLogRepair)));
+    };
+    /**
+     * One card shared by the overview (compact: only problems) and the
+     * diagnostics page (full list). Repair is a two-step button because it
+     * rewrites a file on disk.
+     */
+    const refreshDiagnostics = async () => {
+      if (selectedRoot === '') return;
+      setDiagnosticsBusy(true);
+      try {
+        const payload = await callApi(`/diagnostics?root=${encodeURIComponent(selectedRoot)}`);
+        setDiagnostics(payload ?? null);
+        try {
+          const checkPayload = await callApi(`/security/check?root=${encodeURIComponent(selectedRoot)}`);
+          setSecurityCheck(checkPayload?.report ?? null);
+        } catch {
+          setSecurityCheck(null);
+        }
+      } catch (diagError) {
+        setNotice({ kind: 'err', text: String(diagError?.message ?? diagError) });
+      } finally {
+        setDiagnosticsBusy(false);
+      }
+    };
+    const openRecord = async (kind, id, scope, session) => {
+      try {
+        await callApi('/reveal', {
+          method: 'POST',
+          body: { root: selectedRoot, kind, id, scope, session },
+        });
+      } catch (revealError) {
+        setNotice({ kind: 'err', text: String(revealError?.message ?? revealError) });
+      }
+    };
+    
+    const bulkConversations = async (action) => {
+      if (selectedConversations.size === 0) return;
+      setBulkBusy(action);
+      try {
+        const payload = await callApi('/conversations/bulk', {
+          method: 'POST',
+          body: { root: selectedRoot, action, keys: [...selectedConversations] },
+        });
+        setDiagnostics((prev) => (prev ? { ...prev, conversations: payload.conversations ?? [] } : prev));
+        setSelectedConversations(new Set());
+      } catch (bulkError) {
+        setNotice({ kind: 'err', text: String(bulkError?.message ?? bulkError) });
+      } finally {
+        setBulkBusy('');
+      }
+    };
+    return {
+      diagnostics,
+      diagnosticsBusy,
+      securityCheck,
+      selectedConversations,
+      bulkBusy,
+      sessionLogScan,
+      sessionLogBusy,
+      sessionLogArmed,
+      sessionLogPreview,
+      sessionLogResult,
+      snapshotCompare,
+      refreshDiagnostics,
+      openRecord,
+      bulkConversations,
+      loadSessionLogs,
+      runSessionLogRepair,
+      sessionLogRow,
+      setSnapshotCompare,
+      setSelectedConversations,
+    };
+  }
+
   function Dashboard(props) {
       const [data, setData] = React.useState(null);
       const [error, setError] = React.useState(null);
@@ -5609,17 +5835,17 @@ window.__ModuleLoader__.load({
       const [retentionBusy, setRetentionBusy] = React.useState(false);
       // Diagnostics is a separate top-level page: health, usage weights,
       // conversation bytes and the panel action audit in one place.
-      const [diagnostics, setDiagnostics] = React.useState(null);
-      const [diagnosticsBusy, setDiagnosticsBusy] = React.useState(false);
-      const [securityCheck, setSecurityCheck] = React.useState(null);
-      const [selectedConversations, setSelectedConversations] = React.useState(() => new Set());
-      const [bulkBusy, setBulkBusy] = React.useState('');
-      const [sessionLogScan, setSessionLogScan] = React.useState(null);
-      const [sessionLogBusy, setSessionLogBusy] = React.useState('');
-      const [sessionLogArmed, setSessionLogArmed] = React.useState('');
-      const [sessionLogPreview, setSessionLogPreview] = React.useState(null);
-      const [sessionLogResult, setSessionLogResult] = React.useState('');
-      const [snapshotCompare, setSnapshotCompare] = React.useState({ left: '', right: '', result: null, error: '' });
+
+
+
+
+
+
+
+
+
+
+
       // Knowledge filters and multi-select. Filters operate on the rows already
       // returned by /state; the total/returned metadata is shown so a capped
       // list never looks like data loss.
@@ -6997,40 +7223,10 @@ window.__ModuleLoader__.load({
           setSkillBusy(false);
         }
       };
-      React.useEffect(() => {
-        if (!isDiagnostics || selectedRoot === '') return undefined;
-        let cancelled = false;
-        setDiagnosticsBusy(true);
-        void callApi(`/diagnostics?root=${encodeURIComponent(selectedRoot)}`)
-          .then((payload) => {
-            if (!cancelled) {
-              setDiagnostics(payload ?? null);
-              setSelectedConversations(new Set());
-            }
-          })
-          .catch((diagError) => {
-            if (!cancelled) setError(String(diagError?.message ?? diagError));
-          })
-          .finally(() => {
-            if (!cancelled) setDiagnosticsBusy(false);
-          });
-        // Session logs live outside the memory root, so they are scanned on the
-        // same visit but independently: a shallow scan only decodes headers.
-        void callApi('/session-logs?deep=0')
-          .then((payload) => { if (!cancelled) setSessionLogScan(payload ?? null); })
-          .catch(() => {});
-        return () => { cancelled = true; };
-      }, [isDiagnostics, selectedRoot]);
+
       // Overview only needs the cheap header scan; the deep validator is an
       // explicit diagnostics action because it can inflate large logs.
-      React.useEffect(() => {
-        if (!isOverview) return undefined;
-        let cancelled = false;
-        void callApi('/session-logs?deep=0&limit=20')
-          .then((payload) => { if (!cancelled) setSessionLogScan(payload ?? null); })
-          .catch(() => {});
-        return () => { cancelled = true; };
-      }, [isOverview, selectedRoot]);
+
       React.useEffect(() => {
         if (!isSettings || settingsSection !== 'network' || selectedRoot === '') return undefined;
         let cancelled = false;
@@ -7162,6 +7358,31 @@ window.__ModuleLoader__.load({
                 ? (data?.decisions ?? []).map((row) => keyOf(row.session_key, row.decision_id))
                 : (data?.contexts ?? []).map((row) => keyOf(row.session_key, row.context_id));
 
+      const {
+        diagnostics,
+        diagnosticsBusy,
+        securityCheck,
+        selectedConversations,
+        bulkBusy,
+        sessionLogScan,
+        sessionLogBusy,
+        sessionLogPreview,
+        sessionLogResult,
+        snapshotCompare,
+        refreshDiagnostics,
+        openRecord,
+        bulkConversations,
+        loadSessionLogs,
+        sessionLogRow,
+              setSnapshotCompare,
+        setSelectedConversations,
+} = useDiagnosticsState({
+        view,
+        selectedRoot,
+        setNotice,
+        setError,
+      });
+
       const content = h(LayersView, {
         actOnUserLayer,
         cappedNote,
@@ -7240,107 +7461,9 @@ window.__ModuleLoader__.load({
         verifySelectedKnowledge,
         verifyingId,
       });
-      const loadSessionLogs = async (deep) => {
-        setSessionLogBusy(deep ? 'deep' : 'scan');
-        setSessionLogPreview(null);
-        setSessionLogArmed('');
-        setSessionLogResult('');
-        try {
-          const payload = await callApi(`/session-logs?deep=${deep ? '1' : '0'}${deep ? '&limit=20' : ''}`);
-          setSessionLogScan(payload ?? null);
-        } catch (scanError) {
-          setNotice({ kind: 'err', text: String(scanError?.message ?? scanError) });
-        } finally {
-          setSessionLogBusy('');
-        }
-      };
-      const runSessionLogRepair = async (file, compact = false, apply = false) => {
-        setSessionLogBusy(apply ? 'repair' : 'preview');
-        setSessionLogResult('');
-        try {
-          const payload = await callApi('/session-logs/repair', {
-            method: 'POST',
-            body: { session: file, compact, apply },
-          });
-          const report = payload?.report ?? {};
-          if (!apply) {
-            setSessionLogPreview({
-              file,
-              text: String(payload?.text ?? ''),
-              dropped: Number.isInteger(report.dropped) ? report.dropped : null,
-              strategy: report.strategy ?? (compact ? 'compact' : 'auto'),
-            });
-            setSessionLogArmed(file);
-            return;
-          }
-          setSessionLogArmed('');
-          setSessionLogPreview(null);
-          setSessionLogResult(String(payload?.text ?? t.diagSessionLogOk));
-          await loadSessionLogs(true);
-        } catch (repairError) {
-          setSessionLogResult(String(repairError?.message ?? repairError));
-          setSessionLogArmed('');
-          setSessionLogPreview(null);
-        } finally {
-          setSessionLogBusy('');
-        }
-      };
-      const sessionLogRow = (row) => {
-        const torn = Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail');
-        const statusText = torn ? t.diagSessionLogTorn
-          : row.status === 'ok' ? t.diagSessionLogOk
-            : row.status === 'corrupt' ? t.diagSessionLogCorrupt
-              : row.status === 'unreadable' ? t.diagSessionLogUnreadable
-                : row.status === 'unsupported' ? t.diagSessionLogUnsupported
-                  : t.diagSessionLogUnknown;
-        const broken = row.status === 'corrupt' || row.status === 'unreadable' || torn;
-        const oversized = row.status === 'ok' && Array.isArray(row.anomalies) && row.anomalies.includes('oversized');
-        const actionable = broken || oversized;
-        const armed = sessionLogArmed === row.file;
-        const preview = sessionLogPreview && sessionLogPreview.file === row.file ? sessionLogPreview : null;
-        const sizeText = row.logicalBytes === null || row.logicalBytes === undefined
-          ? formatBytes(row.physicalBytes)
-          : `${formatBytes(row.logicalBytes)} / ${formatBytes(row.physicalBytes)}`;
-        const confirmText = preview
-          ? (preview.strategy === 'compact'
-            ? t.diagSessionLogCompactConfirm
-            : (preview.strategy === 'salvage'
-              ? t.diagSessionLogRepairConfirm
-              : t.diagSessionLogRepairConfirmDropped.replace('{n}', String(preview.dropped ?? 0))))
-          : null;
-        return h('div', {
-          key: row.file,
-          style: {
-            display: 'flex', alignItems: 'center', gap: '7px', padding: '3px 0',
-            borderTop: `1px solid ${colors.border}`, fontSize: '12px',
-          },
-        },
-        h('span', {
-          style: { ...styles.mono, flex: '1 1 180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-          title: row.file,
-        }, row.id),
-        h('span', { style: { flex: '0 0 62px', color: broken ? colors.error : colors.secondary } }, statusText),
-        h('span', { style: { ...styles.mono, flex: '0 0 132px', color: colors.secondary } }, sizeText),
-        h('span', { style: { ...styles.mono, flex: '0 0 58px', color: colors.secondary } },
-          row.events === null || row.events === undefined ? '—' : String(row.events)),
-        h('button', {
-          type: 'button',
-          className: 'aim-btn',
-          style: { ...styles.button, padding: '1px 7px', fontSize: '11px', marginLeft: 'auto' },
-          disabled: sessionLogBusy !== '' || !actionable,
-          onClick: () => {
-            if (armed && preview) void runSessionLogRepair(row.file, oversized && !broken, true);
-            else void runSessionLogRepair(row.file, oversized && !broken, false);
-          },
-        }, preview
-          ? confirmText
-          : (oversized && !broken ? t.diagSessionLogCompact : t.diagSessionLogRepair)));
-      };
-      /**
-       * One card shared by the overview (compact: only problems) and the
-       * diagnostics page (full list). Repair is a two-step button because it
-       * rewrites a file on disk.
-       */
+
+
+
       const sessionLogCard = (compact) => {
         const scan = sessionLogScan;
         const logs = Array.isArray(scan?.logs) ? scan.logs : [];
@@ -7677,51 +7800,9 @@ window.__ModuleLoader__.load({
         setOverviewQuery,
         statusPills,
       });
-      const refreshDiagnostics = async () => {
-        if (selectedRoot === '') return;
-        setDiagnosticsBusy(true);
-        try {
-          const payload = await callApi(`/diagnostics?root=${encodeURIComponent(selectedRoot)}`);
-          setDiagnostics(payload ?? null);
-          try {
-            const checkPayload = await callApi(`/security/check?root=${encodeURIComponent(selectedRoot)}`);
-            setSecurityCheck(checkPayload?.report ?? null);
-          } catch {
-            setSecurityCheck(null);
-          }
-        } catch (diagError) {
-          setNotice({ kind: 'err', text: String(diagError?.message ?? diagError) });
-        } finally {
-          setDiagnosticsBusy(false);
-        }
-      };
-      const openRecord = async (kind, id, scope, session) => {
-        try {
-          await callApi('/reveal', {
-            method: 'POST',
-            body: { root: selectedRoot, kind, id, scope, session },
-          });
-        } catch (revealError) {
-          setNotice({ kind: 'err', text: String(revealError?.message ?? revealError) });
-        }
-      };
-      
-      const bulkConversations = async (action) => {
-        if (selectedConversations.size === 0) return;
-        setBulkBusy(action);
-        try {
-          const payload = await callApi('/conversations/bulk', {
-            method: 'POST',
-            body: { root: selectedRoot, action, keys: [...selectedConversations] },
-          });
-          setDiagnostics((prev) => (prev ? { ...prev, conversations: payload.conversations ?? [] } : prev));
-          setSelectedConversations(new Set());
-        } catch (bulkError) {
-          setNotice({ kind: 'err', text: String(bulkError?.message ?? bulkError) });
-        } finally {
-          setBulkBusy('');
-        }
-      };
+
+
+
       const diag = diagnostics ?? {};
       const storageHealth = diag.storageHealth ?? null;
       const diagHealthRows = [
@@ -7878,6 +7959,8 @@ window.__ModuleLoader__.load({
         workerRows,
         workers,
       });
+
+
       const alertItems = [
         engineNotice,
         gitignoreWarning === '' ? '' : `⚠ ${gitignoreWarning}`,
