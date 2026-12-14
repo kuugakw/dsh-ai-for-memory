@@ -15,7 +15,7 @@
  * @module
  */
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 
 /** Services this plugin needs before it activates. */
 export const inject = ['tools']
@@ -50,12 +50,13 @@ function normalizeHome() {
 
 /** Compare Windows and POSIX separators the same way across host platforms. */
 function comparablePath(raw) {
-  return String(raw ?? '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+/g, '/')
-    .replace(/\/+$/, '')
-    .toLowerCase()
+  const original = String(raw ?? '').trim()
+  if (original === '') return ''
+  let value = original.replace(/\\/g, '/').replace(/\/+/g, '/')
+  const rooted = value.startsWith('/') || /^[a-z]:\//i.test(value) || /^[a-z]:$/i.test(value)
+  if (value.length > 1) value = value.replace(/\/+$/, '')
+  if (value === '') return rooted ? '/' : ''
+  return value.toLowerCase()
 }
 
 /** Strip surrounding quotes and trailing separators so token and home forms compare. */
@@ -64,7 +65,6 @@ function normalizeToken(raw) {
   token = token.replace(/^["'`]+|["'`]+$/g, '')
   token = token.replace(/[;,]+$/, '')
   if (!token) return ''
-  if (/^[a-z]:[\\/]?$/.test(token)) return comparablePath(token)
   return comparablePath(token)
 }
 
@@ -75,6 +75,21 @@ function commandTokens(command) {
 
 function stateDirsFor(homePath) {
   return STATE_DIRS.map((name) => comparablePath(join(homePath, name)))
+}
+
+/** True when `candidate` is a strict ancestor of `protectedPath`. */
+function isAncestor(candidate, protectedPath) {
+  if (!candidate || candidate === protectedPath) return false
+  if (candidate === '/') return protectedPath.startsWith('/')
+  if (/^[a-z]:$/.test(candidate)) return protectedPath.startsWith(`${candidate}/`)
+  return protectedPath.startsWith(`${candidate}/`)
+}
+
+/** Collapse `.`/`..` in an absolute token without touching home aliases. */
+function collapseComparable(token) {
+  const normalized = comparablePath(token)
+  if (!normalized.startsWith('/') && !/^[a-z]:\//.test(normalized)) return normalized
+  return comparablePath(posix.normalize(normalized))
 }
 
 /** Expand a leading home alias plus optional subpath; `~foo` is not an alias. */
@@ -97,21 +112,41 @@ function expandHome(token, homePath) {
  */
 function protectedReason(token, homePath) {
   if (!token) return undefined
-  const expanded = expandHome(token, homePath)
+  const expanded = collapseComparable(expandHome(token, homePath))
   if (expanded === homePath) return '用户主目录（$HOME / ~ / %USERPROFILE%）'
   if (HOME_ALIASES.has(token)) return '用户主目录（$HOME / ~ / %USERPROFILE%）'
-  if (/^[a-z]:[\\/]?$/.test(token)) return `盘符根目录 ${token.toUpperCase()}`
-  for (const dir of stateDirsFor(homePath)) {
+  if (expanded === '/') return '文件系统根目录 /'
+  if (/^[a-z]:$/.test(expanded)) return `盘符根目录 ${expanded.toUpperCase()}`
+  const stateDirs = stateDirsFor(homePath)
+  for (const dir of stateDirs) {
     if (expanded === dir) return `状态目录 ${dir}`
+  }
+  // Deleting an ancestor removes the home/state directory along with the
+  // subtree. Equality alone let `C:\Users`, `~/..` and `../..` pass through.
+  for (const protectedPath of [homePath, ...stateDirs]) {
+    if (isAncestor(expanded, protectedPath)) {
+      return `包含受保护路径的上级目录 ${expanded}`
+    }
   }
   return undefined
 }
 
-/** Resolve `.`/`..` against the call's workdir when the tool received one. */
+/** Resolve any relative target against the call's workdir. */
 function relativeTarget(token, workdir) {
-  if (!workdir) return undefined
-  if (token !== '.' && token !== '..') return undefined
+  if (!workdir || !token) return undefined
+  const lower = token.toLowerCase()
+  if (/^[a-z]:/.test(lower) || lower.startsWith('/') || lower.startsWith('\\')) return undefined
+  if (/^[~$%]/.test(lower) || lower.startsWith('-')) return undefined
   return normalizeToken(resolve(comparablePath(workdir), token))
+}
+
+/** A relative target containing `..` cannot be checked safely without workdir. */
+function unresolvedTraversal(token) {
+  if (!token) return false
+  const lower = token.toLowerCase()
+  if (/^[a-z]:/.test(lower) || lower.startsWith('/') || lower.startsWith('\\')) return false
+  if (/^[~$%]/.test(lower) || lower.startsWith('-')) return false
+  return /(^|\/)\.\.(?=$|\/)/.test(lower)
 }
 
 /**
@@ -131,6 +166,9 @@ export function evaluate(command, workdir) {
       const relative = relativeTarget(token, workdir)
       const reason = protectedReason(token, homePath)
         ?? (relative ? protectedReason(relative, homePath) : undefined)
+        ?? (!workdir && unresolvedTraversal(token)
+          ? '相对路径含上级目录（..），调用未提供 workdir，无法确认目标'
+          : undefined)
       if (reason) return { reason, token }
     }
   }
@@ -143,6 +181,9 @@ export function evaluate(command, workdir) {
       const relative = relativeTarget(destination, typeof workdir === 'string' ? workdir : undefined)
       const reason = protectedReason(destination, homePath)
         ?? (relative ? protectedReason(relative, homePath) : undefined)
+        ?? (!workdir && unresolvedTraversal(destination)
+          ? '相对路径含上级目录（..），调用未提供 workdir，无法确认目标'
+          : undefined)
       if (reason) return { reason, token: destination }
     }
   }

@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
+import { dirname } from 'node:path'
 import { evaluate, inspectCall } from '../index.js'
 
 const home = homedir().replace(/[\\/]+$/, '')
+const parent = dirname(home)
 const pwsh = (command, workdir) => inspectCall({ name: 'pwsh', arguments: workdir ? { command, workdir } : { command } })
 
 test('denies the 2026-12-13 incident command ($home alias of read-only $HOME)', () => {
@@ -82,6 +84,16 @@ test('denies a mirror copy whose destination is protected', () => {
   assert.equal(pwsh('robocopy D:\\src .. /MIR', `${home}\\a`)?.kind, 'deny')
   assert.equal(pwsh('robocopy D:\\src ~/.ssh /MIR')?.kind, 'deny')
   assert.equal(pwsh('robocopy D:\\src D:\\dst /MIR'), undefined)
+})
+
+test('denies ancestors of the home directory and general relative traversals', () => {
+  assert.equal(pwsh(`Remove-Item '${parent}' -Recurse -Force`)?.kind, 'deny')
+  assert.equal(pwsh('rm -rf ~/..')?.kind, 'deny')
+  assert.equal(pwsh('rm -rf ~/../..')?.kind, 'deny')
+  assert.equal(pwsh('Remove-Item .. -Recurse', home)?.kind, 'deny')
+  assert.equal(pwsh('rm -rf ../..', `${home}\\a`)?.kind, 'deny')
+  assert.equal(pwsh('rm -rf ./..', `${home}\\a`)?.kind, 'deny')
+  assert.equal(pwsh('Remove-Item .ssh -Recurse', home)?.kind, 'deny')
 })
 
 test('ignores non-shell tools and commands without a delete verb', () => {
