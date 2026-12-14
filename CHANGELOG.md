@@ -66,6 +66,7 @@
 - **修复面板三处 `undefined` 文案**：`workerModeTitle/Auto/Off/Max/Hint` 五个键被界面引用但中英文字典都没有定义，检索设置里的 worker 模式下拉与说明会直接显示 `undefined`；两种语言都已补齐，并新增 `test/panel-locale.test.mjs` 校验双语键集合一致、每个 `t.<key>` 引用都存在。
 - **面板文案拆成同包分片**：1871 行双语字典从 `client.js` 移到 `client.locales.js`（`client.js` 518KB → 387KB），入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待后再注册 slot；这是 0.2.x 唯一支持的异步分片形式（0.2.0-rc.1 的模块系统没有 `deps`），因此**没有提高最低 DSH 版本**。新增 `test/panel-chunks.test.mjs` 钉住分片文件名、注册 id、`package.json` 的 `files` 与 `require.async` 用法。
 - **面板总览/记忆数据/诊断拆成视图组件**：三个视图从 `Dashboard` 提成工厂级 `OverviewView` / `LayersView` / `DiagnosticsView`，局部量用单一 `props` 包传递，`Dashboard` 6442 → 5327 行，未显示的视图不再每轮构建。`test/panel-views.test.mjs` 用自由标识符分析拦截漏传的 props，`test/client-smoke.test.mjs` 用改写的初始视图把三个视图各渲染一次。设置视图与 206 个 `useState` 仍留在 `Dashboard`，是下一步。
+- **设置视图也拆出来了**：原先散在返回树里的 11 个 `isSettings` 分支收成 `SettingsView`（一个 `React.Fragment`，323 个显式 props），四个视图现在都是工厂级组件；`Dashboard` 累计 6442 → 3711 行。四个视图各有一条无数据渲染用例；`panel-views` 测试同样覆盖 `SettingsView` 的 props 完整性。约 130 个 `form*` 状态仍在 `Dashboard`，下一步收进 `useSettingsState` hook 后 props 包才能收窄。
 
 ## 0.7.15（2026-12-13）
 

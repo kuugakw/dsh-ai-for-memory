@@ -100,18 +100,14 @@ function boundInside(text) {
     names.add(match[2]);
   }
   for (const match of text.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) names.add(match[1]);
-  // Only flat parameter lists: a permissive pattern would swallow call
-  // expressions and mark their free names as bound (the bug this guards).
-  for (const match of text.matchAll(/\(([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\)\s*=>/g)) {
+  // Arrow parameters, including destructuring and extra positional params:
+  // `(row) =>`, `([label, value]) =>`, `({ id, setter }, index) =>`. The list
+  // cannot contain parentheses (defaults with calls are not used here), which
+  // keeps the pattern from swallowing a call expression as a parameter list.
+  for (const match of text.matchAll(/(?:^|[^.\w$])\(([^()]*)\)\s*=>/g)) {
     for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
   }
   for (const match of text.matchAll(/(?:^|[^.\w$])([A-Za-z_$][\w$]*)\s*=>/g)) names.add(match[1]);
-  for (const match of text.matchAll(/\(\[([^\]]*)\]\)\s*=>/g)) {
-    for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
-  }
-  for (const match of text.matchAll(/\(\{([^}]*)\}\)\s*=>/g)) {
-    for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
-  }
   for (const match of text.matchAll(/catch\s*\(\s*([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
   return names;
 }
@@ -186,7 +182,7 @@ function destructuredOf(text) {
   );
 }
 
-for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView']) {
+for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView', 'SettingsView']) {
   test(`${name} receives every Dashboard local its body reads`, () => {
     const { text } = functionText(name);
     const destructured = destructuredOf(text);

@@ -166,7 +166,7 @@ test('the English locale labels the panel "AI for Memory"', async () => {
   assert.equal(registered[0].spec.label(), 'AI for Memory');
 });
 
-for (const view of ['overview', 'layer', 'diagnostics']) {
+for (const view of ['overview', 'layer', 'diagnostics', 'settings']) {
   test(`the ${view} view renders with no loaded data`, async () => {
     const { entry: module, require } = loadClientModule('zh-CN', { initialView: view });
     const clientModule = module.factory(require);
