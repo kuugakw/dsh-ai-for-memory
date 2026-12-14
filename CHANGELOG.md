@@ -35,6 +35,7 @@
 - **拆分后的注册契约测试**：固定 `createTools()` 返回的 10 个工具名与顺序、每个工具的 execute/parameters/description，以及每次调用返回全新定义（不共享可变单例）。
 - **修复锁测试抖动**：`a stale foreign lock is taken over…` 改为把锁目录时间戳显式回拨，避免 Windows 目录 mtime 在高负载下滞后导致「已过期却未接管」的假超时。
 - **知识写入的公共前/后置收敛**：`verify/edit/unverify` 原本各自复制 16 行「按 id 或唯一前缀定位」与 9 行「写后刷新（索引队列/epoch/文档缓存/三个缓存/SQLite 镜像）」，现在共用 `_locateKnowledgeDoc` 与 `_persistKnowledgeDoc`；新增契约测试确认三条动作都通过前缀解析且写后缓存立即一致。
+- **上下文保存的同步/异步双胞胎收敛**：锁名计算（目录 gate + per-session saveLock）、ranges 行合并、保存后侧车提交与缓存刷新抽成 `_contextSaveLocks` / `_nextContextRanges` / `_commitContextSave(Async)`，两个入口只剩「用哪种锁」的差别。
 
 ## 0.7.15（2026-12-13）
 
