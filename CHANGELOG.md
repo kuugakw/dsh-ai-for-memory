@@ -43,6 +43,7 @@
 - **`_rememberLocked` 内部拆分**：把「与已存记录合并」整段（文件定位、revision/TTL、evidence/changes/tags/provenance/confirmed 折叠，约 85 行）抽成纯读的 `_mergeStoredKnowledge(doc, change)`，写入口只剩冲突门与持久化两步；行为不变，Merge 逻辑可单独读。
 - **user/skills 的根解析也复用 api-core**：新增 `resolveRootQuiet(api, value)`（不回复、失败返回空串），`api-routes-user.js` 两处与 `api-routes-skills.js` 一处改为调用它；两个文件保留各自的统一 400 文案，与共享的 `rootOrReply` 并存。
 - **0.8.0 升级/回滚说明**：新增 [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md)，把本周期所有行为变化（出口能力、迁移互斥、Key 边界、会话写回闸、派生写）与升级步骤、自检清单、回滚条件合成一份预发布说明。
+- **注入载体收敛**：`context-management` 的画像、请求锚点、记忆触发三种 notice 共用 `appendNotice(session, {text, summary})`（`ai-for-memory` + `form: 'notice'` + `surfaceOp: append`，拒绝时不打断 pre-step）；`storeOfSession`/`sharedStoreOfSession` 共用 `contextOfSession`。清理通知因自带 replace range 保持原样。
 
 ## 0.7.15（2026-12-13）
 
