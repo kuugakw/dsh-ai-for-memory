@@ -47,6 +47,7 @@
 - **注入载体再收一步**：`appendNotice` 增加 `surfaceOp`/`sourceEventSeqs`/`swallow` 选项，清理通知（replace range、异常向上抛）也改用它，四个 notice 只剩一种装配方式；新增 `isAuthoredNotice(source)` 统一「是否本插件注入」的判断（4 处）。
 - **检索缓存与秩计算收敛**：`retrieval` 的 tokens/vectors/chunks 三个 per-doc 缓存共用 `cachedByKey`（get → compute → set），`search` 里两份排名表构建共用 `ranksOf`。
 - **导出 payload 收敛**：`export` 的 `snapshotExportPayload(All)` 共用 `snapshotPayloadOf`，`knowledgeExportPayload(All)` 共用 `knowledgeExportPayloadOf`；单库/合并版只剩「用哪个 bundle 构建器 + 文件名」的差别。
+- **原子写收敛**：`util.writeFileAtomic` 成为唯一实现（0600 临时文件 + fsync + retry-rename + 失败清理），`util.writeJson`/`writeJsonl`、`artifact-egress.writeArtifactAtomic`、`rag` 的 manifest/shard 写入都改为委托它；RAG 写入顺带获得 fsync 与 ensureDir。
 
 ## 0.7.15（2026-12-13）
 
