@@ -46,6 +46,7 @@
 - **注入载体收敛**：`context-management` 的画像、请求锚点、记忆触发三种 notice 共用 `appendNotice(session, {text, summary})`（`ai-for-memory` + `form: 'notice'` + `surfaceOp: append`，拒绝时不打断 pre-step）；`storeOfSession`/`sharedStoreOfSession` 共用 `contextOfSession`。清理通知因自带 replace range 保持原样。
 - **注入载体再收一步**：`appendNotice` 增加 `surfaceOp`/`sourceEventSeqs`/`swallow` 选项，清理通知（replace range、异常向上抛）也改用它，四个 notice 只剩一种装配方式；新增 `isAuthoredNotice(source)` 统一「是否本插件注入」的判断（4 处）。
 - **检索缓存与秩计算收敛**：`retrieval` 的 tokens/vectors/chunks 三个 per-doc 缓存共用 `cachedByKey`（get → compute → set），`search` 里两份排名表构建共用 `ranksOf`。
+- **导出 payload 收敛**：`export` 的 `snapshotExportPayload(All)` 共用 `snapshotPayloadOf`，`knowledgeExportPayload(All)` 共用 `knowledgeExportPayloadOf`；单库/合并版只剩「用哪个 bundle 构建器 + 文件名」的差别。
 
 ## 0.7.15（2026-12-13）
 
