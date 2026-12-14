@@ -55,6 +55,8 @@
 - **405 方法门收敛**：`util.requireMethod(request, response, method)` 统一 29 处路由前导的 `writeHead(405)+end+return`（memory 11 / settings 12 / skills 6），`allow` 头不再随副本漂移；settings 里 `allow: 'GET, POST'` 的联合方法守卫与 state/user 的单处守卫保持原样。
 - **知识归档移动收敛**：`store-core.moveFilePreserving` 统一 `sweepExpired` / `restoreExpired` 两份「rename，失败则 copy+unlink」的跨卷移动逻辑；顺带修正一处缩进。
 - **引用记账复用 storeOfSession**：`context-management` 的 `onSessionEvent` 引用记账不再内联 `memoryContext + writeSource`，与其他读取路径共用 `storeOfSession`（解析失败返回 undefined，记账照旧静默）。
+- **命中后处理收敛**：`store-knowledge` 的同步检索、FTS5 读、worker 读三条路径原本各自复制 importance/expiry 注段与排序切片，现共用 `_annotateHits`；三条路径对同一文档的排序不再可能分叉。
+- **配置归一化小收敛**：`normalizeConfig` 的三个 `enginePreferred*` 归一化改成循环。
 
 ## 0.7.15（2026-12-13）
 
