@@ -10,6 +10,8 @@
 - 修复 3 个 minor：SQLite 同 root 并发首次访问共享 in-flight 打开 Promise；迁移数据锁 staleMs 与 schema 锁对齐到 300s；WebDAV GET 对文本/JSON 文件走 `redactArtifactBytes`，不直出明文。
 - 补 delete-guard 的祖先目录保护：`C:\Users`、`~/..`、`../..` 等会连带删除 home 的上级路径现在会被拒绝；相对目标（含 `..`）统一按 workdir 解析，绝对路径先折叠 `.`/`..`，未提供 workdir 的含 `..` 相对删除按失败关闭处理。
 - 网络锁不再用本机时钟写共享目录 mtime：心跳依赖 `owner.json` 原子替换让 NAS 刷新服务器侧 mtime，锁龄通过同目录临时探针校准服务端时钟偏移，避免两台主机时钟漂移造成提前接管或永不接管；补充了共享文件系统时钟/属性缓存/无 fencing 的边界说明。
+- 网络模式锁获取改为失败关闭：`owner.json` 写入失败时不会进入临界区；空锁目录的接管宽限从固定 1 秒改为 `max(1s, min(30s, staleMs/3))`（默认 20 秒），避免慢 NAS 恰好卡在目录已创建、owner 尚未落盘的窗口时被另一台主机误接管。
+- WebDAV 只读视图隐藏 `.git`、`.sync`、`backups/` 等内部目录，并拒绝按直接路径访问，避免只读挂载读到 remote 凭据或迁移前明文备份；补充了对应回归用例。
 
 ### 测试与证据
 

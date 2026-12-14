@@ -134,6 +134,12 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     fs.writeFileSync(path.join(memoryRoot, 'hello.txt'), 'hello dav');
     fs.writeFileSync(path.join(memoryRoot, 'secret.txt'), `token=ghp_${'a'.repeat(36)}`);
     fs.writeFileSync(path.join(memoryRoot, 'knowledge', 'note.json'), '{"ok":true}');
+    fs.mkdirSync(path.join(memoryRoot, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(memoryRoot, '.git', 'config'), '[remote "origin"]\n\turl = https://token@example.invalid/repo.git\n');
+    fs.mkdirSync(path.join(memoryRoot, '.sync'), { recursive: true });
+    fs.writeFileSync(path.join(memoryRoot, '.sync', 'owned'), '{"owner":"ai-for-memory"}');
+    fs.mkdirSync(path.join(memoryRoot, 'backups'), { recursive: true });
+    fs.writeFileSync(path.join(memoryRoot, 'backups', 'plain.txt'), `token=ghp_${'b'.repeat(36)}`);
     handle = createExternalApiServer({
       config: configFor({ redactSecrets: true }),
       token: 'test-token',
@@ -167,6 +173,9 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     assert.match(xml, /<D:multistatus/);
     assert.match(xml, /knowledge/);
     assert.match(xml, /hello\.txt/);
+    assert.doesNotMatch(xml, /\.git/);
+    assert.doesNotMatch(xml, /\.sync/);
+    assert.doesNotMatch(xml, /backups/);
 
     const file = await fetch(`${base}/webdav/hello.txt`, {
       headers: { authorization: basic },
@@ -181,6 +190,13 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     const secretBody = await secret.text();
     assert.doesNotMatch(secretBody, /ghp_/);
     assert.match(secretBody, /REDACTED/);
+
+    for (const hidden of ['.git/config', '.sync/owned', 'backups/plain.txt']) {
+      const response = await fetch(`${base}/webdav/${hidden}`, {
+        headers: { authorization: basic },
+      });
+      assert.equal(response.status, 404, `${hidden} must not be exposed by direct GET`);
+    }
 
     const write = await fetch(`${base}/webdav/hello.txt`, {
       method: 'PUT',

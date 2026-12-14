@@ -114,6 +114,32 @@ test('network lock age uses the shared filesystem clock, not the contender clock
   }
 });
 
+test('network mode gives a slow owner write longer than the local empty-lock grace', () => {
+  const previous = configureNetworkLockPolicy({ staleMs: 60000, timeoutMs: 200 });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-network-owner-write-'));
+  const file = path.join(root, 'shared.json');
+  const lockDir = `${file}.lock`;
+  try {
+    // A lock directory is visible to peers before owner.json is complete.
+    // Five seconds is already past the local-disk grace, but not the network
+    // acquisition window, so a second host must wait rather than steal it.
+    fs.mkdirSync(lockDir);
+    const recent = new Date(Date.now() - 5000);
+    fs.utimesSync(lockDir, recent, recent);
+    assert.throws(
+      () => withFileLockSync(file, () => 'never', { timeoutMs: 100, staleMs: 1000 }),
+      /等待文件锁超时/,
+    );
+
+    const abandoned = new Date(Date.now() - 25000);
+    fs.utimesSync(lockDir, abandoned, abandoned);
+    assert.equal(withFileLockSync(file, () => 'ok', { timeoutMs: 100, staleMs: 1000 }), 'ok');
+  } finally {
+    configureNetworkLockPolicy(previous);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('plugin activation registers cleanup callbacks for process-level lock state', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-activation-cleanup-'));
   const cleanups = [];

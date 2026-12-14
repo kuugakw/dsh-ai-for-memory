@@ -83,7 +83,10 @@ http://nas-host:8765/webdav/
 - 支持 `OPTIONS`、`PROPFIND`（Depth 0/1）、`GET`、`HEAD`；
 - 不支持 `PUT`/`DELETE`/`MKCOL`/`MOVE`/`LOCK`，写操作请走 `/v1/remember` 或面板；
   这样挂载客户端不能绕过记忆层的索引、锁和确认状态直接改原始文件；
-- 跳过 `.lock`、临时文件和符号链接，路径越出 `root` 返回 400/403。
+- 跳过 `.lock`、临时文件、符号链接，以及 `.git`、`.sync`、`backups/` 等内部
+  目录；内部目录不会出现在 `PROPFIND` 列表里，直接按路径访问也返回 404。`.git`
+  可能含 remote 凭据，`backups/` 保存迁移前的明文副本，都不应通过只读视图暴露；
+  路径越出 `root` 返回 400/403。
 
 这是 NAS 访问记忆目录的 WebDAV 入口，不是“把插件根目录放到 WebDAV 服务器上”的
 原生存储后端；后者需要替换存储层的文件系统抽象，见 [NAS 存储](nas-storage.md)。
