@@ -46,6 +46,19 @@ test('denies drive roots and the agent state directories', () => {
   }
 })
 
+test('expands home aliases before matching state directories', () => {
+  for (const command of [
+    'rm -rf ~/.ssh',
+    'rm -rf ~/.dsh',
+    'Remove-Item $HOME/.workbuddy -Recurse -Force',
+    'Remove-Item $HOME/.aws -Recurse -Force',
+    'Remove-Item ~/.kube -Recurse -Force',
+    'Remove-Item $env:USERPROFILE/.config -Recurse -Force',
+  ]) {
+    assert.equal(pwsh(command)?.kind, 'deny', command)
+  }
+})
+
 test('allows deleting an explicit subdirectory', () => {
   for (const command of [
     `Remove-Item '${home}\\Downloads\\old-build' -Recurse -Force`,
@@ -66,6 +79,8 @@ test('resolves . and .. against the call workdir', () => {
 
 test('denies a mirror copy whose destination is protected', () => {
   assert.equal(pwsh(`robocopy D:\\src '${home}' /MIR`)?.kind, 'deny')
+  assert.equal(pwsh('robocopy D:\\src .. /MIR', `${home}\\a`)?.kind, 'deny')
+  assert.equal(pwsh('robocopy D:\\src ~/.ssh /MIR')?.kind, 'deny')
   assert.equal(pwsh('robocopy D:\\src D:\\dst /MIR'), undefined)
 })
 

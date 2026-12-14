@@ -2192,6 +2192,87 @@ test('searchAsync returns the same BM25/hybrid hits through the retrieval worker
   }
 });
 
+test('searchAsync inherits store retrieval options instead of worker defaults', async () => {
+  const root = tempRoot();
+  try {
+    const seeded = new MemoryStore(root).init();
+    seeded.remember({
+      doc_id: 'k_async_recent',
+      text: '端口被占用时，先结束旧进程，再重启本地服务。',
+      category: 'errors_fixes',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    seeded.remember({
+      doc_id: 'k_async_old',
+      text: '这个问题需要先收集日志，再联系负责人处理。',
+      category: 'errors_fixes',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    seeded.close?.();
+    const targetFile = path.join(root, 'knowledge', 'k_async_recent.json');
+    const oldFile = path.join(root, 'knowledge', 'k_async_old.json');
+    const target = readJson(targetFile);
+    const old = readJson(oldFile);
+    target.updated_at = new Date().toISOString();
+    old.updated_at = '2026-01-01T00:00:00.000Z';
+    writeJson(targetFile, target);
+    writeJson(oldFile, old);
+
+    const store = new MemoryStore(root, { recencyWeight: 0 }).init();
+    const syncHits = store.search('刚才那个问题怎么修？', { mode: 'bm25', topK: 5 });
+    const asyncHits = await store.searchAsync('刚才那个问题怎么修？', { mode: 'bm25', topK: 5 });
+    assert.equal(syncHits.some((hit) => hit.doc_id === 'k_async_recent'), false);
+    assert.deepEqual(asyncHits.map((hit) => hit.doc_id), syncHits.map((hit) => hit.doc_id));
+  } finally {
+    shutdownRetrievalWorker();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('searchAsync refreshes after editing a non-newest document', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { cacheTtlMs: 0 }).init();
+    store.remember({
+      doc_id: 'k_stale_a',
+      text: 'alpha original corpus',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    store.remember({
+      doc_id: 'k_stale_b',
+      text: 'beta stays in the corpus',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    const aFile = path.join(root, 'knowledge', 'k_stale_a.json');
+    const bFile = path.join(root, 'knowledge', 'k_stale_b.json');
+    // Keep the edited file's mtime below the newest file's mtime.
+    const future = new Date(Date.now() + 60_000);
+    fs.utimesSync(bFile, future, future);
+    const first = await store.searchAsync('alpha original', { mode: 'bm25', topK: 3, detail: 'full' });
+    assert.equal(first[0]?.doc_id, 'k_stale_a');
+
+    const raw = readJson(aFile);
+    raw.text = 'gamma updated corpus with more words';
+    writeJson(aFile, raw);
+    const edited = new Date(Date.now() + 30_000);
+    fs.utimesSync(aFile, edited, edited);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Simulate a cache refresh after the external edit; the worker must still
+    // receive the changed corpus under a new key.
+    store._documentsCache = null;
+    store._knowledgeIndexInvalid = true;
+    store.documents();
+    const second = await store.searchAsync('gamma updated', { mode: 'bm25', topK: 3, detail: 'full' });
+    assert.equal(second[0]?.doc_id, 'k_stale_a');
+    assert.match(second[0]?.text ?? '', /gamma updated/);
+  } finally {
+    shutdownRetrievalWorker();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('searchAsync returns the same FTS5 hits through the SQLite worker', async (t) => {
   if (!sqliteAvailable() || !fts5Available()) {
     t.skip('node:sqlite with FTS5 unavailable');

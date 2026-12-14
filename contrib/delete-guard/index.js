@@ -15,7 +15,7 @@
  * @module
  */
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 /** Services this plugin needs before it activates. */
 export const inject = ['tools']
@@ -45,7 +45,17 @@ const HOME_ALIASES = new Set([
 ])
 
 function normalizeHome() {
-  return homedir().replace(/[\\/]+$/, '').toLowerCase()
+  return comparablePath(homedir())
+}
+
+/** Compare Windows and POSIX separators the same way across host platforms. */
+function comparablePath(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+/g, '/')
+    .replace(/\/+$/, '')
+    .toLowerCase()
 }
 
 /** Strip surrounding quotes and trailing separators so token and home forms compare. */
@@ -54,8 +64,8 @@ function normalizeToken(raw) {
   token = token.replace(/^["'`]+|["'`]+$/g, '')
   token = token.replace(/[;,]+$/, '')
   if (!token) return ''
-  if (/^[a-z]:[\\/]?$/.test(token)) return token.toLowerCase()
-  return token.replace(/[\\/]+$/, '').toLowerCase()
+  if (/^[a-z]:[\\/]?$/.test(token)) return comparablePath(token)
+  return comparablePath(token)
 }
 
 /** Split a command line into argument tokens, dropping shell punctuation. */
@@ -64,7 +74,19 @@ function commandTokens(command) {
 }
 
 function stateDirsFor(homePath) {
-  return STATE_DIRS.map((name) => `${homePath}\\${name}`)
+  return STATE_DIRS.map((name) => comparablePath(join(homePath, name)))
+}
+
+/** Expand a leading home alias plus optional subpath; `~foo` is not an alias. */
+function expandHome(token, homePath) {
+  const lower = String(token ?? '').toLowerCase()
+  for (const alias of HOME_ALIASES) {
+    if (lower === alias) return homePath
+    if (!lower.startsWith(`${alias}/`) && !lower.startsWith(`${alias}\\`)) continue
+    const rest = token.slice(alias.length + 1)
+    return comparablePath(resolve(homePath, rest))
+  }
+  return token
 }
 
 /**
@@ -75,11 +97,12 @@ function stateDirsFor(homePath) {
  */
 function protectedReason(token, homePath) {
   if (!token) return undefined
+  const expanded = expandHome(token, homePath)
+  if (expanded === homePath) return '用户主目录（$HOME / ~ / %USERPROFILE%）'
   if (HOME_ALIASES.has(token)) return '用户主目录（$HOME / ~ / %USERPROFILE%）'
   if (/^[a-z]:[\\/]?$/.test(token)) return `盘符根目录 ${token.toUpperCase()}`
-  if (token === homePath) return `用户主目录 ${homedir()}`
   for (const dir of stateDirsFor(homePath)) {
-    if (token === dir) return `状态目录 ${dir}`
+    if (expanded === dir) return `状态目录 ${dir}`
   }
   return undefined
 }
@@ -88,7 +111,7 @@ function protectedReason(token, homePath) {
 function relativeTarget(token, workdir) {
   if (!workdir) return undefined
   if (token !== '.' && token !== '..') return undefined
-  return normalizeToken(resolve(workdir, token))
+  return normalizeToken(resolve(comparablePath(workdir), token))
 }
 
 /**
@@ -105,7 +128,9 @@ export function evaluate(command, workdir) {
   if (DELETE_VERB.test(command)) {
     for (const raw of tokens) {
       const token = normalizeToken(raw)
-      const reason = protectedReason(token, homePath) ?? protectedReason(relativeTarget(raw, workdir), homePath)
+      const relative = relativeTarget(token, workdir)
+      const reason = protectedReason(token, homePath)
+        ?? (relative ? protectedReason(relative, homePath) : undefined)
       if (reason) return { reason, token }
     }
   }
@@ -115,7 +140,9 @@ export function evaluate(command, workdir) {
     const verbMatch = command.match(/(?:robocopy|rsync)\s+([^\s;&|]+)\s+([^\s;&|]+)/i)
     if (verbMatch) {
       const destination = normalizeToken(verbMatch[2])
+      const relative = relativeTarget(destination, typeof workdir === 'string' ? workdir : undefined)
       const reason = protectedReason(destination, homePath)
+        ?? (relative ? protectedReason(relative, homePath) : undefined)
       if (reason) return { reason, token: destination }
     }
   }

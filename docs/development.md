@@ -140,6 +140,7 @@ lib/query-understanding.js      # 查询理解与指代性补词
 lib/polarity.js                 # 是/否问题的保守极性判断
 lib/citations.js                # 引用信号：编号结果与助手后续引用
 lib/citation-metrics.js         # 引用信号的曝光/引用计数与引用率
+lib/corpus-key.js               # worker 语料的逐文档版本键
 lib/claims.js                   # 断言级确定性冲突检测
 lib/counterfactual.js           # 触发命中率控制器的反事实探针日志
 lib/hit-rate.js                 # 触发漏斗命中率（metrics/hit-rate.json）
@@ -279,6 +280,8 @@ test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
 test/answer-eval.test.mjs       # 检索答案评测夹具与打分
 test/citations.test.mjs         # 引用编号与后续引用信号
 test/citation-metrics.test.mjs  # 引用曝光/引用率账本
+test/corpus-key.test.mjs        # worker 语料键随非最新文档变化
+test/delete-guard.test.mjs      # contrib delete-guard 的主目录别名/镜像目标
 test/claims.test.mjs            # 断言级冲突检测
 test/counterfactual.test.mjs    # 反事实探针日志
 test/cpu-pool.test.mjs          # CPU worker 池与回退

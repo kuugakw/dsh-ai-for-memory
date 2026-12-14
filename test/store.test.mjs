@@ -1375,7 +1375,7 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   const saved = await saveCloudProvider(services, {
     provider: 'acme-gateway',
     display_name: 'Acme',
-    base_url: 'https://gateway.example/v1',
+    base_url: 'https://1.1.1.1/v1',
     api: 'openai-completions',
     models: ['chat-a', 'chat-b'],
     api_key: 'sk-secret',
@@ -1392,11 +1392,11 @@ test('cloud API registry writes only DSH pi-ai providers and keeps keys in crede
   // A second save without a key must keep the existing credential.
   await saveCloudProvider(services, {
     provider: 'acme-gateway',
-    base_url: 'https://gateway.example/v2',
+    base_url: 'https://1.1.1.1/v2',
     models: ['chat-a'],
   });
   assert.equal(keys.get(saved.credential_ref), 'sk-secret');
-  assert.equal(config.providers['acme-gateway'].baseURL, 'https://gateway.example/v2');
+  assert.equal(config.providers['acme-gateway'].baseURL, 'https://1.1.1.1/v2');
 
   const removed = await removeCloudProvider(services, 'acme-gateway');
   assert.equal(removed.removed, 'acme-gateway');

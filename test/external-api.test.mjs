@@ -132,9 +132,10 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
   try {
     fs.mkdirSync(path.join(memoryRoot, 'knowledge'), { recursive: true });
     fs.writeFileSync(path.join(memoryRoot, 'hello.txt'), 'hello dav');
+    fs.writeFileSync(path.join(memoryRoot, 'secret.txt'), `token=ghp_${'a'.repeat(36)}`);
     fs.writeFileSync(path.join(memoryRoot, 'knowledge', 'note.json'), '{"ok":true}');
     handle = createExternalApiServer({
-      config: configFor(),
+      config: configFor({ redactSecrets: true }),
       token: 'test-token',
       deps: {
         root: memoryRoot,
@@ -172,6 +173,14 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     });
     assert.equal(file.status, 200);
     assert.equal(await file.text(), 'hello dav');
+
+    const secret = await fetch(`${base}/webdav/secret.txt`, {
+      headers: { authorization: basic },
+    });
+    assert.equal(secret.status, 200);
+    const secretBody = await secret.text();
+    assert.doesNotMatch(secretBody, /ghp_/);
+    assert.match(secretBody, /REDACTED/);
 
     const write = await fetch(`${base}/webdav/hello.txt`, {
       method: 'PUT',

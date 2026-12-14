@@ -178,7 +178,7 @@ test('aim_api covers list, models, save, limits, select and remove', async () =>
     assert.match(await api.execute({ action: 'list' }), /还没有配置/);
     assert.match(await api.execute({
       action: 'save', provider: 'acme', display_name: 'Acme',
-      base_url: 'https://acme.example/v1', models: ['chat-a'], api_key: 'sk-secret',
+      base_url: 'https://93.184.216.34/v1', models: ['chat-a'], api_key: 'sk-secret',
     }), /已写入/);
     assert.match(await api.execute({ action: 'list' }), /acme/);
     assert.match(await api.execute({ action: 'models' }), /当前 DSH 模型/);
@@ -1013,7 +1013,7 @@ test('a saved API key cannot be repointed at another server', async () => {
   const services = { editor, credentials, registryDir: tempRoot() };
   try {
     await saveCloudProvider(services, {
-      provider: 'openai', base_url: 'https://api.openai.com/v1', models: ['gpt-4o'], api_key: 'sk-real',
+      provider: 'openai', base_url: 'https://93.184.216.34/v1', models: ['gpt-4o'], api_key: 'sk-real',
     });
     const ref = config.providers.openai.apiKeyEnv;
     assert.equal(keys.get(ref), 'sk-real');
@@ -1022,25 +1022,25 @@ test('a saved API key cannot be repointed at another server', async () => {
     // host the attacker controls. Nothing may be written.
     await assert.rejects(
       () => saveCloudProvider(services, {
-        provider: 'openai', base_url: 'https://evil.example/v1', models: ['gpt-4o'],
+        provider: 'openai', base_url: 'https://8.8.8.8/v1', models: ['gpt-4o'],
       }),
       /凭据绑定在保存时的地址上/,
     );
-    assert.equal(config.providers.openai.baseURL, 'https://api.openai.com/v1');
+    assert.equal(config.providers.openai.baseURL, 'https://93.184.216.34/v1');
     assert.equal(keys.get(ref), 'sk-real');
 
     // Same origin: a path change keeps the key (`/v1` → `/v2` is the same server).
     await saveCloudProvider(services, {
-      provider: 'openai', base_url: 'https://api.openai.com/v2', models: ['gpt-4o'],
+      provider: 'openai', base_url: 'https://93.184.216.34/v2', models: ['gpt-4o'],
     });
-    assert.equal(config.providers.openai.baseURL, 'https://api.openai.com/v2');
+    assert.equal(config.providers.openai.baseURL, 'https://93.184.216.34/v2');
     assert.equal(keys.get(ref), 'sk-real');
 
     // Supplying a key is the one explicit way to move the credential.
     await saveCloudProvider(services, {
-      provider: 'openai', base_url: 'https://evil.example/v1', models: ['gpt-4o'], api_key: 'sk-new',
+      provider: 'openai', base_url: 'https://8.8.8.8/v1', models: ['gpt-4o'], api_key: 'sk-new',
     });
-    assert.equal(config.providers.openai.baseURL, 'https://evil.example/v1');
+    assert.equal(config.providers.openai.baseURL, 'https://8.8.8.8/v1');
     assert.equal(keys.get(ref), 'sk-new');
 
     // A reference left behind by a provider that is no longer configured must
@@ -1048,7 +1048,7 @@ test('a saved API key cannot be repointed at another server', async () => {
     config = { providers: {} };
     await assert.rejects(
       () => saveCloudProvider(services, {
-        provider: 'openai', base_url: 'https://another.example/v1', models: ['gpt-4o'],
+        provider: 'openai', base_url: 'https://8.8.4.4/v1', models: ['gpt-4o'],
       }),
       /已保存 API Key/,
     );
@@ -1056,6 +1056,42 @@ test('a saved API key cannot be repointed at another server', async () => {
   } finally {
     fs.rmSync(services.registryDir, { recursive: true, force: true });
   }
+});
+
+test('saveCloudProvider refuses private targets before writing credentials or config', async () => {
+  /** @type {any} */
+  const config = { providers: {} };
+  const keys = new Map();
+  const entry = { options: { name: '@deepseek-ai/dsh-llm-pi-ai' } };
+  const services = {
+    editor: {
+      entries: () => [entry],
+      configuration: () => [{ entry, inherited: {}, override: config }],
+      edit: async (_entry, change) => { const next = change(config); Object.assign(config, next); },
+    },
+    credentials: {
+      set: async (ref, value) => { keys.set(ref, value); },
+    },
+  };
+  await assert.rejects(
+    () => saveCloudProvider(services, {
+      provider: 'metadata',
+      base_url: 'http://169.254.169.254/latest',
+      models: ['x'],
+      api_key: 'sk-should-not-leak',
+    }),
+    /拒绝保存该地址/,
+  );
+  await assert.rejects(
+    () => saveCloudProvider(services, {
+      provider: 'loopback',
+      base_url: 'http://127.0.0.1:8080/v1',
+      models: ['x'],
+    }),
+    /拒绝保存该地址/,
+  );
+  assert.equal(Object.keys(config.providers).length, 0);
+  assert.equal(keys.size, 0);
 });
 
 test('probeCloudApi refuses private targets and never follows a redirect', async () => {

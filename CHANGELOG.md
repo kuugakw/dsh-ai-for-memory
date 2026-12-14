@@ -4,6 +4,11 @@
 
 ## 未发布（2026-12-14）
 
+### 代码审查修复
+
+- 修复豆包 v0.8.0 审查报告中的 5 个 major：`aim_api save` 增加公网目标校验（面板保留本机显式授权）；delete-guard 展开 `~`/`$HOME`/`%USERPROFILE%` 别名后匹配状态目录，并解析 mirror 目标的 workdir；异步检索 worker 继承 store 的检索参数；worker 语料键改为逐文档指纹并保留 `_file_mtime/_file_size` 供 worker 增量索引；teardown 拒绝排队 waiter 并用 epoch 防止旧闭包重建 worker。
+- 修复 3 个 minor：SQLite 同 root 并发首次访问共享 in-flight 打开 Promise；迁移数据锁 staleMs 与 schema 锁对齐到 300s；WebDAV GET 对文本/JSON 文件走 `redactArtifactBytes`，不直出明文。
+
 ### 测试与证据
 
 - **网络主线端到端验收**：新增 `scripts/e2e-network.mjs` 与 `docs/network-e2e.md`，使用真实工具层、`MemoryStore`、HTTP/WebDAV 监听器和两个独立进程验证写入→检索→上下文恢复→WebDAV 读取→重启→共享根并发写入；CI 的 `test.yml` 和发布前的 `publish.yml` 都会执行 `npm run e2e:network`。本机 Node 22/26 与已发布的 `dsh-ai-for-memory@0.8.0` 包均 5/5 通过；物理 SMB/NFS 挂载的复跑入口和证据边界写在文档里。

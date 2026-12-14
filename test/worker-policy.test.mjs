@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 import { WORKER_POLICY } from '../lib/worker-policy.js';
-import { withHeavyWorkerSlot, workerLimiterStats } from '../lib/worker-limiter.js';
+import { flushHeavyWorkerQueue, withHeavyWorkerSlot, workerLimiterStats } from '../lib/worker-limiter.js';
 import { configureWorkerMode } from '../lib/worker-policy.js';
 import { normalizeConfig } from '../lib/config.js';
 
@@ -32,6 +32,22 @@ test('heavy worker limiter never exceeds the configured slots', async () => {
   }));
   assert.ok(maxActive <= WORKER_POLICY.heavyWorkers);
   assert.equal(active, 0);
+});
+
+test('queued heavy work is rejected when teardown flushes the limiter', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const running = Array.from({ length: WORKER_POLICY.heavyWorkers }, () =>
+    withHeavyWorkerSlot(() => gate));
+  let ran = false;
+  const queued = withHeavyWorkerSlot(async () => { ran = true; return 'old closure'; });
+  flushHeavyWorkerQueue();
+  await assert.rejects(queued, (error) => error?.code === 'WORKER_DISABLED');
+  release();
+  await Promise.all(running);
+  assert.equal(ran, false);
+  assert.equal(workerLimiterStats().active, 0);
+  assert.equal(workerLimiterStats().queued, 0);
 });
 
 test('workerMode off disables slots and max raises the budget', async () => {
