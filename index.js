@@ -36,6 +36,7 @@ import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
+import { createRuntimeState } from './lib/runtime-state.js';
 
 export const name = 'dsh-ai-for-memory';
 
@@ -70,16 +71,7 @@ export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
   const reloading = activatedOnce;
   activatedOnce = true;
-  const runtime = {
-    counters: new Map(),
-    pending: new Map(),
-    activity: new Map(),
-    modelSwitchHandoffs: new Set(),
-    modelSelections: new Map(),
-    // Startup/registration failures are otherwise console-only. The panel
-    // reads this list so "tools are missing" has an addressable cause.
-    health: /** @type {Array<{code: string, detail: string, at: string}>} */ ([]),
-  };
+  const runtime = createRuntimeState();
   /** @param {string} code @param {string} detail */
   const recordHealth = (code, detail) => {
     runtime.health.push({ code, detail: String(detail ?? ''), at: new Date().toISOString() });

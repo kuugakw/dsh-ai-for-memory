@@ -213,6 +213,7 @@ lib/scopes.js                   # 对话隔离、共享层、工作区分组
 lib/decision.js                 # 决策审查
 lib/user-profile.js             # 第七层：面向 AI 的用户画像
 lib/skill.js                    # 技能库：发现、搜索、读取、导入 SKILL.md
+lib/runtime-state.js            # 一次激活共享的可变运行时状态（含 RuntimeState 类型）
 lib/util.js                     # 通用工具（锁、JSON、脱敏、权限）
 lib/version.js                  # 插件版本唯一来源
 
@@ -236,6 +237,7 @@ test/schema.test.mjs            # 参数 schema
 test/long-doc.test.mjs          # 长文档分块/索引
 test/layer-boundaries.test.mjs  # 分层边界
 test/architecture.test.mjs      # 依赖方向、无环、入口独一与面板独立
+test/panel-contract.test.mjs    # 面板读取的 /state 字段与 /search/hits 行形状
 test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
