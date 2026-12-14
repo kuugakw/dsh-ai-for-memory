@@ -4522,6 +4522,710 @@ window.__ModuleLoader__.load({
   }
 
 
+  /**
+   * Settings actions: config, network, local engines, retention and RAG build.
+   *
+   * Called after load() and showTool() exist, and before the views are built,
+   * so the actions can be passed straight to SettingsView/OverviewView. The
+   * function bodies are unchanged; shared panel state stays in Dashboard and
+   * arrives through the named arguments.
+   */
+  function useSettingsActions({
+    data,
+    formState,
+    load,
+    localCtxDrafts,
+    scope,
+    selectedRoot,
+    setExternalProbing,
+    setExternalStatus,
+    setLocalCtxDrafts,
+    setLocalModelBusy,
+    setLocalPathsBusy,
+    setNetworkBusy,
+    setNetworkStatus,
+    setNotice,
+    setRagBusy,
+    setRagIndex,
+    setRetentionBusy,
+    setSaving,
+    showTool,
+  }) {
+    const {
+      formAllowLocalValidatorWrite,
+      formArchiveExternal,
+      formAutoDecisionLog,
+      formAutoDecisionRetention,
+      formAutoKnowledge,
+      formAutoKnowledgeLimit,
+      formAutoSnapshot,
+      formBackupRetention,
+      formBm25B,
+      formBm25K1,
+      formCapabilityApi,
+      formCapabilityExport,
+      formCapabilityForget,
+      formCapabilityMcp,
+      formCapabilityRepair,
+      formContextExternal,
+      formContextExternalTimeout,
+      formContextRetention,
+      formDecisionRetention,
+      formDefaultPublic,
+      formDir,
+      formEmbedBase,
+      formEmbedKey,
+      formEmbedModel,
+      formEngineLifecycle,
+      formEnginePreferredChat,
+      formEnginePreferredEmbedding,
+      formEnginePreferredRerank,
+      formEngineStartCount,
+      formEngineStartupTimeout,
+      formExternalBase,
+      formExternalKey,
+      formExternalModel,
+      formExternalTimeout,
+      formKeepRecent,
+      formKeepSteps,
+      formKnowledgeExternal,
+      formLibraryCacheBytes,
+      formLibraryCacheMinBytes,
+      formLibraryCacheMinEntries,
+      formLlmRewrite,
+      formLocalLlamaServer,
+      formLocalModelsRoot,
+      formLocalRerank,
+      formMaxClearChars,
+      formMaxClearTurns,
+      formMaxContent,
+      formMaxContext,
+      formMaxExportBytes,
+      formMaxSnapshotBytes,
+      formMaxTokens,
+      formMcpEnabled,
+      formMcpToken,
+      formMcpTools,
+      formMemoryTrigger,
+      formMinClearChars,
+      formMode,
+      formNetworkEnabled,
+      formNetworkGroup,
+      formNetworkPaths,
+      formNetworkRemote,
+      formNetworkRole,
+      formPrefetchContexts,
+      formPrefetchDocs,
+      formPrefetchEnabled,
+      formPrefetchMiB,
+      formQueryExpand,
+      formRawBudgetBytes,
+      formRecencyGapFill,
+      formRecencyWeight,
+      formRedactSecrets,
+      formRequestAnchor,
+      formRerankBase,
+      formRerankKey,
+      formRerankModel,
+      formResetCooldown,
+      formResetsPerTurn,
+      formRestoreMax,
+      formRestoreReasoning,
+      formRetrievalMode,
+      formRetrievalOverrides,
+      formReviewHighRiskOnly,
+      formRoot,
+      formRounds,
+      formSnapshotEvery,
+      formSnapshotMax,
+      formStagingRetention,
+      formStorage,
+      formSweepGrace,
+      formSweepMax,
+      formThreshold,
+      formToolsMode,
+      formTopK,
+      formTopical,
+      formTriggerBudget,
+      formTriggerCue,
+      formTriggerError,
+      formTriggerMaxHits,
+      formTriggerWrite,
+      formTtlDays,
+      formUsage,
+      formUserProfileChars,
+      formUserProfileInject,
+      formWorkerMode,
+      setFormEmbedKey,
+      setFormExternalKey,
+      setFormMcpToken,
+      setFormNetworkPaths,
+      setFormRerankKey,
+    } = formState;
+    const saveConfig = async () => {
+      setSaving(true);
+      setNotice(null);
+      // `Number('')` is 0, which is a valid value for several fields but not
+      // the intended meaning of an emptied input. Treat blank as "use the
+      // documented default"; an explicit 0 still survives.
+      const numberOrDefault = (value, fallback) => {
+        const text = String(value ?? '').trim();
+        return text === '' ? fallback : Number(text);
+      };
+      const body = {
+        root: formRoot.trim(),
+        directoryName: formDir.trim(),
+        autoEnabled: formMode === 'auto',
+        autoEveryRounds: Number(formRounds) || 5,
+        engineLifecycle: formEngineLifecycle,
+        enginePreferredEmbedding: formEnginePreferredEmbedding.trim(),
+        enginePreferredRerank: formEnginePreferredRerank.trim(),
+        enginePreferredChat: formEnginePreferredChat.trim(),
+        engineStartCount: Math.max(0, Math.min(20, Math.floor(Number(formEngineStartCount)) || 0)),
+        engineStartupTimeoutMs: Math.max(1000, Math.min(600000, Math.floor(Number(formEngineStartupTimeout)) || 120000)),
+        localModelsRoot: formLocalModelsRoot.trim(),
+        localLlamaServer: formLocalLlamaServer.trim(),
+        autoSnapshot: formAutoSnapshot,
+        autoSnapshotEvery: Number(formSnapshotEvery) || 5,
+        autoSnapshotMax: Number(formSnapshotMax) || 10,
+        contextUsagePercent: Number(formUsage) || 50,
+        // 0 is a valid value ("no absolute cap"), so it must survive the form
+        // rather than fall back to the default the way an emptied field does.
+        contextMaxTokens: formMaxTokens === ''
+          ? 60000
+          : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
+        toolsMode: formToolsMode === 'full' ? 'full' : 'core',
+        prefetchEnabled: formPrefetchEnabled,
+        prefetchMaxDocs: numberOrDefault(formPrefetchDocs, 24),
+        prefetchMaxContexts: numberOrDefault(formPrefetchContexts, 2),
+        // The panel edits MiB; the config key counts bytes.
+        prefetchMaxBytes: Math.max(0, Math.round(numberOrDefault(formPrefetchMiB, 8) * 1048576)),
+        triggerOnCue: formTriggerCue,
+        triggerOnError: formTriggerError,
+        triggerOnWrite: formTriggerWrite,
+        triggerMaxHits: numberOrDefault(formTriggerMaxHits, 3),
+        triggerBudgetChars: numberOrDefault(formTriggerBudget, 480),
+        defaultPublic: formDefaultPublic,
+        topicalClear: formTopical,
+        workerMode: formWorkerMode,
+        retrievalMode: formRetrievalMode,
+        retrievalOverrides: formRetrievalOverrides,
+        mcpEnabled: formMcpEnabled,
+        mcpToken: formMcpToken.trim(),
+        capabilityExport: formCapabilityExport,
+        capabilityForget: formCapabilityForget,
+        capabilityRepair: formCapabilityRepair,
+        allowLocalValidatorWrite: formAllowLocalValidatorWrite,
+        capabilityMcp: formCapabilityMcp,
+        capabilityApi: formCapabilityApi,
+        mcpTools: formMcpTools,
+        knowledgeBackend: formStorage,
+        similarityThreshold: Number(formThreshold) || 0.05,
+        keepRecentTurns: Number(formKeepRecent) || 2,
+        keepRecentSteps: Number(formKeepSteps) || 3,
+        restoreMaxChars: Number(formRestoreMax) || 12000,
+        // 0 is a valid value ("no excerpts"), so a blank field falls back to the
+        // default instead of silently disabling them.
+        restoreReasoningChars: Math.max(0, Math.floor(numberOrDefault(formRestoreReasoning, 2000)) || 0),
+        memoryTrigger: formMemoryTrigger,
+        contextResetCooldownSteps: Math.max(0, Math.floor(numberOrDefault(formResetCooldown, 20)) || 0),
+        contextResetsPerTurn: Math.max(0, Math.floor(numberOrDefault(formResetsPerTurn, 3)) || 0),
+        contextExternalTimeoutMs: Math.max(1000, Math.floor(numberOrDefault(formContextExternalTimeout, 20000)) || 20000),
+        contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
+        recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.35)),
+        recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
+        bm25K1: Math.max(0.1, Math.min(3, numberOrDefault(formBm25K1, 1.2))),
+        bm25B: Math.max(0, Math.min(1, numberOrDefault(formBm25B, 0.2))),
+        libraryCacheBytes: Math.max(1048576, Math.floor(numberOrDefault(formLibraryCacheBytes, 67108864)) || 67108864),
+        libraryCacheMinEntries: Math.max(1, Math.floor(numberOrDefault(formLibraryCacheMinEntries, 1)) || 1),
+        libraryCacheMinBytes: Math.max(0, Math.floor(numberOrDefault(formLibraryCacheMinBytes, 0)) || 0),
+        ttlDays: Math.max(0, Math.floor(numberOrDefault(formTtlDays, 0)) || 0),
+        sweepGraceDays: Math.max(0, Math.floor(numberOrDefault(formSweepGrace, 7)) || 0),
+        sweepMax: Math.max(1, Math.floor(numberOrDefault(formSweepMax, 50)) || 50),
+        redactSecrets: formRedactSecrets,
+        maxMemoryExportBytes: Math.max(1048576, Math.floor(numberOrDefault(formMaxExportBytes, 67108864)) || 67108864),
+        maxContextChars: Number(formMaxContext) || 30000,
+        defaultTopK: Number(formTopK) || 5,
+        queryExpand: formQueryExpand,
+        localRerank: formLocalRerank,
+        llmRewrite: formLlmRewrite,
+        reviewHighRiskOnly: formReviewHighRiskOnly,
+        maxContentChars: Number(formMaxContent) || 20000,
+        maxSnapshotBytes: Number(formMaxSnapshotBytes) || 262144,
+        maxClearTurns: numberOrDefault(formMaxClearTurns, 8),
+        minClearChars: numberOrDefault(formMinClearChars, 200),
+        maxClearChars: numberOrDefault(formMaxClearChars, 120000),
+        autoKnowledge: formAutoKnowledge,
+        autoKnowledgeLimit: Number(formAutoKnowledgeLimit) || 10,
+        autoDecisionLog: formAutoDecisionLog,
+        stagingRetentionDays: numberOrDefault(formStagingRetention, 30),
+        contextRetentionDays: numberOrDefault(formContextRetention, 0),
+        decisionRetentionDays: numberOrDefault(formDecisionRetention, 0),
+        autoDecisionRetentionDays: numberOrDefault(formAutoDecisionRetention, 30),
+        backupRetentionDays: numberOrDefault(formBackupRetention, 0),
+        requestAnchor: formRequestAnchor,
+        userProfileInject: formUserProfileInject,
+        userProfileInjectChars: numberOrDefault(formUserProfileChars, 400),
+        externalBaseUrl: formExternalBase.trim(),
+        externalModel: formExternalModel.trim(),
+        externalTimeoutMs: Number(formExternalTimeout) || 60000,
+        externalEmbedBaseUrl: formEmbedBase.trim(),
+        externalEmbedModel: formEmbedModel.trim(),
+        externalRerankBaseUrl: formRerankBase.trim(),
+        externalRerankModel: formRerankModel.trim(),
+        // Empty = keep the stored key; "-" clears it; anything else sets it.
+        externalApiKey: formExternalKey.trim(),
+        externalEmbedApiKey: formEmbedKey.trim(),
+        externalRerankApiKey: formRerankKey.trim(),
+        archiveExternal: formArchiveExternal,
+        knowledgeExternal: formKnowledgeExternal,
+        contextExternal: formContextExternal,
+      };
+      // The config editor reconciles the profile before /config resolves, so
+      // the next state read normally shows the new values. Poll briefly anyway:
+      // a slow reload must not leave the panel displaying stale settings.
+      const configMatches = (payload) => Boolean(payload)
+        && payload.fixedRoot === body.root
+        && payload.directoryName === body.directoryName
+        && payload.autoEnabled === body.autoEnabled
+        && payload.autoEveryRounds === body.autoEveryRounds
+        && payload.engineLifecycle === body.engineLifecycle
+        && payload.enginePreferredEmbedding === body.enginePreferredEmbedding
+        && payload.enginePreferredRerank === body.enginePreferredRerank
+        && payload.enginePreferredChat === body.enginePreferredChat
+        && payload.engineStartCount === body.engineStartCount
+        && payload.engineStartupTimeoutMs === body.engineStartupTimeoutMs
+        && payload.localModelsRoot === body.localModelsRoot
+        && payload.localLlamaServer === body.localLlamaServer
+        && payload.autoSnapshot === body.autoSnapshot
+        && payload.autoSnapshotEvery === body.autoSnapshotEvery
+        && payload.autoSnapshotMax === body.autoSnapshotMax
+        && payload.contextUsagePercent === body.contextUsagePercent
+        && payload.contextMaxTokens === body.contextMaxTokens
+        && payload.toolsMode === body.toolsMode
+        && payload.prefetchEnabled === body.prefetchEnabled
+        && payload.prefetchMaxDocs === body.prefetchMaxDocs
+        && payload.prefetchMaxContexts === body.prefetchMaxContexts
+        && payload.prefetchMaxBytes === body.prefetchMaxBytes
+        && payload.triggerOnCue === body.triggerOnCue
+        && payload.triggerOnError === body.triggerOnError
+        && payload.triggerOnWrite === body.triggerOnWrite
+        && payload.triggerMaxHits === body.triggerMaxHits
+        && payload.triggerBudgetChars === body.triggerBudgetChars
+        && payload.defaultPublic === body.defaultPublic
+        && payload.topicalClear === body.topicalClear
+        && payload.workerMode === body.workerMode
+        && payload.retrievalModeConfigured === body.retrievalMode
+        && JSON.stringify(payload.retrievalOverrides ?? {}) === JSON.stringify(body.retrievalOverrides ?? {})
+        && payload.mcpEnabled === body.mcpEnabled
+        && payload.capabilityExport === body.capabilityExport
+        && payload.capabilityForget === body.capabilityForget
+        && payload.capabilityRepair === body.capabilityRepair
+        && payload.allowLocalValidatorWrite === body.allowLocalValidatorWrite
+        && payload.capabilityMcp === body.capabilityMcp
+        && payload.capabilityApi === body.capabilityApi
+        && (body.mcpEnabled !== true || payload.mcpHasToken === true)
+        && payload.knowledgeBackend === body.knowledgeBackend
+        && payload.similarityThreshold === body.similarityThreshold
+        && payload.keepRecentTurns === body.keepRecentTurns
+        && payload.keepRecentSteps === body.keepRecentSteps
+        && payload.restoreMaxChars === body.restoreMaxChars
+        && payload.restoreReasoningChars === body.restoreReasoningChars
+        && payload.memoryTrigger === body.memoryTrigger
+        && payload.contextResetCooldownSteps === body.contextResetCooldownSteps
+        && payload.contextResetsPerTurn === body.contextResetsPerTurn
+        && payload.contextExternalTimeoutMs === body.contextExternalTimeoutMs
+        && payload.contextRawBudgetBytes === body.contextRawBudgetBytes
+        && payload.recencyWeight === body.recencyWeight
+        && payload.recencyGapFill === body.recencyGapFill
+        && payload.bm25K1 === body.bm25K1
+        && payload.bm25B === body.bm25B
+        && payload.libraryCacheBytes === body.libraryCacheBytes
+        && payload.libraryCacheMinEntries === body.libraryCacheMinEntries
+        && payload.libraryCacheMinBytes === body.libraryCacheMinBytes
+        && payload.ttlDays === body.ttlDays
+        && payload.sweepGraceDays === body.sweepGraceDays
+        && payload.sweepMax === body.sweepMax
+        && payload.redactSecrets === body.redactSecrets
+        && payload.maxMemoryExportBytes === body.maxMemoryExportBytes
+        && payload.maxContextChars === body.maxContextChars
+        && payload.defaultTopK === body.defaultTopK
+        && payload.queryExpand === body.queryExpand
+        && payload.localRerank === body.localRerank
+        && payload.llmRewrite === body.llmRewrite
+        && payload.reviewHighRiskOnly === body.reviewHighRiskOnly
+        && payload.maxContentChars === body.maxContentChars
+        && payload.maxSnapshotBytes === body.maxSnapshotBytes
+        && payload.maxClearTurns === body.maxClearTurns
+        && payload.minClearChars === body.minClearChars
+        && payload.maxClearChars === body.maxClearChars
+        && payload.autoKnowledge === body.autoKnowledge
+        && payload.autoKnowledgeLimit === body.autoKnowledgeLimit
+        && payload.autoDecisionLog === body.autoDecisionLog
+        && payload.stagingRetentionDays === body.stagingRetentionDays
+        && payload.contextRetentionDays === body.contextRetentionDays
+        && payload.decisionRetentionDays === body.decisionRetentionDays
+        && payload.autoDecisionRetentionDays === body.autoDecisionRetentionDays
+        && payload.backupRetentionDays === body.backupRetentionDays
+        && payload.requestAnchor === body.requestAnchor
+        && payload.userProfileInject === body.userProfileInject
+        && payload.userProfileInjectChars === body.userProfileInjectChars
+        && payload.externalBaseUrl === body.externalBaseUrl
+        && payload.externalModel === body.externalModel
+        && payload.externalTimeoutMs === body.externalTimeoutMs
+        && payload.externalEmbedBaseUrl === body.externalEmbedBaseUrl
+        && payload.externalEmbedModel === body.externalEmbedModel
+        && payload.externalRerankBaseUrl === body.externalRerankBaseUrl
+        && payload.externalRerankModel === body.externalRerankModel
+        && payload.archiveExternal === body.archiveExternal
+        && payload.knowledgeExternal === body.knowledgeExternal
+        && payload.contextExternal === body.contextExternal;
+      // Send only what actually changed. A full body would rewrite every
+      // default into config.json, and after a failed /state read it would
+      // write 98 defaults over the user's real settings. `root` and
+      // `directoryName` always travel together with a rename.
+      const snapshot = data ?? null;
+      const patch = {};
+      if (snapshot === null) {
+        setNotice({ kind: 'err', text: t.settingsNeedLoad });
+        setSaving(false);
+        return;
+      }
+      {
+        for (const [key, value] of Object.entries(body)) {
+          if (key === 'root' || key === 'directoryName') {
+            patch[key] = value;
+            continue;
+          }
+          const current = snapshot[key];
+          if (current === undefined) {
+            // Secrets are never echoed by /state; send them only when typed.
+            if (typeof value === 'string' && value !== '') patch[key] = value;
+            continue;
+          }
+          const same = value !== null && typeof value === 'object'
+            ? JSON.stringify(current) === JSON.stringify(value)
+            : current === value;
+          if (!same) patch[key] = value;
+        }
+      }
+      try {
+        if (Object.keys(patch).length === 0) {
+          setNotice({ kind: 'ok', text: t.saved });
+          return;
+        }
+        await callApi('/config', { method: 'POST', body: patch });
+        setNotice({ kind: 'ok', text: t.saved });
+        // Secret inputs are cleared only after a successful save, never by a
+        // background /state load that may race while the user is typing.
+        setFormMcpToken('');
+        setFormExternalKey('');
+        setFormEmbedKey('');
+        setFormRerankKey('');
+        const deadline = Date.now() + 8000;
+        let refreshed = null;
+        do {
+          refreshed = await load(body.root);
+          if (configMatches(refreshed)) {
+            setNotice({ kind: 'ok', text: t.savedReloaded });
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        } while (Date.now() < deadline);
+        setNotice({ kind: 'ok', text: t.savedPendingReload });
+      } catch (saveError) {
+        setNotice({ kind: 'err', text: `${t.saveFailed}: ${String(saveError?.message ?? saveError)}` });
+      } finally {
+        setSaving(false);
+      }
+    };
+
+    /**
+     * Save only the two path fields, so the models page does not need the
+     * full settings form. The route merges partial patches into the current
+     * config; no other setting is rewritten.
+     */
+    const saveLocalPaths = async () => {
+      setLocalPathsBusy(true);
+      setNotice(null);
+      try {
+        await callApi('/config', {
+          method: 'POST',
+          body: {
+            localModelsRoot: formLocalModelsRoot.trim(),
+            localLlamaServer: formLocalLlamaServer.trim(),
+          },
+        });
+        setNotice({ kind: 'ok', text: t.localPathsSaved });
+        await load('');
+      } catch (pathError) {
+        setNotice({ kind: 'err', text: `${t.localPathsFailed}: ${String(pathError?.message ?? pathError)}` });
+      } finally {
+        setLocalPathsBusy(false);
+      }
+    };
+
+    /** Ask the Host to probe the configured external model (any OpenAI-compatible API). */
+    const testExternal = async () => {
+      setExternalProbing(true);
+      setExternalStatus('');
+      try {
+        // Save the form first so the probe tests exactly what the user typed
+        // (an unsaved cloud key would otherwise be missing from the host).
+        await callApi('/config', {
+          method: 'POST',
+          body: {
+            externalBaseUrl: formExternalBase.trim(),
+            externalModel: formExternalModel.trim(),
+            externalTimeoutMs: Number(formExternalTimeout) || 60000,
+            externalEmbedBaseUrl: formEmbedBase.trim(),
+            externalEmbedModel: formEmbedModel.trim(),
+            externalRerankBaseUrl: formRerankBase.trim(),
+            externalRerankModel: formRerankModel.trim(),
+            externalApiKey: formExternalKey.trim(),
+            externalEmbedApiKey: formEmbedKey.trim(),
+            externalRerankApiKey: formRerankKey.trim(),
+          },
+        });
+        const payload = await callApi('/external?deep=1');
+        const probe = payload?.probe ?? {};
+        const parts = [probe.ok ? t.externalOk : t.externalFail];
+        if (probe.detail) parts.push(probe.detail);
+        if (probe.error) parts.push(probe.error);
+        const caps = probe.capabilities;
+        if (caps) {
+          parts.push(`embeddings ${caps.embeddings.ok ? t.capOk : t.capMissing}`);
+          parts.push(`rerank ${caps.rerank.ok ? t.capOk : t.capMissing}`);
+        }
+        setExternalStatus(parts.join(' | '));
+      } catch (error) {
+        setExternalStatus(`${t.externalFail}: ${String(error?.message ?? error)}`);
+      } finally {
+        setExternalProbing(false);
+      }
+    };
+    /** Rotate the auto-generated MCP token; the old one stops working immediately. */
+    const rotateMcpToken = async () => {
+      try {
+        const result = await callApi('/mcp/rotate', { method: 'POST', body: {} });
+        setNotice({
+          kind: 'ok',
+          text: result?.tokenFile ? `${t.mcpRotated}：${result.tokenFile}` : t.mcpRotated,
+        });
+      } catch (error) {
+        setNotice({ kind: 'err', text: `${t.mcpRotateFailed}：${String(error?.message ?? error)}` });
+      }
+    };
+    /** Fill endpoint fields from a discovered model folder, starting the local engine when it has a GGUF. */
+    const saveNetwork = async () => {
+      setNetworkBusy(true);
+      setNotice(null);
+      try {
+        const payload = await callApi('/network', {
+          method: 'POST',
+          body: {
+            root: selectedRoot,
+            enabled: formNetworkEnabled,
+            role: formNetworkRole,
+            remote: formNetworkRemote.trim(),
+            group: formNetworkGroup.trim(),
+            paths: formNetworkPaths,
+          },
+        });
+        setNetworkStatus(payload.status ?? null);
+        setNotice({ kind: 'ok', text: t.networkSaved });
+      } catch (error) {
+        setNotice({ kind: 'err', text: `${t.networkFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setNetworkBusy(false);
+      }
+    };
+    const runNetwork = async (action) => {
+      setNetworkBusy(true);
+      setNotice(null);
+      try {
+        const payload = await callApi('/network/action', {
+          method: 'POST',
+          body: { root: selectedRoot, action, message: `AI for Memory sync ${new Date().toISOString()}` },
+        });
+        setNetworkStatus(payload.status ?? null);
+        if (payload.ok === true) {
+          const stopped = payload.result?.stopped === true;
+          setNotice({
+            kind: 'ok',
+            text: stopped
+              ? String(payload.result?.message ?? '已停止同步：没有勾选任何同步层')
+              : `${t.networkDone}: ${action}`,
+          });
+        } else {
+          const detail = payload.result?.error ?? payload.error ?? '';
+          const conflict = /fast-forward|rejected|分叉|non-fast-forward/i.test(detail);
+          setNotice({ kind: 'err', text: conflict ? t.networkConflict : `${t.networkFailed}: ${detail}` });
+        }
+      } catch (error) {
+        setNotice({ kind: 'err', text: `${t.networkFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setNetworkBusy(false);
+      }
+    };
+    const toggleNetworkPath = (id) => {
+      setFormNetworkPaths((current) => (current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id]));
+    };
+    /** Build/refresh the RAG index for the currently visible scope. */
+    const buildRag = async (full = false) => {
+      if (scope?.kind === 'all') {
+        setNotice({ kind: 'err', text: t.ragAllUnavailable });
+        return;
+      }
+      setRagBusy(true);
+      setNotice(null);
+      try {
+        const payload = await callApi('/rag/index', {
+          method: 'POST',
+          body: {
+            root: selectedRoot,
+            full: full === true,
+            scope: scope?.kind === 'shared' ? 'shared' : 'session',
+            // The scope picker is the target; the tab identity is only a
+            // fallback and never the process-wide recent conversation.
+            session: data?.selectedSession?.session_id
+              || (scope?.kind === 'session' ? scope?.key : '')
+              || currentPanelSessionId()
+              || '',
+          },
+        });
+        if (payload?.ok) {
+          setRagIndex({
+            built: true,
+            docs: payload.docs ?? payload.indexed ?? 0,
+            considered: payload.considered ?? payload.docs ?? payload.indexed ?? 0,
+            truncated: payload.truncated ?? 0,
+            deduped: payload.deduped ?? 0,
+            dim: payload.dim ?? 0,
+            model: payload.model ?? '',
+            built_at: payload.built_at ?? '',
+          });
+          const capped = Number(payload.truncated) > 0
+            ? `；${t.ragConsidered} ${payload.considered ?? 0} 篇，${t.ragTruncated} ${payload.truncated} 篇`
+            : '';
+          setNotice({
+            kind: 'ok',
+            text: `${full ? t.ragFullBuilt : t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
+          });
+          load(selectedRoot, scope);
+        } else {
+          setNotice({ kind: 'err', text: `${t.ragBuildFail}: ${payload?.error ?? ''}` });
+        }
+      } catch (error) {
+        setNotice({ kind: 'err', text: `${t.ragBuildFail}: ${String(error?.message ?? error)}` });
+      } finally {
+        setRagBusy(false);
+      }
+    };
+    /**
+     * One export button, three optional types (knowledge / SQL / RAG index),
+     * any combination. Each selected type is downloaded as its own file via
+     * the API's `content-disposition: attachment`; the browser picks the
+     * download folder, so nothing is written to the nearly-full memory disk.
+     */
+    const saveLocalKind = async (model, kind) => {
+      setLocalModelBusy(model.id);
+      setNotice(null);
+      try {
+        await callApi('/local-engine/config', {
+          method: 'POST',
+          body: { model: model.id, root: model.modelsRoot, kind },
+        });
+        setNotice({ kind: 'ok', text: t.localModelKindSaved });
+        await load('');
+      } catch (kindError) {
+        setNotice({ kind: 'err', text: String(kindError?.message ?? kindError) });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+
+    const saveLocalCtx = async (model) => {
+      const value = Number(localCtxDrafts[model.id] ?? (model.ctxSize > 0 ? model.ctxSize : 2048));
+      if (!Number.isInteger(value) || value < 256 || value > 131072) {
+        setNotice({ kind: 'err', text: t.localModelCtxInvalid });
+        return;
+      }
+      setLocalModelBusy(model.id);
+      setNotice(null);
+      try {
+        await callApi('/local-engine/config', {
+          method: 'POST',
+          body: { model: model.id, root: model.modelsRoot, ctxSize: value },
+        });
+        setLocalCtxDrafts((prev) => {
+          const next = { ...prev };
+          delete next[model.id];
+          return next;
+        });
+        setNotice({ kind: 'ok', text: t.localModelCtxSaved });
+        await load('');
+      } catch (ctxError) {
+        setNotice({ kind: 'err', text: String(ctxError?.message ?? ctxError) });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+
+    const stopLocalEngine = async (model) => {
+      if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
+      setLocalModelBusy(model.id);
+      setNotice(null);
+      try {
+        const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
+        setNotice({
+          kind: 'ok',
+          text: stopPayload?.stale ? t.localModelStaleLockStopped : t.localModelStopped,
+        });
+        await load('');
+      } catch (stopError) {
+        setNotice({ kind: 'err', text: `${t.localModelStopFailed}: ${String(stopError?.message ?? stopError)}` });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+
+    const runRetentionCleanup = async () => {
+      if (typeof window !== 'undefined' && !window.confirm(t.retentionConfirm)) return;
+      setRetentionBusy(true);
+      try {
+        const payload = await callApi('/retention/cleanup', {
+          method: 'POST',
+          body: { root: selectedRoot, all: true },
+        });
+        showTool(t.retentionDone, JSON.stringify(payload, null, 2));
+        setNotice({ kind: 'ok', text: t.retentionDone });
+        await load(selectedRoot);
+      } catch (cleanupError) {
+        setNotice({ kind: 'err', text: `${t.retentionFailed}: ${String(cleanupError?.message ?? cleanupError)}` });
+      } finally {
+        setRetentionBusy(false);
+      }
+    };
+
+    return {
+      saveConfig,
+      saveLocalPaths,
+      testExternal,
+      rotateMcpToken,
+      saveNetwork,
+      runNetwork,
+      toggleNetworkPath,
+      saveLocalKind,
+      saveLocalCtx,
+      stopLocalEngine,
+      runRetentionCleanup,
+      buildRag,
+    };
+  }
+
   function Dashboard(props) {
       const [data, setData] = React.useState(null);
       const [error, setError] = React.useState(null);
@@ -4599,8 +5303,8 @@ window.__ModuleLoader__.load({
       // user stops an engine on purpose, but a fresh open (or a reloaded page
       // after a DSH restart) should still say that the model is not running.
       const engineReminder = React.useRef({ checked: false, text: '' });
-      const {
-        formRoot, setFormRoot, formDir,
+      const formState = useSettingsFormState();
+      const {        formRoot, setFormRoot, formDir,
         setFormDir, formMode, setFormMode,
         formEngineLifecycle, setFormEngineLifecycle, formEnginePreferredEmbedding,
         setFormEnginePreferredEmbedding, formEnginePreferredRerank, setFormEnginePreferredRerank,
@@ -4672,7 +5376,7 @@ window.__ModuleLoader__.load({
         setFormKnowledgeExternal, formContextExternal, setFormContextExternal,
         formName, setFormName, formPublic,
         setFormPublic, formViewers, setFormViewers,
-      } = useSettingsFormState();
+      } = formState;
       // Empty means "no local chat engine": the external endpoint path stays
       // untouched, so this new kind never changes behaviour for existing users.
       const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
@@ -5352,361 +6056,10 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const saveConfig = async () => {
-        setSaving(true);
-        setNotice(null);
-        // `Number('')` is 0, which is a valid value for several fields but not
-        // the intended meaning of an emptied input. Treat blank as "use the
-        // documented default"; an explicit 0 still survives.
-        const numberOrDefault = (value, fallback) => {
-          const text = String(value ?? '').trim();
-          return text === '' ? fallback : Number(text);
-        };
-        const body = {
-          root: formRoot.trim(),
-          directoryName: formDir.trim(),
-          autoEnabled: formMode === 'auto',
-          autoEveryRounds: Number(formRounds) || 5,
-          engineLifecycle: formEngineLifecycle,
-          enginePreferredEmbedding: formEnginePreferredEmbedding.trim(),
-          enginePreferredRerank: formEnginePreferredRerank.trim(),
-          enginePreferredChat: formEnginePreferredChat.trim(),
-          engineStartCount: Math.max(0, Math.min(20, Math.floor(Number(formEngineStartCount)) || 0)),
-          engineStartupTimeoutMs: Math.max(1000, Math.min(600000, Math.floor(Number(formEngineStartupTimeout)) || 120000)),
-          localModelsRoot: formLocalModelsRoot.trim(),
-          localLlamaServer: formLocalLlamaServer.trim(),
-          autoSnapshot: formAutoSnapshot,
-          autoSnapshotEvery: Number(formSnapshotEvery) || 5,
-          autoSnapshotMax: Number(formSnapshotMax) || 10,
-          contextUsagePercent: Number(formUsage) || 50,
-          // 0 is a valid value ("no absolute cap"), so it must survive the form
-          // rather than fall back to the default the way an emptied field does.
-          contextMaxTokens: formMaxTokens === ''
-            ? 60000
-            : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
-          toolsMode: formToolsMode === 'full' ? 'full' : 'core',
-          prefetchEnabled: formPrefetchEnabled,
-          prefetchMaxDocs: numberOrDefault(formPrefetchDocs, 24),
-          prefetchMaxContexts: numberOrDefault(formPrefetchContexts, 2),
-          // The panel edits MiB; the config key counts bytes.
-          prefetchMaxBytes: Math.max(0, Math.round(numberOrDefault(formPrefetchMiB, 8) * 1048576)),
-          triggerOnCue: formTriggerCue,
-          triggerOnError: formTriggerError,
-          triggerOnWrite: formTriggerWrite,
-          triggerMaxHits: numberOrDefault(formTriggerMaxHits, 3),
-          triggerBudgetChars: numberOrDefault(formTriggerBudget, 480),
-          defaultPublic: formDefaultPublic,
-          topicalClear: formTopical,
-          workerMode: formWorkerMode,
-          retrievalMode: formRetrievalMode,
-          retrievalOverrides: formRetrievalOverrides,
-          mcpEnabled: formMcpEnabled,
-          mcpToken: formMcpToken.trim(),
-          capabilityExport: formCapabilityExport,
-          capabilityForget: formCapabilityForget,
-          capabilityRepair: formCapabilityRepair,
-          allowLocalValidatorWrite: formAllowLocalValidatorWrite,
-          capabilityMcp: formCapabilityMcp,
-          capabilityApi: formCapabilityApi,
-          mcpTools: formMcpTools,
-          knowledgeBackend: formStorage,
-          similarityThreshold: Number(formThreshold) || 0.05,
-          keepRecentTurns: Number(formKeepRecent) || 2,
-          keepRecentSteps: Number(formKeepSteps) || 3,
-          restoreMaxChars: Number(formRestoreMax) || 12000,
-          // 0 is a valid value ("no excerpts"), so a blank field falls back to the
-          // default instead of silently disabling them.
-          restoreReasoningChars: Math.max(0, Math.floor(numberOrDefault(formRestoreReasoning, 2000)) || 0),
-          memoryTrigger: formMemoryTrigger,
-          contextResetCooldownSteps: Math.max(0, Math.floor(numberOrDefault(formResetCooldown, 20)) || 0),
-          contextResetsPerTurn: Math.max(0, Math.floor(numberOrDefault(formResetsPerTurn, 3)) || 0),
-          contextExternalTimeoutMs: Math.max(1000, Math.floor(numberOrDefault(formContextExternalTimeout, 20000)) || 20000),
-          contextRawBudgetBytes: Math.max(16384, Math.floor(numberOrDefault(formRawBudgetBytes, 524288)) || 524288),
-          recencyWeight: Math.max(0, numberOrDefault(formRecencyWeight, 0.35)),
-          recencyGapFill: Math.max(0, Math.floor(numberOrDefault(formRecencyGapFill, 2)) || 0),
-          bm25K1: Math.max(0.1, Math.min(3, numberOrDefault(formBm25K1, 1.2))),
-          bm25B: Math.max(0, Math.min(1, numberOrDefault(formBm25B, 0.2))),
-          libraryCacheBytes: Math.max(1048576, Math.floor(numberOrDefault(formLibraryCacheBytes, 67108864)) || 67108864),
-          libraryCacheMinEntries: Math.max(1, Math.floor(numberOrDefault(formLibraryCacheMinEntries, 1)) || 1),
-          libraryCacheMinBytes: Math.max(0, Math.floor(numberOrDefault(formLibraryCacheMinBytes, 0)) || 0),
-          ttlDays: Math.max(0, Math.floor(numberOrDefault(formTtlDays, 0)) || 0),
-          sweepGraceDays: Math.max(0, Math.floor(numberOrDefault(formSweepGrace, 7)) || 0),
-          sweepMax: Math.max(1, Math.floor(numberOrDefault(formSweepMax, 50)) || 50),
-          redactSecrets: formRedactSecrets,
-          maxMemoryExportBytes: Math.max(1048576, Math.floor(numberOrDefault(formMaxExportBytes, 67108864)) || 67108864),
-          maxContextChars: Number(formMaxContext) || 30000,
-          defaultTopK: Number(formTopK) || 5,
-          queryExpand: formQueryExpand,
-          localRerank: formLocalRerank,
-          llmRewrite: formLlmRewrite,
-          reviewHighRiskOnly: formReviewHighRiskOnly,
-          maxContentChars: Number(formMaxContent) || 20000,
-          maxSnapshotBytes: Number(formMaxSnapshotBytes) || 262144,
-          maxClearTurns: numberOrDefault(formMaxClearTurns, 8),
-          minClearChars: numberOrDefault(formMinClearChars, 200),
-          maxClearChars: numberOrDefault(formMaxClearChars, 120000),
-          autoKnowledge: formAutoKnowledge,
-          autoKnowledgeLimit: Number(formAutoKnowledgeLimit) || 10,
-          autoDecisionLog: formAutoDecisionLog,
-          stagingRetentionDays: numberOrDefault(formStagingRetention, 30),
-          contextRetentionDays: numberOrDefault(formContextRetention, 0),
-          decisionRetentionDays: numberOrDefault(formDecisionRetention, 0),
-          autoDecisionRetentionDays: numberOrDefault(formAutoDecisionRetention, 30),
-          backupRetentionDays: numberOrDefault(formBackupRetention, 0),
-          requestAnchor: formRequestAnchor,
-          userProfileInject: formUserProfileInject,
-          userProfileInjectChars: numberOrDefault(formUserProfileChars, 400),
-          externalBaseUrl: formExternalBase.trim(),
-          externalModel: formExternalModel.trim(),
-          externalTimeoutMs: Number(formExternalTimeout) || 60000,
-          externalEmbedBaseUrl: formEmbedBase.trim(),
-          externalEmbedModel: formEmbedModel.trim(),
-          externalRerankBaseUrl: formRerankBase.trim(),
-          externalRerankModel: formRerankModel.trim(),
-          // Empty = keep the stored key; "-" clears it; anything else sets it.
-          externalApiKey: formExternalKey.trim(),
-          externalEmbedApiKey: formEmbedKey.trim(),
-          externalRerankApiKey: formRerankKey.trim(),
-          archiveExternal: formArchiveExternal,
-          knowledgeExternal: formKnowledgeExternal,
-          contextExternal: formContextExternal,
-        };
-        // The config editor reconciles the profile before /config resolves, so
-        // the next state read normally shows the new values. Poll briefly anyway:
-        // a slow reload must not leave the panel displaying stale settings.
-        const configMatches = (payload) => Boolean(payload)
-          && payload.fixedRoot === body.root
-          && payload.directoryName === body.directoryName
-          && payload.autoEnabled === body.autoEnabled
-          && payload.autoEveryRounds === body.autoEveryRounds
-          && payload.engineLifecycle === body.engineLifecycle
-          && payload.enginePreferredEmbedding === body.enginePreferredEmbedding
-          && payload.enginePreferredRerank === body.enginePreferredRerank
-          && payload.enginePreferredChat === body.enginePreferredChat
-          && payload.engineStartCount === body.engineStartCount
-          && payload.engineStartupTimeoutMs === body.engineStartupTimeoutMs
-          && payload.localModelsRoot === body.localModelsRoot
-          && payload.localLlamaServer === body.localLlamaServer
-          && payload.autoSnapshot === body.autoSnapshot
-          && payload.autoSnapshotEvery === body.autoSnapshotEvery
-          && payload.autoSnapshotMax === body.autoSnapshotMax
-          && payload.contextUsagePercent === body.contextUsagePercent
-          && payload.contextMaxTokens === body.contextMaxTokens
-          && payload.toolsMode === body.toolsMode
-          && payload.prefetchEnabled === body.prefetchEnabled
-          && payload.prefetchMaxDocs === body.prefetchMaxDocs
-          && payload.prefetchMaxContexts === body.prefetchMaxContexts
-          && payload.prefetchMaxBytes === body.prefetchMaxBytes
-          && payload.triggerOnCue === body.triggerOnCue
-          && payload.triggerOnError === body.triggerOnError
-          && payload.triggerOnWrite === body.triggerOnWrite
-          && payload.triggerMaxHits === body.triggerMaxHits
-          && payload.triggerBudgetChars === body.triggerBudgetChars
-          && payload.defaultPublic === body.defaultPublic
-          && payload.topicalClear === body.topicalClear
-          && payload.workerMode === body.workerMode
-          && payload.retrievalModeConfigured === body.retrievalMode
-          && JSON.stringify(payload.retrievalOverrides ?? {}) === JSON.stringify(body.retrievalOverrides ?? {})
-          && payload.mcpEnabled === body.mcpEnabled
-          && payload.capabilityExport === body.capabilityExport
-          && payload.capabilityForget === body.capabilityForget
-          && payload.capabilityRepair === body.capabilityRepair
-          && payload.allowLocalValidatorWrite === body.allowLocalValidatorWrite
-          && payload.capabilityMcp === body.capabilityMcp
-          && payload.capabilityApi === body.capabilityApi
-          && (body.mcpEnabled !== true || payload.mcpHasToken === true)
-          && payload.knowledgeBackend === body.knowledgeBackend
-          && payload.similarityThreshold === body.similarityThreshold
-          && payload.keepRecentTurns === body.keepRecentTurns
-          && payload.keepRecentSteps === body.keepRecentSteps
-          && payload.restoreMaxChars === body.restoreMaxChars
-          && payload.restoreReasoningChars === body.restoreReasoningChars
-          && payload.memoryTrigger === body.memoryTrigger
-          && payload.contextResetCooldownSteps === body.contextResetCooldownSteps
-          && payload.contextResetsPerTurn === body.contextResetsPerTurn
-          && payload.contextExternalTimeoutMs === body.contextExternalTimeoutMs
-          && payload.contextRawBudgetBytes === body.contextRawBudgetBytes
-          && payload.recencyWeight === body.recencyWeight
-          && payload.recencyGapFill === body.recencyGapFill
-          && payload.bm25K1 === body.bm25K1
-          && payload.bm25B === body.bm25B
-          && payload.libraryCacheBytes === body.libraryCacheBytes
-          && payload.libraryCacheMinEntries === body.libraryCacheMinEntries
-          && payload.libraryCacheMinBytes === body.libraryCacheMinBytes
-          && payload.ttlDays === body.ttlDays
-          && payload.sweepGraceDays === body.sweepGraceDays
-          && payload.sweepMax === body.sweepMax
-          && payload.redactSecrets === body.redactSecrets
-          && payload.maxMemoryExportBytes === body.maxMemoryExportBytes
-          && payload.maxContextChars === body.maxContextChars
-          && payload.defaultTopK === body.defaultTopK
-          && payload.queryExpand === body.queryExpand
-          && payload.localRerank === body.localRerank
-          && payload.llmRewrite === body.llmRewrite
-          && payload.reviewHighRiskOnly === body.reviewHighRiskOnly
-          && payload.maxContentChars === body.maxContentChars
-          && payload.maxSnapshotBytes === body.maxSnapshotBytes
-          && payload.maxClearTurns === body.maxClearTurns
-          && payload.minClearChars === body.minClearChars
-          && payload.maxClearChars === body.maxClearChars
-          && payload.autoKnowledge === body.autoKnowledge
-          && payload.autoKnowledgeLimit === body.autoKnowledgeLimit
-          && payload.autoDecisionLog === body.autoDecisionLog
-          && payload.stagingRetentionDays === body.stagingRetentionDays
-          && payload.contextRetentionDays === body.contextRetentionDays
-          && payload.decisionRetentionDays === body.decisionRetentionDays
-          && payload.autoDecisionRetentionDays === body.autoDecisionRetentionDays
-          && payload.backupRetentionDays === body.backupRetentionDays
-          && payload.requestAnchor === body.requestAnchor
-          && payload.userProfileInject === body.userProfileInject
-          && payload.userProfileInjectChars === body.userProfileInjectChars
-          && payload.externalBaseUrl === body.externalBaseUrl
-          && payload.externalModel === body.externalModel
-          && payload.externalTimeoutMs === body.externalTimeoutMs
-          && payload.externalEmbedBaseUrl === body.externalEmbedBaseUrl
-          && payload.externalEmbedModel === body.externalEmbedModel
-          && payload.externalRerankBaseUrl === body.externalRerankBaseUrl
-          && payload.externalRerankModel === body.externalRerankModel
-          && payload.archiveExternal === body.archiveExternal
-          && payload.knowledgeExternal === body.knowledgeExternal
-          && payload.contextExternal === body.contextExternal;
-        // Send only what actually changed. A full body would rewrite every
-        // default into config.json, and after a failed /state read it would
-        // write 98 defaults over the user's real settings. `root` and
-        // `directoryName` always travel together with a rename.
-        const snapshot = data ?? null;
-        const patch = {};
-        if (snapshot === null) {
-          setNotice({ kind: 'err', text: t.settingsNeedLoad });
-          setSaving(false);
-          return;
-        }
-        {
-          for (const [key, value] of Object.entries(body)) {
-            if (key === 'root' || key === 'directoryName') {
-              patch[key] = value;
-              continue;
-            }
-            const current = snapshot[key];
-            if (current === undefined) {
-              // Secrets are never echoed by /state; send them only when typed.
-              if (typeof value === 'string' && value !== '') patch[key] = value;
-              continue;
-            }
-            const same = value !== null && typeof value === 'object'
-              ? JSON.stringify(current) === JSON.stringify(value)
-              : current === value;
-            if (!same) patch[key] = value;
-          }
-        }
-        try {
-          if (Object.keys(patch).length === 0) {
-            setNotice({ kind: 'ok', text: t.saved });
-            return;
-          }
-          await callApi('/config', { method: 'POST', body: patch });
-          setNotice({ kind: 'ok', text: t.saved });
-          // Secret inputs are cleared only after a successful save, never by a
-          // background /state load that may race while the user is typing.
-          setFormMcpToken('');
-          setFormExternalKey('');
-          setFormEmbedKey('');
-          setFormRerankKey('');
-          const deadline = Date.now() + 8000;
-          let refreshed = null;
-          do {
-            refreshed = await load(body.root);
-            if (configMatches(refreshed)) {
-              setNotice({ kind: 'ok', text: t.savedReloaded });
-              return;
-            }
-            await new Promise((resolve) => setTimeout(resolve, 300));
-          } while (Date.now() < deadline);
-          setNotice({ kind: 'ok', text: t.savedPendingReload });
-        } catch (saveError) {
-          setNotice({ kind: 'err', text: `${t.saveFailed}: ${String(saveError?.message ?? saveError)}` });
-        } finally {
-          setSaving(false);
-        }
-      };
 
-      /**
-       * Save only the two path fields, so the models page does not need the
-       * full settings form. The route merges partial patches into the current
-       * config; no other setting is rewritten.
-       */
-      const saveLocalPaths = async () => {
-        setLocalPathsBusy(true);
-        setNotice(null);
-        try {
-          await callApi('/config', {
-            method: 'POST',
-            body: {
-              localModelsRoot: formLocalModelsRoot.trim(),
-              localLlamaServer: formLocalLlamaServer.trim(),
-            },
-          });
-          setNotice({ kind: 'ok', text: t.localPathsSaved });
-          await load('');
-        } catch (pathError) {
-          setNotice({ kind: 'err', text: `${t.localPathsFailed}: ${String(pathError?.message ?? pathError)}` });
-        } finally {
-          setLocalPathsBusy(false);
-        }
-      };
 
-      /** Ask the Host to probe the configured external model (any OpenAI-compatible API). */
-      const testExternal = async () => {
-        setExternalProbing(true);
-        setExternalStatus('');
-        try {
-          // Save the form first so the probe tests exactly what the user typed
-          // (an unsaved cloud key would otherwise be missing from the host).
-          await callApi('/config', {
-            method: 'POST',
-            body: {
-              externalBaseUrl: formExternalBase.trim(),
-              externalModel: formExternalModel.trim(),
-              externalTimeoutMs: Number(formExternalTimeout) || 60000,
-              externalEmbedBaseUrl: formEmbedBase.trim(),
-              externalEmbedModel: formEmbedModel.trim(),
-              externalRerankBaseUrl: formRerankBase.trim(),
-              externalRerankModel: formRerankModel.trim(),
-              externalApiKey: formExternalKey.trim(),
-              externalEmbedApiKey: formEmbedKey.trim(),
-              externalRerankApiKey: formRerankKey.trim(),
-            },
-          });
-          const payload = await callApi('/external?deep=1');
-          const probe = payload?.probe ?? {};
-          const parts = [probe.ok ? t.externalOk : t.externalFail];
-          if (probe.detail) parts.push(probe.detail);
-          if (probe.error) parts.push(probe.error);
-          const caps = probe.capabilities;
-          if (caps) {
-            parts.push(`embeddings ${caps.embeddings.ok ? t.capOk : t.capMissing}`);
-            parts.push(`rerank ${caps.rerank.ok ? t.capOk : t.capMissing}`);
-          }
-          setExternalStatus(parts.join(' | '));
-        } catch (error) {
-          setExternalStatus(`${t.externalFail}: ${String(error?.message ?? error)}`);
-        } finally {
-          setExternalProbing(false);
-        }
-      };
-      /** Rotate the auto-generated MCP token; the old one stops working immediately. */
-      const rotateMcpToken = async () => {
-        try {
-          const result = await callApi('/mcp/rotate', { method: 'POST', body: {} });
-          setNotice({
-            kind: 'ok',
-            text: result?.tokenFile ? `${t.mcpRotated}：${result.tokenFile}` : t.mcpRotated,
-          });
-        } catch (error) {
-          setNotice({ kind: 'err', text: `${t.mcpRotateFailed}：${String(error?.message ?? error)}` });
-        }
-      };
-      /** Fill endpoint fields from a discovered model folder, starting the local engine when it has a GGUF. */
+
+
       const applyLocalModel = async (category, model) => {
         if (!model) return;
         const capability = String(category === 'Loose' ? model.kind : category ?? '').toLowerCase();
@@ -5771,119 +6124,10 @@ window.__ModuleLoader__.load({
         setNotice({ kind: 'ok', text: t.localModelApplied });
       };
       /** Persist device-local Git sync settings; network stays idle until enabled. */
-      const saveNetwork = async () => {
-        setNetworkBusy(true);
-        setNotice(null);
-        try {
-          const payload = await callApi('/network', {
-            method: 'POST',
-            body: {
-              root: selectedRoot,
-              enabled: formNetworkEnabled,
-              role: formNetworkRole,
-              remote: formNetworkRemote.trim(),
-              group: formNetworkGroup.trim(),
-              paths: formNetworkPaths,
-            },
-          });
-          setNetworkStatus(payload.status ?? null);
-          setNotice({ kind: 'ok', text: t.networkSaved });
-        } catch (error) {
-          setNotice({ kind: 'err', text: `${t.networkFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setNetworkBusy(false);
-        }
-      };
-      const runNetwork = async (action) => {
-        setNetworkBusy(true);
-        setNotice(null);
-        try {
-          const payload = await callApi('/network/action', {
-            method: 'POST',
-            body: { root: selectedRoot, action, message: `AI for Memory sync ${new Date().toISOString()}` },
-          });
-          setNetworkStatus(payload.status ?? null);
-          if (payload.ok === true) {
-            const stopped = payload.result?.stopped === true;
-            setNotice({
-              kind: 'ok',
-              text: stopped
-                ? String(payload.result?.message ?? '已停止同步：没有勾选任何同步层')
-                : `${t.networkDone}: ${action}`,
-            });
-          } else {
-            const detail = payload.result?.error ?? payload.error ?? '';
-            const conflict = /fast-forward|rejected|分叉|non-fast-forward/i.test(detail);
-            setNotice({ kind: 'err', text: conflict ? t.networkConflict : `${t.networkFailed}: ${detail}` });
-          }
-        } catch (error) {
-          setNotice({ kind: 'err', text: `${t.networkFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setNetworkBusy(false);
-        }
-      };
-      const toggleNetworkPath = (id) => {
-        setFormNetworkPaths((current) => (current.includes(id)
-          ? current.filter((item) => item !== id)
-          : [...current, id]));
-      };
-      /** Build/refresh the RAG index for the currently visible scope. */
-      const buildRag = async (full = false) => {
-        if (scope?.kind === 'all') {
-          setNotice({ kind: 'err', text: t.ragAllUnavailable });
-          return;
-        }
-        setRagBusy(true);
-        setNotice(null);
-        try {
-          const payload = await callApi('/rag/index', {
-            method: 'POST',
-            body: {
-              root: selectedRoot,
-              full: full === true,
-              scope: scope?.kind === 'shared' ? 'shared' : 'session',
-              // The scope picker is the target; the tab identity is only a
-              // fallback and never the process-wide recent conversation.
-              session: data?.selectedSession?.session_id
-                || (scope?.kind === 'session' ? scope?.key : '')
-                || currentPanelSessionId()
-                || '',
-            },
-          });
-          if (payload?.ok) {
-            setRagIndex({
-              built: true,
-              docs: payload.docs ?? payload.indexed ?? 0,
-              considered: payload.considered ?? payload.docs ?? payload.indexed ?? 0,
-              truncated: payload.truncated ?? 0,
-              deduped: payload.deduped ?? 0,
-              dim: payload.dim ?? 0,
-              model: payload.model ?? '',
-              built_at: payload.built_at ?? '',
-            });
-            const capped = Number(payload.truncated) > 0
-              ? `；${t.ragConsidered} ${payload.considered ?? 0} 篇，${t.ragTruncated} ${payload.truncated} 篇`
-              : '';
-            setNotice({
-              kind: 'ok',
-              text: `${full ? t.ragFullBuilt : t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
-            });
-            load(selectedRoot, scope);
-          } else {
-            setNotice({ kind: 'err', text: `${t.ragBuildFail}: ${payload?.error ?? ''}` });
-          }
-        } catch (error) {
-          setNotice({ kind: 'err', text: `${t.ragBuildFail}: ${String(error?.message ?? error)}` });
-        } finally {
-          setRagBusy(false);
-        }
-      };
-      /**
-       * One export button, three optional types (knowledge / SQL / RAG index),
-       * any combination. Each selected type is downloaded as its own file via
-       * the API's `content-disposition: attachment`; the browser picks the
-       * download folder, so nothing is written to the nearly-full memory disk.
-       */
+
+
+
+
       const toggleExportType = (type) => {
         setExportTypes((current) => (current.includes(type)
           ? current.filter((item) => item !== type)
@@ -6225,67 +6469,8 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const saveLocalKind = async (model, kind) => {
-        setLocalModelBusy(model.id);
-        setNotice(null);
-        try {
-          await callApi('/local-engine/config', {
-            method: 'POST',
-            body: { model: model.id, root: model.modelsRoot, kind },
-          });
-          setNotice({ kind: 'ok', text: t.localModelKindSaved });
-          await load('');
-        } catch (kindError) {
-          setNotice({ kind: 'err', text: String(kindError?.message ?? kindError) });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
 
-      const saveLocalCtx = async (model) => {
-        const value = Number(localCtxDrafts[model.id] ?? (model.ctxSize > 0 ? model.ctxSize : 2048));
-        if (!Number.isInteger(value) || value < 256 || value > 131072) {
-          setNotice({ kind: 'err', text: t.localModelCtxInvalid });
-          return;
-        }
-        setLocalModelBusy(model.id);
-        setNotice(null);
-        try {
-          await callApi('/local-engine/config', {
-            method: 'POST',
-            body: { model: model.id, root: model.modelsRoot, ctxSize: value },
-          });
-          setLocalCtxDrafts((prev) => {
-            const next = { ...prev };
-            delete next[model.id];
-            return next;
-          });
-          setNotice({ kind: 'ok', text: t.localModelCtxSaved });
-          await load('');
-        } catch (ctxError) {
-          setNotice({ kind: 'err', text: String(ctxError?.message ?? ctxError) });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
 
-      const stopLocalEngine = async (model) => {
-        if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
-        setLocalModelBusy(model.id);
-        setNotice(null);
-        try {
-          const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
-          setNotice({
-            kind: 'ok',
-            text: stopPayload?.stale ? t.localModelStaleLockStopped : t.localModelStopped,
-          });
-          await load('');
-        } catch (stopError) {
-          setNotice({ kind: 'err', text: `${t.localModelStopFailed}: ${String(stopError?.message ?? stopError)}` });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
 
       const runContextAction = async (action) => {
         if (action === 'clear' && !contextClearArmed) {
@@ -6480,24 +6665,40 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const runRetentionCleanup = async () => {
-        if (typeof window !== 'undefined' && !window.confirm(t.retentionConfirm)) return;
-        setRetentionBusy(true);
-        try {
-          const payload = await callApi('/retention/cleanup', {
-            method: 'POST',
-            body: { root: selectedRoot, all: true },
-          });
-          showTool(t.retentionDone, JSON.stringify(payload, null, 2));
-          setNotice({ kind: 'ok', text: t.retentionDone });
-          await load(selectedRoot);
-        } catch (cleanupError) {
-          setNotice({ kind: 'err', text: `${t.retentionFailed}: ${String(cleanupError?.message ?? cleanupError)}` });
-        } finally {
-          setRetentionBusy(false);
-        }
-      };
-
+      const {
+        saveConfig,
+        saveLocalPaths,
+        testExternal,
+        rotateMcpToken,
+        saveNetwork,
+        runNetwork,
+        toggleNetworkPath,
+        saveLocalKind,
+        saveLocalCtx,
+        stopLocalEngine,
+        runRetentionCleanup,
+        buildRag,
+      } = useSettingsActions({
+        data,
+        formState,
+        load,
+        localCtxDrafts,
+        scope,
+        selectedRoot,
+        setExternalProbing,
+        setExternalStatus,
+        setLocalCtxDrafts,
+        setLocalModelBusy,
+        setLocalPathsBusy,
+        setNetworkBusy,
+        setNetworkStatus,
+        setNotice,
+        setRagBusy,
+        setRagIndex,
+        setRetentionBusy,
+        setSaving,
+        showTool,
+      });
       const tabs = [
         { id: 'staging', label: t.tabStaging, count: counts.staging },
         { id: 'archive', label: t.tabArchive, count: counts.archive },
