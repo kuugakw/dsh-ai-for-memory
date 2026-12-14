@@ -1523,3 +1523,5 @@ AI for Memory 是面向 DSH 的项目级记忆插件；`0.1.0` 是本插件的�
 - **最后的 61 个状态收进 `usePanelState()`**：`Dashboard` 的 `useState` 从 206 降到 **0**，组件只剩派生值、动作与渲染。状态调用点在顶部，代价是 122 个值/setter 的解构，行数由 2432 变为 2553。
 
 - **面板壳状态拆三组、两块渲染壳出栈**：61 个状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；`sessionLogCard`/`hitRateCard` 改为工厂级 `renderSessionLogCard()`/`renderHitRateCard()`。`Dashboard` 2401 行，`useState` 0。
+
+- **修复面板不注册（`invalid package-local chunk`）**：分片注册的 `chunk` 字段从 `"./client.locales.js"` 改为裸文件名 `"client.locales.js"`。宿主 `client-modules` 的 `CLIENT_CHUNK_FILE` 只接受 `client.*.js` 裸名，带 `./` 会让 `__ModuleLoader__.load` 直接抛错，`require.async` 失败、`apply()` 拒绝、侧栏入口与主面板都不出现；VM 冒烟的假 loader 此前不校验名字，所以测试没拦住。`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在按宿主正则校验注册名。

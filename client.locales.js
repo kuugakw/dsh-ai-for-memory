@@ -9,7 +9,7 @@
  */
 window.__ModuleLoader__.load({
   id: 'dsh-ai-for-memory',
-  chunk: './client.locales.js',
+  chunk: 'client.locales.js',
   factory() {
     const STRINGS = {
       zh: {

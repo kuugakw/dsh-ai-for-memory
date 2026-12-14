@@ -71,8 +71,15 @@ function loadClientModule(language = 'zh-CN', options = {}) {
   sandbox.globalThis = sandbox;
   sandbox.window.__ModuleLoader__ = {
     load(module) {
-      if (module.chunk !== undefined) chunks.set(module.chunk, module);
-      else entry.module = module;
+      if (module.chunk !== undefined) {
+        // The host only accepts a bare `client.*.js` chunk name; a `./` prefix
+        // makes `__ModuleLoader__.load` throw and the panel never registers.
+        assert.match(module.chunk, /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
+          `invalid package-local chunk ${JSON.stringify(module.chunk)}`);
+        chunks.set(module.chunk, module);
+      } else {
+        entry.module = module;
+      }
     },
   };
   vm.createContext(sandbox);
@@ -84,10 +91,11 @@ function loadClientModule(language = 'zh-CN', options = {}) {
     throw new Error(`unexpected require: ${name}`);
   };
   require.async = async (specifier) => {
-    let chunk = chunks.get(specifier);
+    const name = specifier.startsWith('./') ? specifier.slice(2) : specifier;
+    let chunk = chunks.get(name);
     if (chunk === undefined) {
       vm.runInContext(chunkSource, sandbox, { filename: 'client.locales.js' });
-      chunk = chunks.get(specifier);
+      chunk = chunks.get(name);
     }
     if (chunk === undefined) throw new Error(`missing chunk: ${specifier}`);
     return chunk.factory(require);
@@ -185,3 +193,13 @@ for (const view of ['overview', 'layer', 'diagnostics', 'settings']) {
     assert.doesNotThrow(() => main.component({}));
   });
 }
+
+test('the locale chunk registers under a host-valid chunk name', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
+  const match = /chunk:\s*'([^']+)'/.exec(source);
+  assert.ok(match, 'client.locales.js must register a chunk');
+  // Mirrors CLIENT_CHUNK_FILE in the host's client-modules: a bare file name,
+  // no `./` prefix and no path segments.
+  assert.match(match[1], /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
+    `chunk name must be a bare client.*.js file, got ${JSON.stringify(match[1])}`);
+});

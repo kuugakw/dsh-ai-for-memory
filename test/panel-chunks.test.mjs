@@ -77,7 +77,10 @@ test('the chunk registers under the same package with its own file name', () => 
   vm.runInContext(chunkSource, sandbox, { filename: 'client.locales.js' });
   assert.ok(chunk, 'client.locales.js 应该注册分片');
   assert.equal(chunk.id, 'dsh-ai-for-memory', '分片 id 必须等于包名');
-  assert.equal(chunk.chunk, './client.locales.js', '分片名必须与宿主路由一致');
+  // The host validates the registration's chunk name with CLIENT_CHUNK_FILE
+  // and rejects a `./` prefix: `invalid package-local chunk "./client..."`.
+  assert.match(chunk.chunk, CLIENT_CHUNK_FILE, '分片名必须是不带 ./ 的裸文件名');
+  assert.equal(chunk.chunk, 'client.locales.js');
   const exports = chunk.factory(() => ({}));
   assert.equal(typeof exports.STRINGS, 'object');
   assert.equal(typeof exports.STRINGS.zh, 'object');
