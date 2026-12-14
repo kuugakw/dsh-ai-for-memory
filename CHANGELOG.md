@@ -53,6 +53,7 @@
 - **pre-step 编排显式化**：`context-management` 的 provider 切换收尾抽成 `finishModelSwitchHandoff`（返回 `{aborted, switched}`），两条分支共用 `injectStepNotices`（anchor → profile → trigger 顺序固定）；`onPreStep` 从 114 行降到约 70 行。
 - **附件下载发送收敛**：`api-routes-memory` 的 `sendArtifact(response, payload)` 统一 knowledge/memory 两个导出路由的 ASCII fallback + RFC 5987 头、`buffer ?? content` 取值和出口脱敏。
 - **405 方法门收敛**：`util.requireMethod(request, response, method)` 统一 29 处路由前导的 `writeHead(405)+end+return`（memory 11 / settings 12 / skills 6），`allow` 头不再随副本漂移；settings 里 `allow: 'GET, POST'` 的联合方法守卫与 state/user 的单处守卫保持原样。
+- **知识归档移动收敛**：`store-core.moveFilePreserving` 统一 `sweepExpired` / `restoreExpired` 两份「rename，失败则 copy+unlink」的跨卷移动逻辑；顺带修正一处缩进。
 
 ## 0.7.15（2026-12-13）
 
