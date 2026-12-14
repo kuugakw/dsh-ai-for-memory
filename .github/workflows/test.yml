@@ -36,6 +36,9 @@ jobs:
       - name: Network end-to-end acceptance
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm run e2e:network
+      - name: Per-turn injection measurement
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run bench:injection
       - name: Lint, type and metadata checks
         # The checked-in plugin index must agree with package.json, and the
         # README/docs version references must move with the manifest; a release

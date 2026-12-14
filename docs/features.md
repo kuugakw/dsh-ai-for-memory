@@ -212,6 +212,9 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 它和 `turn-latency.json` 一样按根目录/会话分开存储，都是辅助统计，不是记忆层，也不影响检索排序。
 
+固定语料上的公开测量与逐轮结果见 [每轮注入量公开测量](injection-measurement.md)
+（`npm run bench:injection`）。
+
 面板总览的「触发注入率（持久化）」显示 `注入/尝试`、冷门文档（仅降权）和暂停签名数。同一张卡片还显示「读缓存命中率（进程内）」：`file-json` / `file-jsonl` / `hot-data` 三个解析缓存的 hits/misses/换出次数，只用于诊断慢读，不落盘。
 
 详细表格与「清空注入统计」在**诊断与修复**页的「触发注入率（辅助统计）」卡片里；它不展示记忆正文，只展示 id 与计数。`/ai-for-memory/api/hit-rate` 提供同样的只读 JSON；`GET` 读、`POST {root}` 清空。它不进入完整快照的 `layers`，也不计入六层统计；清空只丢学习结果，不删任何记忆。

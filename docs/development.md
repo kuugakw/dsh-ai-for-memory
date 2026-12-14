@@ -61,6 +61,7 @@ npm run check   # 并行跑 lint + typecheck + noImplicitAny ratchet + 元数据
 npm run check:serial  # 同上，串行执行，便于定位单个门禁
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
 npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端验收
+npm run bench:injection # 每轮实际注入量公开测量（固定语料，真实 pre-step 钩子）
 ```
 
 类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；覆盖率仍只在 ubuntu + Node 22 上跑，避免六个矩阵任务重复付费。
@@ -89,6 +90,8 @@ npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端
 
 网络主线的端到端证据单独记录在 [网络端到端验收](network-e2e.md)：它使用真实工具、
 真实 HTTP/WebDAV 监听器和两个独立进程，不等于单元测试里的 mock 路由。
+
+每轮注入量的公开测量见 [注入量测量](injection-measurement.md)（`npm run bench:injection`）。
 
 全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`；`node --test` 默认按文件并行调度，同一文件内的用例保持顺序。`npm run check` 现在是并行门禁（`check:parallel` 的别名），排障时可用 `npm run check:serial`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
 

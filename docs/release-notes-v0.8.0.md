@@ -92,4 +92,8 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 命令、结果和**没有实机 SMB/NFS**、**不是真实模型回合**的边界见
 [网络端到端验收](network-e2e.md)。这不是只对工作区源码成立的验收。
 
+每轮注入量也补了公开测量：[每轮注入量公开测量](injection-measurement.md)
+（`npm run bench:injection`）用真实 `agent/pre-step` 钩子与真实追加文本核对账本；
+无命中轮次为 0，触发便条约 93–99 tokens / 134–137 字符，用户画像同一会话只注入一次。
+
 详见 [CHANGELOG](../CHANGELOG.md) 的「0.8.0」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。

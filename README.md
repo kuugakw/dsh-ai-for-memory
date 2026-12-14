@@ -277,6 +277,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 npm ci          # 安装 lint 依赖
 npm test        # 单元测试
 npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根验收
+npm run bench:injection # 每轮实际注入量测量
 npm run lint    # ESLint（只查正确性，不做格式审查）
 npm run check   # lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 ```

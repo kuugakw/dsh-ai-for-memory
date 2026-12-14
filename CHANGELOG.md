@@ -7,6 +7,7 @@
 ### 测试与证据
 
 - **网络主线端到端验收**：新增 `scripts/e2e-network.mjs` 与 `docs/network-e2e.md`，使用真实工具层、`MemoryStore`、HTTP/WebDAV 监听器和两个独立进程验证写入→检索→上下文恢复→WebDAV 读取→重启→共享根并发写入；CI 的 `test.yml` 和发布前的 `publish.yml` 都会执行 `npm run e2e:network`。本机 Node 22/26 与已发布的 `dsh-ai-for-memory@0.8.0` 包均 5/5 通过；物理 SMB/NFS 挂载的复跑入口和证据边界写在文档里。
+- **每轮注入量公开测量**：新增 `scripts/bench-injection.mjs` 与 `docs/injection-measurement.md`，通过真实 `agent/pre-step` 钩子和 `MemoryStore` 测量无记忆/触发便条/用户画像/画像+触发四组场景；逐轮核对账本字符与真实 `session.append` 字符，结果 Node 22/26 一致（例如触发便条约 93–99 tokens、134–137 字符；无命中为 0）。
 
 ## 0.8.0（2026-12-14）
 

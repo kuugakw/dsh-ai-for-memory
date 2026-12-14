@@ -57,6 +57,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "e2e:network": "node scripts/e2e-network.mjs",
+    "bench:injection": "node scripts/bench-injection.mjs",
     "prepublishOnly": "npm test",
     "market:build": "node scripts/market/build-index.mjs",
     "check": "node scripts/check-parallel.mjs",
