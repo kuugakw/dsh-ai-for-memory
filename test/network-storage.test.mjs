@@ -60,6 +60,8 @@ test('async network locks heartbeat the owner while the critical section runs', 
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const owner = JSON.parse(fs.readFileSync(path.join(`${file}.lock`, 'owner.json'), 'utf8'));
         heartbeatAt = Number(owner.heartbeatAt) || 0;
+        const lockMtime = fs.statSync(`${file}.lock`).mtimeMs;
+        assert.ok(lockMtime >= started + 1000, `lock mtime=${lockMtime} started=${started}`);
       }, { staleMs: 1000 });
       // The lock is released before this assertion; the heartbeat wrote the
       // owner record while it was held. A missing heartbeat is the regression.
@@ -69,6 +71,46 @@ test('async network locks heartbeat the owner while the critical section runs', 
     }
   } finally {
     configureNetworkLockPolicy(previous);
+  }
+});
+
+test('network lock age uses the shared filesystem clock, not the contender clock', () => {
+  const previous = configureNetworkLockPolicy({ staleMs: 1000, timeoutMs: 200 });
+  const realNow = Date.now;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-network-clock-skew-'));
+  const file = path.join(root, 'shared.json');
+  const lockDir = `${file}.lock`;
+  const foreignOwner = JSON.stringify({
+    pid: 999999, host: 'another-machine', at: Date.now(),
+  });
+  try {
+    // Fast contender clock: a fresh foreign lock must still look fresh. The
+    // old comparison would steal it immediately because the client clock is an
+    // hour ahead of the server timestamp.
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), foreignOwner);
+    Date.now = () => realNow() + 3_600_000;
+    const started = realNow();
+    assert.equal(withFileLockSync(file, () => 'never', { timeoutMs: 100, staleMs: 1000 }), 'never');
+    assert.ok(realNow() - started >= 900,
+      'a fresh foreign lock must not be stolen just because the contender clock is ahead');
+
+    // Slow contender clock: a genuinely stale lock must still be takeoverable,
+    // even though the client's clock says the server timestamp is in the future.
+    fs.rmSync(lockDir, { recursive: true, force: true });
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), foreignOwner);
+    const stale = new Date(realNow() - 10_000);
+    fs.utimesSync(lockDir, stale, stale);
+    Date.now = () => realNow() - 3_600_000;
+    const slowStarted = realNow();
+    assert.equal(withFileLockSync(file, () => 'ok', { timeoutMs: 100, staleMs: 1000 }), 'ok');
+    assert.ok(realNow() - slowStarted < 500,
+      'a genuinely stale foreign lock must still be taken over when the contender clock is behind');
+  } finally {
+    Date.now = realNow;
+    configureNetworkLockPolicy(previous);
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
