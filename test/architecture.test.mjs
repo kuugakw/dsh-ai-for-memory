@@ -123,3 +123,26 @@ test('the panel bundle stays standalone', () => {
     'client.js 是 DSH 面板的单文件 module-loader 脚本，不能 import lib 模块',
   );
 });
+
+test('the panel API never calls a synchronous store write', () => {
+  // Writes take the cross-process file lock. The sync variant waits for it on
+  // the event loop (Atomics.wait), so a route must go through `runOnStore`,
+  // which prefers the `*Async` twin.
+  const writeMethods = [
+    'remember', 'verifyKnowledge', 'editKnowledge', 'forgetKnowledge', 'unverifyKnowledge',
+    'recordPendingPromotion', 'clearPendingPromotionFor', 'saveContext', 'recordDecision',
+    'snapshot', 'stage', 'archive', 'pruneRetention', 'promoteKnowledge', 'sweepExpired',
+    'restoreExpired', 'restoreSnapshot',
+  ];
+  const routeFiles = fs.readdirSync(libDir).filter((name) => name.startsWith('api-routes-') && name.endsWith('.js'));
+  const violations = [];
+  for (const name of routeFiles) {
+    const text = fs.readFileSync(path.join(libDir, name), 'utf8');
+    for (const method of writeMethods) {
+      if (new RegExp(`\\.store\\.${method}\\s*\\(`).test(text)) {
+        violations.push(`${name}: store.${method}(...)`);
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `面板路由直接调用了同步写：${violations.join(', ')}`);
+});
