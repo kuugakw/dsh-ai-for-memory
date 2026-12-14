@@ -39,6 +39,7 @@
 - **路由的根目录前奏收敛**：`api-routes-memory.js` 有 11 处重复「resolveRegisteredRoot + try/catch 400 + 空路径 400」，统一为 `rootOrReply(response, value)`；保留 3 处语义不同的解析（未登记根返回 404、security/check 的专用文案）。
 - **写路由的目标解析收敛**：6 处重复「`storeForScope(..., {write:true})` + null → 400『当前没有可用的对话』」统一为 `scopedWriteOrReply(...)`；读路径（search/reveal/download）与 retention 的 403 分支保持原样。
 - **同步/异步派发与 scope 归一收敛**：5 处手写 `typeof store.xAsync === 'function' ? await ... : store.x(...)` 收为 `runOnStore(store, name, ...args)`（batch 循环保持逐条顺序）；5 处 `body?.scope === 'shared' ? 'shared' : 'session'` 收为 `writeScopeOf(value)`。顺带删掉路由文件末尾一条没有对应路由的悬空注释。
+- **根目录前奏跨文件共享**：`rootOrReply(api, response, value)` 移到 `api-core.js`，memory 路由 13 处与 settings 路由 4 处（`rag/index`、`network/status`、`network`、`network/action`）共用同一实现；两处文件内不再各自复制。
 
 ## 0.7.15（2026-12-13）
 
