@@ -4328,6 +4328,200 @@ window.__ModuleLoader__.load({
     );
   }
 
+  /**
+   * Settings/session form state.
+   *
+   * Deliberately outside SettingsView: these values must survive a tab switch
+   * (an unsaved edit is kept), so the state lives at panel scope while the
+   * view only renders it. Loading, defaults and submission still live in
+   * Dashboard; moving the settings actions in is the next slice.
+   */
+  function useSettingsFormState() {
+    const [formRoot, setFormRoot] = React.useState('');
+    const [formDir, setFormDir] = React.useState('.ai-for-memory');
+    const [formMode, setFormMode] = React.useState('manual');
+    const [formEngineLifecycle, setFormEngineLifecycle] = React.useState('manual');
+    const [formEnginePreferredEmbedding, setFormEnginePreferredEmbedding] = React.useState('');
+    const [formEnginePreferredRerank, setFormEnginePreferredRerank] = React.useState('');
+    const [formEnginePreferredChat, setFormEnginePreferredChat] = React.useState('');
+    const [formEngineStartCount, setFormEngineStartCount] = React.useState(1);
+    const [formEngineStartupTimeout, setFormEngineStartupTimeout] = React.useState(120000);
+    const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
+    const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
+    const [formRounds, setFormRounds] = React.useState(5);
+    const [formAutoSnapshot, setFormAutoSnapshot] = React.useState(true);
+    const [formSnapshotEvery, setFormSnapshotEvery] = React.useState(5);
+    const [formSnapshotMax, setFormSnapshotMax] = React.useState(10);
+    const [formUsage, setFormUsage] = React.useState(50);
+    const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
+    const [formToolsMode, setFormToolsMode] = React.useState('core');
+    const [formPrefetchEnabled, setFormPrefetchEnabled] = React.useState(true);
+    const [formPrefetchDocs, setFormPrefetchDocs] = React.useState(24);
+    const [formPrefetchContexts, setFormPrefetchContexts] = React.useState(2);
+    const [formPrefetchMiB, setFormPrefetchMiB] = React.useState(8);
+    const [formTriggerCue, setFormTriggerCue] = React.useState(true);
+    const [formTriggerError, setFormTriggerError] = React.useState(true);
+    const [formTriggerWrite, setFormTriggerWrite] = React.useState(true);
+    const [formTriggerMaxHits, setFormTriggerMaxHits] = React.useState(3);
+    const [formTriggerBudget, setFormTriggerBudget] = React.useState(480);
+    const [formQueryExpand, setFormQueryExpand] = React.useState(true);
+    const [formLocalRerank, setFormLocalRerank] = React.useState(false);
+    const [formLlmRewrite, setFormLlmRewrite] = React.useState(false);
+    const [formDefaultPublic, setFormDefaultPublic] = React.useState(false);
+    const [formTopical, setFormTopical] = React.useState(true);
+    const [formThreshold, setFormThreshold] = React.useState(0.05);
+    const [formKeepRecent, setFormKeepRecent] = React.useState(2);
+    const [formKeepSteps, setFormKeepSteps] = React.useState(3);
+    const [formRestoreMax, setFormRestoreMax] = React.useState(12000);
+    const [formRestoreReasoning, setFormRestoreReasoning] = React.useState(2000);
+    const [formMemoryTrigger, setFormMemoryTrigger] = React.useState(true);
+    const [formResetCooldown, setFormResetCooldown] = React.useState(20);
+    const [formResetsPerTurn, setFormResetsPerTurn] = React.useState(3);
+    const [formContextExternalTimeout, setFormContextExternalTimeout] = React.useState(20000);
+    const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
+    const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.35);
+    const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
+    const [formBm25K1, setFormBm25K1] = React.useState(1.2);
+    const [formBm25B, setFormBm25B] = React.useState(0.2);
+    const [formLibraryCacheBytes, setFormLibraryCacheBytes] = React.useState(67108864);
+    const [formLibraryCacheMinEntries, setFormLibraryCacheMinEntries] = React.useState(1);
+    const [formLibraryCacheMinBytes, setFormLibraryCacheMinBytes] = React.useState(0);
+    const [formTtlDays, setFormTtlDays] = React.useState(0);
+    const [formSweepGrace, setFormSweepGrace] = React.useState(7);
+    const [formSweepMax, setFormSweepMax] = React.useState(50);
+    const [formRedactSecrets, setFormRedactSecrets] = React.useState(true);
+    const [formMaxExportBytes, setFormMaxExportBytes] = React.useState(67108864);
+    const [formMaxContext, setFormMaxContext] = React.useState(30000);
+    const [formTopK, setFormTopK] = React.useState(5);
+    const [formReviewHighRiskOnly, setFormReviewHighRiskOnly] = React.useState(true);
+    const [formMaxContent, setFormMaxContent] = React.useState(20000);
+    const [formMaxSnapshotBytes, setFormMaxSnapshotBytes] = React.useState(262144);
+    const [formMaxClearTurns, setFormMaxClearTurns] = React.useState(8);
+    const [formMinClearChars, setFormMinClearChars] = React.useState(200);
+    const [formMaxClearChars, setFormMaxClearChars] = React.useState(120000);
+    const [formAutoKnowledge, setFormAutoKnowledge] = React.useState(true);
+    const [formAutoKnowledgeLimit, setFormAutoKnowledgeLimit] = React.useState(10);
+    const [formAutoDecisionLog, setFormAutoDecisionLog] = React.useState(true);
+    const [formStagingRetention, setFormStagingRetention] = React.useState(30);
+    const [formContextRetention, setFormContextRetention] = React.useState(0);
+    const [formDecisionRetention, setFormDecisionRetention] = React.useState(0);
+    const [formAutoDecisionRetention, setFormAutoDecisionRetention] = React.useState(90);
+    const [formBackupRetention, setFormBackupRetention] = React.useState(0);
+    const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
+    const [formUserProfileInject, setFormUserProfileInject] = React.useState(false);
+    const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
+    const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
+    const [formWorkerMode, setFormWorkerMode] = React.useState('auto');
+    const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
+    const [formMcpEnabled, setFormMcpEnabled] = React.useState(false);
+    const [formCapabilityExport, setFormCapabilityExport] = React.useState(false);
+    const [formCapabilityForget, setFormCapabilityForget] = React.useState(false);
+    const [formCapabilityRepair, setFormCapabilityRepair] = React.useState(false);
+    const [formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite] = React.useState(false);
+    const [formCapabilityMcp, setFormCapabilityMcp] = React.useState(false);
+    const [formCapabilityApi, setFormCapabilityApi] = React.useState(false);
+    const [formMcpTools, setFormMcpTools] = React.useState([]);
+    const [formMcpToken, setFormMcpToken] = React.useState('');
+    const [formStorage, setFormStorage] = React.useState('json');
+    const [formNetworkEnabled, setFormNetworkEnabled] = React.useState(false);
+    const [formNetworkRole, setFormNetworkRole] = React.useState('peer');
+    const [formNetworkRemote, setFormNetworkRemote] = React.useState('');
+    const [formNetworkGroup, setFormNetworkGroup] = React.useState('');
+    const [formNetworkPaths, setFormNetworkPaths] = React.useState(['knowledge', 'archive', 'decisions', 'snapshots']);
+    const [formExternalBase, setFormExternalBase] = React.useState('');
+    const [formExternalModel, setFormExternalModel] = React.useState('');
+    const [formExternalTimeout, setFormExternalTimeout] = React.useState(60000);
+    const [formEmbedBase, setFormEmbedBase] = React.useState('');
+    const [formEmbedModel, setFormEmbedModel] = React.useState('');
+    const [formRerankBase, setFormRerankBase] = React.useState('');
+    const [formRerankModel, setFormRerankModel] = React.useState('');
+    const [formExternalKey, setFormExternalKey] = React.useState('');
+    const [formEmbedKey, setFormEmbedKey] = React.useState('');
+    const [formRerankKey, setFormRerankKey] = React.useState('');
+    const [formPreset, setFormPreset] = React.useState('custom');
+    const [formArchiveExternal, setFormArchiveExternal] = React.useState(false);
+    const [formKnowledgeExternal, setFormKnowledgeExternal] = React.useState(false);
+    const [formContextExternal, setFormContextExternal] = React.useState(false);
+    const [formName, setFormName] = React.useState('');
+    const [formPublic, setFormPublic] = React.useState(true);
+    const [formViewers, setFormViewers] = React.useState([]);
+    return {
+      formRoot, setFormRoot, formDir,
+      setFormDir, formMode, setFormMode,
+      formEngineLifecycle, setFormEngineLifecycle, formEnginePreferredEmbedding,
+      setFormEnginePreferredEmbedding, formEnginePreferredRerank, setFormEnginePreferredRerank,
+      formEnginePreferredChat, setFormEnginePreferredChat, formEngineStartCount,
+      setFormEngineStartCount, formEngineStartupTimeout, setFormEngineStartupTimeout,
+      formLocalModelsRoot, setFormLocalModelsRoot, formLocalLlamaServer,
+      setFormLocalLlamaServer, formRounds, setFormRounds,
+      formAutoSnapshot, setFormAutoSnapshot, formSnapshotEvery,
+      setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
+      formUsage, setFormUsage, formMaxTokens,
+      setFormMaxTokens, formToolsMode, setFormToolsMode,
+      formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
+      setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
+      formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
+      setFormTriggerCue, formTriggerError, setFormTriggerError,
+      formTriggerWrite, setFormTriggerWrite, formTriggerMaxHits,
+      setFormTriggerMaxHits, formTriggerBudget, setFormTriggerBudget,
+      formQueryExpand, setFormQueryExpand, formLocalRerank,
+      setFormLocalRerank, formLlmRewrite, setFormLlmRewrite,
+      formDefaultPublic, setFormDefaultPublic, formTopical,
+      setFormTopical, formThreshold, setFormThreshold,
+      formKeepRecent, setFormKeepRecent, formKeepSteps,
+      setFormKeepSteps, formRestoreMax, setFormRestoreMax,
+      formRestoreReasoning, setFormRestoreReasoning, formMemoryTrigger,
+      setFormMemoryTrigger, formResetCooldown, setFormResetCooldown,
+      formResetsPerTurn, setFormResetsPerTurn, formContextExternalTimeout,
+      setFormContextExternalTimeout, formRawBudgetBytes, setFormRawBudgetBytes,
+      formRecencyWeight, setFormRecencyWeight, formRecencyGapFill,
+      setFormRecencyGapFill, formBm25K1, setFormBm25K1,
+      formBm25B, setFormBm25B, formLibraryCacheBytes,
+      setFormLibraryCacheBytes, formLibraryCacheMinEntries, setFormLibraryCacheMinEntries,
+      formLibraryCacheMinBytes, setFormLibraryCacheMinBytes, formTtlDays,
+      setFormTtlDays, formSweepGrace, setFormSweepGrace,
+      formSweepMax, setFormSweepMax, formRedactSecrets,
+      setFormRedactSecrets, formMaxExportBytes, setFormMaxExportBytes,
+      formMaxContext, setFormMaxContext, formTopK,
+      setFormTopK, formReviewHighRiskOnly, setFormReviewHighRiskOnly,
+      formMaxContent, setFormMaxContent, formMaxSnapshotBytes,
+      setFormMaxSnapshotBytes, formMaxClearTurns, setFormMaxClearTurns,
+      formMinClearChars, setFormMinClearChars, formMaxClearChars,
+      setFormMaxClearChars, formAutoKnowledge, setFormAutoKnowledge,
+      formAutoKnowledgeLimit, setFormAutoKnowledgeLimit, formAutoDecisionLog,
+      setFormAutoDecisionLog, formStagingRetention, setFormStagingRetention,
+      formContextRetention, setFormContextRetention, formDecisionRetention,
+      setFormDecisionRetention, formAutoDecisionRetention, setFormAutoDecisionRetention,
+      formBackupRetention, setFormBackupRetention, formRequestAnchor,
+      setFormRequestAnchor, formUserProfileInject, setFormUserProfileInject,
+      formUserProfileChars, setFormUserProfileChars, formRetrievalMode,
+      setFormRetrievalMode, formWorkerMode, setFormWorkerMode,
+      formRetrievalOverrides, setFormRetrievalOverrides, formMcpEnabled,
+      setFormMcpEnabled, formCapabilityExport, setFormCapabilityExport,
+      formCapabilityForget, setFormCapabilityForget, formCapabilityRepair,
+      setFormCapabilityRepair, formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite,
+      formCapabilityMcp, setFormCapabilityMcp, formCapabilityApi,
+      setFormCapabilityApi, formMcpTools, setFormMcpTools,
+      formMcpToken, setFormMcpToken, formStorage,
+      setFormStorage, formNetworkEnabled, setFormNetworkEnabled,
+      formNetworkRole, setFormNetworkRole, formNetworkRemote,
+      setFormNetworkRemote, formNetworkGroup, setFormNetworkGroup,
+      formNetworkPaths, setFormNetworkPaths, formExternalBase,
+      setFormExternalBase, formExternalModel, setFormExternalModel,
+      formExternalTimeout, setFormExternalTimeout, formEmbedBase,
+      setFormEmbedBase, formEmbedModel, setFormEmbedModel,
+      formRerankBase, setFormRerankBase, formRerankModel,
+      setFormRerankModel, formExternalKey, setFormExternalKey,
+      formEmbedKey, setFormEmbedKey, formRerankKey,
+      setFormRerankKey, formPreset, setFormPreset,
+      formArchiveExternal, setFormArchiveExternal, formKnowledgeExternal,
+      setFormKnowledgeExternal, formContextExternal, setFormContextExternal,
+      formName, setFormName, formPublic,
+      setFormPublic, formViewers, setFormViewers,
+    };
+  }
+
+
   function Dashboard(props) {
       const [data, setData] = React.useState(null);
       const [error, setError] = React.useState(null);
@@ -4405,86 +4599,111 @@ window.__ModuleLoader__.load({
       // user stops an engine on purpose, but a fresh open (or a reloaded page
       // after a DSH restart) should still say that the model is not running.
       const engineReminder = React.useRef({ checked: false, text: '' });
-      const [formRoot, setFormRoot] = React.useState('');
-      const [formDir, setFormDir] = React.useState('.ai-for-memory');
-      const [formMode, setFormMode] = React.useState('manual');
-      const [formEngineLifecycle, setFormEngineLifecycle] = React.useState('manual');
-      const [formEnginePreferredEmbedding, setFormEnginePreferredEmbedding] = React.useState('');
-      const [formEnginePreferredRerank, setFormEnginePreferredRerank] = React.useState('');
+      const {
+        formRoot, setFormRoot, formDir,
+        setFormDir, formMode, setFormMode,
+        formEngineLifecycle, setFormEngineLifecycle, formEnginePreferredEmbedding,
+        setFormEnginePreferredEmbedding, formEnginePreferredRerank, setFormEnginePreferredRerank,
+        formEnginePreferredChat, setFormEnginePreferredChat, formEngineStartCount,
+        setFormEngineStartCount, formEngineStartupTimeout, setFormEngineStartupTimeout,
+        formLocalModelsRoot, setFormLocalModelsRoot, formLocalLlamaServer,
+        setFormLocalLlamaServer, formRounds, setFormRounds,
+        formAutoSnapshot, setFormAutoSnapshot, formSnapshotEvery,
+        setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
+        formUsage, setFormUsage, formMaxTokens,
+        setFormMaxTokens, formToolsMode, setFormToolsMode,
+        formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
+        setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
+        formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
+        setFormTriggerCue, formTriggerError, setFormTriggerError,
+        formTriggerWrite, setFormTriggerWrite, formTriggerMaxHits,
+        setFormTriggerMaxHits, formTriggerBudget, setFormTriggerBudget,
+        formQueryExpand, setFormQueryExpand, formLocalRerank,
+        setFormLocalRerank, formLlmRewrite, setFormLlmRewrite,
+        formDefaultPublic, setFormDefaultPublic, formTopical,
+        setFormTopical, formThreshold, setFormThreshold,
+        formKeepRecent, setFormKeepRecent, formKeepSteps,
+        setFormKeepSteps, formRestoreMax, setFormRestoreMax,
+        formRestoreReasoning, setFormRestoreReasoning, formMemoryTrigger,
+        setFormMemoryTrigger, formResetCooldown, setFormResetCooldown,
+        formResetsPerTurn, setFormResetsPerTurn, formContextExternalTimeout,
+        setFormContextExternalTimeout, formRawBudgetBytes, setFormRawBudgetBytes,
+        formRecencyWeight, setFormRecencyWeight, formRecencyGapFill,
+        setFormRecencyGapFill, formBm25K1, setFormBm25K1,
+        formBm25B, setFormBm25B, formLibraryCacheBytes,
+        setFormLibraryCacheBytes, formLibraryCacheMinEntries, setFormLibraryCacheMinEntries,
+        formLibraryCacheMinBytes, setFormLibraryCacheMinBytes, formTtlDays,
+        setFormTtlDays, formSweepGrace, setFormSweepGrace,
+        formSweepMax, setFormSweepMax, formRedactSecrets,
+        setFormRedactSecrets, formMaxExportBytes, setFormMaxExportBytes,
+        formMaxContext, setFormMaxContext, formTopK,
+        setFormTopK, formReviewHighRiskOnly, setFormReviewHighRiskOnly,
+        formMaxContent, setFormMaxContent, formMaxSnapshotBytes,
+        setFormMaxSnapshotBytes, formMaxClearTurns, setFormMaxClearTurns,
+        formMinClearChars, setFormMinClearChars, formMaxClearChars,
+        setFormMaxClearChars, formAutoKnowledge, setFormAutoKnowledge,
+        formAutoKnowledgeLimit, setFormAutoKnowledgeLimit, formAutoDecisionLog,
+        setFormAutoDecisionLog, formStagingRetention, setFormStagingRetention,
+        formContextRetention, setFormContextRetention, formDecisionRetention,
+        setFormDecisionRetention, formAutoDecisionRetention, setFormAutoDecisionRetention,
+        formBackupRetention, setFormBackupRetention, formRequestAnchor,
+        setFormRequestAnchor, formUserProfileInject, setFormUserProfileInject,
+        formUserProfileChars, setFormUserProfileChars, formRetrievalMode,
+        setFormRetrievalMode, formWorkerMode, setFormWorkerMode,
+        formRetrievalOverrides, setFormRetrievalOverrides, formMcpEnabled,
+        setFormMcpEnabled, formCapabilityExport, setFormCapabilityExport,
+        formCapabilityForget, setFormCapabilityForget, formCapabilityRepair,
+        setFormCapabilityRepair, formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite,
+        formCapabilityMcp, setFormCapabilityMcp, formCapabilityApi,
+        setFormCapabilityApi, formMcpTools, setFormMcpTools,
+        formMcpToken, setFormMcpToken, formStorage,
+        setFormStorage, formNetworkEnabled, setFormNetworkEnabled,
+        formNetworkRole, setFormNetworkRole, formNetworkRemote,
+        setFormNetworkRemote, formNetworkGroup, setFormNetworkGroup,
+        formNetworkPaths, setFormNetworkPaths, formExternalBase,
+        setFormExternalBase, formExternalModel, setFormExternalModel,
+        formExternalTimeout, setFormExternalTimeout, formEmbedBase,
+        setFormEmbedBase, formEmbedModel, setFormEmbedModel,
+        formRerankBase, setFormRerankBase, formRerankModel,
+        setFormRerankModel, formExternalKey, setFormExternalKey,
+        formEmbedKey, setFormEmbedKey, formRerankKey,
+        setFormRerankKey, formPreset, setFormPreset,
+        formArchiveExternal, setFormArchiveExternal, formKnowledgeExternal,
+        setFormKnowledgeExternal, formContextExternal, setFormContextExternal,
+        formName, setFormName, formPublic,
+        setFormPublic, formViewers, setFormViewers,
+      } = useSettingsFormState();
       // Empty means "no local chat engine": the external endpoint path stays
       // untouched, so this new kind never changes behaviour for existing users.
-      const [formEnginePreferredChat, setFormEnginePreferredChat] = React.useState('');
-      const [formEngineStartCount, setFormEngineStartCount] = React.useState(1);
-      const [formEngineStartupTimeout, setFormEngineStartupTimeout] = React.useState(120000);
-      const [formLocalModelsRoot, setFormLocalModelsRoot] = React.useState('');
-      const [formLocalLlamaServer, setFormLocalLlamaServer] = React.useState('');
       const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
-      const [formRounds, setFormRounds] = React.useState(5);
       // Automatic snapshots: independent of automatic tidying, on by default,
       // every N turns, capped at M entries (near-duplicates pruned by similarity).
-      const [formAutoSnapshot, setFormAutoSnapshot] = React.useState(true);
-      const [formSnapshotEvery, setFormSnapshotEvery] = React.useState(5);
-      const [formSnapshotMax, setFormSnapshotMax] = React.useState(10);
       // Percentage of the context window that also triggers a tidy, next to the
       // every-N-rounds trigger (both coexist; default 50%).
-      const [formUsage, setFormUsage] = React.useState(50);
       // Absolute per-request input cap in tokens; independent of the window size,
       // so a 1M-token model cannot turn "70% of the window" into 700k tokens.
       // 0 disables the cap.
-      const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
       // Which tool schemas are registered for the model: 'core' (4 tools) or
       // 'full' (8). Schemas ride on every request, so this is a real cost knob.
-      const [formToolsMode, setFormToolsMode] = React.useState('core');
       // Hot-layer prefetch: parse what this conversation is likely to read again
       // before the next read. The byte budget is edited in MiB in the panel and
       // stored in bytes, matching the config key.
-      const [formPrefetchEnabled, setFormPrefetchEnabled] = React.useState(true);
-      const [formPrefetchDocs, setFormPrefetchDocs] = React.useState(24);
-      const [formPrefetchContexts, setFormPrefetchContexts] = React.useState(2);
-      const [formPrefetchMiB, setFormPrefetchMiB] = React.useState(8);
       // Deterministic memory recall: read points that do not wait for the model
       // to decide to call a search tool (cue / failed step / pending write).
-      const [formTriggerCue, setFormTriggerCue] = React.useState(true);
-      const [formTriggerError, setFormTriggerError] = React.useState(true);
-      const [formTriggerWrite, setFormTriggerWrite] = React.useState(true);
-      const [formTriggerMaxHits, setFormTriggerMaxHits] = React.useState(3);
-      const [formTriggerBudget, setFormTriggerBudget] = React.useState(480);
       // Expand a referential short question with terms from the preceding turns
       // ("上次那个 bug"). Deterministic, local, fill-only.
-      const [formQueryExpand, setFormQueryExpand] = React.useState(true);
       // Send local BM25 candidates to the configured rerank model. Off by
       // default: the local path promises not to leave the machine.
-      const [formLocalRerank, setFormLocalRerank] = React.useState(false);
       // Ask the chat model for alternative queries when recall is thin. Only
       // the query is sent; off by default.
-      const [formLlmRewrite, setFormLlmRewrite] = React.useState(false);
       // One export button with three selectable, multi-pick types.
       const [exportOpen, setExportOpen] = React.useState(false);
       const [exportTypes, setExportTypes] = React.useState(['knowledge']);
       const [exportFormat, setExportFormat] = React.useState('json');
-      const [formDefaultPublic, setFormDefaultPublic] = React.useState(false);
-      const [formTopical, setFormTopical] = React.useState(true);
-      const [formThreshold, setFormThreshold] = React.useState(0.05);
-      const [formKeepRecent, setFormKeepRecent] = React.useState(2);
-      const [formKeepSteps, setFormKeepSteps] = React.useState(3);
-      const [formRestoreMax, setFormRestoreMax] = React.useState(12000);
-      const [formRestoreReasoning, setFormRestoreReasoning] = React.useState(2000);
       // Runtime knobs that used to exist only in config.json. They are grouped in
       // one "runtime parameters" block so the panel stops hiding them.
-      const [formMemoryTrigger, setFormMemoryTrigger] = React.useState(true);
-      const [formResetCooldown, setFormResetCooldown] = React.useState(20);
-      const [formResetsPerTurn, setFormResetsPerTurn] = React.useState(3);
-      const [formContextExternalTimeout, setFormContextExternalTimeout] = React.useState(20000);
-      const [formRawBudgetBytes, setFormRawBudgetBytes] = React.useState(524288);
-      const [formRecencyWeight, setFormRecencyWeight] = React.useState(0.35);
-      const [formRecencyGapFill, setFormRecencyGapFill] = React.useState(2);
-      const [formBm25K1, setFormBm25K1] = React.useState(1.2);
-      const [formBm25B, setFormBm25B] = React.useState(0.2);
       // Library index/vector cache budget (llama.cpp retrieval): production
       // knobs for what used to be test-only hooks.
-      const [formLibraryCacheBytes, setFormLibraryCacheBytes] = React.useState(67108864);
-      const [formLibraryCacheMinEntries, setFormLibraryCacheMinEntries] = React.useState(1);
-      const [formLibraryCacheMinBytes, setFormLibraryCacheMinBytes] = React.useState(0);
       // Skill library (settings → retrieval → skills). Catalog only; bodies are
       // fetched by an explicit read and dropped when another skill is opened.
       const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
@@ -4498,48 +4717,12 @@ window.__ModuleLoader__.load({
       const [skillImportName, setSkillImportName] = React.useState('');
       const [skillRootInput, setSkillRootInput] = React.useState('');
       const [skillRead, setSkillRead] = React.useState(/** @type {any} */ (null));
-      const [formTtlDays, setFormTtlDays] = React.useState(0);
-      const [formSweepGrace, setFormSweepGrace] = React.useState(7);
-      const [formSweepMax, setFormSweepMax] = React.useState(50);
-      const [formRedactSecrets, setFormRedactSecrets] = React.useState(true);
-      const [formMaxExportBytes, setFormMaxExportBytes] = React.useState(67108864);
-      const [formMaxContext, setFormMaxContext] = React.useState(30000);
-      const [formTopK, setFormTopK] = React.useState(5);
-      const [formReviewHighRiskOnly, setFormReviewHighRiskOnly] = React.useState(true);
-      const [formMaxContent, setFormMaxContent] = React.useState(20000);
-      const [formMaxSnapshotBytes, setFormMaxSnapshotBytes] = React.useState(262144);
-      const [formMaxClearTurns, setFormMaxClearTurns] = React.useState(8);
-      const [formMinClearChars, setFormMinClearChars] = React.useState(200);
-      const [formMaxClearChars, setFormMaxClearChars] = React.useState(120000);
-      const [formAutoKnowledge, setFormAutoKnowledge] = React.useState(true);
-      const [formAutoKnowledgeLimit, setFormAutoKnowledgeLimit] = React.useState(10);
-      const [formAutoDecisionLog, setFormAutoDecisionLog] = React.useState(true);
-      const [formStagingRetention, setFormStagingRetention] = React.useState(30);
-      const [formContextRetention, setFormContextRetention] = React.useState(0);
-      const [formDecisionRetention, setFormDecisionRetention] = React.useState(0);
-      const [formAutoDecisionRetention, setFormAutoDecisionRetention] = React.useState(90);
-      const [formBackupRetention, setFormBackupRetention] = React.useState(0);
-      const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
       // User layer injection: opt-in, because an accumulated profile can steer
       // ordinary work with stale preferences.
-      const [formUserProfileInject, setFormUserProfileInject] = React.useState(false);
-      const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
       // RAG is mounted on the knowledge layer: the switch decides whether
       // aim_search uses the vector index; building the index is a separate click.
-      const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
-      const [formWorkerMode, setFormWorkerMode] = React.useState('auto');
-      const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
       // MCP egress for other local tools. The token is write-only: state only
       // reports whether one is stored, never the value.
-      const [formMcpEnabled, setFormMcpEnabled] = React.useState(false);
-      const [formCapabilityExport, setFormCapabilityExport] = React.useState(false);
-      const [formCapabilityForget, setFormCapabilityForget] = React.useState(false);
-      const [formCapabilityRepair, setFormCapabilityRepair] = React.useState(false);
-      const [formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite] = React.useState(false);
-      const [formCapabilityMcp, setFormCapabilityMcp] = React.useState(false);
-      const [formCapabilityApi, setFormCapabilityApi] = React.useState(false);
-      const [formMcpTools, setFormMcpTools] = React.useState([]);
-      const [formMcpToken, setFormMcpToken] = React.useState('');
       const [mcpHasToken, setMcpHasToken] = React.useState(false);
       const [cloudProviders, setCloudProviders] = React.useState([]);
       const [cloudModels, setCloudModels] = React.useState([]);
@@ -4556,30 +4739,13 @@ window.__ModuleLoader__.load({
       });
       const [ragBusy, setRagBusy] = React.useState(false);
       // Knowledge storage backend: 'json' (files) or 'sqlite' (queryable db).
-      const [formStorage, setFormStorage] = React.useState('json');
       // Git network sync is device-local and off by default.
-      const [formNetworkEnabled, setFormNetworkEnabled] = React.useState(false);
-      const [formNetworkRole, setFormNetworkRole] = React.useState('peer');
-      const [formNetworkRemote, setFormNetworkRemote] = React.useState('');
-      const [formNetworkGroup, setFormNetworkGroup] = React.useState('');
-      const [formNetworkPaths, setFormNetworkPaths] = React.useState(['knowledge', 'archive', 'decisions', 'snapshots']);
       const [networkStatus, setNetworkStatus] = React.useState(null);
       const [networkBusy, setNetworkBusy] = React.useState(false);
-      const [formExternalBase, setFormExternalBase] = React.useState('');
-      const [formExternalModel, setFormExternalModel] = React.useState('');
-      const [formExternalTimeout, setFormExternalTimeout] = React.useState(60000);
-      const [formEmbedBase, setFormEmbedBase] = React.useState('');
-      const [formEmbedModel, setFormEmbedModel] = React.useState('');
-      const [formRerankBase, setFormRerankBase] = React.useState('');
-      const [formRerankModel, setFormRerankModel] = React.useState('');
       // Cloud keys are write-only: the panel only knows whether one is stored.
-      const [formExternalKey, setFormExternalKey] = React.useState('');
-      const [formEmbedKey, setFormEmbedKey] = React.useState('');
-      const [formRerankKey, setFormRerankKey] = React.useState('');
       const [hasExternalKey, setHasExternalKey] = React.useState(false);
       const [hasEmbedKey, setHasEmbedKey] = React.useState(false);
       const [hasRerankKey, setHasRerankKey] = React.useState(false);
-      const [formPreset, setFormPreset] = React.useState('custom');
       const [externalProbing, setExternalProbing] = React.useState(false);
       const [localModelBusy, setLocalModelBusy] = React.useState('');
       const [localCtxDrafts, setLocalCtxDrafts] = React.useState({});
@@ -4594,14 +4760,8 @@ window.__ModuleLoader__.load({
       const [llamaBinary, setLlamaBinary] = React.useState('');
       const [llamaExtra, setLlamaExtra] = React.useState('');
       const [externalStatus, setExternalStatus] = React.useState('');
-      const [formArchiveExternal, setFormArchiveExternal] = React.useState(false);
-      const [formKnowledgeExternal, setFormKnowledgeExternal] = React.useState(false);
-      const [formContextExternal, setFormContextExternal] = React.useState(false);
-      const [formName, setFormName] = React.useState('');
-      const [formPublic, setFormPublic] = React.useState(true);
   // Session ids this conversation is open to when it is not public. Kept next to
   // the open/closed switch because both are saved by the same card.
-  const [formViewers, setFormViewers] = React.useState([]);
       const [saving, setSaving] = React.useState(false);
       const [sessionSaving, setSessionSaving] = React.useState(false);
       const [verifyingId, setVerifyingId] = React.useState('');

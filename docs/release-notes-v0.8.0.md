@@ -57,6 +57,7 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 | 面板 API | `rootOrReply` / `resolveRootQuiet` / `scopedWriteOrReply` / `runOnStore` / `writeScopeOf` 收敛重复前奏 |
 | worker | `worker-supervisor` 统一回收 + `worker-budget` 单一账本 |
 | 面板 | 双语字典拆到同包分片 `client.locales.js`（518KB → 387KB）；入口用 `require.async` 等分片到达再注册 slot，兼容 0.2.x 的异步分片 |
-| 面板视图 | 总览 / 记忆数据 / 诊断 / 设置提成 `OverviewView` / `LayersView` / `DiagnosticsView` / `SettingsView`；`Dashboard` 6442 → 3711 行，未显示视图不构建 |
+| 面板视图 | 总览 / 记忆数据 / 诊断 / 设置提成 `OverviewView` / `LayersView` / `DiagnosticsView` / `SettingsView`；`Dashboard` 6442 → 3677 行，未显示视图不构建 |
+| 面板状态 | 108 个 `form*` 收进 `useSettingsFormState()`；`Dashboard` 的 `useState` 206 → 99，动作仍在 `Dashboard` |
 
 详见 [CHANGELOG](../CHANGELOG.md) 的「未发布」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。
