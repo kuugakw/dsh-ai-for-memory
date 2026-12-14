@@ -96,4 +96,16 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 （`npm run bench:injection`）用真实 `agent/pre-step` 钩子与真实追加文本核对账本；
 无命中轮次为 0，触发便条约 93–99 tokens / 134–137 字符，用户画像同一会话只注入一次。
 
+引用信号（0.7.12）也补了读数：[引用率](citation-rate.md)。`metrics/citation-rate.json`
+分别记录曝光与引用，`/api/state` 的 `live.citation` 与 `/api/diagnostics` 的
+`citation` 可直接读取；在本机受控探针中 3 篇曝光、1 篇被引用，读数为 **33.3%**。
+这是在线路径的受控读数，不是线上真实用户流量。
+
+答案层也做了当前检索路径的重测：Occamy 本机模型、20 题，BM25 **45%**、hybrid
+**55%**、FTS5 **45%**、oracle **100%**（与 2026-12-10 旧 Occamy 基线同模型，但本次
+`max_tokens=256`；旧基线 128，不可严格横比）。20 题不覆盖的追问时间序门控与 SQL 路由，
+另由 `bench-answer-paths` 单题探针验证（门控关/开：未命中答错/命中答对；SQL
+auto/vector：答对/答错）。详见 [端到端答案基准](answer-benchmark.md) 与 `benchmarks/`
+下的原始 JSON。旧 Qwen4 的 5%/65%/70%/100% 是 0.7.4 历史基线，不再是当前结论。
+
 详见 [CHANGELOG](../CHANGELOG.md) 的「0.8.0」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。

@@ -47,6 +47,12 @@ const argValue = (/** @type {string} */ name, /** @type {string} */ fallback = '
 };
 
 const JSON_OUT = process.argv.includes('--json');
+if (JSON_OUT) {
+  // Plugin/store diagnostics use console.info; keep stdout valid JSON.
+  const toStderr = (...args) => process.stderr.write(`${args.join(' ')}\n`);
+  console.log = toStderr;
+  console.info = toStderr;
+}
 const DRY_RUN = process.argv.includes('--dry-run');
 const HELP = process.argv.includes('--help') || process.argv.includes('-h');
 const TOP_K = Math.max(1, Number(argValue('topk', '5')) || 5);
@@ -63,12 +69,12 @@ const TIMEOUT_MS = Math.max(1000, Number(argValue('chat-timeout-ms', '120000')) 
 const PRICE_IN = Math.max(0, Number(argValue('price-in-per-m', '0')) || 0);
 const PRICE_OUT = Math.max(0, Number(argValue('price-out-per-m', '0')) || 0);
 const REASONING_EFFORT = argValue('reasoning-effort', '').trim();
-const VALID_RETRIEVAL = new Set(['bm25', 'vector', 'hybrid']);
+const VALID_RETRIEVAL = new Set(['bm25', 'vector', 'hybrid', 'fts5']);
 const VALID_MODES = new Set(['closed', 'retrieved', 'oracle']);
 
 if (HELP) {
   console.log('usage: node scripts/bench-answer.mjs --chat-base=<url> [--chat-model=<name>] [options]');
-  console.log('  --retrieval=bm25|vector|hybrid   retriever used by the retrieved mode (default bm25)');
+  console.log('  --retrieval=bm25|vector|hybrid|fts5   retriever used by the retrieved mode (default bm25)');
   console.log('  --topk=N                         memories in the retrieved context (default 5)');
   console.log('  --modes=closed,retrieved,oracle  default all three');
   console.log('  --limit=N                        evaluate only the first N queries');
@@ -79,7 +85,7 @@ if (HELP) {
   process.exit(0);
 }
 if (!VALID_RETRIEVAL.has(RETRIEVAL)) {
-  console.error(`unknown --retrieval=${RETRIEVAL}; expected bm25, vector or hybrid`);
+  console.error(`unknown --retrieval=${RETRIEVAL}; expected bm25, vector, hybrid or fts5`);
   process.exit(2);
 }
 if (MODES.length === 0 || MODES.some((mode) => !VALID_MODES.has(mode))) {
@@ -121,7 +127,9 @@ function tokenCount(row) {
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-answer-'));
 try {
-  const store = new MemoryStore(root).init();
+  const store = new MemoryStore(root, {
+    knowledgeBackend: RETRIEVAL === 'fts5' ? 'sqlite' : 'json',
+  }).init();
   seed(root);
   const docs = store.documents();
   if (docs.length !== DOCS.length) throw new Error(`seeded ${docs.length}, expected ${DOCS.length}`);
@@ -220,7 +228,7 @@ try {
     + (rows.reduce((sum, row) => sum + row.outputTokens, 0) / 1_000_000) * PRICE_OUT;
 
   if (JSON_OUT) {
-    console.log(JSON.stringify({
+    process.stdout.write(`${JSON.stringify({
       benchmark: 'answer',
       generatedAt: new Date().toISOString(),
       docs: docs.length,
@@ -234,7 +242,7 @@ try {
       summary,
       byKind,
       rows,
-    }, null, 2));
+    }, null, 2)}\n`);
   } else {
     console.log(`answer benchmark: ${docs.length} memories, ${queries.length} queries, top${TOP_K}, retrieval=${RETRIEVAL}`);
     console.log(`model: ${CHAT_MODEL || '(server default)'} @ ${CHAT_BASE}`);

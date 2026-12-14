@@ -1,0 +1,67 @@
+﻿{
+  "generatedAt": "2026-12-14T12:16:02.119Z",
+  "node": "v26.13.0",
+  "platform": "win32",
+  "model": {
+    "base": "http://127.0.0.1:8081",
+    "model": "D:\\ai\\agent\\Occamy-1.0.APEX-I-MiniPlus-V2.1-Abliterated.gguf"
+  },
+  "dryRun": false,
+  "rows": [
+    {
+      "probe": "followup-recency",
+      "recencyWeight": 0,
+      "question": "刚才那个问题怎么修？",
+      "target": "k_recent_fix",
+      "rank": null,
+      "hit": false,
+      "contextDocIds": [
+        "k_old_0",
+        "k_old_1",
+        "k_old_2",
+        "k_old_3"
+      ],
+      "answer": "不知道",
+      "correct": false,
+      "contextChars": 338
+    },
+    {
+      "probe": "followup-recency",
+      "recencyWeight": 0.35,
+      "question": "刚才那个问题怎么修？",
+      "target": "k_recent_fix",
+      "rank": 5,
+      "hit": true,
+      "contextDocIds": [
+        "k_old_0",
+        "k_old_1",
+        "k_old_2",
+        "k_old_3",
+        "k_recent_fix"
+      ],
+      "answer": "端口被占用时，先结束旧进程，再重启本地服务。",
+      "correct": true,
+      "contextChars": 424
+    },
+    {
+      "probe": "sql-route",
+      "route": "auto",
+      "question": "项目事实有多少条？",
+      "expectedCount": 7,
+      "contextDocIds": [],
+      "answer": "项目事实有 7 条（副本数 7，去重文档数 7）。",
+      "correct": true,
+      "contextChars": 434
+    },
+    {
+      "probe": "sql-route",
+      "route": "vector",
+      "question": "项目事实有多少条？",
+      "expectedCount": 7,
+      "contextDocIds": [],
+      "answer": "项目事实有 5 条。",
+      "correct": false,
+      "contextChars": 1077
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 | `retrieved` | 本地检索 top-K | 真实路径；同时记录目标是否命中，拆开检索失败和答题失败 |
 | `oracle` | 只放已验证目标记忆 | 答案上限；如果 oracle 也低，问题在答题/判分，不在检索 |
 
-`retrieved` 的检索器可选 `bm25` / `vector` / `hybrid`，默认 `bm25`，和产品默认路径一致；真实 Embedding/RAG 路径暂不在这个脚本里，避免把“有没有模型”和“答案对不对”混成一个变量。
+`retrieved` 的检索器可选 `bm25` / `vector` / `hybrid` / `fts5`，默认 `bm25`，和产品默认路径一致；真实 Embedding/RAG 路径暂不在这个脚本里，避免把“有没有模型”和“答案对不对”混成一个变量。`fts5` 会自动使用 `knowledgeBackend=sqlite` 的临时库。
 
 ## 判分不是“模型再判一次”
 
@@ -63,6 +63,10 @@ node scripts/bench-answer.mjs --chat-base=... --chat-model=... --json > answer.j
 node scripts/bench-answer.mjs --chat-base=... --chat-model=... \
   --modes=retrieved --limit=10
 
+# 走 SQLite FTS5 检索
+node scripts/bench-answer.mjs --chat-base=... --chat-model=... \
+  --retrieval=fts5 --modes=retrieved
+
 # 不连模型，只检查数据集和 prompt
 node scripts/bench-answer.mjs --dry-run
 
@@ -72,6 +76,15 @@ node scripts/bench-answer.mjs --chat-base=... --chat-model=... \
 ```
 
 npm 快捷入口：`npm run bench:answer -- --chat-base=... --chat-model=...`。
+
+固定 20 题里的查询没有追问句、也没有 SQL 聚合问题，因此另有两个针对性的答案探针：
+
+```bash
+npm run bench:answer:paths -- --chat-base=... --chat-model=...
+```
+
+它测 `recencyWeight` 门控（追问句、零词面重叠的目标）和 `route=auto` 的 SQL
+聚合路由；小型探针用于证明路径被接上，不替代 20 题总体准确率。
 
 思考模型建议显式关掉思考或给小预算，否则 `max_tokens` 可能被推理内容吃满、`content` 为空。例如 Strata：
 
@@ -84,7 +97,46 @@ npm run bench:answer -- \
 
 温度固定为 `0`（可用 `--temperature` 覆盖，但不建议用于回归比较），`max_tokens` 默认 256，超时可调 `--chat-timeout-ms`。`--json` 输出每题答案、缺失的 key fact、命中的 forbidden、检索 rank、上下文 doc_id 和 token 用量。
 
-## 本机实测（2026-12-08）
+## 当前检索路径重测（2026-12-14，工作区 main）
+
+检索路径在 0.7.4 之后改过 RRF_K、时间序门控、FTS5 和路由；这次用同一模型
+`Occamy-1.0.APEX-I-MiniPlus-V2.1-Abliterated`、本机 `llama.cpp`、20 题、top-5、
+`temperature=0`、`reasoning_effort=off` 重跑。模型和 2026-12-10 的 Occamy 基线相同；
+本次 `max_tokens=256`（128 在本机容易只出空答案），因此和旧基线不是严格同参数。
+
+| 模式 | 答对率 | hit@5 | 命中时答对率 | 不知道 | tokens 输入/输出 |
+|---|---:|---:|---:|---:|---:|
+| `closed` | **0.0%** | — | — | 80% | 2050 / 242 |
+| `retrieved`（BM25） | **45.0%** | 95.0% | 42.1% | 35% | 5697 / 708 |
+| `retrieved`（hybrid，RRF_K=10） | **55.0%** | 95.0% | 52.6% | 35% | 5724 / 714 |
+| `retrieved`（FTS5） | **45.0%** | 85.0% | 41.2% | 30% | 5087 / 670 |
+| `oracle` | **100.0%** | 100% | 100% | 0% | 2825 / 460 |
+
+与 2026-12-10 的同模型基线相比（旧基线是 `max_tokens=128`）：BM25 **50% → 45%**、
+hybrid **55% → 55%**、oracle **95% → 100%**；FTS5 是新增读数 **45%**。20 题、单次运行，
+5pp 只差一题，不能据此宣称改默认检索或已回退。
+
+两条 20 题数据集覆盖不到的路径用 `bench-answer-paths` 单独测（同模型，结果在
+`benchmarks/answer-paths-20261214.json`）：
+
+| 探针 | 设置 | 检索结果 | 答对 |
+|---|---|---|---:|
+| 时间序门控 | 追问句「刚才那个问题怎么修？」，目标与查询无词面重叠，`recencyWeight=0` | 目标未命中，答案「不知道」 | 否 |
+| 时间序门控 | 同上，`recencyWeight=0.35` | 目标 rank 5，进入上下文 | **是** |
+| SQL 路由 | 「项目事实有多少条？」，`route=auto` | SQL 返回 7 条，答案 7 | **是** |
+| SQL 路由 | 同上，`route=vector` 对照 | 只返回 top-5 文档，模型答 5 | 否 |
+
+这说明门控和路由确实接到答案链路；它们是**单题探针**，不是总体准确率。20 题原始结果
+在 `benchmarks/answer-20261214-bm25.json`、`benchmarks/answer-20261214-hybrid.json`、
+`benchmarks/answer-20261214-fts5.json`。
+
+另用本机 Qwen4 系变体（`Qwen4-35B-A3B-VAL-APEX-NanoPlus-V3-Abliterated`，
+`max_tokens=128`，仅 `retrieved`）重跑：BM25 **55%**、hybrid **55%**，hit@5 均为 95%
+（`benchmarks/answer-20261214-qwen4-*.json`）。它不是 0.7.4 的 Strata
+`qwen4-35b-a3b-compact` 同一权重，不能当成 65%/70% 的回退证据，只作为当前代码的另一
+模型读数。
+
+## 历史基线（0.7.4，2026-12-08）
 
 模型是 Strata 的本地 `qwen4-35b-a3b-compact`，通过 Strata 的 OpenAI 兼容端点调用；`reasoning_effort=off`（否则思考会吃满输出预算）、`temperature=0`、`max_tokens=128`、`topk=5`。20 题全部跑完，无接口错误。
 
@@ -134,7 +186,9 @@ hybrid 70% 比 BM25 65% 高 5pp，只差一题，样本太小，**不能据此�
 
 - 20 条题、41 条记忆，规模小；它适合做回归和失败分析，不适合宣称通用模型能力。
 - rubric 是人工关键事实，不是完整语义等价判断；同义改写可能被低估。
-- 只测“单轮问答 + 固定上下文”，不测多轮追问、工具调用、冲突闸门或多 store 排序。
+- 20 题主基准只测“单轮问答 + 固定上下文”；追问时间序门控和 SQL 路由由
+  `bench-answer-paths` 的两组单题探针额外覆盖，但不构成总体准确率；工具调用、
+  冲突闸门和多 store 排序仍不在本基准内。
 - 没有把 RAG/Embedding 路径接进来；启用真实模型检索后应另跑一组，不要把本地 BM25 的答案准确率外推到 RAG。
 
 ### 2026-12-10 重跑（Occamy，不可与上表直接横比）

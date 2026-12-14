@@ -11,6 +11,7 @@ import { formatTriggerNote } from '../lib/trigger.js';
 import { installContextManagement } from '../lib/context-management.js';
 import { MemoryScopes } from '../lib/scopes.js';
 import { normalizeConfig } from '../lib/config.js';
+import { citationStats, recordCitationExposure } from '../lib/citation-metrics.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
 
 test('search and trigger output carry numbered citations', () => {
@@ -82,6 +83,7 @@ test('an assistant citation records actual knowledge usage', async () => {
     }, runtime);
 
     const { session } = fakeSession([], sessionId);
+    recordCitationExposure(store.root, ['k_cited'], { session: sessionId, source: 'search' });
     registerCitationHits(runtime, sessionId, [{ doc_id: 'k_cited' }]);
     handlers.get('session/event')(session, {
       type: 'assistant/message',
@@ -90,6 +92,10 @@ test('an assistant citation records actual knowledge usage', async () => {
     await new Promise((resolve) => setTimeout(resolve, 40));
     const usage = store.knowledgeUsage();
     assert.equal(usage.k_cited?.count, 1);
+    const stats = citationStats(store.root);
+    assert.equal(stats.exposureEvents, 1);
+    assert.equal(stats.citationEvents, 1);
+    assert.equal(stats.rate, 1);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

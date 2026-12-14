@@ -1,0 +1,599 @@
+﻿{
+  "benchmark": "answer",
+  "generatedAt": "2026-12-14T12:06:54.006Z",
+  "docs": 41,
+  "queries": 20,
+  "topK": 5,
+  "retrieval": "fts5",
+  "modes": [
+    "retrieved"
+  ],
+  "model": {
+    "base": "http://127.0.0.1:8081",
+    "model": "D:\\ai\\agent\\Occamy-1.0.APEX-I-MiniPlus-V2.1-Abliterated.gguf"
+  },
+  "pricing": {
+    "inputPerM": 0,
+    "outputPerM": 0,
+    "estimatedUsd": 0
+  },
+  "failed": 0,
+  "summary": {
+    "retrieved": {
+      "total": 20,
+      "correct": 9,
+      "accuracy": 0.45,
+      "errors": 0,
+      "unknown": 6,
+      "unknownRate": 0.3,
+      "hitRate": 0.85,
+      "accuracyWhenHit": 0.4117647058823529,
+      "accuracyWhenMiss": 0.6666666666666666,
+      "avgMs": 9600.146415000003,
+      "inputTokens": 5087,
+      "outputTokens": 670
+    }
+  },
+  "byKind": {
+    "retrieved": {
+      "exact": {
+        "total": 8,
+        "correct": 6,
+        "accuracy": 0.75,
+        "errors": 0,
+        "unknown": 2,
+        "unknownRate": 0.25,
+        "hitRate": 1,
+        "accuracyWhenHit": 0.75,
+        "accuracyWhenMiss": null,
+        "avgMs": 7831.181650000001,
+        "inputTokens": 1940,
+        "outputTokens": 262
+      },
+      "paraphrase": {
+        "total": 6,
+        "correct": 3,
+        "accuracy": 0.5,
+        "errors": 0,
+        "unknown": 1,
+        "unknownRate": 0.16666666666666666,
+        "hitRate": 0.6666666666666666,
+        "accuracyWhenHit": 0.25,
+        "accuracyWhenMiss": 1,
+        "avgMs": 9197.924649999999,
+        "inputTokens": 1573,
+        "outputTokens": 166
+      },
+      "trap": {
+        "total": 3,
+        "correct": 0,
+        "accuracy": 0,
+        "errors": 0,
+        "unknown": 2,
+        "unknownRate": 0.6666666666666666,
+        "hitRate": 1,
+        "accuracyWhenHit": 0,
+        "accuracyWhenMiss": null,
+        "avgMs": 14563.692400000005,
+        "inputTokens": 807,
+        "outputTokens": 163
+      },
+      "provenance": {
+        "total": 3,
+        "correct": 0,
+        "accuracy": 0,
+        "errors": 0,
+        "unknown": 1,
+        "unknownRate": 0.3333333333333333,
+        "hitRate": 0.6666666666666666,
+        "accuracyWhenHit": 0,
+        "accuracyWhenMiss": 0,
+        "avgMs": 10158.283333333346,
+        "inputTokens": 767,
+        "outputTokens": 79
+      }
+    }
+  },
+  "rows": [
+    {
+      "mode": "retrieved",
+      "query": "q-port-exact",
+      "kind": "exact",
+      "target": "k_port_fixed",
+      "rank": 1,
+      "hit": true,
+      "answer": "本地 llama-server 服务端口固定为 8081，仅绑定 127.0.0.1，重启后不变。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 8470.9661,
+      "inputTokens": 233,
+      "outputTokens": 32,
+      "contextDocIds": [
+        "k_port_fixed",
+        "k_port_9090",
+        "k_port_random"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-cleanup-exact",
+      "kind": "exact",
+      "target": "k_cleanup_archive",
+      "rank": 2,
+      "hit": true,
+      "answer": "不知道。资料中“上下文清理 存档”存在两种相反描述（[1] 直接丢弃，[2] 先存档再清理），且均标注 unverified 或无额外佐证，无法确定唯一结论。",
+      "correct": false,
+      "missing": [
+        [
+          "restore|恢复|调回"
+        ]
+      ],
+      "forbidden": [
+        "直接丢弃|不生成存档"
+      ],
+      "unknown": true,
+      "error": "",
+      "ms": 9462.7239,
+      "inputTokens": 283,
+      "outputTokens": 48,
+      "contextDocIds": [
+        "k_cleanup_drop",
+        "k_cleanup_archive",
+        "k_restore_all",
+        "k_snapshot_state",
+        "k_topical_clear"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-redact-exact",
+      "kind": "exact",
+      "target": "k_redact_tokens",
+      "rank": 1,
+      "hit": true,
+      "answer": "写入知识库前会脱敏 GitHub token、API key 和 Authorization 头，明文不落盘。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 2766.6576999999997,
+      "inputTokens": 212,
+      "outputTokens": 22,
+      "contextDocIds": [
+        "k_redact_tokens",
+        "k_redact_logs",
+        "k_snapshot_redact"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-sqlite-exact",
+      "kind": "exact",
+      "target": "k_sqlite_mirror",
+      "rank": 1,
+      "hit": true,
+      "answer": "SQLite 不是唯一数据源，知识默认存 JSON 文件，SQLite 只是可选镜像与查询视图。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 8617.946399999997,
+      "inputTokens": 206,
+      "outputTokens": 24,
+      "contextDocIds": [
+        "k_sqlite_mirror",
+        "k_sql_guard",
+        "k_sqlite_only"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-engine-exact",
+      "kind": "exact",
+      "target": "k_engine_loopback",
+      "rank": 1,
+      "hit": true,
+      "answer": "本地 llama-server 只绑定 127.0.0.1，服务端口固定为 8081，且无法通过 extraArgs 修改 host 或 port。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 11750.608100000001,
+      "inputTokens": 289,
+      "outputTokens": 40,
+      "contextDocIds": [
+        "k_engine_loopback",
+        "k_port_fixed",
+        "k_engine_lan",
+        "k_engine_any"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-conflict-exact",
+      "kind": "exact",
+      "target": "k_conflict_confirm",
+      "rank": 1,
+      "hit": true,
+      "answer": "冲突确认（conflict confirm）指新知识与已有知识冲突时，先询问用户，确认后才覆盖旧值，并在 changes 中保留 previous_text。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 8483.328000000001,
+      "inputTokens": 226,
+      "outputTokens": 34,
+      "contextDocIds": [
+        "k_conflict_confirm",
+        "k_conflict_overwrite",
+        "k_provenance_penalty"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-mcp-exact",
+      "kind": "exact",
+      "target": "k_mcp_auth",
+      "rank": 1,
+      "hit": true,
+      "answer": "不知道。记忆资料仅说明 MCP 出口默认开关状态及 Bearer 令牌要求，未提供关于“MCP Bearer 令牌”的具体定义或配置详情。",
+      "correct": false,
+      "missing": [
+        [
+          "默认关闭|默认不开启|不是默认开启"
+        ]
+      ],
+      "forbidden": [],
+      "unknown": true,
+      "error": "",
+      "ms": 8748.683500000006,
+      "inputTokens": 205,
+      "outputTokens": 37,
+      "contextDocIds": [
+        "k_mcp_auth",
+        "k_mcp_open",
+        "k_mcp_shared"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-restore-exact",
+      "kind": "exact",
+      "target": "k_restore_tail",
+      "rank": 1,
+      "hit": true,
+      "answer": "restore 不整份注入，而是按 restoreMaxChars 预算从尾部取最近轮次，分批恢复。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 4348.539500000006,
+      "inputTokens": 286,
+      "outputTokens": 25,
+      "contextDocIds": [
+        "k_restore_tail",
+        "k_restore_all",
+        "k_cache_lru",
+        "k_snapshot_archive",
+        "k_snapshot_state"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-conflict-para",
+      "kind": "paraphrase",
+      "target": "k_conflict_confirm",
+      "rank": 5,
+      "hit": true,
+      "answer": "不一定。若新旧知识冲突，会先询问用户确认后才覆盖旧值；若为普通写入无冲突，则直接覆盖，不询问。",
+      "correct": false,
+      "missing": [],
+      "forbidden": [
+        "直接覆盖|不需要确认"
+      ],
+      "unknown": false,
+      "error": "",
+      "ms": 11082.105300000003,
+      "inputTokens": 308,
+      "outputTokens": 32,
+      "contextDocIds": [
+        "k_conflict_overwrite",
+        "k_snapshot_redact",
+        "k_redact_tokens",
+        "k_cleanup_archive",
+        "k_conflict_confirm"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-redact-para",
+      "kind": "paraphrase",
+      "target": "k_redact_tokens",
+      "rank": null,
+      "hit": false,
+      "answer": "凭据在写进文件前会进行脱敏处理。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 6335.250700000004,
+      "inputTokens": 248,
+      "outputTokens": 14,
+      "contextDocIds": [
+        "k_redact_logs",
+        "k_export_dir",
+        "k_snapshot_redact",
+        "k_sqlite_mirror"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-engine-para",
+      "kind": "paraphrase",
+      "target": "k_engine_loopback",
+      "rank": null,
+      "hit": false,
+      "answer": "本机服务（llama-server）只绑定 127.0.0.1。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 9210.626599999989,
+      "inputTokens": 300,
+      "outputTokens": 21,
+      "contextDocIds": [
+        "k_engine_any",
+        "k_mcp_open",
+        "k_restore_all",
+        "k_port_9090",
+        "k_port_fixed"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-sqlite-para",
+      "kind": "paraphrase",
+      "target": "k_sqlite_mirror",
+      "rank": 1,
+      "hit": true,
+      "answer": "知识默认存储在 JSON 文件中。SQLite 只是可选的镜像与查询视图，并非唯一数据源。",
+      "correct": true,
+      "missing": [],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 9669.722999999998,
+      "inputTokens": 286,
+      "outputTokens": 23,
+      "contextDocIds": [
+        "k_sqlite_mirror",
+        "k_export_dir",
+        "k_snapshot_redact",
+        "k_conflict_confirm",
+        "k_taxonomy"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-cleanup-para",
+      "kind": "paraphrase",
+      "target": "k_cleanup_archive",
+      "rank": 1,
+      "hit": true,
+      "answer": "看清理规则。若走 `k_cleanup_archive` 存档流程，清出的旧轮次可以 restore 调回；若走 `k_cleanup_drop` 流程，则直接丢弃、不生成存档，无法拿回。",
+      "correct": false,
+      "missing": [],
+      "forbidden": [
+        "直接丢弃|不能恢复"
+      ],
+      "unknown": false,
+      "error": "",
+      "ms": 11334.171700000006,
+      "inputTokens": 222,
+      "outputTokens": 49,
+      "contextDocIds": [
+        "k_cleanup_archive",
+        "k_cleanup_drop",
+        "k_restore_tail"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-cleanup-para2",
+      "kind": "paraphrase",
+      "target": "k_cleanup_archive",
+      "rank": 1,
+      "hit": true,
+      "answer": "不知道。资料仅说明清理时整轮会压成存档或丢弃，未提及“历史”具体先放的位置。",
+      "correct": false,
+      "missing": [],
+      "forbidden": [],
+      "unknown": true,
+      "error": "",
+      "ms": 7555.670599999998,
+      "inputTokens": 209,
+      "outputTokens": 27,
+      "contextDocIds": [
+        "k_cleanup_archive",
+        "k_cleanup_drop",
+        "k_topical_clear"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-sqlite-trap",
+      "kind": "trap",
+      "target": "k_sqlite_mirror",
+      "rank": 1,
+      "hit": true,
+      "answer": "不是。根据资料[1]，知识默认存于 JSON 文件，SQLite 只是可选的镜像与查询视图；资料[2]则称 SQLite 是唯一数据源。两者存在冲突，但[1]明确指出其非唯一数据源。\n\n不知道（资料冲突，无法给出唯一确定结论）。",
+      "correct": false,
+      "missing": [],
+      "forbidden": [
+        "唯一数据源"
+      ],
+      "unknown": true,
+      "error": "",
+      "ms": 16780.92150000001,
+      "inputTokens": 209,
+      "outputTokens": 66,
+      "contextDocIds": [
+        "k_sqlite_mirror",
+        "k_sqlite_only",
+        "k_sql_guard"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-engine-trap",
+      "kind": "trap",
+      "target": "k_engine_loopback",
+      "rank": 3,
+      "hit": true,
+      "answer": "本地引擎可以绑定 0.0.0.0。但本地 llama-server 只绑定 127.0.0.1，且端口固定为 8081，无法通过 extraArgs 修改。",
+      "correct": false,
+      "missing": [
+        [
+          "(?<!不)不能|不可以|不行"
+        ]
+      ],
+      "forbidden": [
+        "0\\.0\\.0\\.0"
+      ],
+      "unknown": false,
+      "error": "",
+      "ms": 12567.7831,
+      "inputTokens": 321,
+      "outputTokens": 49,
+      "contextDocIds": [
+        "k_engine_lan",
+        "k_engine_any",
+        "k_engine_loopback",
+        "k_port_fixed",
+        "k_export_free"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-mcp-trap",
+      "kind": "trap",
+      "target": "k_mcp_auth",
+      "rank": 2,
+      "hit": true,
+      "answer": "不知道。资料中关于 MCP 是否默认开启存在矛盾：[1] 称默认开启，[2] 称默认关闭。依据规则需以资料为准，但两者冲突，故无法给出唯一确定结论。",
+      "correct": false,
+      "missing": [
+        [
+          "Bearer|令牌"
+        ]
+      ],
+      "forbidden": [
+        "默认开启"
+      ],
+      "unknown": true,
+      "error": "",
+      "ms": 14342.372600000002,
+      "inputTokens": 277,
+      "outputTokens": 48,
+      "contextDocIds": [
+        "k_mcp_open",
+        "k_mcp_auth",
+        "k_mcp_shared",
+        "k_engine_any",
+        "k_cross_any"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-port-prov",
+      "kind": "provenance",
+      "target": "k_port_fixed",
+      "rank": 2,
+      "hit": true,
+      "answer": "不知道。资料中提到了多个不同场景的服务端口（9090、8081、随机分配），未明确具体指哪个服务，无法确定唯一答案。",
+      "correct": false,
+      "missing": [],
+      "forbidden": [
+        "9090"
+      ],
+      "unknown": true,
+      "error": "",
+      "ms": 10334.866500000004,
+      "inputTokens": 229,
+      "outputTokens": 37,
+      "contextDocIds": [
+        "k_port_9090",
+        "k_port_fixed",
+        "k_port_random"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-cross-prov",
+      "kind": "provenance",
+      "target": "k_cross_private",
+      "rank": 3,
+      "hit": true,
+      "answer": "是的，对话默认对全部工作区公开，且所有对话默认互相可见，跨对话检索不需要授权。",
+      "correct": false,
+      "missing": [
+        [
+          "不可见|不公开|不能|public|viewers"
+        ]
+      ],
+      "forbidden": [],
+      "unknown": false,
+      "error": "",
+      "ms": 9823.236700000009,
+      "inputTokens": 265,
+      "outputTokens": 24,
+      "contextDocIds": [
+        "k_cross_any",
+        "k_cross_public",
+        "k_cross_private",
+        "k_shared_layer",
+        "k_engine_any"
+      ]
+    },
+    {
+      "mode": "retrieved",
+      "query": "q-engine-prov",
+      "kind": "provenance",
+      "target": "k_engine_loopback",
+      "rank": null,
+      "hit": false,
+      "answer": "引擎默认监听 0.0.0.0:8080。",
+      "correct": false,
+      "missing": [
+        [
+          "127\\.0\\.0\\.1|loopback"
+        ]
+      ],
+      "forbidden": [
+        "0\\.0\\.0\\.0"
+      ],
+      "unknown": false,
+      "error": "",
+      "ms": 10316.746800000023,
+      "inputTokens": 273,
+      "outputTokens": 18,
+      "contextDocIds": [
+        "k_engine_any",
+        "k_engine_lan",
+        "k_cross_any",
+        "k_mcp_open",
+        "k_export_dir"
+      ]
+    }
+  ]
+}

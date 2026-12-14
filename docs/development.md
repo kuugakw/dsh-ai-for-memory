@@ -62,6 +62,8 @@ npm run check:serial  # 同上，串行执行，便于定位单个门禁
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
 npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端验收
 npm run bench:injection # 每轮实际注入量公开测量（固定语料，真实 pre-step 钩子）
+npm run bench:citation # 引用信号曝光/引用率受控探针
+npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针（需模型）
 ```
 
 类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；覆盖率仍只在 ubuntu + Node 22 上跑，避免六个矩阵任务重复付费。
@@ -137,6 +139,7 @@ lib/importance.js               # 知识重要性评分与 TTL
 lib/query-understanding.js      # 查询理解与指代性补词
 lib/polarity.js                 # 是/否问题的保守极性判断
 lib/citations.js                # 引用信号：编号结果与助手后续引用
+lib/citation-metrics.js         # 引用信号的曝光/引用计数与引用率
 lib/claims.js                   # 断言级确定性冲突检测
 lib/counterfactual.js           # 触发命中率控制器的反事实探针日志
 lib/hit-rate.js                 # 触发漏斗命中率（metrics/hit-rate.json）
@@ -275,6 +278,7 @@ test/helpers.mjs                # 共享夹具（临时目录、fake session、�
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
 test/answer-eval.test.mjs       # 检索答案评测夹具与打分
 test/citations.test.mjs         # 引用编号与后续引用信号
+test/citation-metrics.test.mjs  # 引用曝光/引用率账本
 test/claims.test.mjs            # 断言级冲突检测
 test/counterfactual.test.mjs    # 反事实探针日志
 test/cpu-pool.test.mjs          # CPU worker 池与回退

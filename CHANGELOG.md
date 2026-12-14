@@ -8,6 +8,9 @@
 
 - **网络主线端到端验收**：新增 `scripts/e2e-network.mjs` 与 `docs/network-e2e.md`，使用真实工具层、`MemoryStore`、HTTP/WebDAV 监听器和两个独立进程验证写入→检索→上下文恢复→WebDAV 读取→重启→共享根并发写入；CI 的 `test.yml` 和发布前的 `publish.yml` 都会执行 `npm run e2e:network`。本机 Node 22/26 与已发布的 `dsh-ai-for-memory@0.8.0` 包均 5/5 通过；物理 SMB/NFS 挂载的复跑入口和证据边界写在文档里。
 - **每轮注入量公开测量**：新增 `scripts/bench-injection.mjs` 与 `docs/injection-measurement.md`，通过真实 `agent/pre-step` 钩子和 `MemoryStore` 测量无记忆/触发便条/用户画像/画像+触发四组场景；逐轮核对账本字符与真实 `session.append` 字符，结果 Node 22/26 一致（例如触发便条约 93–99 tokens、134–137 字符；无命中为 0）。
+- **引用率读数**：新增 `lib/citation-metrics.js`，把检索/触发的文档曝光与 assistant 消息的真实引用分开计数，写入 `metrics/citation-rate.json`，并在 `/api/state` 的 `live.citation` 与 `/api/diagnostics` 的 `citation` 暴露；新增 `npm run bench:citation` 受控探针（真实 `aim_search` 曝光 3 篇、固定回答引用 1 篇，读数 33.3%），边界（不是线上真实流量）写在 `docs/citation-rate.md`。
+- **答案层重测**：`scripts/bench-answer.mjs` 支持 `--retrieval=fts5`；`scripts/bench-answer-paths.mjs` 覆盖 20 题不包含的追问时间序门控与 SQL 路由。2026-12-14 用 Occamy 本机模型重跑当前代码：BM25 45%、hybrid 55%、FTS5 45%、oracle 100%（20 题，max_tokens 256，单次）；门控探针 recencyWeight 0/0.35 分别为未命中/命中且答错/答对，SQL 路由 auto/vector 分别为答对/答错。原始 JSON 在 `benchmarks/`，不与旧 Qwen4 表直接横比。
+- **第二模型答案读数**：本机 Qwen4 系变体（与 0.7.4 的 Strata `compact` 不是同一权重）仅 retrieved 重跑：BM25 55%、hybrid 55%，hit@5 95%。
 
 ## 0.8.0（2026-12-14）
 
