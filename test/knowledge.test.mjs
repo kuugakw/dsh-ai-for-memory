@@ -3678,3 +3678,22 @@ test('a failed SQLite mirror write does not fail an already-durable remember', (
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
+
+test('verify/edit/unverify resolve ids and prefixes through one lookup', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ text: '端口冲突的修复方式', category: 'errors_fixes' });
+    const docId = store.documents()[0].doc_id;
+    const prefix = docId.slice(0, 8);
+    assert.equal(store.verifyKnowledge(prefix).verified, true);
+    assert.equal(store.documents().find((row) => row.doc_id === docId).verified, true,
+      'the documents cache reflects the verify immediately');
+    assert.equal(store.editKnowledge(prefix, { text: '端口冲突的正确修复方式' }).edited, true);
+    assert.equal(store.documents().find((row) => row.doc_id === docId).text, '端口冲突的正确修复方式');
+    assert.equal(store.unverifyKnowledge(prefix).undone, true);
+    assert.equal(store.documents().find((row) => row.doc_id === docId).verified, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
