@@ -71,6 +71,13 @@
 - **设置动作第一批收进 `useSettingsActions()`**：`saveConfig`、`saveLocalPaths`、`testExternal`、`rotateMcpToken`、`saveNetwork`、`runNetwork`、`toggleNetworkPath`、`saveLocalKind`、`saveLocalCtx`、`stopLocalEngine`、`runRetentionCleanup`、`buildRag` 共 12 个动作移入工厂级 hook，函数体逐行比对未变；共享状态通过命名参数传入，`formState` 作为单个对象传递。hook 在 `load()`/`showTool()` 之后、视图构建之前调用。`Dashboard` 降到 3174 行；本地引擎与云模型动作仍在 `Dashboard`。
 - **本地引擎与云模型动作也搬进 `useSettingsActions()`**：`saveLlamaConfig`、`startLlamaModel`、`stopLlamaModel`、`applyLocalModel`、`loadCloudProviders`、`pollCloudSelection`、`selectCloudModel`、`saveCloudLimit`、`saveCloudProvider`、`testCloudProvider`、`removeCloudProvider` 共 11 个动作连同云模型轮询 effect 移入同一个 hook；11 个函数体逐行比对未变。设置动作至此全部离开 `Dashboard`，后者降到 **2907 行**，剩下 99 个 `useState` 集中在诊断、技能/用户层、搜索与 UI 状态。
 
+- **诊断状态收进 useDiagnosticsState()**：11 个诊断/会话日志状态、6 个动作和诊断/概览两个加载 effect 移入工厂级 hook；`view` 在 hook 内派生 isDiagnostics/isOverview，sessionLogCard 仍留在 Dashboard。Dashboard 降到 2764 行，useState 99 → 88。
+- **技能与用户层状态收进 useSkillLibrary()**：11 个状态、12 个动作与三个加载 effect（技能页、命中率、用户层）移入工厂级 hook；isSettings 在 hook 内由 `view` 派生，hitRateCard 留在 Dashboard。Dashboard 降到 2620 行，useState 88 → 77。
+- **搜索与临时动作收进 `useMemoryActions()`**：15 个状态与 8 个动作（runSearch、上下文恢复/清理、pending 处理、忘记知识、memory/ask 动作）移入工厂级 hook；工具抽屉仍在 `Dashboard`，`showTool`/`setToolBusy` 作为参数传入。`Dashboard` 降到 2432 行，`useState` 77 → 61。
+- **最后的 61 个状态收进 `usePanelState()`**：`Dashboard` 的 `useState` 从 206 降到 **0**，组件只剩派生值、动作与渲染。状态调用点在顶部，代价是 122 个值/setter 的解构，行数由 2432 变为 2553。
+- **面板壳状态拆三组、两块渲染壳出栈**：61 个状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；`sessionLogCard`/`hitRateCard` 改为工厂级 `renderSessionLogCard()`/`renderHitRateCard()`。`Dashboard` 2401 行，`useState` 0。
+- **修复面板不注册（`invalid package-local chunk`）**：分片注册的 `chunk` 字段从 `"./client.locales.js"` 改为裸文件名 `"client.locales.js"`。宿主 `client-modules` 的 `CLIENT_CHUNK_FILE` 只接受 `client.*.js` 裸名，带 `./` 会让 `__ModuleLoader__.load` 直接抛错，`require.async` 失败、`apply()` 拒绝、侧栏入口与主面板都不出现；VM 冒烟的假 loader 此前不校验名字，所以测试没拦住。`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在按宿主正则校验注册名。
+
 ## 0.7.15（2026-12-13）
 
 ### 修复
@@ -1514,14 +1521,3 @@ AI for Memory 是面向 DSH 的项目级记忆插件；`0.1.0` 是本插件的�
 - 上下文存档可 `restore`，恢复按预算只注入最近轮次；
 - Git 同步默认关闭，传输层复用已有 SSH/HTTP remote。
 
-- **诊断状态收进 useDiagnosticsState()**：11 个诊断/会话日志状态、6 个动作和诊断/概览两个加载 effect 移入工厂级 hook；iew 在 hook 内派生 isDiagnostics/isOverview，sessionLogCard 仍留在 Dashboard。Dashboard 降到 2764 行，useState 99 → 88。
-
-- **技能与用户层状态收进 useSkillLibrary()**：11 个状态、12 个动作与三个加载 effect（技能页、命中率、用户层）移入工厂级 hook；isSettings 在 hook 内由 iew 派生，hitRateCard 留在 Dashboard。Dashboard 降到 2620 行，useState 88 → 77。
-
-- **搜索与临时动作收进 `useMemoryActions()`**：15 个状态与 8 个动作（runSearch、上下文恢复/清理、pending 处理、忘记知识、memory/ask 动作）移入工厂级 hook；工具抽屉仍在 `Dashboard`，`showTool`/`setToolBusy` 作为参数传入。`Dashboard` 降到 2432 行，`useState` 77 → 61。
-
-- **最后的 61 个状态收进 `usePanelState()`**：`Dashboard` 的 `useState` 从 206 降到 **0**，组件只剩派生值、动作与渲染。状态调用点在顶部，代价是 122 个值/setter 的解构，行数由 2432 变为 2553。
-
-- **面板壳状态拆三组、两块渲染壳出栈**：61 个状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；`sessionLogCard`/`hitRateCard` 改为工厂级 `renderSessionLogCard()`/`renderHitRateCard()`。`Dashboard` 2401 行，`useState` 0。
-
-- **修复面板不注册（`invalid package-local chunk`）**：分片注册的 `chunk` 字段从 `"./client.locales.js"` 改为裸文件名 `"client.locales.js"`。宿主 `client-modules` 的 `CLIENT_CHUNK_FILE` 只接受 `client.*.js` 裸名，带 `./` 会让 `__ModuleLoader__.load` 直接抛错，`require.async` 失败、`apply()` 拒绝、侧栏入口与主面板都不出现；VM 冒烟的假 loader 此前不校验名字，所以测试没拦住。`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在按宿主正则校验注册名。

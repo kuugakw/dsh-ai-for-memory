@@ -64,6 +64,7 @@
 | `index` | — | 为当前范围建立 / 更新 RAG 索引 |
 | `export` | `types`、`format`、`dest` | 导出知识库、SQL 镜像或 RAG 索引 |
 | `sweep` | 可选 `apply`、`force`、`restore` | 列出已过期知识（默认预演，且只列超过宽限期的）；`apply=true` 移入 `archive/knowledge-expired/`（超过 `sweepMax` 需 `force=true`），`restore=true` 移回主库，正文不删除 |
+| `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项与 JSON 层解析；只读 |
 
 `repair` / `compact` 的 `session` 可以给会话 id（`session-<uuid>`、裸 uuid 或唯一前缀），也可以给 **DSH sessions 目录内**日志的绝对路径；目录外路径一律拒绝，符号链接也不允许把它带出 sessions 目录。这样 `aim_repair` 只读它该读的那批文件，不会变成任意 `.zstd` 的读取器。
 
@@ -246,7 +247,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 
 `chat` 可以传 `sources`，结果会要求模型用 `[n]` 标注依据，并附调用记录和来源对照，便于追溯一次回答来自哪些材料。
 
-### `aim_api`：DSH 云端模型 API
+### `aim_api`: DSH 云端模型 API
 
 管理**接入 DSH 本体**的云端模型提供商，写入 DSH 的 `@deepseek-ai/dsh-llm-pi-ai` 配置，而不是本插件的检索/Embedding 端点。保存后模型会出现在 DSH 的模型选择器，请求由 DSH 的 pi-ai 适配器发出；API Key 存进 DSH 凭据库，不写入配置文件。
 

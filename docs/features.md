@@ -238,6 +238,7 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 | `learn` | 批量写知识 |
 | `incident` | 单独记录一次事故 |
 | `status` | 查看分层统计 |
+| `diagnose` | 存储异常自诊断：根目录、权限、空间、不可读项与 JSON 层解析；只读 |
 
 ### 4.1.1 `aim_memory_admin`（`toolsMode: 'full'`）
 

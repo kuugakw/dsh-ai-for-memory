@@ -173,7 +173,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
-| `aim_memory` | 写过程记录、归档、知识库、事故和状态 | [工具参考](docs/tools.md) |
+| `aim_memory` | 写过程记录、归档、知识库、事故和状态，或做存储自诊断 | [工具参考](docs/tools.md) |
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |

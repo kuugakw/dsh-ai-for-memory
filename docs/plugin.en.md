@@ -129,7 +129,7 @@ When RAG is active:
 - long documents are embedded chunk by chunk; each chunk and short document carries a deterministic context header (category / tags / source), and the index stores only that small header plus the text reference instead of a second full copy of the body;
 - the index is cached by manifest content hash, not file mtime; rebuilding uses an async cross-process write lock that never blocks the Node event loop;
 - with a loopback Embedding endpoint (local llama.cpp / Ollama / LM Studio), knowledge writes — including those written by automatic tidying — trigger a debounced incremental rebuild after 7 seconds; cloud endpoints never auto-upload new memory and require an explicit `action=index`. Failed rebuilds retry after 30 s / 2 min / 5 min, then give up until the next write;
-- `action=index full=true` (or "Rebuild all" in the panel) ignores old vectors and re-embeds everything; a failure leaves the old index intact;
+- `aim_memory_admin action=index full=true` (or "Rebuild all" in the panel) ignores old vectors and re-embeds everything; a failure leaves the old index intact;
 - results are tagged `RRF=…｜RAG#n｜BM25#m`; documents dropped by semantic dedup are still reachable through BM25.
 
 ### 5.4 Deterministic query understanding
@@ -202,7 +202,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 
 | Tool | Purpose | Mode |
 | --- | --- | --- |
-| `aim_memory` | Write entry point: `stage`, `archive`, `remember`, `learn`, `incident`, `status` | `core` |
+| `aim_memory` | Write entry point: `stage`, `archive`, `remember`, `learn`, `incident`, `status`, `diagnose` | `core` |
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
