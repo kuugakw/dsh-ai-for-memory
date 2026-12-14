@@ -57,6 +57,7 @@
 - **引用记账复用 storeOfSession**：`context-management` 的 `onSessionEvent` 引用记账不再内联 `memoryContext + writeSource`，与其他读取路径共用 `storeOfSession`（解析失败返回 undefined，记账照旧静默）。
 - **命中后处理收敛**：`store-knowledge` 的同步检索、FTS5 读、worker 读三条路径原本各自复制 importance/expiry 注段与排序切片，现共用 `_annotateHits`；三条路径对同一文档的排序不再可能分叉。
 - **配置归一化小收敛**：`normalizeConfig` 的三个 `enginePreferred*` 归一化改成循环。
+- **导出路由前导收敛**：`api-routes-memory` 的 `exportRequestOf` 统一 knowledge/memory 两个 GET 导出路由的 URL→root→scope→identity→scopes 解析；`allExportEntries` 统一「共享层 + 每个对话」的 all 导出清单（原先两份逐字复制）。
 
 ## 0.7.15（2026-12-13）
 
