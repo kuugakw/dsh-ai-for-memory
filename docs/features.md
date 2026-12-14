@@ -63,7 +63,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
                              ▲
 上下文、决策(review) ──提炼──┘
 
-快照、上下文：独立保存，按需恢复（aim_memory action=restorepoints 统一列出）
+快照、上下文：独立保存，按需恢复（aim_memory_admin action=restorepoints 统一列出）
 ```
 
 ### 2.1 用户层（第七层，面向 AI）
@@ -678,7 +678,7 @@ snapshots
 
 ### 7.6 导出
 
-`aim_memory action=export`：
+`aim_memory_admin action=export`：
 
 - `knowledge`：JSON 或 Markdown；
 - `sql`：完整 SQLite 数据库；
@@ -688,7 +688,7 @@ snapshots
 
 JSON 导出是无损副本，保留证据、来源、确认、变更等全部字段。面板的“全部对话”范围可合并导出所有可见对话 + 共享层：知识文件每篇带 `conversation_key/label/scope`；SQL/RAG 仍要求单个对话或共享层。
 
-**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory action=export`，直接下载当前范围的原始 JSON/JSONL：六个准确性层（`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`）加用户层 `user`（共享范围是该记忆根的共享画像，每个对话范围是该对话自己的画像），外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
+**完整快照**：面板知识页的「一键完整快照（JSON）」不经过 `aim_memory_admin action=export`，直接下载当前范围的原始 JSON/JSONL：六个准确性层（`staging`、`archive`、`knowledge`、`decisions`、`snapshots`、`contexts`）加用户层 `user`（共享范围是该记忆根的共享画像，每个对话范围是该对话自己的画像），外加 `schema.json` 和 `format_version`。它不在导出时裁剪字段，不包含 SQLite/RAG 派生索引，文件是缩进过的纯 JSON，脱离插件版本也能读；在“全部对话”范围，顶层是 `scope: "all"` 和 `conversations[]`，每项保留自己的六层记录。快照可能包含完整对话和配置上下文，按敏感数据保管。导出沿用会话可见性规则（self/public/viewers），超过 `maxMemoryExportBytes`（默认 64 MiB）时返回 413，不会同步构建超大对象。`counts.archive` 与面板一样按 `dedup_id` 去重；`counts.staging` 是原始层大小，去重后的证据总数看 `counts.uniqueEvidence`，不要把 staging 与 archive 直接相加。
 
 ### 7.7 SQLite 镜像
 
@@ -713,7 +713,7 @@ $DSH_HOME/ai-for-memory/models/
 
 读取。插件自带的 `models/` 只是可选扫描源；更新插件不会保留里面的 `model.json`。
 
-模型不在默认位置时，在「设置 → 模型」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
+模型不在默认位置时，在「设置 → 检索 → 检索方式」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
 
 目录结构：
 
@@ -789,9 +789,11 @@ models/
 
 设置分为：
 
-- **常规与上下文**：记忆目录、目录名、自动整理、自动快照、检索方式（RAG 索引在其下）、MCP、SQL、默认开放等；
-- **模型与检索**：外部模型、额外模型目录、llama-server 路径、Embedding/Rerank、连接测试；
+- **常规与上下文**：记忆目录、目录名、自动整理、自动快照、MCP、SQL、默认开放、上下文清理等；
+- **检索方式**：全局检索方式与覆盖、RAG 索引、额外模型目录、llama-server 路径、外部模型、Embedding/Rerank、连接测试；
+- **技能库**：技能清单与读取、单条开关、导入本地目录、挂载/移除外部技能根；
 - **llama.cpp**：选择模型，调整 ctx-size、端口、pooling、启动超时、binary、额外参数；
+- **API（云端模型）**：provider 列表、当前模型、token 限额、保存/测试/移除；
 - **高级策略与保留**：上下文预算、清理预算、知识上限、快照上限、保留天数、请求锚点等；
 - **网络同步**：Git 同步开关、角色、remote、同步内容、初始化/提交/推送/拉取/探测；
 - **当前对话**：对话名称、是否对其他对话开放、记忆文件夹。
@@ -933,7 +935,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 | `localRerank` | `false` | 本地 BM25 前 24 条交给 Rerank 模型重排（显式出网，失败退回） |
 | `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
 | `workerMode` | `auto` | `auto` 跟随机器预算（1 核 1GB 自动关闭）/ `off` 回主线程 / `max` 在内存预算内提高上限 |
-| `toolsMode` | `core` | 注册给模型的工具：`core`（4 个）/ `full`（8 个，含管理工具） |
+| `toolsMode` | `core` | 注册给模型的工具：`core`（6 个：`aim_memory`/`aim_search`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（10 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |
@@ -1034,7 +1036,7 @@ aim_decide decision="删除生产数据库" risk=high irreversible=true
 
 ### 本地模型增强
 
-1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 模型」填额外模型目录；
+1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 检索 → 检索方式」填额外模型目录；
 2. 在面板「模型」或「llama.cpp」页启动 Embedding / Rerank；
 3. 启动 Embedding（需要重排再启动 Rerank），在「检索方式」选 Embedding 语义或双模型；
 4. 需要时在面板建立/更新 RAG 索引。

@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeConfig } from '../lib/config.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -61,6 +62,43 @@ for (const name of fs.readdirSync(path.join(root, 'lib')).filter((entry) => entr
 }
 for (const name of fs.readdirSync(path.join(root, 'test')).filter((entry) => entry.endsWith('.test.mjs'))) {
   if (!devDoc.includes(`test/${name}`)) problems.push(`docs/development.md：测试清单缺少「test/${name}」`);
+}
+
+// Management actions moved off `aim_memory` when the admin schema was split
+// out; prose that still tells a model to call them there fails schema
+// validation at runtime. Historical release notes keep their own wording.
+const adminActions = ['snapshot', 'restore', 'restorepoints', 'list', 'promote',
+  'forget', 'index', 'export', 'sweep'];
+for (const file of docFiles.filter((name) => !name.includes('release-notes'))) {
+  const text = read(file);
+  for (const action of adminActions) {
+    if (new RegExp(`aim_memory action=${action}\\b`).test(text)) {
+      problems.push(`${file}：管理动作 ${action} 属于 aim_memory_admin（toolsMode: full），不能写成 aim_memory action=${action}`);
+    }
+  }
+}
+
+// `docs/configuration.md` is the canonical defaults table. Compare its
+// numeric/boolean/empty cells with `normalizeConfig` so a default change cannot
+// leave the table describing the previous behavior.
+const configDoc = read('docs/configuration.md');
+const defaults = normalizeConfig({});
+const derived = new Set(['root', 'ragMode', 'ragMount']);
+for (const line of configDoc.split('\n')) {
+  const match = /^\| `([A-Za-z][\w.]*)` \| (.+?) \|/.exec(line);
+  if (match === null) continue;
+  const [, key, rawDefault] = match;
+  if (derived.has(key) || !(key in defaults)) continue;
+  const docDefault = rawDefault.trim().replace(/`/g, '');
+  const actual = defaults[key];
+  const mismatch = (/^-?\d+(?:\.\d+)?$/.test(docDefault) && typeof actual === 'number'
+      && Number(docDefault) !== actual)
+    || (/^(?:true|false)$/.test(docDefault) && typeof actual === 'boolean'
+      && docDefault !== String(actual))
+    || (docDefault === '空' && actual !== '');
+  if (mismatch) {
+    problems.push(`docs/configuration.md：${key} 默认值写的是 ${docDefault}，config 实际是 ${JSON.stringify(actual)}`);
+  }
 }
 
 if (problems.length > 0) {

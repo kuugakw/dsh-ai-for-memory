@@ -20,7 +20,7 @@
 
 - 配置：`retrievalMode: 'embedding'`
 - 需要一个 OpenAI 兼容的 Embedding 服务（面板「外部模型」里配置）
-- 首次使用要对知识库建 RAG 索引：`aim_memory action=index`
+- 首次使用要对知识库建 RAG 索引：`aim_memory_admin action=index`
 - 索引是**离线**的；查询时只做向量计算
 
 参考成本（本机实测，Qwen3-Embedding-4B Q4，CPU）：
@@ -85,7 +85,7 @@
 ## 怎么切换
 
 1. 面板「外部模型」填 Embedding（可选再填 Rerank）地址和模型；
-2. 对目标知识库执行 `aim_memory action=index`；
+2. 对目标知识库执行 `aim_memory_admin action=index`；
 3. 把 `retrievalMode` 切到 `embedding` 或 `hybrid`；
 4. 用 `aim_search` 验证命中；
 5. 效果不理想或资源不足，切回 `local`，索引不影响本地检索。

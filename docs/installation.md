@@ -163,7 +163,7 @@ aim_memory action=remember text="发布前必须跑 npm test" category=workflow_
 aim_search query="发布前要做什么"
 
 # 5. 预览能从各层提炼出什么，不写盘
-aim_memory action=promote dry_run=true
+aim_memory_admin action=promote dry_run=true
 
 # 6. 上下文清理（先存档，之后可 restore）
 aim_context action=save name=before-cleanup

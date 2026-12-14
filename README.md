@@ -40,9 +40,30 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；共享层默认不混入，需要时显式 `include_shared=true` 或 `scope=shared`。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.35`，只对追问句生效，普通查询不付时间税；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
-- **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型」填额外模型目录和 llama-server 路径；
+- **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 检索 → 检索方式」填额外模型目录和 llama-server 路径；
 
 默认检索模式是**自动**：没有本地模型时就是本地规则 + 本地检索，不联网、不需要 API Key；已经配置并运行本地模型时自动利用，但当前 RAG 路径仍是 **1:1 RRF**，不是 dense-only，也可以显式 `local` 强制轻量。外部模型默认未配置，RAG 索引默认不存在；自动快照和自动整理默认开启——自动整理每 5 轮、或占用达到窗口 50%、或单次请求超过 60000 tokens 时触发，清出前一律先存档，`aim_context search` 可先按问题定位存档，`aim_context restore` 再按预算调回，不想要就在面板切「手动」。
+
+---
+
+## 功能地图
+
+| 能力 | 一句话 |
+|---|---|
+| 七层记忆 | 过程记录、归档、快照、知识库、决策、上下文六层准确性记忆，加一层面向 AI 的用户画像；每层都有检索、列表和恢复入口（见下节） |
+| 对话隔离 | 每个对话默认只读写自己的记忆；共享层显式 `include_shared` / `scope=shared` 才混入；跨对话读取要在面板按对话授权 |
+| 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
+| 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`（[检索](docs/search.md)） |
+| 知识库 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出（[知识库](docs/knowledge.md)） |
+| 十个工具 | `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`（[工具参考](docs/tools.md)） |
+| 技能库 | `aim_skill` 按需搜索/读取本地 `SKILL.md`，可导入技能目录；不自动注入正文（[工具参考](docs/tools.md)） |
+| 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
+| 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
+| 云模型与外部服务 | `aim_api` 管理 DSH 的云端模型 provider；`aim_ask` 调插件自己的外部 chat/embed/rerank；外部 Embedding/Rerank 也可接（[模型](docs/models.md)） |
+| MCP 出口 | 可选、默认关闭；开启后用 Bearer token 暴露记忆工具给 MCP 客户端（[MCP](docs/mcp.md)） |
+| 网络同步 | 可选的 Git 同步（主机 + 其他设备上传/拉取），默认关闭（[网络同步](docs/network.md)） |
+| 数据与迁移 | JSON 是底座，SQLite/RAG/导出都是派生视图；`schema.json` 迁移前自动备份，记忆目录布局见 [配置](docs/configuration.md) |
+| 质量模式 | 默认自动（没有模型时落到本地）；可显式选本地 / Embedding / Embedding+Rerank，质量与资源按需加码（[默认自动与高质量选项](docs/quality-modes.md)） |
 
 ---
 
@@ -229,7 +250,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 安全边界、API Key 处理、跨对话开放和 DNS rebinding 防护见 [隐私与安全](docs/security.md)。常见问题见 [FAQ](docs/faq.md)。
 
-**MCP 出口默认关闭**，需要时在面板「设置 → MCP 出口」打开；开启后才会在 `$DSH_HOME/ai-for-memory/mcp-token` 生成 token，所有 MCP 请求都必须带 `Authorization: Bearer`。它只绑定 DSH 的 loopback 监听器，但仍是一个独立于浏览器会话的本地 HTTP 入口——不用就保持关闭，不要为了省事默认开着。MCP 的 `aim_remember` 固定写共享层并标记 `source: mcp`，仍按模型自述处理。
+**MCP 出口默认关闭**，需要时在面板「设置 → 常规与上下文 → MCP 出口」打开；开启后才会在 `$DSH_HOME/ai-for-memory/mcp-token` 生成 token，所有 MCP 请求都必须带 `Authorization: Bearer`。它只绑定 DSH 的 loopback 监听器，但仍是一个独立于浏览器会话的本地 HTTP 入口——不用就保持关闭，不要为了省事默认开着。MCP 的 `aim_remember` 固定写共享层并标记 `source: mcp`，仍按模型自述处理。
 
 ---
 
