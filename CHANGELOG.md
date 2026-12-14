@@ -6,6 +6,7 @@
 
 ### 修复
 
+- **RAG 状态与 shard 边界一致**：`ragStats()` 现在也会校验 manifest 中每个 shard 的路径与符号链接边界；此前 `readRagIndex()` 会拒绝越出 `rag/` 的 symlink，但状态接口仍返回 `built: true`，面板和 `aim_memory action=status` 会误报索引可用。现在两者结论一致。
 - **新对话默认搜不到共享记忆**：`aim_search` 的 `scope=all` 仍默认不混入共享层，但当本对话/已授权对话无命中时自动回退共享层一次；显式 `scope=session` 保持隔离，`include_shared=true`/`scope=shared` 仍直接包含。共享层写入、授权语义不变。
 - **长知识/长过程记录被直接拒绝**：知识文档和 `stage` 记录超过 `maxContentChars` 时改为尾部截断并标注 `…（已截断，原 N 字符）`，不再抛 `text/content 过长`；这使实现与 `docs/configuration.md` 的“超出按尾部截断”一致。
 - **面板保存会抹掉非默认检索参数**：`/state` 少发 `recencyWeight`、`recencyGapFill`、`bm25K1`、`bm25B`、`ttlDays` 五个面板可编辑字段，表单永远看到初始值，任何一次保存都把改过的值重置为默认，并因回读比较缺键而每次等满 8 秒再报“仍在重载”。这五个键进入 `/state`；保存改为只提交与最近一次成功读取不同的键；面板从未成功读到配置时禁用保存并提示，避免把整包默认值写回 `config.json`。
