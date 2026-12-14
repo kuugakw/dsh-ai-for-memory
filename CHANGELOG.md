@@ -60,6 +60,9 @@
 - **导出路由前导收敛**：`api-routes-memory` 的 `exportRequestOf` 统一 knowledge/memory 两个 GET 导出路由的 URL→root→scope→identity→scopes 解析；`allExportEntries` 统一「共享层 + 每个对话」的 all 导出清单（原先两份逐字复制）。
 - **架构不变量进入测试**：新增 `test/architecture.test.mjs`，把五条现有事实变成门禁——lib 模块图无环、所有 lib 模块可从入口到达（worker 入口除外）、存储层不依赖集成层、`index.js` 是 hooks/面板 API 的唯一装配点、`client.js` 不 import lib。
 - **模块清单补全并变成契约**：`docs/development.md` 的统一模块清单此前漏了 39 个 lib 模块和 22 个测试文件（与它自己「每个 lib 模块都可从这一层找到」的声明不符）；现已补全，并由 `scripts/check-docs.mjs` 强制校验，新增文件不同步文档会让 `npm run check` 失败。
+- **共享运行时状态有主**：新增 `lib/runtime-state.js`，导出 `RuntimeState` 类型与 `createRuntimeState()`；`apply()` 不再内联构造这个可变袋，15 个共享键（含各模块懒加载的）有了集中定义。
+- **面板写路径不再同步等锁**：`clearPendingPromotionFor` 拆成锁内主体 + 同步/异步入口，pending 的 accept/reject 路由改走 `runOnStore` 的异步孪生；`api-routes-*` 里不再出现同步存储写，架构测试会拦住回退。
+- **面板契约有测试**：新增 `test/panel-contract.test.mjs`，从 `client.js` 提取面板实际读取的 `/state` 字段并断言服务端全部返回，同时钉住 `/search/hits` 每行必须有 `doc_id` 与 `session_key`——宿主改字段而面板没跟上时先红。
 
 ## 0.7.15（2026-12-13）
 
