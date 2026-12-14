@@ -53,6 +53,49 @@ for (const file of docFiles) {
   }
 }
 
+// Local links and their explicit anchors must resolve. Relative links rot the
+// same way test paths do, and a renamed heading silently breaks every deep link.
+const slugOf = (heading) => heading.trim().toLowerCase()
+  .replace(/[`*~<]/g, '')
+  .replace(/[^\p{L}\p{N}_\s-]/gu, '')
+  .replace(/ /g, '-');
+const anchorSets = new Map();
+for (const file of docFiles) {
+  const set = new Set();
+  for (const line of read(file).split(/\r?\n/)) {
+    const match = /^#{1,6}\s+(.*)$/.exec(line);
+    if (match !== null) set.add(slugOf(match[1]));
+  }
+  anchorSets.set(file, set);
+  const hasControlCharacter = [...read(file)].some((character) => {
+    const code = character.codePointAt(0);
+    return code < 9 || code === 11 || code === 12 || (code > 13 && code < 32);
+  });
+  if (hasControlCharacter) {
+    problems.push(`${file}：含控制字符（粘贴损坏），请清理`);
+  }
+}
+for (const file of docFiles) {
+  const text = read(file);
+  for (const match of text.matchAll(/\]\(([^)\s]+?)(?:\s+"[^"]*")?\)/g)) {
+    const target = match[1];
+    if (/^https?:|^mailto:/.test(target)) continue;
+    const [pathPart, anchor] = target.split('#');
+    if (pathPart === '' && anchor === undefined) continue;
+    const targetFile = pathPart === ''
+      ? file
+      : path.relative(root, path.resolve(path.dirname(path.join(root, file)), pathPart)).replace(/\\/g, '/');
+    if (pathPart !== '' && !fs.existsSync(path.join(root, targetFile))) {
+      problems.push(`${file}：链接目标不存在「${target}」`);
+      continue;
+    }
+    if (anchor !== undefined && anchorSets.has(targetFile)
+      && !anchorSets.get(targetFile).has(decodeURIComponent(anchor).toLowerCase())) {
+      problems.push(`${file}：链接锚点不存在「${target}」`);
+    }
+  }
+}
+
 // The module map in development.md claims to cover every lib module and test
 // file. Keep that promise executable: a new file must be added to the map in
 // the same change, or the map starts lying about what exists.
