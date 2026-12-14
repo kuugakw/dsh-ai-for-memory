@@ -5614,6 +5614,8 @@ window.__ModuleLoader__.load({
         .catch(() => {});
       return () => { cancelled = true; };
     }, [isDiagnostics, selectedRoot]);
+    // Overview only needs the cheap header scan; the deep validator is an
+    // explicit diagnostics action because it can inflate large logs.
     React.useEffect(() => {
       if (!isOverview) return undefined;
       let cancelled = false;
@@ -5788,6 +5790,251 @@ window.__ModuleLoader__.load({
       sessionLogRow,
       setSnapshotCompare,
       setSelectedConversations,
+    };
+  }
+
+  /**
+   * Skill library and user layer: catalog, reads/imports, per-user entries and
+   * the hit-rate detail shown in diagnostics. Kept at panel scope because
+   * SettingsView, LayersView and DiagnosticsView all read parts of it.
+   */
+    function useSkillLibrary({
+    view,
+    tab,
+    scope,
+    panelSession,
+    selectedRoot,
+    settingsSection,
+    setNotice,
+    }) {
+    const isSettings = view === 'settings';
+    const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
+    const [userLayer, setUserLayer] = React.useState(/** @type {any} */ (null));
+    const [userLayerBusy, setUserLayerBusy] = React.useState('');
+    const [hitRateDetail, setHitRateDetail] = React.useState(/** @type {any} */ (null));
+    const [hitRateBusy, setHitRateBusy] = React.useState(false);
+    const [skillBusy, setSkillBusy] = React.useState(false);
+    const [skillNotice, setSkillNotice] = React.useState(/** @type {any} */ (null));
+    const [skillImportSource, setSkillImportSource] = React.useState('');
+    const [skillImportName, setSkillImportName] = React.useState('');
+    const [skillRootInput, setSkillRootInput] = React.useState('');
+    const [skillRead, setSkillRead] = React.useState(/** @type {any} */ (null));
+    const loadSkills = React.useCallback(async () => {
+      if (selectedRoot === '') return;
+      setSkillBusy(true);
+      try {
+        const payload = await callApi(`/skills?root=${encodeURIComponent(selectedRoot)}`);
+        setSkillCatalog(payload ?? null);
+        setSkillNotice(null);
+      } catch (skillError) {
+        setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
+      } finally {
+        setSkillBusy(false);
+      }
+    }, [selectedRoot]);
+    React.useEffect(() => {
+      if (!isSettings || settingsSection !== 'skills') return;
+      void loadSkills();
+    }, [isSettings, settingsSection, loadSkills]);
+    const loadHitRate = React.useCallback(async () => {
+      if (selectedRoot === '') return;
+      setHitRateBusy(true);
+      try {
+        const params = new URLSearchParams({ root: selectedRoot });
+        if (scope === 'shared') params.set('scope', 'shared');
+        else if (panelSession) params.set('session', panelSession);
+        const payload = await callApi(`/hit-rate?${params.toString()}`);
+        setHitRateDetail(payload ?? null);
+      } catch {
+        setHitRateDetail(null);
+      } finally {
+        setHitRateBusy(false);
+      }
+    }, [selectedRoot, scope, panelSession]);
+    React.useEffect(() => {
+      if (view !== 'diagnostics') return;
+      void loadHitRate();
+    }, [view, loadHitRate]);
+    const loadUserLayer = React.useCallback(async () => {
+      if (selectedRoot === '') return;
+      try {
+        const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}&session=${encodeURIComponent(panelSession)}`);
+        setUserLayer(payload ?? null);
+      } catch {
+        setUserLayer(null);
+      }
+    }, [selectedRoot, panelSession]);
+    React.useEffect(() => {
+      if (view !== 'layer' || tab !== 'user') return;
+      void loadUserLayer();
+    }, [view, tab, loadUserLayer]);
+    const actOnUserLayer = async (action, row) => {
+      if (action === 'delete' && !window.confirm(t.userLayerDeleteConfirm)) return;
+      setUserLayerBusy(`${action}:${row.id}`);
+      try {
+        await callApi('/user-profile', {
+          method: 'POST',
+          body: {
+            root: selectedRoot,
+            session: panelSession,
+            scope: row.scope,
+            action,
+            doc_id: row.id,
+          },
+        });
+        await loadUserLayer();
+        setNotice({ kind: 'ok', text: action === 'delete' ? t.userLayerDeleted : t.userLayerVerifiedDone });
+      } catch (error) {
+        setNotice({ kind: 'err', text: String(error?.message ?? error) });
+      } finally {
+        setUserLayerBusy('');
+      }
+    };
+    const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
+    const skillFail = (skillError) => setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
+    const importSkillFromPanel = async () => {
+      const source = skillImportSource.trim();
+      if (source === '') return;
+      setSkillBusy(true);
+      try {
+        const result = await callApi('/skills/import', {
+          method: 'POST',
+          body: { root: selectedRoot, source, name: skillImportName.trim() || undefined },
+        });
+        setSkillImportSource('');
+        setSkillImportName('');
+        await loadSkills();
+        skillOk(`${t.skillsImported}：${result.name}`);
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    const readSkillFromPanel = async (name) => {
+      if (skillRead?.name === name) {
+        setSkillRead(null);
+        return;
+      }
+      setSkillBusy(true);
+      try {
+        const result = await callApi('/skills/read', {
+          method: 'POST',
+          body: { root: selectedRoot, name },
+        });
+        setSkillRead(result.skill ?? null);
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    const removeSkillFromPanel = async (name) => {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function'
+        && !window.confirm(`${t.skillsRemove} ${name}?`)) return;
+      setSkillBusy(true);
+      try {
+        await callApi('/skills/remove', {
+          method: 'POST',
+          body: { root: selectedRoot, name, force: true },
+        });
+        if (skillRead?.name === name) setSkillRead(null);
+        await loadSkills();
+        skillOk(`${t.skillsRemoved}：${name}`);
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    const toggleSkillFromPanel = async (skill) => {
+      setSkillBusy(true);
+      try {
+        const result = await callApi('/skills/toggle', {
+          method: 'POST',
+          body: { root: selectedRoot, name: skill.name, enabled: skill.enabled === false },
+        });
+        if (result?.enabled === false && skillRead?.name === skill.name) setSkillRead(null);
+        await loadSkills();
+        skillOk(result?.enabled === false
+          ? `${t.skillsDisabledDone}：${skill.name}`
+          : `${t.skillsEnabledDone}：${skill.name}`);
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    const mountSkillRoot = async () => {
+      const dir = skillRootInput.trim();
+      if (dir === '') return;
+      setSkillBusy(true);
+      try {
+        const result = await callApi('/skills/roots', {
+          method: 'POST',
+          body: { root: selectedRoot, action: 'add', dir },
+        });
+        setSkillRootInput('');
+        setSkillCatalog((previous) => ({
+          ...(previous ?? {}),
+          skillDirs: result.skillDirs ?? [],
+          dirs: [...(previous?.dirs ?? []).filter((item) => item !== dir), dir],
+        }));
+        await loadSkills();
+        skillOk(`${t.skillsRootMounted}：${dir}`);
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    const unmountSkillRoot = async (dir) => {
+      setSkillBusy(true);
+      try {
+        const result = await callApi('/skills/roots', {
+          method: 'POST',
+          body: { root: selectedRoot, action: 'remove', dir },
+        });
+        await loadSkills();
+        setSkillNotice({ kind: 'ok', text: `${t.skillsRootUnmounted}：${dir}` });
+        if (Array.isArray(result.skillDirs)) {
+          setSkillCatalog((previous) => ({ ...(previous ?? {}), skillDirs: result.skillDirs }));
+        }
+      } catch (skillError) {
+        skillFail(skillError);
+      } finally {
+        setSkillBusy(false);
+      }
+    };
+    return {
+      skillCatalog,
+      userLayer,
+      userLayerBusy,
+      hitRateDetail,
+      hitRateBusy,
+      skillBusy,
+      skillNotice,
+      skillImportSource,
+      skillImportName,
+      skillRootInput,
+      skillRead,
+      loadSkills,
+      loadHitRate,
+      loadUserLayer,
+      actOnUserLayer,
+      skillOk,
+      skillFail,
+      importSkillFromPanel,
+      readSkillFromPanel,
+      removeSkillFromPanel,
+      toggleSkillFromPanel,
+      mountSkillRoot,
+      unmountSkillRoot,
+      setHitRateBusy,
+      setHitRateDetail,
+      setSkillImportName,
+      setSkillImportSource,
+      setSkillRootInput,
     };
   }
 
@@ -5975,17 +6222,17 @@ window.__ModuleLoader__.load({
       // knobs for what used to be test-only hooks.
       // Skill library (settings → retrieval → skills). Catalog only; bodies are
       // fetched by an explicit read and dropped when another skill is opened.
-      const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
-    const [userLayer, setUserLayer] = React.useState(/** @type {any} */ (null));
-    const [userLayerBusy, setUserLayerBusy] = React.useState('');
-    const [hitRateDetail, setHitRateDetail] = React.useState(/** @type {any} */ (null));
-    const [hitRateBusy, setHitRateBusy] = React.useState(false);
-      const [skillBusy, setSkillBusy] = React.useState(false);
-      const [skillNotice, setSkillNotice] = React.useState(/** @type {any} */ (null));
-      const [skillImportSource, setSkillImportSource] = React.useState('');
-      const [skillImportName, setSkillImportName] = React.useState('');
-      const [skillRootInput, setSkillRootInput] = React.useState('');
-      const [skillRead, setSkillRead] = React.useState(/** @type {any} */ (null));
+
+
+
+
+
+
+
+
+
+
+
       // User layer injection: opt-in, because an accumulated profile can steer
       // ordinary work with stale preferences.
       // RAG is mounted on the knowledge layer: the switch decides whether
@@ -7030,202 +7277,22 @@ window.__ModuleLoader__.load({
       const isOverview = view === 'overview';
       const isSettings = view === 'settings';
       const isDiagnostics = view === 'diagnostics';
-      const loadSkills = React.useCallback(async () => {
-        if (selectedRoot === '') return;
-        setSkillBusy(true);
-        try {
-          const payload = await callApi(`/skills?root=${encodeURIComponent(selectedRoot)}`);
-          setSkillCatalog(payload ?? null);
-          setSkillNotice(null);
-        } catch (skillError) {
-          setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
-        } finally {
-          setSkillBusy(false);
-        }
-      }, [selectedRoot]);
-      React.useEffect(() => {
-        if (!isSettings || settingsSection !== 'skills') return;
-        void loadSkills();
-      }, [isSettings, settingsSection, loadSkills]);
-      const loadHitRate = React.useCallback(async () => {
-        if (selectedRoot === '') return;
-        setHitRateBusy(true);
-        try {
-          const params = new URLSearchParams({ root: selectedRoot });
-          if (scope === 'shared') params.set('scope', 'shared');
-          else if (panelSession) params.set('session', panelSession);
-          const payload = await callApi(`/hit-rate?${params.toString()}`);
-          setHitRateDetail(payload ?? null);
-        } catch {
-          setHitRateDetail(null);
-        } finally {
-          setHitRateBusy(false);
-        }
-      }, [selectedRoot, scope, panelSession]);
-      React.useEffect(() => {
-        if (view !== 'diagnostics') return;
-        void loadHitRate();
-      }, [view, loadHitRate]);
-      const loadUserLayer = React.useCallback(async () => {
-        if (selectedRoot === '') return;
-        try {
-          const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}&session=${encodeURIComponent(panelSession)}`);
-          setUserLayer(payload ?? null);
-        } catch {
-          setUserLayer(null);
-        }
-      }, [selectedRoot, panelSession]);
-      React.useEffect(() => {
-        if (view !== 'layer' || tab !== 'user') return;
-        void loadUserLayer();
-      }, [view, tab, loadUserLayer]);
-      const actOnUserLayer = async (action, row) => {
-        if (action === 'delete' && !window.confirm(t.userLayerDeleteConfirm)) return;
-        setUserLayerBusy(`${action}:${row.id}`);
-        try {
-          await callApi('/user-profile', {
-            method: 'POST',
-            body: {
-              root: selectedRoot,
-              session: panelSession,
-              scope: row.scope,
-              action,
-              doc_id: row.id,
-            },
-          });
-          await loadUserLayer();
-          setNotice({ kind: 'ok', text: action === 'delete' ? t.userLayerDeleted : t.userLayerVerifiedDone });
-        } catch (error) {
-          setNotice({ kind: 'err', text: String(error?.message ?? error) });
-        } finally {
-          setUserLayerBusy('');
-        }
-      };
-      /** @param {string} text */
-      const skillOk = (text) => setSkillNotice({ kind: 'ok', text });
-      /** @param {any} skillError */
-      const skillFail = (skillError) => setSkillNotice({ kind: 'error', text: String(skillError?.message ?? skillError) });
-      const importSkillFromPanel = async () => {
-        const source = skillImportSource.trim();
-        if (source === '') return;
-        setSkillBusy(true);
-        try {
-          const result = await callApi('/skills/import', {
-            method: 'POST',
-            body: { root: selectedRoot, source, name: skillImportName.trim() || undefined },
-          });
-          setSkillImportSource('');
-          setSkillImportName('');
-          await loadSkills();
-          skillOk(`${t.skillsImported}：${result.name}`);
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
-      /** @param {string} name */
-      const readSkillFromPanel = async (name) => {
-        if (skillRead?.name === name) {
-          setSkillRead(null);
-          return;
-        }
-        setSkillBusy(true);
-        try {
-          const result = await callApi('/skills/read', {
-            method: 'POST',
-            body: { root: selectedRoot, name },
-          });
-          setSkillRead(result.skill ?? null);
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
-      /** @param {string} name */
-      const removeSkillFromPanel = async (name) => {
-        if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-          && !window.confirm(`${t.skillsRemove} ${name}?`)) return;
-        setSkillBusy(true);
-        try {
-          await callApi('/skills/remove', {
-            method: 'POST',
-            body: { root: selectedRoot, name, force: true },
-          });
-          if (skillRead?.name === name) setSkillRead(null);
-          await loadSkills();
-          skillOk(`${t.skillsRemoved}：${name}`);
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
-      /** @param {any} skill */
-      const toggleSkillFromPanel = async (skill) => {
-        setSkillBusy(true);
-        try {
-          const result = await callApi('/skills/toggle', {
-            method: 'POST',
-            body: { root: selectedRoot, name: skill.name, enabled: skill.enabled === false },
-          });
-          if (result?.enabled === false && skillRead?.name === skill.name) setSkillRead(null);
-          await loadSkills();
-          skillOk(result?.enabled === false
-            ? `${t.skillsDisabledDone}：${skill.name}`
-            : `${t.skillsEnabledDone}：${skill.name}`);
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
-      const mountSkillRoot = async () => {
-        const dir = skillRootInput.trim();
-        if (dir === '') return;
-        setSkillBusy(true);
-        try {
-          const result = await callApi('/skills/roots', {
-            method: 'POST',
-            body: { root: selectedRoot, action: 'add', dir },
-          });
-          setSkillRootInput('');
-          setSkillCatalog((previous) => ({
-            ...(previous ?? {}),
-            skillDirs: result.skillDirs ?? [],
-            dirs: [...(previous?.dirs ?? []).filter((item) => item !== dir), dir],
-          }));
-          await loadSkills();
-          skillOk(`${t.skillsRootMounted}：${dir}`);
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
-      /** @param {string} dir */
-      const unmountSkillRoot = async (dir) => {
-        setSkillBusy(true);
-        try {
-          const result = await callApi('/skills/roots', {
-            method: 'POST',
-            body: { root: selectedRoot, action: 'remove', dir },
-          });
-          await loadSkills();
-          setSkillNotice({ kind: 'ok', text: `${t.skillsRootUnmounted}：${dir}` });
-          if (Array.isArray(result.skillDirs)) {
-            setSkillCatalog((previous) => ({ ...(previous ?? {}), skillDirs: result.skillDirs }));
-          }
-        } catch (skillError) {
-          skillFail(skillError);
-        } finally {
-          setSkillBusy(false);
-        }
-      };
 
-      // Overview only needs the cheap header scan; the deep validator is an
-      // explicit diagnostics action because it can inflate large logs.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
       React.useEffect(() => {
         if (!isSettings || settingsSection !== 'network' || selectedRoot === '') return undefined;
@@ -7381,6 +7448,42 @@ window.__ModuleLoader__.load({
         selectedRoot,
         setNotice,
         setError,
+      });
+
+      const {
+        skillCatalog,
+        userLayer,
+        userLayerBusy,
+        hitRateDetail,
+        hitRateBusy,
+        skillBusy,
+        skillNotice,
+        skillImportSource,
+        skillImportName,
+        skillRootInput,
+        skillRead,
+        loadSkills,
+        loadHitRate,
+        actOnUserLayer,
+        importSkillFromPanel,
+        readSkillFromPanel,
+        removeSkillFromPanel,
+        toggleSkillFromPanel,
+        mountSkillRoot,
+        unmountSkillRoot,
+        setHitRateBusy,
+        setHitRateDetail,
+        setSkillImportName,
+        setSkillImportSource,
+        setSkillRootInput,
+      } = useSkillLibrary({
+        view,
+        tab,
+        scope,
+        panelSession,
+        selectedRoot,
+        settingsSection,
+        setNotice,
       });
 
       const content = h(LayersView, {

@@ -1515,3 +1515,5 @@ AI for Memory 是面向 DSH 的项目级记忆插件；`0.1.0` 是本插件的�
 - Git 同步默认关闭，传输层复用已有 SSH/HTTP remote。
 
 - **诊断状态收进 useDiagnosticsState()**：11 个诊断/会话日志状态、6 个动作和诊断/概览两个加载 effect 移入工厂级 hook；iew 在 hook 内派生 isDiagnostics/isOverview，sessionLogCard 仍留在 Dashboard。Dashboard 降到 2764 行，useState 99 → 88。
+
+- **技能与用户层状态收进 useSkillLibrary()**：11 个状态、12 个动作与三个加载 effect（技能页、命中率、用户层）移入工厂级 hook；isSettings 在 hook 内由 iew 派生，hitRateCard 留在 Dashboard。Dashboard 降到 2620 行，useState 88 → 77。
