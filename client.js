@@ -6348,77 +6348,221 @@ window.__ModuleLoader__.load({
     };
   }
 
+  const renderSessionLogCard = ({
+    compact, sessionLogScan, sessionLogBusy, loadSessionLogs, goDiagnostics,
+    sessionLogResult, sessionLogPreview, sessionLogRow,
+  }) => {
+        const scan = sessionLogScan;
+        const logs = Array.isArray(scan?.logs) ? scan.logs : [];
+        const unavailable = scan?.unavailable === true;
+        const shallow = scan !== null && scan?.deep !== true;
+        const actionable = logs.filter((row) => row.status === 'corrupt' || row.status === 'unreadable'
+          || (Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail'))
+          || (row.status === 'ok' && Array.isArray(row.anomalies) && row.anomalies.includes('oversized')));
+        const brokenRows = logs.filter((row) => row.status === 'corrupt' || row.status === 'unreadable'
+          || (Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail')));
+        const oversizedRows = logs.filter((row) => row.status === 'ok'
+          && Array.isArray(row.anomalies) && row.anomalies.includes('oversized'));
+        const danger = !shallow && brokenRows.length > 0;
+        const oversized = !danger && !shallow && oversizedRows.length > 0;
+        const visible = compact ? actionable : logs;
+        const summary = !scan
+          ? '—'
+          : shallow
+            ? t.sessionLogShallowSummary.replace('{n}', String(logs.length))
+            : t.sessionLogSummary.replace('{n}', String(logs.length)).replace('{m}', String(actionable.length));
+        return h('section', {
+          style: {
+            ...styles.card,
+            ...(danger ? { borderColor: colors.error, background: 'rgba(216,57,49,.06)' } : {}),
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            h('h3', { style: { ...styles.cardTitle, color: danger ? colors.error : undefined } },
+              compact ? t.sessionLogTitle : t.diagSessionLogs),
+            h('span', { style: { ...styles.hint, marginLeft: 'auto', color: danger ? colors.error : undefined } }, summary)),
+          h('p', { style: styles.hint }, compact ? t.sessionLogHint : t.diagSessionLogsHint),
+          scan?.deep === true && scan?.validator?.note
+            ? h('p', { style: { ...styles.hint, marginTop: 0 } },
+              `${t.diagValidator}: ${scan.validator.note}`)
+            : null,
+          unavailable
+            ? h('p', { style: { color: colors.error, fontWeight: 600, margin: '4px 0' } }, scan.error ?? t.sessionLogUnavailable)
+            : null,
+          danger
+            ? h('p', { style: { color: colors.error, fontWeight: 600, margin: '4px 0' } }, t.sessionLogDanger)
+            : (shallow
+              ? h('p', { style: { color: colors.warning ?? '#b45309', fontWeight: 600, margin: '4px 0' } },
+                t.sessionLogShallowWarning)
+              : (oversized
+                ? h('p', { style: { color: colors.warning ?? '#b45309', fontWeight: 600, margin: '4px 0' } },
+                  t.sessionLogOversizedWarning)
+                : null)),
+          h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', margin: '6px 0' } },
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.button,
+              disabled: sessionLogBusy !== '' || unavailable,
+              onClick: () => loadSessionLogs(false),
+            }, sessionLogBusy === 'scan' ? t.diagSessionLogBusy : t.diagSessionLogScan),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.button,
+              disabled: sessionLogBusy !== '' || unavailable,
+              onClick: () => loadSessionLogs(true),
+            }, sessionLogBusy === 'deep' ? t.diagSessionLogBusy : t.diagSessionLogDeep),
+            compact
+              ? h('button', {
+                type: 'button',
+                className: 'aim-btn',
+                style: { ...styles.button, marginLeft: 'auto' },
+                onClick: () => {
+                  goDiagnostics();
+                  void loadSessionLogs(false);
+                },
+              }, t.sessionLogOpenDiagnostics)
+              : null),
+          sessionLogResult !== ''
+            ? h('pre', {
+              style: { ...styles.pre, maxHeight: '200px', overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: '6px' },
+            }, sessionLogResult)
+            : null,
+          sessionLogPreview && sessionLogPreview.text !== ''
+            ? h('pre', {
+              style: { ...styles.pre, maxHeight: '200px', overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: '6px', borderColor: colors.warning ?? '#b45309' },
+            }, sessionLogPreview.text)
+            : null,
+          !scan
+            ? h(Empty, { text: t.sessionLogIdle })
+            : visible.length === 0
+              ? h('p', {
+                style: {
+                  ...styles.hint,
+                  color: compact && !shallow ? colors.success : colors.secondary,
+                  margin: 0,
+                },
+              }, compact
+                ? (shallow ? t.sessionLogShallowHint : t.sessionLogAllOk)
+                : t.diagSessionLogNoLogs)
+              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
+                visible.map((row) => sessionLogRow(row))));
+      };
+
+  const renderHitRateCard = ({
+    data, hitRateDetail, hitRateBusy, setHitRateDetail, setHitRateBusy, setNotice,
+    selectedRoot, scope, panelSession, loadHitRate,
+  }) => h('details', { style: styles.card, open: true },
+        h('summary', { style: styles.summary }, t.hitRateTitle),
+        h('p', { style: styles.hint }, t.hitRateSummary),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '6px 0' } },
+          h('button', {
+            type: 'button', className: 'aim-btn', style: styles.button,
+            disabled: hitRateBusy, onClick: () => void loadHitRate(),
+          }, hitRateBusy ? '…' : t.hitRateRefresh),
+          h('button', {
+            type: 'button', className: 'aim-btn', style: { ...styles.button, color: colors.error },
+            disabled: hitRateBusy,
+            onClick: async () => {
+              if (!window.confirm(t.hitRateResetConfirm)) return;
+              setHitRateBusy(true);
+              try {
+                const payload = await callApi('/hit-rate', {
+                  method: 'POST',
+                  body: {
+                    root: selectedRoot,
+                    scope: scope === 'shared' ? 'shared' : 'session',
+                    session: panelSession,
+                  },
+                });
+                setHitRateDetail(payload ?? null);
+                setNotice({ kind: 'ok', text: t.hitRateResetDone });
+              } catch (resetError) {
+                setNotice({ kind: 'err', text: String(resetError?.message ?? resetError) });
+              } finally {
+                setHitRateBusy(false);
+              }
+            },
+          }, t.hitRateReset)),
+        (() => {
+          const detail = hitRateDetail;
+          const summary = detail?.summary ?? data?.live?.hitRate ?? null;
+          const kinds = summary?.kinds ?? {};
+          const kindLabel = { cue: t.hitRateKindCue, error: t.hitRateKindError, write: t.hitRateKindWrite };
+          const pct = (/** @type {number} */ value) => `${Math.round((Number(value) || 0) * 100)}%`;
+          const signatureRows = detail?.signatures ?? [];
+          const documentRows = detail?.docs ?? [];
+          return h('div', null,
+            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', margin: '8px 0' } },
+              ...['cue', 'error', 'write'].map((kind) => h('div', { key: kind, style: styles.tile },
+                h('span', { style: styles.tileLabel }, kindLabel[kind] ?? kind),
+                h('span', { style: styles.tileValue }, pct(kinds?.[kind]?.deliveryRate ?? 0)),
+                h('span', { style: styles.hint },
+                  `${t.hitRateAttempts} ${kinds?.[kind]?.attempts ?? 0} · ${t.hitRateInjected} ${kinds?.[kind]?.injected ?? 0}`
+                  + ((kinds?.[kind]?.suppressed ?? 0) > 0 ? ` · ${t.hitRatePaused} ${kinds[kind].suppressed}` : ''))))),
+            (() => {
+              const counterfactual = detail?.counterfactual;
+              const signature = counterfactual?.signature;
+              const cold = counterfactual?.cold;
+              const rate = (/** @type {number|null|undefined} */ value) => (value === null || value === undefined ? '—' : pct(value));
+              return h('div', { style: { ...styles.hint, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: '2px' } },
+                h('span', null,
+                  `${t.hitRateCounterfactual}：${signature?.probes ?? 0} ${t.hitRateProbes}`
+                  + ` · ${t.hitRateMisSuppression} ${rate(signature?.misSuppressionRate)}`
+                  + (signature?.reliable === false ? `（${t.hitRateCounterfactualLowSample}）` : '')
+                  + ` · ${t.hitRateColdRecovery} ${rate(cold?.recoveryRate)}`),
+                h('span', { style: { opacity: 0.8 } }, t.hitRateCounterfactualHint));
+            })(),
+            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateSignatures} · ${signatureRows.length}`),
+            signatureRows.length === 0
+              ? h(Empty, { text: t.hitRateNoSigs })
+              : h('div', { style: styles.list },
+                ...signatureRows.slice(0, 30).map((row) => h('div', { key: row.key, style: styles.row },
+                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                    h('span', { style: badgeStyle(row.kind === 'error' ? 'fail' : 'pending') }, kindLabel[row.kind] ?? row.kind),
+                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, clipPreview(row.key, 70)),
+                    row.suppressedUntil ? h('span', { style: badgeStyle('pending') }, `${t.hitRatePaused} → ${formatTime(row.suppressedUntil)}`) : null),
+                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
+                    `${t.hitRateAttempts} ${row.attempts} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateRate} ${pct(row.deliveryRate)}`)))),
+            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateDocs} · ${documentRows.length}`),
+            documentRows.length === 0
+              ? h(Empty, { text: t.hitRateNoDocs })
+              : h('div', { style: styles.list },
+                ...documentRows.slice(0, 30).map((row) => h('div', { key: row.docId, style: styles.row },
+                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, row.docId),
+                    row.cold ? h('span', { style: badgeStyle('fail') }, t.hitRateCold) : null),
+                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
+                    `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.deliveryRate)}`)))));
+        })());
+
   /**
-   * Panel shell state: data, navigation, notices, exports, the settings-side
-   * cloud/llama/network/rag values and the knowledge edit state. Pure state
-   * container so Dashboard keeps only derived values and glue.
+   * Panel shell state: data, navigation, notices, exports and the tool drawer.
    */
-  function usePanelState() {
-    const [data, setData] = React.useState(null);
-    const [error, setError] = React.useState(null);
-    const [busy, setBusy] = React.useState(false);
-    const [tab, setTab] = React.useState('staging');
-    const [view, setView] = React.useState('overview');
-    const [alertsOpen, setAlertsOpen] = React.useState(false);
-    const [engineNotice, setEngineNotice] = React.useState('');
-    const [settingsSection, setSettingsSection] = React.useState('general');
-    const [overviewQuery, setOverviewQuery] = React.useState('');
-    const [toolTitle, setToolTitle] = React.useState('');
-    const [toolText, setToolText] = React.useState('');
-    const [toolBusy, setToolBusy] = React.useState('');
-    const [retentionBusy, setRetentionBusy] = React.useState(false);
-    const [knowledgeCategory, setKnowledgeCategory] = React.useState('all');
-    const [knowledgeSource, setKnowledgeSource] = React.useState('all');
-    const [knowledgeStatus, setKnowledgeStatus] = React.useState('all');
-    const [knowledgeSort, setKnowledgeSort] = React.useState('updated');
-    const [selectedKnowledge, setSelectedKnowledge] = React.useState(() => new Set());
-    const [knowledgeBusy, setKnowledgeBusy] = React.useState('');
-    const [openRows, setOpenRows] = React.useState(() => new Set());
-    const [listLimit, setListLimit] = React.useState(8);
-    const [notice, setNotice] = React.useState(null);
-    const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
-    const [exportOpen, setExportOpen] = React.useState(false);
-    const [exportTypes, setExportTypes] = React.useState(['knowledge']);
-    const [exportFormat, setExportFormat] = React.useState('json');
-    const [mcpHasToken, setMcpHasToken] = React.useState(false);
-    const [cloudProviders, setCloudProviders] = React.useState([]);
-    const [cloudModels, setCloudModels] = React.useState([]);
-    const [cloudCurrent, setCloudCurrent] = React.useState(null);
-    const [cloudLimitKey, setCloudLimitKey] = React.useState('');
-    const [cloudNotice, setCloudNotice] = React.useState(null);
-    const [cloudBusy, setCloudBusy] = React.useState(false);
-    const [cloudDraft, setCloudDraft] = React.useState({
-      provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
-    });
-    const [mcpTokenFile, setMcpTokenFile] = React.useState('');
-    const [ragIndex, setRagIndex] = React.useState({
-      built: false, docs: 0, considered: 0, truncated: 0, deduped: 0, dim: 0, model: '', built_at: '',
-    });
-    const [ragBusy, setRagBusy] = React.useState(false);
-    const [networkStatus, setNetworkStatus] = React.useState(null);
-    const [networkBusy, setNetworkBusy] = React.useState(false);
-    const [hasExternalKey, setHasExternalKey] = React.useState(false);
-    const [hasEmbedKey, setHasEmbedKey] = React.useState(false);
-    const [hasRerankKey, setHasRerankKey] = React.useState(false);
-    const [externalProbing, setExternalProbing] = React.useState(false);
-    const [localModelBusy, setLocalModelBusy] = React.useState('');
-    const [localCtxDrafts, setLocalCtxDrafts] = React.useState({});
-    const [llamaModelId, setLlamaModelId] = React.useState('');
-    const [llamaCtx, setLlamaCtx] = React.useState(2048);
-    const [llamaKind, setLlamaKind] = React.useState('');
-    const [llamaModelPath, setLlamaModelPath] = React.useState('');
-    const [llamaPort, setLlamaPort] = React.useState(0);
-    const [llamaPooling, setLlamaPooling] = React.useState('');
-    const [llamaTimeout, setLlamaTimeout] = React.useState(120000);
-    const [llamaBinary, setLlamaBinary] = React.useState('');
-    const [llamaExtra, setLlamaExtra] = React.useState('');
-    const [externalStatus, setExternalStatus] = React.useState('');
-    const [saving, setSaving] = React.useState(false);
-    const [sessionSaving, setSessionSaving] = React.useState(false);
-    const [verifyingId, setVerifyingId] = React.useState('');
-    const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
-    const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
-    const [scope, setScopeState] = React.useState(null);
+  function usePanelShellState() {
+      const [data, setData] = React.useState(null);
+      const [error, setError] = React.useState(null);
+      const [busy, setBusy] = React.useState(false);
+      const [view, setView] = React.useState('overview');
+      const [tab, setTab] = React.useState('staging');
+      const [scope, setScopeState] = React.useState(null);
+      const [notice, setNotice] = React.useState(null);
+      const [openRows, setOpenRows] = React.useState(() => new Set());
+      const [listLimit, setListLimit] = React.useState(8);
+      const [alertsOpen, setAlertsOpen] = React.useState(false);
+      const [engineNotice, setEngineNotice] = React.useState('');
+      const [settingsSection, setSettingsSection] = React.useState('general');
+      const [overviewQuery, setOverviewQuery] = React.useState('');
+      const [toolTitle, setToolTitle] = React.useState('');
+      const [toolText, setToolText] = React.useState('');
+      const [toolBusy, setToolBusy] = React.useState('');
+      const [retentionBusy, setRetentionBusy] = React.useState(false);
+      const [exportOpen, setExportOpen] = React.useState(false);
+      const [exportTypes, setExportTypes] = React.useState(['knowledge']);
+      const [exportFormat, setExportFormat] = React.useState('json');
+      const [saving, setSaving] = React.useState(false);
+      const [sessionSaving, setSessionSaving] = React.useState(false);
     return {
       data,
       setData,
@@ -6426,10 +6570,18 @@ window.__ModuleLoader__.load({
       setError,
       busy,
       setBusy,
-      tab,
-      setTab,
       view,
       setView,
+      tab,
+      setTab,
+      scope,
+      setScopeState,
+      notice,
+      setNotice,
+      openRows,
+      setOpenRows,
+      listLimit,
+      setListLimit,
       alertsOpen,
       setAlertsOpen,
       engineNotice,
@@ -6446,48 +6598,62 @@ window.__ModuleLoader__.load({
       setToolBusy,
       retentionBusy,
       setRetentionBusy,
-      knowledgeCategory,
-      setKnowledgeCategory,
-      knowledgeSource,
-      setKnowledgeSource,
-      knowledgeStatus,
-      setKnowledgeStatus,
-      knowledgeSort,
-      setKnowledgeSort,
-      selectedKnowledge,
-      setSelectedKnowledge,
-      knowledgeBusy,
-      setKnowledgeBusy,
-      openRows,
-      setOpenRows,
-      listLimit,
-      setListLimit,
-      notice,
-      setNotice,
-      localPathsBusy,
-      setLocalPathsBusy,
       exportOpen,
       setExportOpen,
       exportTypes,
       setExportTypes,
       exportFormat,
       setExportFormat,
+      saving,
+      setSaving,
+      sessionSaving,
+      setSessionSaving,
+    };
+  }
+
+  /**
+   * Settings-side state: MCP, RAG, network, external providers, local models and cloud.
+   */
+  function useSettingsPanelState() {
+      const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
+      const [mcpHasToken, setMcpHasToken] = React.useState(false);
+      const [mcpTokenFile, setMcpTokenFile] = React.useState('');
+      const [ragIndex, setRagIndex] = React.useState({
+        built: false, docs: 0, considered: 0, truncated: 0, deduped: 0, dim: 0, model: '', built_at: '',
+      });
+      const [ragBusy, setRagBusy] = React.useState(false);
+      const [networkStatus, setNetworkStatus] = React.useState(null);
+      const [networkBusy, setNetworkBusy] = React.useState(false);
+      const [hasExternalKey, setHasExternalKey] = React.useState(false);
+      const [hasEmbedKey, setHasEmbedKey] = React.useState(false);
+      const [hasRerankKey, setHasRerankKey] = React.useState(false);
+      const [externalProbing, setExternalProbing] = React.useState(false);
+      const [externalStatus, setExternalStatus] = React.useState('');
+      const [localModelBusy, setLocalModelBusy] = React.useState('');
+      const [localCtxDrafts, setLocalCtxDrafts] = React.useState({});
+      const [llamaModelId, setLlamaModelId] = React.useState('');
+      const [llamaCtx, setLlamaCtx] = React.useState(2048);
+      const [llamaKind, setLlamaKind] = React.useState('');
+      const [llamaModelPath, setLlamaModelPath] = React.useState('');
+      const [llamaPort, setLlamaPort] = React.useState(0);
+      const [llamaPooling, setLlamaPooling] = React.useState('');
+      const [llamaTimeout, setLlamaTimeout] = React.useState(120000);
+      const [llamaBinary, setLlamaBinary] = React.useState('');
+      const [llamaExtra, setLlamaExtra] = React.useState('');
+      const [cloudProviders, setCloudProviders] = React.useState([]);
+      const [cloudModels, setCloudModels] = React.useState([]);
+      const [cloudCurrent, setCloudCurrent] = React.useState(null);
+      const [cloudLimitKey, setCloudLimitKey] = React.useState('');
+      const [cloudNotice, setCloudNotice] = React.useState(null);
+      const [cloudBusy, setCloudBusy] = React.useState(false);
+      const [cloudDraft, setCloudDraft] = React.useState({
+        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
+      });
+    return {
+      localPathsBusy,
+      setLocalPathsBusy,
       mcpHasToken,
       setMcpHasToken,
-      cloudProviders,
-      setCloudProviders,
-      cloudModels,
-      setCloudModels,
-      cloudCurrent,
-      setCloudCurrent,
-      cloudLimitKey,
-      setCloudLimitKey,
-      cloudNotice,
-      setCloudNotice,
-      cloudBusy,
-      setCloudBusy,
-      cloudDraft,
-      setCloudDraft,
       mcpTokenFile,
       setMcpTokenFile,
       ragIndex,
@@ -6506,6 +6672,8 @@ window.__ModuleLoader__.load({
       setHasRerankKey,
       externalProbing,
       setExternalProbing,
+      externalStatus,
+      setExternalStatus,
       localModelBusy,
       setLocalModelBusy,
       localCtxDrafts,
@@ -6528,20 +6696,55 @@ window.__ModuleLoader__.load({
       setLlamaBinary,
       llamaExtra,
       setLlamaExtra,
-      externalStatus,
-      setExternalStatus,
-      saving,
-      setSaving,
-      sessionSaving,
-      setSessionSaving,
+      cloudProviders,
+      setCloudProviders,
+      cloudModels,
+      setCloudModels,
+      cloudCurrent,
+      setCloudCurrent,
+      cloudLimitKey,
+      setCloudLimitKey,
+      cloudNotice,
+      setCloudNotice,
+      cloudBusy,
+      setCloudBusy,
+      cloudDraft,
+      setCloudDraft,
+    };
+  }
+
+  /**
+   * Knowledge selection, verification and inline edit state.
+   */
+  function useKnowledgeState() {
+      const [knowledgeCategory, setKnowledgeCategory] = React.useState('all');
+      const [knowledgeSource, setKnowledgeSource] = React.useState('all');
+      const [knowledgeStatus, setKnowledgeStatus] = React.useState('all');
+      const [knowledgeSort, setKnowledgeSort] = React.useState('updated');
+      const [selectedKnowledge, setSelectedKnowledge] = React.useState(() => new Set());
+      const [knowledgeBusy, setKnowledgeBusy] = React.useState('');
+      const [verifyingId, setVerifyingId] = React.useState('');
+      const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
+      const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
+    return {
+      knowledgeCategory,
+      setKnowledgeCategory,
+      knowledgeSource,
+      setKnowledgeSource,
+      knowledgeStatus,
+      setKnowledgeStatus,
+      knowledgeSort,
+      setKnowledgeSort,
+      selectedKnowledge,
+      setSelectedKnowledge,
+      knowledgeBusy,
+      setKnowledgeBusy,
       verifyingId,
       setVerifyingId,
       knowledgeEditingId,
       setKnowledgeEditingId,
       knowledgeDraft,
       setKnowledgeDraft,
-      scope,
-      setScopeState,
     };
   }
 
@@ -6553,10 +6756,18 @@ window.__ModuleLoader__.load({
       setError,
       busy,
       setBusy,
-      tab,
-      setTab,
       view,
       setView,
+      tab,
+      setTab,
+      scope,
+      setScopeState,
+      notice,
+      setNotice,
+      openRows,
+      setOpenRows,
+      listLimit,
+      setListLimit,
       alertsOpen,
       setAlertsOpen,
       engineNotice,
@@ -6573,48 +6784,23 @@ window.__ModuleLoader__.load({
       setToolBusy,
       retentionBusy,
       setRetentionBusy,
-      knowledgeCategory,
-      setKnowledgeCategory,
-      knowledgeSource,
-      setKnowledgeSource,
-      knowledgeStatus,
-      setKnowledgeStatus,
-      knowledgeSort,
-      setKnowledgeSort,
-      selectedKnowledge,
-      setSelectedKnowledge,
-      knowledgeBusy,
-      setKnowledgeBusy,
-      openRows,
-      setOpenRows,
-      listLimit,
-      setListLimit,
-      notice,
-      setNotice,
-      localPathsBusy,
-      setLocalPathsBusy,
       exportOpen,
       setExportOpen,
       exportTypes,
       setExportTypes,
       exportFormat,
       setExportFormat,
+      saving,
+      setSaving,
+      sessionSaving,
+      setSessionSaving,
+    } = usePanelShellState();
+
+    const {
+      localPathsBusy,
+      setLocalPathsBusy,
       mcpHasToken,
       setMcpHasToken,
-      cloudProviders,
-      setCloudProviders,
-      cloudModels,
-      setCloudModels,
-      cloudCurrent,
-      setCloudCurrent,
-      cloudLimitKey,
-      setCloudLimitKey,
-      cloudNotice,
-      setCloudNotice,
-      cloudBusy,
-      setCloudBusy,
-      cloudDraft,
-      setCloudDraft,
       mcpTokenFile,
       setMcpTokenFile,
       ragIndex,
@@ -6633,6 +6819,8 @@ window.__ModuleLoader__.load({
       setHasRerankKey,
       externalProbing,
       setExternalProbing,
+      externalStatus,
+      setExternalStatus,
       localModelBusy,
       setLocalModelBusy,
       localCtxDrafts,
@@ -6655,21 +6843,43 @@ window.__ModuleLoader__.load({
       setLlamaBinary,
       llamaExtra,
       setLlamaExtra,
-      externalStatus,
-      setExternalStatus,
-      saving,
-      setSaving,
-      sessionSaving,
-      setSessionSaving,
+      cloudProviders,
+      setCloudProviders,
+      cloudModels,
+      setCloudModels,
+      cloudCurrent,
+      setCloudCurrent,
+      cloudLimitKey,
+      setCloudLimitKey,
+      cloudNotice,
+      setCloudNotice,
+      cloudBusy,
+      setCloudBusy,
+      cloudDraft,
+      setCloudDraft,
+    } = useSettingsPanelState();
+
+    const {
+      knowledgeCategory,
+      setKnowledgeCategory,
+      knowledgeSource,
+      setKnowledgeSource,
+      knowledgeStatus,
+      setKnowledgeStatus,
+      knowledgeSort,
+      setKnowledgeSort,
+      selectedKnowledge,
+      setSelectedKnowledge,
+      knowledgeBusy,
+      setKnowledgeBusy,
       verifyingId,
       setVerifyingId,
       knowledgeEditingId,
       setKnowledgeEditingId,
       knowledgeDraft,
       setKnowledgeDraft,
-      scope,
-      setScopeState,
-    } = usePanelState();
+    } = useKnowledgeState();
+
 
 
 
@@ -8007,104 +8217,16 @@ window.__ModuleLoader__.load({
 
 
 
-      const sessionLogCard = (compact) => {
-        const scan = sessionLogScan;
-        const logs = Array.isArray(scan?.logs) ? scan.logs : [];
-        const unavailable = scan?.unavailable === true;
-        const shallow = scan !== null && scan?.deep !== true;
-        const actionable = logs.filter((row) => row.status === 'corrupt' || row.status === 'unreadable'
-          || (Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail'))
-          || (row.status === 'ok' && Array.isArray(row.anomalies) && row.anomalies.includes('oversized')));
-        const brokenRows = logs.filter((row) => row.status === 'corrupt' || row.status === 'unreadable'
-          || (Array.isArray(row.anomalies) && row.anomalies.includes('torn-tail')));
-        const oversizedRows = logs.filter((row) => row.status === 'ok'
-          && Array.isArray(row.anomalies) && row.anomalies.includes('oversized'));
-        const danger = !shallow && brokenRows.length > 0;
-        const oversized = !danger && !shallow && oversizedRows.length > 0;
-        const visible = compact ? actionable : logs;
-        const summary = !scan
-          ? '—'
-          : shallow
-            ? t.sessionLogShallowSummary.replace('{n}', String(logs.length))
-            : t.sessionLogSummary.replace('{n}', String(logs.length)).replace('{m}', String(actionable.length));
-        return h('section', {
-          style: {
-            ...styles.card,
-            ...(danger ? { borderColor: colors.error, background: 'rgba(216,57,49,.06)' } : {}),
-          },
-        },
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-            h('h3', { style: { ...styles.cardTitle, color: danger ? colors.error : undefined } },
-              compact ? t.sessionLogTitle : t.diagSessionLogs),
-            h('span', { style: { ...styles.hint, marginLeft: 'auto', color: danger ? colors.error : undefined } }, summary)),
-          h('p', { style: styles.hint }, compact ? t.sessionLogHint : t.diagSessionLogsHint),
-          scan?.deep === true && scan?.validator?.note
-            ? h('p', { style: { ...styles.hint, marginTop: 0 } },
-              `${t.diagValidator}: ${scan.validator.note}`)
-            : null,
-          unavailable
-            ? h('p', { style: { color: colors.error, fontWeight: 600, margin: '4px 0' } }, scan.error ?? t.sessionLogUnavailable)
-            : null,
-          danger
-            ? h('p', { style: { color: colors.error, fontWeight: 600, margin: '4px 0' } }, t.sessionLogDanger)
-            : (shallow
-              ? h('p', { style: { color: colors.warning ?? '#b45309', fontWeight: 600, margin: '4px 0' } },
-                t.sessionLogShallowWarning)
-              : (oversized
-                ? h('p', { style: { color: colors.warning ?? '#b45309', fontWeight: 600, margin: '4px 0' } },
-                  t.sessionLogOversizedWarning)
-                : null)),
-          h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', margin: '6px 0' } },
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.button,
-              disabled: sessionLogBusy !== '' || unavailable,
-              onClick: () => loadSessionLogs(false),
-            }, sessionLogBusy === 'scan' ? t.diagSessionLogBusy : t.diagSessionLogScan),
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.button,
-              disabled: sessionLogBusy !== '' || unavailable,
-              onClick: () => loadSessionLogs(true),
-            }, sessionLogBusy === 'deep' ? t.diagSessionLogBusy : t.diagSessionLogDeep),
-            compact
-              ? h('button', {
-                type: 'button',
-                className: 'aim-btn',
-                style: { ...styles.button, marginLeft: 'auto' },
-                onClick: () => {
-                  goDiagnostics();
-                  void loadSessionLogs(false);
-                },
-              }, t.sessionLogOpenDiagnostics)
-              : null),
-          sessionLogResult !== ''
-            ? h('pre', {
-              style: { ...styles.pre, maxHeight: '200px', overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: '6px' },
-            }, sessionLogResult)
-            : null,
-          sessionLogPreview && sessionLogPreview.text !== ''
-            ? h('pre', {
-              style: { ...styles.pre, maxHeight: '200px', overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: '6px', borderColor: colors.warning ?? '#b45309' },
-            }, sessionLogPreview.text)
-            : null,
-          !scan
-            ? h(Empty, { text: t.sessionLogIdle })
-            : visible.length === 0
-              ? h('p', {
-                style: {
-                  ...styles.hint,
-                  color: compact && !shallow ? colors.success : colors.secondary,
-                  margin: 0,
-                },
-              }, compact
-                ? (shallow ? t.sessionLogShallowHint : t.sessionLogAllOk)
-                : t.diagSessionLogNoLogs)
-              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
-                visible.map((row) => sessionLogRow(row))));
-      };
+      const sessionLogCard = (compact) => renderSessionLogCard({
+        compact,
+        sessionLogScan,
+        sessionLogBusy,
+        loadSessionLogs,
+        goDiagnostics,
+        sessionLogResult,
+        sessionLogPreview,
+        sessionLogRow,
+      });
       const recentStaging = (data?.staging ?? []).slice(0, 5);
       const mcpUrl = `${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:PORT'}`
         + `${data?.mcpPath ?? '/ai-for-memory/mcp'}`;
@@ -8391,89 +8513,18 @@ window.__ModuleLoader__.load({
       const diagUsage = Array.isArray(diag.usage) ? diag.usage : [];
       const diagConversations = Array.isArray(diag.conversations) ? diag.conversations : [];
       const diagAudit = Array.isArray(diag.audit) ? diag.audit : [];
-      const hitRateCard = h('details', { style: styles.card, open: true },
-        h('summary', { style: styles.summary }, t.hitRateTitle),
-        h('p', { style: styles.hint }, t.hitRateSummary),
-        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '6px 0' } },
-          h('button', {
-            type: 'button', className: 'aim-btn', style: styles.button,
-            disabled: hitRateBusy, onClick: () => void loadHitRate(),
-          }, hitRateBusy ? '…' : t.hitRateRefresh),
-          h('button', {
-            type: 'button', className: 'aim-btn', style: { ...styles.button, color: colors.error },
-            disabled: hitRateBusy,
-            onClick: async () => {
-              if (!window.confirm(t.hitRateResetConfirm)) return;
-              setHitRateBusy(true);
-              try {
-                const payload = await callApi('/hit-rate', {
-                  method: 'POST',
-                  body: {
-                    root: selectedRoot,
-                    scope: scope === 'shared' ? 'shared' : 'session',
-                    session: panelSession,
-                  },
-                });
-                setHitRateDetail(payload ?? null);
-                setNotice({ kind: 'ok', text: t.hitRateResetDone });
-              } catch (resetError) {
-                setNotice({ kind: 'err', text: String(resetError?.message ?? resetError) });
-              } finally {
-                setHitRateBusy(false);
-              }
-            },
-          }, t.hitRateReset)),
-        (() => {
-          const detail = hitRateDetail;
-          const summary = detail?.summary ?? data?.live?.hitRate ?? null;
-          const kinds = summary?.kinds ?? {};
-          const kindLabel = { cue: t.hitRateKindCue, error: t.hitRateKindError, write: t.hitRateKindWrite };
-          const pct = (/** @type {number} */ value) => `${Math.round((Number(value) || 0) * 100)}%`;
-          const signatureRows = detail?.signatures ?? [];
-          const documentRows = detail?.docs ?? [];
-          return h('div', null,
-            h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', margin: '8px 0' } },
-              ...['cue', 'error', 'write'].map((kind) => h('div', { key: kind, style: styles.tile },
-                h('span', { style: styles.tileLabel }, kindLabel[kind] ?? kind),
-                h('span', { style: styles.tileValue }, pct(kinds?.[kind]?.deliveryRate ?? 0)),
-                h('span', { style: styles.hint },
-                  `${t.hitRateAttempts} ${kinds?.[kind]?.attempts ?? 0} · ${t.hitRateInjected} ${kinds?.[kind]?.injected ?? 0}`
-                  + ((kinds?.[kind]?.suppressed ?? 0) > 0 ? ` · ${t.hitRatePaused} ${kinds[kind].suppressed}` : ''))))),
-            (() => {
-              const counterfactual = detail?.counterfactual;
-              const signature = counterfactual?.signature;
-              const cold = counterfactual?.cold;
-              const rate = (/** @type {number|null|undefined} */ value) => (value === null || value === undefined ? '—' : pct(value));
-              return h('div', { style: { ...styles.hint, margin: '8px 0', display: 'flex', flexDirection: 'column', gap: '2px' } },
-                h('span', null,
-                  `${t.hitRateCounterfactual}：${signature?.probes ?? 0} ${t.hitRateProbes}`
-                  + ` · ${t.hitRateMisSuppression} ${rate(signature?.misSuppressionRate)}`
-                  + (signature?.reliable === false ? `（${t.hitRateCounterfactualLowSample}）` : '')
-                  + ` · ${t.hitRateColdRecovery} ${rate(cold?.recoveryRate)}`),
-                h('span', { style: { opacity: 0.8 } }, t.hitRateCounterfactualHint));
-            })(),
-            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateSignatures} · ${signatureRows.length}`),
-            signatureRows.length === 0
-              ? h(Empty, { text: t.hitRateNoSigs })
-              : h('div', { style: styles.list },
-                ...signatureRows.slice(0, 30).map((row) => h('div', { key: row.key, style: styles.row },
-                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-                    h('span', { style: badgeStyle(row.kind === 'error' ? 'fail' : 'pending') }, kindLabel[row.kind] ?? row.kind),
-                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, clipPreview(row.key, 70)),
-                    row.suppressedUntil ? h('span', { style: badgeStyle('pending') }, `${t.hitRatePaused} → ${formatTime(row.suppressedUntil)}`) : null),
-                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
-                    `${t.hitRateAttempts} ${row.attempts} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateRate} ${pct(row.deliveryRate)}`)))),
-            h('h4', { style: { margin: '10px 0 4px' } }, `${t.hitRateDocs} · ${documentRows.length}`),
-            documentRows.length === 0
-              ? h(Empty, { text: t.hitRateNoDocs })
-              : h('div', { style: styles.list },
-                ...documentRows.slice(0, 30).map((row) => h('div', { key: row.docId, style: styles.row },
-                  h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-                    h('span', { style: { fontFamily: 'ui-monospace, monospace', fontSize: '11.5px' } }, row.docId),
-                    row.cold ? h('span', { style: badgeStyle('fail') }, t.hitRateCold) : null),
-                  h('div', { style: { ...styles.meta, marginTop: '2px' } },
-                    `${t.hitRateRetrieved} ${row.retrieved} · ${t.hitRateInjected} ${row.injected} · ${t.hitRateDocRate} ${pct(row.deliveryRate)}`)))));
-        })());
+      const hitRateCard = renderHitRateCard({
+        data,
+        hitRateDetail,
+        hitRateBusy,
+        setHitRateDetail,
+        setHitRateBusy,
+        setNotice,
+        selectedRoot,
+        scope,
+        panelSession,
+        loadHitRate,
+      });
 
       const pluginHealthRows = Array.isArray(data?.pluginHealth) ? data.pluginHealth : [];
       const diagPage = h(DiagnosticsView, {
