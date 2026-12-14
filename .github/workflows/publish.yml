@@ -66,6 +66,8 @@ jobs:
 
       - name: Test
         run: npm test
+      - name: Network end-to-end acceptance
+        run: npm run e2e:network
 
       # Publish the exact bytes that were attested, not a second tarball built
       # by npm during publish. Provenance still comes from the OIDC token.

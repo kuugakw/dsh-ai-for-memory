@@ -82,4 +82,14 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 | 面板视图 | 总览 / 记忆数据 / 诊断 / 设置提成 `OverviewView` / `LayersView` / `DiagnosticsView` / `SettingsView`；`Dashboard` 6442 → 3677 行，未显示视图不构建 |
 | 面板状态 | 108 个 `form*` 收进 `useSettingsFormState()`；23 个设置动作收进 `useSettingsActions()`；诊断状态/effect 收进 `useDiagnosticsState()`；技能与用户层收进 `useSkillLibrary()`；搜索与临时动作收进 `useMemoryActions()`；面板壳状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；两块渲染壳搬进工厂级 renderer；`Dashboard` 的 `useState` 206 → 0，行数 6442 → 2401 |
 
+## 发布后补充验收（2026-12-14）
+
+发布时的证据以单元/集成测试为主，之后补了可复现的网络主线端到端验收：
+真实工具层 → 真实 HTTP API（认证、检索、写入、回读）→ 真实只读 WebDAV →
+重建监听器后读取 → 两个独立进程向同一网络模式记忆根并发写入 20 条并全部核对。
+本机 Node 22/26 与从 npm 安装的 `dsh-ai-for-memory@0.8.0` 包均 5/5 通过。
+
+命令、结果和**没有实机 SMB/NFS**、**不是真实模型回合**的边界见
+[网络端到端验收](network-e2e.md)。这不是只对工作区源码成立的验收。
+
 详见 [CHANGELOG](../CHANGELOG.md) 的「0.8.0」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。

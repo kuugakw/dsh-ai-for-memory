@@ -33,6 +33,9 @@ jobs:
         run: npm audit --audit-level=high
       - name: Run tests
         run: npm test
+      - name: Network end-to-end acceptance
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run e2e:network
       - name: Lint, type and metadata checks
         # The checked-in plugin index must agree with package.json, and the
         # README/docs version references must move with the manifest; a release

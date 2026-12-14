@@ -60,6 +60,7 @@ npm run typecheck # tsc --noEmit: index.js + lib/**/*.js（checkJs:true、strict
 npm run check   # 并行跑 lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 npm run check:serial  # 同上，串行执行，便于定位单个门禁
 npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
+npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端验收
 ```
 
 类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；覆盖率仍只在 ubuntu + Node 22 上跑，避免六个矩阵任务重复付费。
@@ -85,6 +86,9 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 **两块渲染壳**：`sessionLogCard` 与 `hitRateCard` 的构造搬进工厂级 `renderSessionLogCard()` / `renderHitRateCard()`，只接收自己用到的状态与动作；`Dashboard` 保留同名的一行包装，视图 bag 不变。与上面的 hook 拆分合计，`Dashboard` 由 2553 降到 **2401 行**。四个视图的 SSR 与 jsdom 真挂载（宿主真实 `/state` 载荷）继续通过。
 
 当前测试覆盖七层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模、召回与最终答案数据见 [规模压测](benchmarks.md)、[记忆召回基准](recall-benchmark.md) 和 [端到端答案基准](answer-benchmark.md)（`npm run bench:scale` / `npm run bench:recall` / `npm run bench:answer`，发布前手动跑）。
+
+网络主线的端到端证据单独记录在 [网络端到端验收](network-e2e.md)：它使用真实工具、
+真实 HTTP/WebDAV 监听器和两个独立进程，不等于单元测试里的 mock 路由。
 
 全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`；`node --test` 默认按文件并行调度，同一文件内的用例保持顺序。`npm run check` 现在是并行门禁（`check:parallel` 的别名），排障时可用 `npm run check:serial`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
 

@@ -65,3 +65,5 @@ networkLockTimeoutMs: 30000             # 等待锁的最长时间
 5. 做一次小规模 `aim_search` / `aim_memory remember` 验证，再恢复常规使用。
 
 切换前备份；Git 同步和外部 API 不要与新的 NAS 根同时写同一份语料。
+
+端到端验收和“没有实机 NAS 时能证明什么”的边界见 [网络端到端验收](network-e2e.md)。

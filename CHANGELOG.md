@@ -2,6 +2,12 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布（2026-12-14）
+
+### 测试与证据
+
+- **网络主线端到端验收**：新增 `scripts/e2e-network.mjs` 与 `docs/network-e2e.md`，使用真实工具层、`MemoryStore`、HTTP/WebDAV 监听器和两个独立进程验证写入→检索→上下文恢复→WebDAV 读取→重启→共享根并发写入；CI 的 `test.yml` 和发布前的 `publish.yml` 都会执行 `npm run e2e:network`。本机 Node 22/26 与已发布的 `dsh-ai-for-memory@0.8.0` 包均 5/5 通过；物理 SMB/NFS 挂载的复跑入口和证据边界写在文档里。
+
 ## 0.8.0（2026-12-14）
 
 ### 修复
