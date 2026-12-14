@@ -51,9 +51,11 @@ const React = {
  * is a chunk, mirroring the host's `__ModuleLoader__` contract.
  *
  * @param {string} language
+ * @param {{initialView?: string}} [options]
  */
-function loadClientModule(language = 'zh-CN') {
-  const entrySource = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
+function loadClientModule(language = 'zh-CN', options = {}) {
+  const entrySource = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
+    .replace("React.useState('overview')", `React.useState('${options.initialView ?? 'overview'}')`);
   const chunkSource = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
   const entry = { module: null };
   const chunks = new Map();
@@ -163,3 +165,23 @@ test('the English locale labels the panel "AI for Memory"', async () => {
   });
   assert.equal(registered[0].spec.label(), 'AI for Memory');
 });
+
+for (const view of ['overview', 'layer', 'diagnostics']) {
+  test(`the ${view} view renders with no loaded data`, async () => {
+    const { entry: module, require } = loadClientModule('zh-CN', { initialView: view });
+    const clientModule = module.factory(require);
+    const registered = [];
+    await clientModule.apply({
+      effect(fn) { return fn(); },
+      slots: {
+        inject(_name, fn) { return fn(); },
+        register(spec, component) { registered.push({ spec, component }); return () => {}; },
+      },
+    });
+    const main = registered.find(({ spec }) => spec.name === 'main');
+    assert.ok(main, '主面板必须注册');
+    // The extracted view components run for the first time here; a forgotten
+    // props entry throws a ReferenceError instead of a silent blank tab.
+    assert.doesNotThrow(() => main.component({}));
+  });
+}

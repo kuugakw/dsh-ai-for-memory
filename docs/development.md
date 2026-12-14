@@ -66,7 +66,9 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 `test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 与 `client.locales.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等文案分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
-**面板入口与文案分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；1871 行双语字典已拆到同包分片 `client.locales.js`（`files` 里必须包含它，否则 npm 包缺分片）。入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待分片到达后再注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。`test/panel-chunks.test.mjs` 钉住文件名、注册 id、`files` 清单与 `require.async` 用法；`test/panel-contract.test.mjs` 钉住 `/state` 字段与 `/search/hits` 行形状；`test/panel-locale.test.mjs` 钉住双语键一致与 `t.<key>` 引用齐全。后续再拆设置/诊断等大段时，同样走异步分片即可，不必提高最低 DSH 版本。
+**面板入口与文案分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；1871 行双语字典已拆到同包分片 `client.locales.js`（`files` 里必须包含它，否则 npm 包缺分片）。入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待分片到达后再注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。`test/panel-chunks.test.mjs` 钉住文件名、注册 id、`files` 清单与 `require.async` 用法；`test/panel-contract.test.mjs` 钉住 `/state` 字段与 `/search/hits` 行形状；`test/panel-locale.test.mjs` 钉住双语键一致与 `t.<key>` 引用齐全。
+
+**面板视图拆分**：总览 / 记忆数据（六个 tab）/ 诊断已从 `Dashboard` 提成工厂级组件 `OverviewView` / `LayersView` / `DiagnosticsView`，各自的 Dashboard 局部量通过一个 `props` 包传入；`Dashboard` 从 6442 行降到 5327 行，未显示的视图不再每轮构建整棵树。`test/panel-views.test.mjs` 重新计算每个视图体的自由标识符，断言它们都能在 `props` 解构、视图内部声明或工厂级声明里找到，并核对调用点与解构名单一致——漏传一个名字会在该 tab 打开时 ReferenceError，这个测试先拦住。`test/client-smoke.test.mjs` 还会用改写的初始视图把三个视图各渲染一次。**设置视图仍在 `Dashboard` 内联**（它分散在返回树的多个 `isSettings && settingsSection === …` 分支里，且状态最多），下一步再拆；`Dashboard` 的 206 个 `useState` 也尚未收进按功能的 hook。
 
 当前测试覆盖七层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模、召回与最终答案数据见 [规模压测](benchmarks.md)、[记忆召回基准](recall-benchmark.md) 和 [端到端答案基准](answer-benchmark.md)（`npm run bench:scale` / `npm run bench:recall` / `npm run bench:answer`，发布前手动跑）。
 
@@ -242,6 +244,7 @@ test/architecture.test.mjs      # 依赖方向、无环、入口独一与面板�
 test/panel-contract.test.mjs    # 面板读取的 /state 字段与 /search/hits 行形状
 test/panel-locale.test.mjs      # 面板 zh/en 字典键一致、t.<key> 引用齐全
 test/panel-chunks.test.mjs      # 面板分片的文件名、注册 id、files 与 require.async
+test/panel-views.test.mjs       # 面板视图的 props 覆盖与调用点一致
 test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME

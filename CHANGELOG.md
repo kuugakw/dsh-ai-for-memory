@@ -65,6 +65,7 @@
 - **面板契约有测试**：新增 `test/panel-contract.test.mjs`，从 `client.js` 提取面板实际读取的 `/state` 字段并断言服务端全部返回，同时钉住 `/search/hits` 每行必须有 `doc_id` 与 `session_key`——宿主改字段而面板没跟上时先红。
 - **修复面板三处 `undefined` 文案**：`workerModeTitle/Auto/Off/Max/Hint` 五个键被界面引用但中英文字典都没有定义，检索设置里的 worker 模式下拉与说明会直接显示 `undefined`；两种语言都已补齐，并新增 `test/panel-locale.test.mjs` 校验双语键集合一致、每个 `t.<key>` 引用都存在。
 - **面板文案拆成同包分片**：1871 行双语字典从 `client.js` 移到 `client.locales.js`（`client.js` 518KB → 387KB），入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待后再注册 slot；这是 0.2.x 唯一支持的异步分片形式（0.2.0-rc.1 的模块系统没有 `deps`），因此**没有提高最低 DSH 版本**。新增 `test/panel-chunks.test.mjs` 钉住分片文件名、注册 id、`package.json` 的 `files` 与 `require.async` 用法。
+- **面板总览/记忆数据/诊断拆成视图组件**：三个视图从 `Dashboard` 提成工厂级 `OverviewView` / `LayersView` / `DiagnosticsView`，局部量用单一 `props` 包传递，`Dashboard` 6442 → 5327 行，未显示的视图不再每轮构建。`test/panel-views.test.mjs` 用自由标识符分析拦截漏传的 props，`test/client-smoke.test.mjs` 用改写的初始视图把三个视图各渲染一次。设置视图与 206 个 `useState` 仍留在 `Dashboard`，是下一步。
 
 ## 0.7.15（2026-12-13）
 

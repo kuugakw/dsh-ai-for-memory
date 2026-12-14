@@ -1,0 +1,228 @@
+/**
+ * Panel view extraction invariants.
+ *
+ * The overview, layers and diagnostics trees were lifted out of Dashboard into
+ * factory-scope components so only the visible view builds its tree. Each
+ * component receives its Dashboard locals through one `props` bag; a name the
+ * bag forgets is a `ReferenceError` that only appears when that tab opens.
+ * This test recomputes each body's free identifiers and checks they are either
+ * destructured from `props`, bound inside the body, or declared at factory
+ * scope — and that the call site passes exactly the destructured names.
+ *
+ * Run: node --test test/panel-views.test.mjs
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+
+const dashStart = source.indexOf('  function Dashboard(props) {');
+assert.ok(dashStart >= 0, 'client.js 应该有 Dashboard');
+
+/** Identifier tokens, skipping comments, strings, and member/key positions. */
+function tokenize(text) {
+  const ids = new Set();
+  let index = 0;
+  while (index < text.length) {
+    const ch = text[index];
+    if (ch === '/' && text[index + 1] === '/') {
+      const end = text.indexOf('\n', index);
+      index = end < 0 ? text.length : end;
+      continue;
+    }
+    if (ch === '/' && text[index + 1] === '*') {
+      const end = text.indexOf('*/', index + 2);
+      index = end < 0 ? text.length : end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      index += 1;
+      while (index < text.length && text[index] !== quote) {
+        if (text[index] === '\\') index += 1;
+        index += 1;
+      }
+      index += 1;
+      continue;
+    }
+    if (ch === '`') {
+      index += 1;
+      while (index < text.length) {
+        if (text[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (text[index] === '`') {
+          index += 1;
+          break;
+        }
+        if (text[index] === '$' && text[index + 1] === '{') {
+          let depth = 1;
+          index += 2;
+          const expressionStart = index;
+          while (index < text.length && depth > 0) {
+            if (text[index] === '{') depth += 1;
+            else if (text[index] === '}') depth -= 1;
+            index += 1;
+          }
+          for (const id of tokenize(text.slice(expressionStart, index - 1))) ids.add(id);
+          continue;
+        }
+        index += 1;
+      }
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = index + 1;
+      while (end < text.length && /[A-Za-z0-9_$]/.test(text[end])) end += 1;
+      const id = text.slice(index, end);
+      let lookahead = end;
+      while (lookahead < text.length && /\s/.test(text[lookahead])) lookahead += 1;
+      if (text[index - 1] !== '.' && text[lookahead] !== ':') ids.add(id);
+      index = end;
+      continue;
+    }
+    index += 1;
+  }
+  return ids;
+}
+
+/** Names bound anywhere inside a fragment (declarations, function params, catch). */
+function boundInside(text) {
+  const names = new Set();
+  for (const match of text.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
+  for (const match of text.matchAll(/(?:const|let|var)\s+\[\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)\s*\]/g)) {
+    names.add(match[1]);
+    names.add(match[2]);
+  }
+  for (const match of text.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) names.add(match[1]);
+  // Only flat parameter lists: a permissive pattern would swallow call
+  // expressions and mark their free names as bound (the bug this guards).
+  for (const match of text.matchAll(/\(([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\)\s*=>/g)) {
+    for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
+  }
+  for (const match of text.matchAll(/(?:^|[^.\w$])([A-Za-z_$][\w$]*)\s*=>/g)) names.add(match[1]);
+  for (const match of text.matchAll(/\(\[([^\]]*)\]\)\s*=>/g)) {
+    for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
+  }
+  for (const match of text.matchAll(/\(\{([^}]*)\}\)\s*=>/g)) {
+    for (const param of match[1].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) names.add(param[1]);
+  }
+  for (const match of text.matchAll(/catch\s*\(\s*([A-Za-z_$][\w$]*)/g)) names.add(match[1]);
+  return names;
+}
+
+/** Names declared at one exact indentation (the factory's or Dashboard's top level). */
+function topLevelDecls(text, indent) {
+  const names = new Set();
+  const prefix = ' '.repeat(indent);
+  for (const line of text.split('\n')) {
+    if (!line.startsWith(prefix) || line.startsWith(`${prefix} `)) continue;
+    const rest = line.slice(indent);
+    let match = /^(?:const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(rest);
+    if (match) {
+      names.add(match[1]);
+      continue;
+    }
+    match = /^(?:const|let|var)\s+\[\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)\s*\]/.exec(rest);
+    if (match) {
+      names.add(match[1]);
+      names.add(match[2]);
+      continue;
+    }
+    match = /^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/.exec(rest);
+    if (match) names.add(match[1]);
+  }
+  return names;
+}
+
+const KEYWORDS = new Set([
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'true', 'false', 'null', 'undefined',
+  'typeof', 'instanceof', 'in', 'of', 'new', 'this', 'props', 'await', 'async', 'case', 'switch',
+  'default', 'break', 'continue', 'for', 'while', 'do', 'throw', 'try', 'catch', 'finally', 'class',
+  'extends', 'super', 'delete', 'void', 'yield', 'import', 'export', 'from', 'as',
+]);
+const GLOBALS = new Set([
+  'React', 'h', 'String', 'Number', 'Boolean', 'Array', 'Object', 'Math', 'JSON', 'Date', 'Set', 'Map',
+  'Promise', 'URLSearchParams', 'console', 'window', 'navigator', 'document',
+]);
+/** Factory-scope names: declared at the factory's 4-space level (or the odd 2-space line) before Dashboard. */
+const factoryDecls = new Set([
+  ...topLevelDecls(source.slice(0, dashStart), 4),
+  ...topLevelDecls(source.slice(0, dashStart), 2),
+]);
+
+/**
+ * The component function body of `name`, from its `function` keyword to the
+ * matching closing brace.
+ */
+function functionText(name) {
+  const start = source.indexOf(`  function ${name}(props) {`);
+  assert.ok(start >= 0, `client.js 应该有 ${name}`);
+  let depth = 0;
+  for (let index = source.indexOf('{', start); index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return { start, end: index + 1, text: source.slice(start, index + 1) };
+    }
+  }
+  assert.fail(`${name} 没有闭合`);
+}
+
+function destructuredOf(text) {
+  const start = text.indexOf('const {');
+  const end = text.indexOf('} = props;');
+  assert.ok(start >= 0 && end > start, '组件应该从 props 解构');
+  return new Set(
+    [...text.slice(start, end).matchAll(/\b([A-Za-z_$][\w$]*)\b/g)]
+      .map((match) => match[1])
+      .filter((id) => id !== 'const'),
+  );
+}
+
+for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView']) {
+  test(`${name} receives every Dashboard local its body reads`, () => {
+    const { text } = functionText(name);
+    const destructured = destructuredOf(text);
+    const body = text.slice(text.indexOf('} = props;'));
+    const local = boundInside(body);
+    const free = [...tokenize(body)].filter((id) => (
+      !KEYWORDS.has(id) && !GLOBALS.has(id) && !destructured.has(id) && !local.has(id)
+    ));
+    const unresolved = free.filter((id) => !factoryDecls.has(id));
+    assert.deepEqual(unresolved, [],
+      `${name} 读取了既未解构、也非工厂级声明的名字：${unresolved.join(', ')}`);
+  });
+
+  test(`${name} call site passes exactly the destructured bag`, () => {
+    const { text } = functionText(name);
+    const destructured = destructuredOf(text);
+    const call = source.indexOf(`h(${name}, {`);
+    assert.ok(call >= 0, `Dashboard 应该渲染 ${name}`);
+    const open = source.indexOf('{', call);
+    let depth = 0;
+    let close = -1;
+    for (let index = open; index < source.length; index += 1) {
+      if (source[index] === '{') depth += 1;
+      else if (source[index] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          close = index;
+          break;
+        }
+      }
+    }
+    assert.ok(close > open, `${name} 调用点应该闭合`);
+    const passed = new Set(
+      [...source.slice(open + 1, close).matchAll(/\b([A-Za-z_$][\w$]*)\b/g)].map((match) => match[1]),
+    );
+    assert.deepEqual([...passed].sort(), [...destructured].sort(),
+      `${name} 调用点与 props 解构的名单不一致`);
+  });
+}
