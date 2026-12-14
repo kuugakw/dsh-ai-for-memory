@@ -54,6 +54,7 @@
 - **附件下载发送收敛**：`api-routes-memory` 的 `sendArtifact(response, payload)` 统一 knowledge/memory 两个导出路由的 ASCII fallback + RFC 5987 头、`buffer ?? content` 取值和出口脱敏。
 - **405 方法门收敛**：`util.requireMethod(request, response, method)` 统一 29 处路由前导的 `writeHead(405)+end+return`（memory 11 / settings 12 / skills 6），`allow` 头不再随副本漂移；settings 里 `allow: 'GET, POST'` 的联合方法守卫与 state/user 的单处守卫保持原样。
 - **知识归档移动收敛**：`store-core.moveFilePreserving` 统一 `sweepExpired` / `restoreExpired` 两份「rename，失败则 copy+unlink」的跨卷移动逻辑；顺带修正一处缩进。
+- **引用记账复用 storeOfSession**：`context-management` 的 `onSessionEvent` 引用记账不再内联 `memoryContext + writeSource`，与其他读取路径共用 `storeOfSession`（解析失败返回 undefined，记账照旧静默）。
 
 ## 0.7.15（2026-12-13）
 
