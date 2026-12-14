@@ -12,6 +12,7 @@
   "files": [
     "index.js",
     "client.js",
+    "client.locales.js",
     "lib",
     "scripts",
     "models/README.md",

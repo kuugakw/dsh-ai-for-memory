@@ -6,8 +6,8 @@ import globals from 'globals';
  *
  * Rules stay deliberately small: correctness (undefined names, unused
  * variables, unreachable code) over style, so a formatting pass never buries a
- * real change in noise. `client.js` runs in the panel's module loader, not
- * Node, so it gets browser globals and `require`.
+ * real change in noise. The panel entry and its locale chunk run in the
+ * panel's module loader, not Node, so they get browser globals and `require`.
  */
 export default [
   {
@@ -49,7 +49,7 @@ export default [
     },
   },
   {
-    files: ['client.js'],
+    files: ['client.js', 'client.locales.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'script',

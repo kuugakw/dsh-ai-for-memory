@@ -17,15 +17,24 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const client = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+const panel = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+const locales = fs.readFileSync(path.join(root, 'client.locales.js'), 'utf8');
 
-/** The client's translation tables, from `const STRINGS = {` to the translator. */
+/** The translation tables inside the locale chunk, from `{` to the matching `}`. */
 function stringsSource() {
-  const start = client.indexOf('const STRINGS = {');
-  assert.ok(start >= 0, 'client.js 应该定义 STRINGS');
-  const end = client.indexOf('const t = STRINGS[lang];', start);
-  assert.ok(end > start, 'client.js 应该在 STRINGS 之后定义 t');
-  return { start, end };
+  const start = locales.indexOf('const STRINGS = {');
+  assert.ok(start >= 0, 'client.locales.js 应该定义 STRINGS');
+  const objectStart = locales.indexOf('{', start);
+  let depth = 0;
+  for (let index = objectStart; index < locales.length; index += 1) {
+    const char = locales[index];
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) return { start: objectStart, end: index + 1 };
+    }
+  }
+  assert.fail('client.locales.js 的 STRINGS 没有闭合');
 }
 
 /**
@@ -38,7 +47,7 @@ function stringsSource() {
  */
 function localeKeys(locale) {
   const { start, end } = stringsSource();
-  const lines = client.slice(start, end).split('\n');
+  const lines = locales.slice(start, end).split('\n');
   const keys = new Set();
   let depth = 0;
   let active = false;
@@ -77,8 +86,7 @@ test('the zh and en dictionaries define the same keys', () => {
 });
 
 test('every t.<key> reference exists in both dictionaries', () => {
-  const { end } = stringsSource();
-  const refs = new Set([...client.slice(end).matchAll(/\bt\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]));
+  const refs = new Set([...panel.matchAll(/\bt\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]));
   assert.ok(refs.size > 100, 't.<key> 引用规模异常');
   const zh = localeKeys('zh');
   const en = localeKeys('en');

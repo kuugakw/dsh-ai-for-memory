@@ -56,5 +56,6 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 | 上下文保存 | 同步/异步共用锁名、ranges 合并与侧车提交 |
 | 面板 API | `rootOrReply` / `resolveRootQuiet` / `scopedWriteOrReply` / `runOnStore` / `writeScopeOf` 收敛重复前奏 |
 | worker | `worker-supervisor` 统一回收 + `worker-budget` 单一账本 |
+| 面板 | 双语字典拆到同包分片 `client.locales.js`（518KB → 387KB）；入口用 `require.async` 等分片到达再注册 slot，兼容 0.2.x 的异步分片 |
 
 详见 [CHANGELOG](../CHANGELOG.md) 的「未发布」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。

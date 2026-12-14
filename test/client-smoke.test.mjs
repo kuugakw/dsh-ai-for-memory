@@ -45,35 +45,61 @@ const React = {
   },
 };
 
-function loadClientModule() {
-  const source = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
-  let captured = null;
+/**
+ * Evaluate the panel entry and, on first request, its locale chunk in one VM
+ * context. The fake loader records which registration is the entry and which
+ * is a chunk, mirroring the host's `__ModuleLoader__` contract.
+ *
+ * @param {string} language
+ */
+function loadClientModule(language = 'zh-CN') {
+  const entrySource = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
+  const chunkSource = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
+  const entry = { module: null };
+  const chunks = new Map();
   const sandbox = {
     console,
     setTimeout,
     clearTimeout,
     URL,
     URLSearchParams,
-    navigator: { language: 'zh-CN' },
+    navigator: { language },
     window: { location: { origin: `http://127.0.0.1:${57579}` } },
   };
   sandbox.globalThis = sandbox;
-  sandbox.window.__ModuleLoader__ = { load(module) { captured = module; } };
+  sandbox.window.__ModuleLoader__ = {
+    load(module) {
+      if (module.chunk !== undefined) chunks.set(module.chunk, module);
+      else entry.module = module;
+    },
+  };
   vm.createContext(sandbox);
-  vm.runInContext(source, sandbox, { filename: 'client.js' });
-  return captured;
+  vm.runInContext(entrySource, sandbox, { filename: 'client.js' });
+
+  /** @param {string} name */
+  const require = (name) => {
+    if (name === 'react') return React;
+    throw new Error(`unexpected require: ${name}`);
+  };
+  require.async = async (specifier) => {
+    let chunk = chunks.get(specifier);
+    if (chunk === undefined) {
+      vm.runInContext(chunkSource, sandbox, { filename: 'client.locales.js' });
+      chunk = chunks.get(specifier);
+    }
+    if (chunk === undefined) throw new Error(`missing chunk: ${specifier}`);
+    return chunk.factory(require);
+  };
+  return { entry: entry.module, require };
 }
 
-test('the panel module registers a sidebar entry and the main panel', () => {
-  const module = loadClientModule();
+test('the panel module registers a sidebar entry and the main panel', async () => {
+  const { entry: module, require } = loadClientModule();
   assert.ok(module, 'window.__ModuleLoader__.load must receive a module');
   assert.equal(module.id, 'dsh-ai-for-memory');
   assert.equal(typeof module.factory, 'function');
 
-  const clientModule = module.factory((name) => {
-    if (name === 'react') return React;
-    throw new Error(`unexpected require: ${name}`);
-  });
+  const clientModule = module.factory(require);
   assert.equal(clientModule.inject.length, 2);
   assert.equal(clientModule.inject[0], 'slots');
   assert.equal(clientModule.inject[1], 'sessions');
@@ -94,7 +120,7 @@ test('the panel module registers a sidebar entry and the main panel', () => {
       },
     },
   };
-  clientModule.apply(clientCtx);
+  await clientModule.apply(clientCtx);
 
   assert.deepEqual(injected, ['sidebar.panellist', 'main']);
   assert.equal(registered.length, 2);
@@ -117,36 +143,18 @@ test('the panel module registers a sidebar entry and the main panel', () => {
 });
 
 test('the panel fails with a clear error when the host provides no React', () => {
-  const module = loadClientModule();
+  const { entry: module } = loadClientModule();
   assert.throws(
     () => module.factory(() => ({})),
     /面板需要 DSH 宿主提供的 React 运行时/,
   );
 });
 
-test('the English locale labels the panel "AI Memory"', () => {
-  const sandboxNavigator = { language: 'en-US' };
-  // The locale is baked in at factory time from navigator.language; reload with
-  // an English navigator to cover the other dictionary.
-  const source = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
-  let captured = null;
-  const sandbox = {
-    console,
-    setTimeout,
-    clearTimeout,
-    URL,
-    URLSearchParams,
-    navigator: sandboxNavigator,
-    window: { location: { origin: 'http://127.0.0.1:57579' } },
-  };
-  sandbox.globalThis = sandbox;
-  sandbox.window.__ModuleLoader__ = { load(m) { captured = m; } };
-  vm.createContext(sandbox);
-  vm.runInContext(source, sandbox, { filename: 'client.js' });
-
+test('the English locale labels the panel "AI for Memory"', async () => {
+  const { entry: module, require } = loadClientModule('en-US');
   const registered = [];
-  const clientModule = captured.factory((name) => (name === 'react' ? React : null));
-  clientModule.apply({
+  const clientModule = module.factory(require);
+  await clientModule.apply({
     effect(fn) { return fn(); },
     slots: {
       inject(_name, fn) { return fn(); },

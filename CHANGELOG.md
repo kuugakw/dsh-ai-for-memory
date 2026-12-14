@@ -64,6 +64,7 @@
 - **面板写路径不再同步等锁**：`clearPendingPromotionFor` 拆成锁内主体 + 同步/异步入口，pending 的 accept/reject 路由改走 `runOnStore` 的异步孪生；`api-routes-*` 里不再出现同步存储写，架构测试会拦住回退。
 - **面板契约有测试**：新增 `test/panel-contract.test.mjs`，从 `client.js` 提取面板实际读取的 `/state` 字段并断言服务端全部返回，同时钉住 `/search/hits` 每行必须有 `doc_id` 与 `session_key`——宿主改字段而面板没跟上时先红。
 - **修复面板三处 `undefined` 文案**：`workerModeTitle/Auto/Off/Max/Hint` 五个键被界面引用但中英文字典都没有定义，检索设置里的 worker 模式下拉与说明会直接显示 `undefined`；两种语言都已补齐，并新增 `test/panel-locale.test.mjs` 校验双语键集合一致、每个 `t.<key>` 引用都存在。
+- **面板文案拆成同包分片**：1871 行双语字典从 `client.js` 移到 `client.locales.js`（`client.js` 518KB → 387KB），入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待后再注册 slot；这是 0.2.x 唯一支持的异步分片形式（0.2.0-rc.1 的模块系统没有 `deps`），因此**没有提高最低 DSH 版本**。新增 `test/panel-chunks.test.mjs` 钉住分片文件名、注册 id、`package.json` 的 `files` 与 `require.async` 用法。
 
 ## 0.7.15（2026-12-13）
 
