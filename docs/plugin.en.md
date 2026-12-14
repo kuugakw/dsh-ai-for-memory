@@ -1,6 +1,6 @@
 # AI for Memory — layered project memory for DeepSeek Harness
 
-> Current line: **0.7.8**. AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six independent memory layers, ten `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current release: see [CHANGELOG](../CHANGELOG.md). AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six accuracy layers plus one user-profile layer for the AI, ten `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -13,7 +13,7 @@
 - **Zero runtime dependencies.** The plugin uses only Node.js built-ins (`node:sqlite`, `zlib`, `crypto`, …). There is no `better-sqlite3`, no ONNX runtime, no embedded vector database.
 - **Model output is not a fact.** Knowledge written by a model starts as `provenance: model` / `verified: false`, is down-ranked in retrieval, and only becomes a confirmed fact after the user confirms it.
 - **Memory is data, not instructions.** Everything injected into the model context from memory (search results, SQL rows, restored archives) is wrapped in explicit `<<<MEMORY-DATA … >>>` boundaries and labelled as reference data that must not be executed.
-- **Conversations are private by default.** Cross-conversation retrieval only sees conversations the user has explicitly opened, plus the shared layer.
+- **Conversations are private by default.** Cross-conversation retrieval only sees conversations the user has explicitly opened; the shared layer joins only when requested explicitly.
 
 ## 2. Requirements and installation
 
@@ -26,7 +26,7 @@
 Install from the plugin market or by package name:
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.8
+dsh plugin --profile <profile> add dsh-ai-for-memory
 ```
 
 Load a local checkout instead:
@@ -74,7 +74,7 @@ The directory name is a stable hash of the Session id, never the raw id. There a
 
 - **`session`** (default for writes): only this conversation;
 - **`shared`**: a common layer under the memory root, readable by every conversation;
-- **`all`**: this conversation + conversations that explicitly opened themselves + the shared layer.
+- **`all`**: this conversation + conversations that explicitly opened themselves; the shared layer joins only with `include_shared=true` or `scope=shared`.
 
 `all` is not "every directory on disk". A conversation is readable by others only after the user grants access, per conversation:
 
@@ -345,7 +345,7 @@ When `mcpEnabled` is on, the plugin exposes a fixed set of six MCP tools, indepe
 ## 13. Testing and quality gates
 
 ```bash
-npm test          # node --test test/*.test.mjs (455 tests on main; 447 at the 0.7.4 tag)
+npm test          # node --test test/*.test.mjs
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
 npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
 ```

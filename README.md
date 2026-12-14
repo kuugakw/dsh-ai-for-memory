@@ -3,18 +3,13 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![dsh.so install · dsh 0.2.3-alpha.4](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.3-alpha.4.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
-[![dsh.so install · dsh 0.2.2-rc.5](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.5.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
-[![dsh.so install · dsh 0.2.2-rc.3](https://cdn.dsh.so/badge/install/dsh-ai-for-memory@0.2.2-rc.3.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge-install)
 [![Status](https://img.shields.io/badge/status-stable%200.7.15-brightgreen.svg)]()
 [![Version](https://img.shields.io/badge/version-0.7.15-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **0.7.15 是上下文续接与插件生命周期补丁。** AI for Memory 是面向 DSH 的项目级记忆插件：六层准确性记忆 + 一层面向 AI 的用户画像、十个 `aim_*` 工具、Web 面板、对话隔离（跨对话检索与恢复默认关闭，可在面板授权打开）、可恢复的上下文清理、BM25/SQL/RAG 检索、知识库冲突确认和风险决策审查整合为可安装的 DSH bundle；插件本体只依赖一个轻量配置 schema（Schemastery），其余使用 Node 内置模块，所有记忆默认保存在本地。本版让面板信任闸门与 Desktop 壳的转发形状对齐（不再报“请求来源不受信任”），续接包改为幂等（同一任务只保留一份），`apply` 的进程级设置可回滚、启动失败进入 `/state` 的 `pluginHealth`，并统一了检索秩函数与 SQL 截断窗口。0.7.14 的 DSH 0.3 配置表单兼容与 2026-12-13 数据丢失事件的可选措施继续有效（DSH 内核补丁、独立删除护栏 bundle、只追加备份建议默认都不启用），详见 [事件复盘](docs/incident-2026-12-13.md)。从 0.6.0 起发布 tag 使用签名并在 CI 校验，CHANGELOG 随包发布。
+> **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
 >
-> **发布范围。** 0.5.0 及更早的版本只在 [GitHub Releases](https://github.com/kuugakw/dsh-ai-for-memory/releases)；npm 是早期渠道，从 0.5.1 开始发布（当前 0.7.15）。插件索引这类新渠道从 0.6.4 起收录，之后发布的版本会跟着更新；首次发布留下的占位版本 `0.0.0-stage` 已标记废弃。
->
-> 升级前建议备份记忆目录；数据版本变化会走 `schema.json` 的迁移流程，迁移前自动把要改写的文件备份到 `backups/schema-v<旧版本>-<时间>/`，更详细的规则见 [配置与数据目录](docs/configuration.md#格式版本与迁移)。
+> 适合把 AI 当长期协作者的项目：约定、错误修复、决策和上下文需要跨轮次保留，又不想把它们交给不可审查的云端记忆。安装见 [快速开始](#快速开始)；版本与更新见 [CHANGELOG](CHANGELOG.md)。
 
 **快速入口：** [English overview](docs/plugin.en.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
 
@@ -238,37 +233,14 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ---
 
-## 更新内容
+## 版本与更新
 
-当前版本 **0.7.15**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章和 tag/Release。详细发布流程见 [开发与测试](docs/development.md#版本号与发布)。
+当前版本 **0.7.15**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
-近期更新（0.7.x / 0.6.x）：
-
-- **未发布（0.8.0 基础）**：数据出口与派生写正确性补丁——`/state` 补齐 `recencyWeight`、`recencyGapFill`、`bm25K1`、`bm25B`、`ttlDays` 五个面板字段（保存不再抹掉非默认值、不再误报“仍在重载”），面板保存改为只提交变更键、从未成功读取配置时禁用保存；`record/download` 与 Git `init/commit/push/pull` 纳入 `capabilityExport`，导出落盘改为临时文件 + fsync + rename；知识 SQLite 镜像与派生索引失败降级为 best-effort，不再把已落盘的 `remember` 报成失败，`readJsonState` 区分缺失/不可读、不可读时跳过 `pruneMissing`；staging 清理与迁移备份清理分别在 staging 写锁与 schema 锁内执行；MCP 白名单改按 MCP 工具名判定，诊断页新增「启动注册失败」卡片；
-- **0.7.15**：上下文续接与插件生命周期补丁——面板信任闸门与 Desktop 壳转发形状对齐（无 `Origin` 的转发请求按 `Host` 闸门放行，不再报“请求来源不受信任”），面板请求改回同源相对路径；续接包幂等（锚点不变逐字复用，后续压力重置只写存档指针，不再重复注入；`brief: new|reused` 与写入用同一谓词）；`apply` 的进程级设置先快照后注册回滚，配置保存重跑 `apply` 不再泄漏预算，启动失败进入 `/state` 的 `pluginHealth`；统一 `rrfScore()` 与 `RRF_K`（删掉 `STORE_RRF_K=10` 重复），RAG 通道的时间信号改为与本地路径同一 RRF 通道，`top_k` 真正到达 SQL 列表/标签/置信度计划（不再固定 `LIMIT 20`），引擎卸载时释放定时器；
-- **0.7.14**：安全与数据保护补丁——修复 DSH 0.3 配置表单兼容（native Schemastery + Standard Schema）；仓库新增可选的 DSH 内核补丁、独立删除护栏 bundle 与 2026-12-13 数据丢失事件复盘，三者默认都不启用；
-- **0.7.13**：并发、缓存与跨进程一致性补丁——知识确认路由与上下文保存/prune/列表索引持久化不再走同步锁等待；range/index shard 重建合并并发会话、只清真正孤儿，读缓存按目录/聚合 `mtime+ctime+ino` 失效；归档 snapshot 不再固化手改前正文，知识 generation 检测补 `ctime/ino`；RAG 查询哈希与文档映射复用，embedding/rerank 默认四槽，文件读取并发与 libuv 默认线程池对齐；
-- **0.7.12**：并发与缓存补丁——知识写入等待、上下文存档等待和面板 API 从阻塞/串行改为有界并发；知识写入复用已解析语料，读缓存预算与 RAG 语义索引上限可配置，读写缓存默认预算提高；云端限额等待默认 30 秒并可配置，embedding/rerank 默认两个 llama-server 槽位；修复云端限流预算、引擎空闲释放和上下文异步等待等边界；
-- **0.7.11**：资源边界与生命周期补丁——云端限流的 `maxWaitMs` 真正覆盖排队、并发槽和窗口等待，usage 只有 `totalTokens` 时不再重复计入估算输出；本地引擎在 adoption 前登记启动锁，停止期间的启动会被取消而不会事后 spawn；每轮空闲停止失败的引擎保留 id 并定时重试；`probeCloudApi`、`aim_skill` 导入和知识/SQLite/RAG 导出补上字节上限，SQLite/RAG 改为异步分块构建；
-- **0.7.10**：可观测性与诊断补丁——每轮插件 SLO 新增 token 增量统计与预算（`stepTokens`/`tokens`/`chars`，触发便条、用户画像、请求锚点、清理提示；时间达标但 token 超预算同样报 `breach`）；诊断页与 `/diagnostics` 新增 SQLite FTS5 独立探测（`fts5Probe()` 实际建 FTS5 表并返回失败原因），设置页/状态行提前提示 FTS5 不可用；
-- **0.7.9**：检索与信任层补丁——新增 FTS5 检索（`mode=fts5`，SQLite 后端自动维护索引）、本地优先查询路由、可配置 `bm25K1`/`bm25B`；新增 claim 级冲突检测，写入路径把相反断言报成待确认，检索路径返回 `claim_conflicts` 并标注 `⚠ 语义冲突`；新增每轮插件延迟 SLO、注入率学习强制探针与冷恢复指标、只读存储体检；修复共享层默认混入检索、Windows MCP token ACL、`scope=all` 面板默认值、本地引擎覆盖用户 loopback、空壳存档 prune 回执、面板存储口径等边界；
-- **0.7.8**：记忆触发下限、用户层审核与技能开关补丁——触发只收已确认条目，显式线索不被注入率暂停、不被冷门过滤挡住，hybrid 异常回退 BM25，知识文件修改自动解冻暂停/冷门状态；用户画像可在面板确认/删除，`aim_skill` 技能库可单条开启/关闭；同时补齐本地引擎启动超时与知识缓存预算、`--ctx-size` 按 kind 取默认、时间序通道只在追问生效、RRF 常数 60→10、活动时间改用首次使用时间、存档合并去重等修复；
-- **0.7.7**：知识库修正与用户层补丁——知识库新增「改正后确认」（`POST /api/knowledge/edit`）：模型自述的黄标条目如果错但有用，先改正文再保存并确认，一次完成修正 + 转正，保留原 `doc_id`、检索使用记录与证据链（追加 `user-edit`/`user-confirm`，已确认条目不再受 TTL 清理）；用户层改为始终注册 `aim_user`（`userProfileInject` 只控制自动注入），画像条目统一标注「模型推断（未确认）」，审核入口留在知识库；面板知识库行新增「改正」内联编辑与「保存并确认」；文档与 CHANGELOG 同步；
-- **0.7.6**：上下文存档与面板布局补丁——上下文存档按 `(会话, turn_from, turn_to)` 合并到同一份文件（`context-ranges.json` 记录映射），重复清出没有更多轮次/原始事件时不再写盘；列表改走 `context-index.json` 边车索引（按文件 `mtime+size` 校验、列表行只带 1200 字预览，242 MB / 1151 份从实测 51 秒降到毫秒级），保留策略删档后同步清理索引缺口；压力重置判定改为 `(轮次, 请求)` 并加 `contextResetCooldownSteps`（默认 20 步）与 `contextResetsPerTurn`（默认 3 次）节流，修复单会话 1105 份同区间存档、62 MB 的问题；面板总览改为状态/分层/活动/检索四段，顶部范围控件改为标题下方自适应网格、提醒合并为可展开提示条，设置按用途分五组、诊断分区默认折叠；新增 `scripts/dedupe-contexts.mjs`（dry-run 优先）与 `scripts/reindex-contexts.mjs`，`test/perf-bounds.test.mjs` 改为同进程相对成本、不再在慢机/插桩下误报；
-- **0.7.5**：性能与本地模型补丁——每轮 hook 从全量事件扫描改为尾部定位（`summarizeTurnActivity` 9.1ms→0.1ms，快照 1.8ms→0.1ms 基本不随历史增长），新增 `HotSwapCache` 承载知识文档/上下文归档/库级索引热层，`ownEvents()` 每轮只复制一次，`storageSummary` 单次遍历整棵记忆根；上下文存档按 `contextRawBudgetBytes`（默认 512KiB）裁剪，`clipBoth` 首尾双端保留、任务锚点按 12 字符粘滞，清理后不再丢结论或漂移；本地引擎新增 Chat 第三类（显式开启）与 Vision/OCR/Speech 等占位分类；新增 `test/perf-bounds.test.mjs` 回归护栏；
-- **0.7.4**：上下文预算、本地引擎与答案基准补丁——压力硬重置在最近保留轮次本身超 `contextMaxTokens` 时会临时减少保护轮数，用逐节点 token 估算决定清出范围，任务中仍保留当前请求与最近步骤；上下文存档统计改为按 `sessions/*/<layer>` 汇总，面板带 `session` 打开时优先该会话所在记忆根；本地引擎新增默认 Embedding/Rerank 模型与每类启动数量，多个同类 GGUF 时只启动一个；自动提炼知识会触发回环 RAG 刷新；新增端到端答案基准（closed/BM25/hybrid/oracle 实测 5%/65%/70%/100%）；
-- **0.7.3**：SQL/RAG 混合检索与安全修复补丁——SQL 与 RAG/BM25 共用 category/标签/来源硬过滤；SQL 列表文档不再在补充段重复；COUNT/GROUP 聚合按范围补列最新文档并标注覆盖数，带主题词时不做全范围误列；统计意图明确但无数字的问法自动进 hybrid；RRF 按实际命中通道数归一化，usage/confidence 先验回到通道内，并披露过期向量与索引缺口；修复 SQL 来源映射、分组误判、最近主题保留、空结果参数化、时间序活动时间，以及记忆边界、面板会话、能力门、SSRF IPv6 和文件锁问题；
-- **0.7.2**：上下文检索与记忆读取补丁——新增 `aim_context search` 原文层检索（`contexts/` 的轮次和 `staging/` 的过程记录，最多 4000 条，支持 `scope` / `top_k` / `detail` / `detail=count`），知识库空命中时 `aim_search` 自动回退；上下文原文在 `hybrid` 下也走可选 Rerank；本地 Rerank 遇到全零/近零/全同分先换同机 ready 引擎、再退回 BM25，RAG 同步复用；`promote` 补一般 user/project fact；全角数字与前导零分词归一化；修复文件锁活锁抢占、Windows 原子替换重试、SSRF 过渡地址和指代补词噪声；
-- **0.7.1**：检索精度与 token 预算补丁——新增可选的**本地 Rerank 精排**（`localRerank`：本地 BM25 前 24 条交给已配置的 Rerank 模型重排，未配置/失败/退化分数自动退回）与**结果监督的 LLM 查询改写**（`llmRewrite`：只在原查询命中不足 `top_k` 时触发，只把查询本身发给 Chat 模型，按每条改写实际检索到的 BM25 证据打分、最多保留 2 条、半权重追加），以及指代短句的确定性补词（`queryExpand`，本地、原文优先）；三项默认关闭，本地模式不产生外部请求。默认预算同步收紧：上下文清出阈值 70%→**50%**、新增绝对上限 `contextMaxTokens`（默认 60000）、`toolsMode: core` 只注册四个工具（`aim_memory_admin` 等需 `full`）；时间序权重 `recencyWeight` 默认 0.35→**0.02**；`sweep` 增加 TTL 仅作用于模型自述、宽限期与单次上限三道闸；修复 RPD 耗尽无限等待、限流监听无条件挂载、面板设置项缺失与文档默认值不一致；
-
-- **0.7.0**：检索与知识生命周期版——混合检索从单通道升级为双通道：BM25 + 哈希向量之外再加一条**时间序通道**（最近 72 小时按 `updated_at` 排名，`recencyWeight` 默认 0.35），刚聊完的主题不会被更早但词面更重合的片段挤掉；明确追问（`刚才说的那个…`）还能补召回窗口内最新的、零共同词的近期文档（`recencyGapFill`，命中标 `recency_only`）。本地三通道与跨通道合并统一走 `reciprocalRankFusion()`：只有被某通道实际排名的文档才拿该通道权重。知识库新增**重要度打分**（用户确认、来源、证据、最近使用、改写次数、年龄合成的 0–1 分，检索命中带 `importance` 与 `importance_factors`）与 **TTL**（`ttlDays` 默认 0；仅未确认知识获得 `expires_at`，寿命按重要度缩放到 0.5×–1.5×，确认过的事实永不过期；到期仍可检索但排序乘 0.5，`aim_memory action=sweep` 预演后 `apply=true` 才移入 `archive/knowledge-expired/`，归档不删除）；同时修复计数守卫被分类别名绕过、概念问题被维度分组抢答、标签精确匹配与作用域、缺 `text` 文档击穿 SQL 视图缓存签名、`包含哪些标签` 等语序与 `最新记录` 未覆盖等问题；
-- **0.6.6**：SQL 路由与跨库排序补丁——带分类/标签的计数重新受内容守卫约束（`错误修复有几个步骤` 不再被答成「1 条」），标签名不再吞掉疑问后缀（`标签为端口冲突的有几条` 不再生成 `%端口冲突的%`），`标签有哪些 / 有哪些标签` 走维度分组，分组/最多分支带上分类作用域（`错误修复 按标签统计` 只统计该分类）；超长「最近 N 条」主题交给检索而不是返回全库最新 5 条，`最近的5条`、`最新5条` 与 `最近5条` 同通道；跨 store 合并改按各 store 内排名融合，不再被大语料库的 BM25 IDF 压住；RAG 索引不再重复持久化嵌入文本（长文档分片约减半）、短文档重排保留元数据前缀、自动刷新失败按 30 秒/2 分钟/5 分钟退避重试；SQL 视图缓存键覆盖视图里每一列；CHANGELOG 随包发布；
-- **0.6.5**：快照排序与限流稳定性补丁——快照 id 带严格递增的毫秒段，按名字恢复、`listSnapshots()` 末条、面板「最新恢复点」和近重复剪枝都改用记录自带的 ISO 时间戳，不再被粗粒度 `mtime` 与随机后缀左右（旧格式快照仍可解析，上下文归档共用同一条单调时钟）；单次请求放不下的 TPM/TPD 限额不再无限等待而是跳过并告警；token 估算改为中文逐字、拉丁与代码 4 字符；
-- **0.6.4**：隐私边界与鲁棒性补丁——本地 RAG 索引只在回环 Embedding 端点自动刷新，云端仍需显式建索引；RAG 候选放宽到 50、rerank 失败保留余弦通道；面板 forget/repair/export 执行能力开关；MCP 支持批处理且白名单不再误伤面板；自动摘要按预算组装，doctor 不误报追加中的日志，会话修复支持尾部垃圾/坏帧并正确回滚；
-- **0.6.2**：检索稳定性补丁——`polarity.js` 不再把 tagged 行当字符串；本地默认 `mode=bm25`；查询变体只补位、不把同义词提权；store 内部索引用 trusted revision，公开 `search()` 仍哈希正文；每轮冻结 `auto` 解析结果；MCP 新增 `mcpTools` 白名单（面板可勾选）并按 root 缓存工具；修正 README 的 Qwen3/BGE pooling 参数；
-- **0.6.1**：检索评估与轻量默认补丁——默认检索保持 `auto`（没有模型时自动落到本地，不下载模型/不建索引）；新增真实 dense 中文基准（C-MTEB DuRetrieval 100k 段落 / 2,000 查询，dense R@1 27.2%、R@10 89.1%，BM25 17.3% / 61.7%）；长文 RAG chunk 增加分类/标签/来源上下文头；查询理解只加确定性变体；yes/no 查询增加极性冲突提示；本地 Embedding 批次 16→4，避免长中文块在 2k context 服务上 HTTP 400；
-- **0.6.0**：检索策略版——RAG 改为全局“检索方式”，默认覆盖知识库检索和上下文清理，也可按功能单独选择；上下文清理支持 Embedding 话题相似度（不建索引、不需要 Rerank），失败回退本地；RAG 新增全量重建和 `aim_memory action=index full=true`，模型/服务原地升级后可忽略旧向量重新嵌入；归档/提炼/清理明确拆为“处理方式”，不再混进检索排序；发布 tag 从本版起签名并在 publish workflow 中强制校验；
-完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+- 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
+- 本版发布说明：[0.7.15](docs/release-notes-v0.7.15.md)
+- 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
+- 发布校验与签名：[发布校验](docs/release-verification.md)
 
 ---
 
