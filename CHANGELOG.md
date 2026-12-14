@@ -51,6 +51,7 @@
 - **sidecar 清理扫描收敛**：`store-context` 的同步/异步 `_dropContextIndexGaps` 共用 `_contextIndexGaps()` 扫描（只算不写），两个入口只剩「调用哪个保存变体」的差别。
 - **归档存在性判断收敛**：`store-context` 的 `_archiveExists(contextId)` 统一 6 处「context_id 非空且 archive 文件存在」判断（range 合并、缺口清理、复写合并、id 去重）。
 - **pre-step 编排显式化**：`context-management` 的 provider 切换收尾抽成 `finishModelSwitchHandoff`（返回 `{aborted, switched}`），两条分支共用 `injectStepNotices`（anchor → profile → trigger 顺序固定）；`onPreStep` 从 114 行降到约 70 行。
+- **附件下载发送收敛**：`api-routes-memory` 的 `sendArtifact(response, payload)` 统一 knowledge/memory 两个导出路由的 ASCII fallback + RFC 5987 头、`buffer ?? content` 取值和出口脱敏。
 
 ## 0.7.15（2026-12-13）
 
