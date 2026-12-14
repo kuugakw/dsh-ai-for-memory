@@ -49,6 +49,7 @@
 - **导出 payload 收敛**：`export` 的 `snapshotExportPayload(All)` 共用 `snapshotPayloadOf`，`knowledgeExportPayload(All)` 共用 `knowledgeExportPayloadOf`；单库/合并版只剩「用哪个 bundle 构建器 + 文件名」的差别。
 - **原子写收敛**：`util.writeFileAtomic` 成为唯一实现（0600 临时文件 + fsync + retry-rename + 失败清理），`util.writeJson`/`writeJsonl`、`artifact-egress.writeArtifactAtomic`、`rag` 的 manifest/shard 写入都改为委托它；RAG 写入顺带获得 fsync 与 ensureDir。
 - **sidecar 清理扫描收敛**：`store-context` 的同步/异步 `_dropContextIndexGaps` 共用 `_contextIndexGaps()` 扫描（只算不写），两个入口只剩「调用哪个保存变体」的差别。
+- **归档存在性判断收敛**：`store-context` 的 `_archiveExists(contextId)` 统一 6 处「context_id 非空且 archive 文件存在」判断（range 合并、缺口清理、复写合并、id 去重）。
 
 ## 0.7.15（2026-12-13）
 
