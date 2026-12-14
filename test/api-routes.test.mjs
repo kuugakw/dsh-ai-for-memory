@@ -149,6 +149,27 @@ test('storage summary counts session-scoped context layers', () => {
   }
 });
 
+test('the shared root preamble answers 400 for an unregistered root', async () => {
+  const context = setup();
+  try {
+    const unknown = path.join(os.tmpdir(), 'aim-not-registered-root');
+    const verify = await call(context.routes, `${PREFIX}/knowledge/verify`, {
+      body: { root: unknown, doc_id: 'k_fact' },
+    });
+    assert.equal(verify.statusCode, 400);
+    assert.match(json(verify).error, /记忆根目录不可用/);
+    const exported = await call(context.routes, `${PREFIX}/knowledge/export`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(unknown)}`,
+    });
+    assert.equal(exported.statusCode, 400);
+    assert.match(json(exported).error, /记忆根目录不可用/);
+  } finally {
+    fs.rmSync(context.root, { recursive: true, force: true });
+    fs.rmSync(context.registryDir, { recursive: true, force: true });
+  }
+});
+
 test('GET state prefers the root that owns the requested session', async () => {
   const rootA = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-state-root-a-'));
   const rootB = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-state-root-b-'));
