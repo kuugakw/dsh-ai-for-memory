@@ -2,7 +2,7 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布（2026-12-13）
+## 未发布（2026-12-14）
 
 ### 修复
 
@@ -42,6 +42,7 @@
 - **根目录前奏跨文件共享**：`rootOrReply(api, response, value)` 移到 `api-core.js`，memory 路由 13 处与 settings 路由 4 处（`rag/index`、`network/status`、`network`、`network/action`）共用同一实现；两处文件内不再各自复制。
 - **`_rememberLocked` 内部拆分**：把「与已存记录合并」整段（文件定位、revision/TTL、evidence/changes/tags/provenance/confirmed 折叠，约 85 行）抽成纯读的 `_mergeStoredKnowledge(doc, change)`，写入口只剩冲突门与持久化两步；行为不变，Merge 逻辑可单独读。
 - **user/skills 的根解析也复用 api-core**：新增 `resolveRootQuiet(api, value)`（不回复、失败返回空串），`api-routes-user.js` 两处与 `api-routes-skills.js` 一处改为调用它；两个文件保留各自的统一 400 文案，与共享的 `rootOrReply` 并存。
+- **0.8.0 升级/回滚说明**：新增 [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md)，把本周期所有行为变化（出口能力、迁移互斥、Key 边界、会话写回闸、派生写）与升级步骤、自检清单、回滚条件合成一份预发布说明。
 
 ## 0.7.15（2026-12-13）
 

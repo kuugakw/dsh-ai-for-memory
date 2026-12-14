@@ -1,0 +1,60 @@
+# 0.8.0 — 出口、权限与结构地基（未发布）
+
+**状态**：预发布，尚未打 tag；从 `0.7.15` 升级。
+**日期**：2026-12-14
+
+0.8.0 没有新的检索算法，处理的是“数据离开记忆根目录之前”和“两个写者同时动一份数据”的边界：出口能力、出口脱敏、迁移互斥、本地引擎接管、会话写回闸，以及一批把重复实现收敛成单一入口的结构整理。下面按“会不会改变你的使用方式”分开写。
+
+## 升级前必读（行为变化）
+
+1. **`capabilityExport` 覆盖所有正文出口**。除了原有的 `knowledge/export`、`memory/export`，现在还包括 `record/download` 与 Git 同步的 `init/commit/push/pull`（`sessions/`、`contexts/` 在同步白名单里，属于同等敏感的 egress）。能力位关闭时这些请求一律 403，并写能力审计。**之前能直接下载/推送的脚本或习惯流程需要先开这个开关。**
+2. **迁移与写入互斥**。升级后首次初始化若需要迁移（v1 → v2，脱敏 0.5.7 之前写入的明文），迁移会持有 `staging`/`archive`/`knowledge`/`contexts` 的写锁直到备份与重写完成。期间其他写操作会等待或失败退出，而不是悄悄写进稍后被旧快照覆盖的文件。大语料首次迁移可能需要更久，请等迁移完成再操作。
+3. **迁移备份必须保留到确认无误**。迁移备份落在 `<记忆根目录>/backups/schema-v1-<时间>-<后缀>/`，与语料同体积、含脱敏前明文。确认无误后再手动删除，或设置 `backupRetentionDays` 自动清理。
+4. **本地引擎接管时不再带云端 Key**。`effectivePluginConfig` 把 base 换成 `127.0.0.1:<port>` 时，对应的 `external*ApiKey` 会被置空；Key 只发往它被绑定过的 origin。依赖“本地端点也带上 Key 做鉴权”的私有部署需要单独配置端点，而不是复用云端 Key。
+5. **会话日志写回默认只预演**。宿主校验器不可用时，`aim_repair` 与面板修复不再默认写回；需要显式打开 `allowLocalValidatorWrite`（面板「破坏性能力」），写回前仍会备份。
+6. **派生写失败不再让主写失败**。JSON 落盘成功、SQLite 镜像失败（`SQLITE_BUSY`、WAL 满）时 `remember` 仍然成功，镜像标为待重建；调用方不要再用“重试 remember”来处理镜像错误。
+7. **不可读文档不再被当成不存在**。`readJsonState` 区分 absent / unreadable；导入期间遇到损坏或被占用的文档会跳过派生行删除，而不是把 SQLite 里的行 prune 掉。
+
+## 升级步骤
+
+```bash
+# 1. 停写：关闭其他 DSH 窗口/面板，避免迁移期间并发写入
+# 2. 备份记忆根目录（默认 <workspace>/.ai-for-memory）
+# 3. 升级
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
+# 4. 重启 DSH，观察首次初始化日志
+```
+
+首次启动后确认：
+
+- 日志出现 `记忆数据已从 v1 迁移到 v2`，或 `schema.json` 已是 v2；
+- `<记忆根目录>/backups/` 下有本次迁移的备份；
+- 面板诊断页没有再报迁移/注册错误。
+
+## 升级后自检
+
+- **注册健康**：诊断页「启动注册失败」卡片应保持为空（`/state` 的 `pluginHealth`）。
+- **资源预算**：诊断 API 的 `workers.budget` 同时给出上限与实时占用；确认 `heavyActive`/`sqliteClients` 在预期内。
+- **数据体检**：`aim_repair action=doctor` 先跑预演，确认 repair/doctor 判定一致。
+- **出口**：在能力位关闭时试一次 `record/download`，应得到 403；开启后再验一次。
+- **Git 同步**：`capabilityExport` 关闭时 `network/action` 的 `init/commit/push/pull` 应被拒绝。
+
+## 回滚
+
+- **版本回滚**：旧版插件拒绝打开 `schema.json` 版本高于自身的目录（报“由更新版本的插件写入”）。回滚 0.8.0 需要同时恢复升级前备份的整个记忆根目录，或至少恢复 `schema.json` 与语料文件；只回滚插件版本会得到明确的拒绝，而不是半读状态。
+- **迁移备份**：`backups/schema-v1-*` 是回滚点；确认数据无误前不要清空。
+- **结构整理无数据影响**：本版的工具拆分、路由前奏收敛、`_mergeStoredKnowledge` 抽离都不改变磁盘格式与工具行为，回滚不需要额外步骤。
+
+## 结构变化（无行为，供维护参考）
+
+| 变化 | 结果 |
+|---|---|
+| `tools.js` 拆分 | 2651 → 153 行；8 个 `tools-*.js` 工厂 + `episode-hits.js`；注册顺序有契约测试锁定 |
+| 出口统一 | `artifact-egress`：原子写 + 出口侧脱敏，SQL 二进制不参与文本脱敏 |
+| 迁移互斥 | 迁移持有各层写锁；`saveContext`/`pruneContexts` 共用 `contexts/.write.lock` |
+| 知识写入 | `_locateKnowledgeDoc` / `_persistKnowledgeDoc` / `_mergeStoredKnowledge` 三个单一入口 |
+| 上下文保存 | 同步/异步共用锁名、ranges 合并与侧车提交 |
+| 面板 API | `rootOrReply` / `resolveRootQuiet` / `scopedWriteOrReply` / `runOnStore` / `writeScopeOf` 收敛重复前奏 |
+| worker | `worker-supervisor` 统一回收 + `worker-budget` 单一账本 |
+
+详见 [CHANGELOG](../CHANGELOG.md) 的「未发布」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。
