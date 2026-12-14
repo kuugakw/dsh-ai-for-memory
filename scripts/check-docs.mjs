@@ -52,6 +52,17 @@ for (const file of docFiles) {
   }
 }
 
+// The module map in development.md claims to cover every lib module and test
+// file. Keep that promise executable: a new file must be added to the map in
+// the same change, or the map starts lying about what exists.
+const devDoc = read('docs/development.md');
+for (const name of fs.readdirSync(path.join(root, 'lib')).filter((entry) => entry.endsWith('.js'))) {
+  if (!devDoc.includes(`lib/${name}`)) problems.push(`docs/development.md：模块清单缺少「lib/${name}」`);
+}
+for (const name of fs.readdirSync(path.join(root, 'test')).filter((entry) => entry.endsWith('.test.mjs'))) {
+  if (!devDoc.includes(`test/${name}`)) problems.push(`docs/development.md：测试清单缺少「test/${name}」`);
+}
+
 if (problems.length > 0) {
   console.error(`docs check failed:\n- ${problems.join('\n- ')}`);
   process.exit(1);

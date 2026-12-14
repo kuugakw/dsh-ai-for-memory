@@ -85,6 +85,15 @@ index.js                        # 插件入口：apply() 与工具注册
 
 lib/tools.js                    # 九个 aim_* 工具定义（createTools/selectTools）
 lib/tool-core.js                # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
+lib/tools-memory.js             # aim_memory：六层记忆写入
+lib/tools-search.js             # aim_search：跨对话检索与 SQL 聚合
+lib/tools-context.js            # aim_context：上下文存档工具
+lib/tools-decide.js             # aim_decide：高风险决策审查
+lib/tools-api.js                # aim_api：DSH 云模型供应商与限流
+lib/tools-ask.js                # aim_ask：调用 OpenAI 兼容端点
+lib/tools-repair.js             # aim_repair：会话日志诊断与修复
+lib/tools-skill.js              # aim_skill：本地技能库
+lib/tools-user.js               # aim_user：第七层用户画像
 lib/schema.js                   # 工具/MCP 参数的 JSON Schema 校验
 lib/config.js                   # 默认值、配置校验、能力令牌与审计
 
@@ -102,6 +111,19 @@ lib/auto.js                     # 自动整理：窗口结束生成 digest
 lib/importance.js               # 知识重要性评分与 TTL
 lib/query-understanding.js      # 查询理解与指代性补词
 lib/polarity.js                 # 是/否问题的保守极性判断
+lib/citations.js                # 引用信号：编号结果与助手后续引用
+lib/claims.js                   # 断言级确定性冲突检测
+lib/counterfactual.js           # 触发命中率控制器的反事实探针日志
+lib/hit-rate.js                 # 触发漏斗命中率（metrics/hit-rate.json）
+lib/injection-metrics.js        # 每轮注入记账
+lib/latency.js                  # pre-step 耗时与 token 开销 SLO
+lib/tool-stats.js               # 工具调用计数
+lib/own-events.js               # session.ownEvents() 的按会话缓存
+lib/parallel.js                 # 有界并发小工具
+lib/artifact-egress.js          # 出口字节的唯一出口：原子写与出口脱敏
+lib/retrieval-defaults.js       # 检索默认值的唯一来源
+lib/route-journal.js            # 路由误投日志
+lib/episode-hits.js             # 上下文（情节）检索辅助：aim_search / aim_context 共用
 
 lib/store.js                    # MemoryStore 最终类（按层继承组合）
 lib/store-core.js               # 构造器、缓存、初始化与共享辅助
@@ -141,6 +163,18 @@ lib/model-kind.js               # 模型类别推断
 lib/model-meta.js               # model.json 读写
 lib/model-paths.js              # 模型根目录/安装目录解析
 lib/model-routing.js            # 模型路由与插件配置合并
+lib/worker-policy.js            # worker 预算中心（模式/并发默认值）
+lib/worker-budget.js            # 插件所有有界资源的账本
+lib/worker-limiter.js           # 进程级重型任务槽限制
+lib/worker-supervisor.js        # worker 线程的唯一所有者
+lib/cpu-pool.js                 # CPU 任务 worker 池（哈希/分词）
+lib/cpu-worker.js               # SHA-256 文本哈希 worker
+lib/retrieval-async.js          # BM25/向量 worker 的主线程门面
+lib/retrieval-worker.js         # BM25/向量打分 worker
+lib/rag-async.js                # RAG 余弦 worker 的主线程门面
+lib/rag-worker.js               # RAG 余弦打分 worker
+lib/sqlite-async.js             # SQLite 镜像 worker 的异步门面
+lib/sqlite-worker.js            # 知识 SQLite 镜像的 worker 所有者
 
 lib/api.js                      # 面板 API 安装器：路由组合与回环信任
 lib/api-core.js                 # API 公共件：响应、存储/使用摘要、导出路径、信任检查
@@ -150,6 +184,9 @@ lib/api-routes-state.js         # 面板总览状态路由
 lib/ui-state.js                 # 面板快照构建
 lib/usage.js                    # 会话级知识使用权重
 lib/audit.js                    # 面板审计日志
+lib/api-routes-hit-rate.js      # 命中率/触发指标路由
+lib/api-routes-skills.js        # 技能库路由
+lib/api-routes-user.js          # 用户层路由
 
 lib/session-repair.js           # 会话日志修复、扫描与报告（对外入口）
 lib/session-log-codec.js        # zstd 帧、序列区间、行编解码与日志发现
@@ -174,6 +211,8 @@ lib/dsh-workspace.js            # DSH 工作区解析
 lib/registry.js                 # 根目录注册表
 lib/scopes.js                   # 对话隔离、共享层、工作区分组
 lib/decision.js                 # 决策审查
+lib/user-profile.js             # 第七层：面向 AI 的用户画像
+lib/skill.js                    # 技能库：发现、搜索、读取、导入 SKILL.md
 lib/util.js                     # 通用工具（锁、JSON、脱敏、权限）
 lib/version.js                  # 插件版本唯一来源
 
@@ -196,8 +235,31 @@ test/adversarial.test.mjs       # 对抗性输入
 test/schema.test.mjs            # 参数 schema
 test/long-doc.test.mjs          # 长文档分块/索引
 test/layer-boundaries.test.mjs  # 分层边界
+test/architecture.test.mjs      # 依赖方向、无环、入口独一与面板独立
 test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
+test/answer-eval.test.mjs       # 检索答案评测夹具与打分
+test/citations.test.mjs         # 引用编号与后续引用信号
+test/claims.test.mjs            # 断言级冲突检测
+test/counterfactual.test.mjs    # 反事实探针日志
+test/cpu-pool.test.mjs          # CPU worker 池与回退
+test/hit-rate.test.mjs          # 命中率统计与持久化
+test/injection-metrics.test.mjs # 注入记账
+test/knowledge-sqlite.test.mjs  # SQLite 镜像与查询
+test/latency-integration.test.mjs # 延迟采样接入 pre-step
+test/latency.test.mjs           # 延迟 SLO 计算
+test/local-engine-lock.test.mjs # 引擎锁/收养/恢复
+test/own-events.test.mjs        # ownEvents 缓存
+test/parallel.test.mjs          # 有界并发
+test/perf-bounds.test.mjs       # 性能边界
+test/process-defaults.test.mjs  # 进程级默认值与撤回
+test/route-regression.test.mjs  # 路由回归
+test/skill.test.mjs             # 技能库
+test/storage-doctor.test.mjs    # 存储自诊断
+test/tool-stats.test.mjs        # 工具调用计数
+test/user-profile.test.mjs      # 第七层用户画像
+test/worker-policy.test.mjs     # worker 预算策略
+test/worker-supervisor.test.mjs # worker 监管
 ```
 ---
