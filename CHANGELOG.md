@@ -1519,3 +1519,5 @@ AI for Memory 是面向 DSH 的项目级记忆插件；`0.1.0` 是本插件的�
 - **技能与用户层状态收进 useSkillLibrary()**：11 个状态、12 个动作与三个加载 effect（技能页、命中率、用户层）移入工厂级 hook；isSettings 在 hook 内由 iew 派生，hitRateCard 留在 Dashboard。Dashboard 降到 2620 行，useState 88 → 77。
 
 - **搜索与临时动作收进 `useMemoryActions()`**：15 个状态与 8 个动作（runSearch、上下文恢复/清理、pending 处理、忘记知识、memory/ask 动作）移入工厂级 hook；工具抽屉仍在 `Dashboard`，`showTool`/`setToolBusy` 作为参数传入。`Dashboard` 降到 2432 行，`useState` 77 → 61。
+
+- **最后的 61 个状态收进 `usePanelState()`**：`Dashboard` 的 `useState` 从 206 降到 **0**，组件只剩派生值、动作与渲染。状态调用点在顶部，代价是 122 个值/setter 的解构，行数由 2432 变为 2553。

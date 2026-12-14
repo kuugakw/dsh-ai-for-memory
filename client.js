@@ -6348,18 +6348,340 @@ window.__ModuleLoader__.load({
     };
   }
 
+  /**
+   * Panel shell state: data, navigation, notices, exports, the settings-side
+   * cloud/llama/network/rag values and the knowledge edit state. Pure state
+   * container so Dashboard keeps only derived values and glue.
+   */
+  function usePanelState() {
+    const [data, setData] = React.useState(null);
+    const [error, setError] = React.useState(null);
+    const [busy, setBusy] = React.useState(false);
+    const [tab, setTab] = React.useState('staging');
+    const [view, setView] = React.useState('overview');
+    const [alertsOpen, setAlertsOpen] = React.useState(false);
+    const [engineNotice, setEngineNotice] = React.useState('');
+    const [settingsSection, setSettingsSection] = React.useState('general');
+    const [overviewQuery, setOverviewQuery] = React.useState('');
+    const [toolTitle, setToolTitle] = React.useState('');
+    const [toolText, setToolText] = React.useState('');
+    const [toolBusy, setToolBusy] = React.useState('');
+    const [retentionBusy, setRetentionBusy] = React.useState(false);
+    const [knowledgeCategory, setKnowledgeCategory] = React.useState('all');
+    const [knowledgeSource, setKnowledgeSource] = React.useState('all');
+    const [knowledgeStatus, setKnowledgeStatus] = React.useState('all');
+    const [knowledgeSort, setKnowledgeSort] = React.useState('updated');
+    const [selectedKnowledge, setSelectedKnowledge] = React.useState(() => new Set());
+    const [knowledgeBusy, setKnowledgeBusy] = React.useState('');
+    const [openRows, setOpenRows] = React.useState(() => new Set());
+    const [listLimit, setListLimit] = React.useState(8);
+    const [notice, setNotice] = React.useState(null);
+    const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
+    const [exportOpen, setExportOpen] = React.useState(false);
+    const [exportTypes, setExportTypes] = React.useState(['knowledge']);
+    const [exportFormat, setExportFormat] = React.useState('json');
+    const [mcpHasToken, setMcpHasToken] = React.useState(false);
+    const [cloudProviders, setCloudProviders] = React.useState([]);
+    const [cloudModels, setCloudModels] = React.useState([]);
+    const [cloudCurrent, setCloudCurrent] = React.useState(null);
+    const [cloudLimitKey, setCloudLimitKey] = React.useState('');
+    const [cloudNotice, setCloudNotice] = React.useState(null);
+    const [cloudBusy, setCloudBusy] = React.useState(false);
+    const [cloudDraft, setCloudDraft] = React.useState({
+      provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
+    });
+    const [mcpTokenFile, setMcpTokenFile] = React.useState('');
+    const [ragIndex, setRagIndex] = React.useState({
+      built: false, docs: 0, considered: 0, truncated: 0, deduped: 0, dim: 0, model: '', built_at: '',
+    });
+    const [ragBusy, setRagBusy] = React.useState(false);
+    const [networkStatus, setNetworkStatus] = React.useState(null);
+    const [networkBusy, setNetworkBusy] = React.useState(false);
+    const [hasExternalKey, setHasExternalKey] = React.useState(false);
+    const [hasEmbedKey, setHasEmbedKey] = React.useState(false);
+    const [hasRerankKey, setHasRerankKey] = React.useState(false);
+    const [externalProbing, setExternalProbing] = React.useState(false);
+    const [localModelBusy, setLocalModelBusy] = React.useState('');
+    const [localCtxDrafts, setLocalCtxDrafts] = React.useState({});
+    const [llamaModelId, setLlamaModelId] = React.useState('');
+    const [llamaCtx, setLlamaCtx] = React.useState(2048);
+    const [llamaKind, setLlamaKind] = React.useState('');
+    const [llamaModelPath, setLlamaModelPath] = React.useState('');
+    const [llamaPort, setLlamaPort] = React.useState(0);
+    const [llamaPooling, setLlamaPooling] = React.useState('');
+    const [llamaTimeout, setLlamaTimeout] = React.useState(120000);
+    const [llamaBinary, setLlamaBinary] = React.useState('');
+    const [llamaExtra, setLlamaExtra] = React.useState('');
+    const [externalStatus, setExternalStatus] = React.useState('');
+    const [saving, setSaving] = React.useState(false);
+    const [sessionSaving, setSessionSaving] = React.useState(false);
+    const [verifyingId, setVerifyingId] = React.useState('');
+    const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
+    const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
+    const [scope, setScopeState] = React.useState(null);
+    return {
+      data,
+      setData,
+      error,
+      setError,
+      busy,
+      setBusy,
+      tab,
+      setTab,
+      view,
+      setView,
+      alertsOpen,
+      setAlertsOpen,
+      engineNotice,
+      setEngineNotice,
+      settingsSection,
+      setSettingsSection,
+      overviewQuery,
+      setOverviewQuery,
+      toolTitle,
+      setToolTitle,
+      toolText,
+      setToolText,
+      toolBusy,
+      setToolBusy,
+      retentionBusy,
+      setRetentionBusy,
+      knowledgeCategory,
+      setKnowledgeCategory,
+      knowledgeSource,
+      setKnowledgeSource,
+      knowledgeStatus,
+      setKnowledgeStatus,
+      knowledgeSort,
+      setKnowledgeSort,
+      selectedKnowledge,
+      setSelectedKnowledge,
+      knowledgeBusy,
+      setKnowledgeBusy,
+      openRows,
+      setOpenRows,
+      listLimit,
+      setListLimit,
+      notice,
+      setNotice,
+      localPathsBusy,
+      setLocalPathsBusy,
+      exportOpen,
+      setExportOpen,
+      exportTypes,
+      setExportTypes,
+      exportFormat,
+      setExportFormat,
+      mcpHasToken,
+      setMcpHasToken,
+      cloudProviders,
+      setCloudProviders,
+      cloudModels,
+      setCloudModels,
+      cloudCurrent,
+      setCloudCurrent,
+      cloudLimitKey,
+      setCloudLimitKey,
+      cloudNotice,
+      setCloudNotice,
+      cloudBusy,
+      setCloudBusy,
+      cloudDraft,
+      setCloudDraft,
+      mcpTokenFile,
+      setMcpTokenFile,
+      ragIndex,
+      setRagIndex,
+      ragBusy,
+      setRagBusy,
+      networkStatus,
+      setNetworkStatus,
+      networkBusy,
+      setNetworkBusy,
+      hasExternalKey,
+      setHasExternalKey,
+      hasEmbedKey,
+      setHasEmbedKey,
+      hasRerankKey,
+      setHasRerankKey,
+      externalProbing,
+      setExternalProbing,
+      localModelBusy,
+      setLocalModelBusy,
+      localCtxDrafts,
+      setLocalCtxDrafts,
+      llamaModelId,
+      setLlamaModelId,
+      llamaCtx,
+      setLlamaCtx,
+      llamaKind,
+      setLlamaKind,
+      llamaModelPath,
+      setLlamaModelPath,
+      llamaPort,
+      setLlamaPort,
+      llamaPooling,
+      setLlamaPooling,
+      llamaTimeout,
+      setLlamaTimeout,
+      llamaBinary,
+      setLlamaBinary,
+      llamaExtra,
+      setLlamaExtra,
+      externalStatus,
+      setExternalStatus,
+      saving,
+      setSaving,
+      sessionSaving,
+      setSessionSaving,
+      verifyingId,
+      setVerifyingId,
+      knowledgeEditingId,
+      setKnowledgeEditingId,
+      knowledgeDraft,
+      setKnowledgeDraft,
+      scope,
+      setScopeState,
+    };
+  }
+
   function Dashboard(props) {
-      const [data, setData] = React.useState(null);
-      const [error, setError] = React.useState(null);
-      const [busy, setBusy] = React.useState(false);
-      const [tab, setTab] = React.useState('staging');
+    const {
+      data,
+      setData,
+      error,
+      setError,
+      busy,
+      setBusy,
+      tab,
+      setTab,
+      view,
+      setView,
+      alertsOpen,
+      setAlertsOpen,
+      engineNotice,
+      setEngineNotice,
+      settingsSection,
+      setSettingsSection,
+      overviewQuery,
+      setOverviewQuery,
+      toolTitle,
+      setToolTitle,
+      toolText,
+      setToolText,
+      toolBusy,
+      setToolBusy,
+      retentionBusy,
+      setRetentionBusy,
+      knowledgeCategory,
+      setKnowledgeCategory,
+      knowledgeSource,
+      setKnowledgeSource,
+      knowledgeStatus,
+      setKnowledgeStatus,
+      knowledgeSort,
+      setKnowledgeSort,
+      selectedKnowledge,
+      setSelectedKnowledge,
+      knowledgeBusy,
+      setKnowledgeBusy,
+      openRows,
+      setOpenRows,
+      listLimit,
+      setListLimit,
+      notice,
+      setNotice,
+      localPathsBusy,
+      setLocalPathsBusy,
+      exportOpen,
+      setExportOpen,
+      exportTypes,
+      setExportTypes,
+      exportFormat,
+      setExportFormat,
+      mcpHasToken,
+      setMcpHasToken,
+      cloudProviders,
+      setCloudProviders,
+      cloudModels,
+      setCloudModels,
+      cloudCurrent,
+      setCloudCurrent,
+      cloudLimitKey,
+      setCloudLimitKey,
+      cloudNotice,
+      setCloudNotice,
+      cloudBusy,
+      setCloudBusy,
+      cloudDraft,
+      setCloudDraft,
+      mcpTokenFile,
+      setMcpTokenFile,
+      ragIndex,
+      setRagIndex,
+      ragBusy,
+      setRagBusy,
+      networkStatus,
+      setNetworkStatus,
+      networkBusy,
+      setNetworkBusy,
+      hasExternalKey,
+      setHasExternalKey,
+      hasEmbedKey,
+      setHasEmbedKey,
+      hasRerankKey,
+      setHasRerankKey,
+      externalProbing,
+      setExternalProbing,
+      localModelBusy,
+      setLocalModelBusy,
+      localCtxDrafts,
+      setLocalCtxDrafts,
+      llamaModelId,
+      setLlamaModelId,
+      llamaCtx,
+      setLlamaCtx,
+      llamaKind,
+      setLlamaKind,
+      llamaModelPath,
+      setLlamaModelPath,
+      llamaPort,
+      setLlamaPort,
+      llamaPooling,
+      setLlamaPooling,
+      llamaTimeout,
+      setLlamaTimeout,
+      llamaBinary,
+      setLlamaBinary,
+      llamaExtra,
+      setLlamaExtra,
+      externalStatus,
+      setExternalStatus,
+      saving,
+      setSaving,
+      sessionSaving,
+      setSessionSaving,
+      verifyingId,
+      setVerifyingId,
+      knowledgeEditingId,
+      setKnowledgeEditingId,
+      knowledgeDraft,
+      setKnowledgeDraft,
+      scope,
+      setScopeState,
+    } = usePanelState();
+
+
+
+
+
       // Top-level page: overview / one memory layer / the plugin's own settings.
-      const [view, setView] = React.useState('overview');
+
       // Notices (model reminder, gitignore warning) collapse into one strip:
       // full-width banners on every page were the loudest part of the panel.
-      const [alertsOpen, setAlertsOpen] = React.useState(false);
-      const [engineNotice, setEngineNotice] = React.useState('');
-      const [settingsSection, setSettingsSection] = React.useState('general');
+
+
+
 
       // Document keys returned by /search/hits for the last submitted query.
       // `null` means "no structured result yet": fall back to the local
@@ -6368,13 +6690,13 @@ window.__ModuleLoader__.load({
 
       // Overview search is a shortcut into the knowledge layer, not a second
       // independent filter: pressing Enter opens the same filtered list.
-      const [overviewQuery, setOverviewQuery] = React.useState('');
+
       // Server-side retrieval / debug / maintenance output. `toolText` is a
       // shared result card so search, SQL and memory actions do not need four
       // different inline renderers.
-      const [toolTitle, setToolTitle] = React.useState('');
-      const [toolText, setToolText] = React.useState('');
-      const [toolBusy, setToolBusy] = React.useState('');
+
+
+
 
 
 
@@ -6388,7 +6710,7 @@ window.__ModuleLoader__.load({
 
 
 
-      const [retentionBusy, setRetentionBusy] = React.useState(false);
+
       // Diagnostics is a separate top-level page: health, usage weights,
       // conversation bytes and the panel action audit in one place.
 
@@ -6405,21 +6727,21 @@ window.__ModuleLoader__.load({
       // Knowledge filters and multi-select. Filters operate on the rows already
       // returned by /state; the total/returned metadata is shown so a capped
       // list never looks like data loss.
-      const [knowledgeCategory, setKnowledgeCategory] = React.useState('all');
-      const [knowledgeSource, setKnowledgeSource] = React.useState('all');
-      const [knowledgeStatus, setKnowledgeStatus] = React.useState('all');
-      const [knowledgeSort, setKnowledgeSort] = React.useState('updated');
-      const [selectedKnowledge, setSelectedKnowledge] = React.useState(() => new Set());
+
+
+
+
+
       // doc_id is only unique inside one conversation: the same knowledge id can
       // appear in several sessions. Include the scope/session in the selection
       // key so checking one row never checks its namesake elsewhere.
       const knowledgeSelectionKey = (doc) => `${doc?.session_scope ?? ''}:${doc?.session_key ?? ''}:${doc?.doc_id ?? ''}`;
-      const [knowledgeBusy, setKnowledgeBusy] = React.useState('');
+
       // Log lists collapse: `openRows` holds the row keys the user opened and
       // `listLimit` how many rows each list shows before "show more".
-      const [openRows, setOpenRows] = React.useState(() => new Set());
-      const [listLimit, setListLimit] = React.useState(8);
-      const [notice, setNotice] = React.useState(null);
+
+
+
       // One reminder per panel open: the panel must not nag again after the
       // user stops an engine on purpose, but a fresh open (or a reloaded page
       // after a DSH restart) should still say that the model is not running.
@@ -6500,7 +6822,7 @@ window.__ModuleLoader__.load({
       } = formState;
       // Empty means "no local chat engine": the external endpoint path stays
       // untouched, so this new kind never changes behaviour for existing users.
-      const [localPathsBusy, setLocalPathsBusy] = React.useState(false);
+
       // Automatic snapshots: independent of automatic tidying, on by default,
       // every N turns, capped at M entries (near-duplicates pruned by similarity).
       // Percentage of the context window that also triggers a tidy, next to the
@@ -6522,9 +6844,9 @@ window.__ModuleLoader__.load({
       // Ask the chat model for alternative queries when recall is thin. Only
       // the query is sent; off by default.
       // One export button with three selectable, multi-pick types.
-      const [exportOpen, setExportOpen] = React.useState(false);
-      const [exportTypes, setExportTypes] = React.useState(['knowledge']);
-      const [exportFormat, setExportFormat] = React.useState('json');
+
+
+
       // Runtime knobs that used to exist only in config.json. They are grouped in
       // one "runtime parameters" block so the panel stops hiding them.
       // Library index/vector cache budget (llama.cpp retrieval): production
@@ -6548,51 +6870,47 @@ window.__ModuleLoader__.load({
       // aim_search uses the vector index; building the index is a separate click.
       // MCP egress for other local tools. The token is write-only: state only
       // reports whether one is stored, never the value.
-      const [mcpHasToken, setMcpHasToken] = React.useState(false);
-      const [cloudProviders, setCloudProviders] = React.useState([]);
-      const [cloudModels, setCloudModels] = React.useState([]);
-      const [cloudCurrent, setCloudCurrent] = React.useState(null);
-      const [cloudLimitKey, setCloudLimitKey] = React.useState('');
-      const [cloudNotice, setCloudNotice] = React.useState(null);
-      const [cloudBusy, setCloudBusy] = React.useState(false);
-      const [cloudDraft, setCloudDraft] = React.useState({
-        provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
-      });
-      const [mcpTokenFile, setMcpTokenFile] = React.useState('');
-      const [ragIndex, setRagIndex] = React.useState({
-        built: false, docs: 0, considered: 0, truncated: 0, deduped: 0, dim: 0, model: '', built_at: '',
-      });
-      const [ragBusy, setRagBusy] = React.useState(false);
+
+
+
+
+
+
+
+
+
+
+
       // Knowledge storage backend: 'json' (files) or 'sqlite' (queryable db).
       // Git network sync is device-local and off by default.
-      const [networkStatus, setNetworkStatus] = React.useState(null);
-      const [networkBusy, setNetworkBusy] = React.useState(false);
+
+
       // Cloud keys are write-only: the panel only knows whether one is stored.
-      const [hasExternalKey, setHasExternalKey] = React.useState(false);
-      const [hasEmbedKey, setHasEmbedKey] = React.useState(false);
-      const [hasRerankKey, setHasRerankKey] = React.useState(false);
-      const [externalProbing, setExternalProbing] = React.useState(false);
-      const [localModelBusy, setLocalModelBusy] = React.useState('');
-      const [localCtxDrafts, setLocalCtxDrafts] = React.useState({});
-      const [llamaModelId, setLlamaModelId] = React.useState('');
+
+
+
+
+
+
+
       const lastLlamaConfigKey = React.useRef('');
-      const [llamaCtx, setLlamaCtx] = React.useState(2048);
-      const [llamaKind, setLlamaKind] = React.useState('');
-      const [llamaModelPath, setLlamaModelPath] = React.useState('');
-      const [llamaPort, setLlamaPort] = React.useState(0);
-      const [llamaPooling, setLlamaPooling] = React.useState('');
-      const [llamaTimeout, setLlamaTimeout] = React.useState(120000);
-      const [llamaBinary, setLlamaBinary] = React.useState('');
-      const [llamaExtra, setLlamaExtra] = React.useState('');
-      const [externalStatus, setExternalStatus] = React.useState('');
+
+
+
+
+
+
+
+
+
   // Session ids this conversation is open to when it is not public. Kept next to
   // the open/closed switch because both are saved by the same card.
-      const [saving, setSaving] = React.useState(false);
-      const [sessionSaving, setSessionSaving] = React.useState(false);
-      const [verifyingId, setVerifyingId] = React.useState('');
+
+
+
       // Correcting an AI-written knowledge sentence before confirming it.
-      const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
-      const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
+
+
 
       // `useSessions` is a Hook supplied as a prop by the slot renderer. The
       // renderer always binds it for the root kit, so this branch is stable for
@@ -6629,7 +6947,7 @@ window.__ModuleLoader__.load({
       // Monotonic request id for /state: a slower response for the previous
       // scope must not overwrite the newer scope's data when it lands.
       const stateRequestSeq = React.useRef(0);
-      const [scope, setScopeState] = React.useState(null);
+
       const applyScope = React.useCallback((next) => {
         scopeRef.current = next;
         setScopeState(next);

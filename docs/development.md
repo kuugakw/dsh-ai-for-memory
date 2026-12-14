@@ -80,6 +80,8 @@ npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 �
 
 **搜索与临时动作**：`useMemoryActions({ selectedRoot, panelSession, panelScope, showTool, load, setNotice, setToolBusy })` 收走了 15 个状态（`query`、`searchHitKeys`、`searchHitQuery`、`sqlQuery`、`deleteArmed`、`contextClearArmed`、`contextPruneArmed`、`pendingBusy`、`memoryAction`、`memoryText`、`memoryName`、`askText`、`askDocs`、`askBusy`、`askResult`，以及只写的 `setAskAction`）与 8 个动作（`runSearch`、`runContextAction`、`restoreContextRow`、`restoreSnapshotRow`、`resolvePendingUpdate`、`forgetKnowledgeDoc`、`runMemoryAction`、`runAskAction`）。工具抽屉仍由 `Dashboard` 持有（所有设置动作都经它汇报），因此 `showTool` 与 `setToolBusy` 作为参数传入。`Dashboard` 降到 **2432 行**，`useState` 77 → 61。
 
+**面板壳状态**：`usePanelState()` 收走了最后 61 个状态（`data`/`error`/`busy`/`view`/`tab`/`scope`/`notice`/`openRows`/`listLimit`、导出与 MCP、RAG/网络、本地模型与 llama、云模型、知识选择与编辑态等），在 `Dashboard` 顶部一次调用。至此 `Dashboard` 的 `useState` **61 → 0**，组件里只剩派生值、动作与渲染。代价是调用点要解构 122 个值/setter，`Dashboard` 行数从 2432 变成 **2553**（净增 121 行，但状态语义全部集中到命名 hook）。四个视图的 SSR 与 jsdom 真挂载（宿主真实 `/state` 载荷）继续通过。
+
 当前测试覆盖七层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模、召回与最终答案数据见 [规模压测](benchmarks.md)、[记忆召回基准](recall-benchmark.md) 和 [端到端答案基准](answer-benchmark.md)（`npm run bench:scale` / `npm run bench:recall` / `npm run bench:answer`，发布前手动跑）。
 
 全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`；`node --test` 默认按文件并行调度，同一文件内的用例保持顺序。`npm run check` 现在是并行门禁（`check:parallel` 的别名），排障时可用 `npm run check:serial`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
