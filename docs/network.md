@@ -34,3 +34,15 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 常规设置保存后会自动重载插件并刷新面板，不需要手动重载。如果重载较慢，会显示“仍在自动重载，稍后会刷新”。网络同步设置写入设备本地的 `$DSH_HOME/ai-for-memory/sync/<root-hash>.json`，保存后立即生效，不需要重载插件。
 
 ---
+
+## 相关：外部 HTTP API
+
+Git 同步适合多设备共享同一份仓库；NAS 只是调用方时，可用 0.8.0 的外部 HTTP API
+（默认关闭、Bearer token、默认只读），见 [外部 HTTP API](external-api.md)。两者不要
+同时写同一个记忆目录：Git 同步和外部 API 的写锁都是本机锁。
+
+## 相关：NAS 存储
+
+NAS 已经以 SMB/NFS 挂载时，可把 `root` 指向该目录并设置 `storageBackend: network`，
+使用网络锁心跳与更长的 stale 窗口，见 [NAS 存储](nas-storage.md)。它仍不是分布式
+数据库；需要多设备同步时优先用 Git，不要让多台主机同时编辑同一份语料。

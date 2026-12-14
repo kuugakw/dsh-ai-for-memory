@@ -22,6 +22,8 @@ import { defaultRegistryDir, listRootRows } from './lib/registry.js';
 import { runSecurityCheck } from './lib/security-check.js';
 import { wrapMemoryData } from './lib/egress.js';
 import { installApi } from './lib/api.js';
+import { installExternalApi } from './lib/external-api.js';
+import { applyNetworkStorageLock } from './lib/network-storage.js';
 import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 
 // The boundary implementation lives in lib/egress.js; re-exported for the
@@ -34,7 +36,7 @@ import { disposeWorkers } from './lib/worker-supervisor.js';
 import { configureLibraryCache } from './lib/retrieval.js';
 import { configureReadCaches } from './lib/store-core.js';
 import { defaultModelRoots } from './lib/model-paths.js';
-import { ensureMcpToken } from './lib/mcp-token.js';
+import { ensureExternalApiToken, ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
 import { createRuntimeState } from './lib/runtime-state.js';
 
@@ -110,6 +112,7 @@ export function apply(ctx, config) {
     processDefaultsUndo.push(() => setEngineStartupTimeoutDefault(previousStartup));
     const previousSlots = setEngineParallelSlotsDefault(resolved.engineParallelSlots);
     processDefaultsUndo.push(() => setEngineParallelSlotsDefault(previousSlots));
+    processDefaultsUndo.push(applyNetworkStorageLock(resolved));
   } catch (error) {
     // Cache/engine tuning must never prevent the plugin from loading.
     recordHealth('process-defaults', errorMessage(error));
@@ -169,6 +172,11 @@ export function apply(ctx, config) {
     resolved.mcpEnabled = false;
     auditCapability('mcp', false, 'mcpEnabled=true 但没有 capabilityMcp', registryDir);
     console.error('[ai-for-memory] MCP 出口未启用：capabilityMcp 未授权（在配置里设 capabilityMcp: true 后才生效）。');
+  }
+  if (resolved.externalApiEnabled === true && resolved.capabilityExternalApi !== true) {
+    resolved.externalApiEnabled = false;
+    auditCapability('external-api', false, 'externalApiEnabled=true 但没有 capabilityExternalApi', registryDir);
+    console.error('[ai-for-memory] 外部 API 未启用：capabilityExternalApi 未授权（在配置里设 capabilityExternalApi: true 后才生效）。');
   }
 
   /** @type {Map<string, any[]>} */
@@ -288,11 +296,16 @@ export function apply(ctx, config) {
   } catch {
     editor = undefined;
   }
+  /** @type {{token: string, file: string}} */
+  let externalAccess = { token: '', file: '' };
   try {
     // Only mint the token file when the egress surface is actually enabled:
     // a disabled MCP must not leave a credential on disk.
     const mcpAccess = resolved.mcpEnabled === true
       ? ensureMcpToken(registryDir, resolved.mcpToken)
+      : { token: '', file: '' };
+    externalAccess = resolved.externalApiEnabled === true
+      ? ensureExternalApiToken(registryDir, resolved.externalApiToken)
       : { token: '', file: '' };
     installApi(ctx, {
       config: resolved,
@@ -309,9 +322,26 @@ export function apply(ctx, config) {
       version: packageVersion(),
       mcpToken: mcpAccess.token,
       mcpTokenFile: mcpAccess.file,
+      externalApiToken: externalAccess.token,
+      externalApiTokenFile: externalAccess.file,
     });
   } catch (error) {
     console.error(`[ai-for-memory] 面板 API 注册失败：${errorMessage(error)}`);
     recordHealth('panel-api', errorMessage(error));
+  }
+  try {
+    installExternalApi(ctx, {
+      config: resolved,
+      token: externalAccess.token,
+      root: resolved.root,
+      registryDir,
+      version: packageVersion(),
+      listRoots: listMcpRoots,
+      runTool: runMcpTool,
+      recordHealth,
+    });
+  } catch (error) {
+    console.error(`[ai-for-memory] 外部 API 注册失败：${errorMessage(error)}`);
+    recordHealth('external-api', errorMessage(error));
   }
 }

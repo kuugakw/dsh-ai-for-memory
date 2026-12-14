@@ -2090,6 +2090,7 @@ window.__ModuleLoader__.load({
       formExternalKey,
       formExternalModel,
       formExternalTimeout,
+      formState,
       formKeepRecent,
       formKeepSteps,
       formKnowledgeExternal,
@@ -4185,6 +4186,57 @@ window.__ModuleLoader__.load({
           paddingTop: '12px',
         },
       },
+      h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.storageBackendTitle),
+      h('p', { style: styles.hint }, t.storageBackendHint),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.storageBackendLabel),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formState.formStorageBackend !== 'network',
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formState.formStorageBackend !== 'network' ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormStorageBackend('local'),
+        }, t.storageBackendLocal),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formState.formStorageBackend === 'network',
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formState.formStorageBackend === 'network' ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormStorageBackend('network'),
+        }, t.storageBackendNetwork)),
+      h('div', { style: styles.grid2 },
+        h('label', { style: styles.label },
+          t.networkLockStaleLabel,
+          h('input', {
+            style: styles.input,
+            type: 'number',
+            min: 5000,
+            max: 600000,
+            step: 1000,
+            value: formState.formNetworkLockStale,
+            onChange: (event) => formState.setFormNetworkLockStale(event.target.value),
+          })),
+        h('label', { style: styles.label },
+          t.networkLockTimeoutLabel,
+          h('input', {
+            style: styles.input,
+            type: 'number',
+            min: 1000,
+            max: 300000,
+            step: 1000,
+            value: formState.formNetworkLockTimeout,
+            onChange: (event) => formState.setFormNetworkLockTimeout(event.target.value),
+          }))),
+      h('p', { style: styles.hint }, t.networkLockHint)),
+      h('div', {
+        style: {
+          borderTop: '1px solid rgba(127,127,127,0.22)',
+          marginTop: '14px',
+          paddingTop: '12px',
+        },
+      },
       h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.mcpTitle),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.mcpEnabledLabel),
@@ -4273,6 +4325,100 @@ window.__ModuleLoader__.load({
           paddingTop: '12px',
         },
       },
+      h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.externalApiTitle),
+      h('p', { style: styles.hint }, t.externalApiHint),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.externalApiEnabledLabel),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formState.formExternalApiEnabled,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formState.formExternalApiEnabled ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiEnabled(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formState.formExternalApiEnabled,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formState.formExternalApiEnabled ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiEnabled(false),
+        }, t.switchOff)),
+      h('div', { style: styles.grid2 },
+        h('label', { style: styles.label },
+          t.externalApiHostLabel,
+          h('input', {
+            style: styles.input,
+            value: formState.formExternalApiHost,
+            placeholder: '127.0.0.1',
+            onChange: (event) => formState.setFormExternalApiHost(event.target.value),
+          })),
+        h('label', { style: styles.label },
+          t.externalApiPortLabel,
+          h('input', {
+            style: styles.input,
+            type: 'number',
+            min: 1,
+            max: 65535,
+            value: formState.formExternalApiPort,
+            onChange: (event) => formState.setFormExternalApiPort(event.target.value),
+          }))),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.externalApiAllowRemoteLabel),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formState.formExternalApiAllowRemote,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formState.formExternalApiAllowRemote ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiAllowRemote(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formState.formExternalApiAllowRemote,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formState.formExternalApiAllowRemote ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiAllowRemote(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.externalApiAllowRemoteHint),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.externalApiAllowWritesLabel),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formState.formExternalApiAllowWrites,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formState.formExternalApiAllowWrites ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiAllowWrites(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formState.formExternalApiAllowWrites,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formState.formExternalApiAllowWrites ? styles.switchOptionOn : {}) },
+          onClick: () => formState.setFormExternalApiAllowWrites(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.externalApiAllowWritesHint),
+      h('label', { style: styles.label },
+        t.externalApiTokenLabel,
+        h('input', {
+          style: styles.input,
+          type: 'password',
+          value: formState.formExternalApiToken,
+          placeholder: t.externalApiTokenPlaceholder,
+          onChange: (event) => formState.setFormExternalApiToken(event.target.value),
+        })),
+      h('p', { style: styles.hint }, t.externalApiTokenHint)),
+      h('div', {
+        style: {
+          borderTop: '1px solid rgba(127,127,127,0.22)',
+          marginTop: '14px',
+          paddingTop: '12px',
+        },
+      },
       h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.capabilityTitle),
       h('p', { style: styles.hint }, t.capabilityHint),
       ...[
@@ -4280,6 +4426,7 @@ window.__ModuleLoader__.load({
         [t.capabilityForgetLabel, formCapabilityForget, setFormCapabilityForget],
         [t.capabilityRepairLabel, formCapabilityRepair, setFormCapabilityRepair],
         [t.capabilityMcpLabel, formCapabilityMcp, setFormCapabilityMcp],
+        [t.capabilityExternalApiLabel, formState.formCapabilityExternalApi, formState.setFormCapabilityExternalApi],
         [t.capabilityApiLabel, formCapabilityApi, setFormCapabilityApi],
       ].map(([label, value, setter], index) => h('div', { key: `capability-${index}`, style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, label),
@@ -4423,6 +4570,16 @@ window.__ModuleLoader__.load({
     const [formCapabilityApi, setFormCapabilityApi] = React.useState(false);
     const [formMcpTools, setFormMcpTools] = React.useState([]);
     const [formMcpToken, setFormMcpToken] = React.useState('');
+    const [formStorageBackend, setFormStorageBackend] = React.useState('local');
+    const [formNetworkLockStale, setFormNetworkLockStale] = React.useState(60000);
+    const [formNetworkLockTimeout, setFormNetworkLockTimeout] = React.useState(30000);
+    const [formExternalApiEnabled, setFormExternalApiEnabled] = React.useState(false);
+    const [formExternalApiHost, setFormExternalApiHost] = React.useState('127.0.0.1');
+    const [formExternalApiPort, setFormExternalApiPort] = React.useState(8765);
+    const [formExternalApiToken, setFormExternalApiToken] = React.useState('');
+    const [formExternalApiAllowRemote, setFormExternalApiAllowRemote] = React.useState(false);
+    const [formExternalApiAllowWrites, setFormExternalApiAllowWrites] = React.useState(false);
+    const [formCapabilityExternalApi, setFormCapabilityExternalApi] = React.useState(false);
     const [formStorage, setFormStorage] = React.useState('json');
     const [formNetworkEnabled, setFormNetworkEnabled] = React.useState(false);
     const [formNetworkRole, setFormNetworkRole] = React.useState('peer');
@@ -4503,7 +4660,14 @@ window.__ModuleLoader__.load({
       setFormCapabilityRepair, formAllowLocalValidatorWrite, setFormAllowLocalValidatorWrite,
       formCapabilityMcp, setFormCapabilityMcp, formCapabilityApi,
       setFormCapabilityApi, formMcpTools, setFormMcpTools,
-      formMcpToken, setFormMcpToken, formStorage,
+      formMcpToken, setFormMcpToken, formStorageBackend, setFormStorageBackend,
+      formNetworkLockStale, setFormNetworkLockStale, formNetworkLockTimeout,
+      setFormNetworkLockTimeout, formExternalApiEnabled, setFormExternalApiEnabled,
+      formExternalApiHost, setFormExternalApiHost, formExternalApiPort,
+      setFormExternalApiPort, formExternalApiToken, setFormExternalApiToken,
+      formExternalApiAllowRemote, setFormExternalApiAllowRemote,
+      formExternalApiAllowWrites, setFormExternalApiAllowWrites,
+      formCapabilityExternalApi, setFormCapabilityExternalApi, formStorage,
       setFormStorage, formNetworkEnabled, setFormNetworkEnabled,
       formNetworkRole, setFormNetworkRole, formNetworkRemote,
       setFormNetworkRemote, formNetworkGroup, setFormNetworkGroup,
@@ -4743,6 +4907,16 @@ window.__ModuleLoader__.load({
         capabilityMcp: formCapabilityMcp,
         capabilityApi: formCapabilityApi,
         mcpTools: formMcpTools,
+        storageBackend: formState.formStorageBackend,
+        networkLockStaleMs: Math.max(5000, Math.floor(numberOrDefault(formState.formNetworkLockStale, 60000)) || 60000),
+        networkLockTimeoutMs: Math.max(1000, Math.floor(numberOrDefault(formState.formNetworkLockTimeout, 30000)) || 30000),
+        externalApiEnabled: formState.formExternalApiEnabled,
+        externalApiHost: formState.formExternalApiHost.trim(),
+        externalApiPort: Math.max(1, Math.min(65535, Math.floor(numberOrDefault(formState.formExternalApiPort, 8765)) || 8765)),
+        externalApiToken: formState.formExternalApiToken.trim(),
+        externalApiAllowRemote: formState.formExternalApiAllowRemote,
+        externalApiAllowWrites: formState.formExternalApiAllowWrites,
+        capabilityExternalApi: formState.formCapabilityExternalApi,
         knowledgeBackend: formStorage,
         similarityThreshold: Number(formThreshold) || 0.05,
         keepRecentTurns: Number(formKeepRecent) || 2,
@@ -7221,8 +7395,17 @@ window.__ModuleLoader__.load({
           if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
       if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
       if (typeof payload.allowLocalValidatorWrite === 'boolean') setFormAllowLocalValidatorWrite(payload.allowLocalValidatorWrite);
-          if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
-          if (typeof payload.capabilityApi === 'boolean') setFormCapabilityApi(payload.capabilityApi);
+      if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
+      if (typeof payload.capabilityApi === 'boolean') setFormCapabilityApi(payload.capabilityApi);
+      if (typeof payload.storageBackend === 'string') formState.setFormStorageBackend(payload.storageBackend);
+      if (payload.networkLockStaleMs !== undefined) formState.setFormNetworkLockStale(payload.networkLockStaleMs);
+      if (payload.networkLockTimeoutMs !== undefined) formState.setFormNetworkLockTimeout(payload.networkLockTimeoutMs);
+      if (typeof payload.externalApiEnabled === 'boolean') formState.setFormExternalApiEnabled(payload.externalApiEnabled);
+      if (typeof payload.externalApiHost === 'string') formState.setFormExternalApiHost(payload.externalApiHost);
+      if (payload.externalApiPort !== undefined) formState.setFormExternalApiPort(payload.externalApiPort);
+      if (typeof payload.externalApiAllowRemote === 'boolean') formState.setFormExternalApiAllowRemote(payload.externalApiAllowRemote);
+      if (typeof payload.externalApiAllowWrites === 'boolean') formState.setFormExternalApiAllowWrites(payload.externalApiAllowWrites);
+      if (typeof payload.capabilityExternalApi === 'boolean') formState.setFormCapabilityExternalApi(payload.capabilityExternalApi);
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
@@ -8783,6 +8966,7 @@ window.__ModuleLoader__.load({
           engineModelOptions,
           externalProbing,
           externalStatus,
+          formState,
           formAllowLocalValidatorWrite,
           formArchiveExternal,
           formAutoDecisionLog,

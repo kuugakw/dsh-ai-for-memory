@@ -13,8 +13,8 @@
 | 0.5.10 | 迁移回填脱敏、锁 owner 校验、SQL CTE 自连接、`Sec-Fetch-Site`、端点缓存 | 每类各补一次 |
 | 0.5.11 | 缓存字节预算、异步锁、`aim_memory` 回显边界、带引号 JSON 键 | 又是逐个出口/键型 |
 | 0.5.12 | `promote`/`stage` 回显边界、迁移备份权限、JSONL 原子写 | 同上 |
-| 未发布 | SQL 只读通道关系白名单（`knowledge_docs` + JSON 表函数 + CTE，拒绝内部表/表函数） | 从「计数 `knowledge_docs`」改为「只允许已知关系」 |
-| 未发布 | 面板信任闸门与 Desktop 壳对齐：无 `Origin` 的转发请求按 `Host` 闸门放行 | 修正单点规则本身，不新增检查 |
+| 0.8.0 | SQL 只读通道关系白名单（`knowledge_docs` + JSON 表函数 + CTE，拒绝内部表/表函数） | 从「计数 `knowledge_docs`」改为「只允许已知关系」 |
+| 0.8.0 | 面板信任闸门与 Desktop 壳对齐：无 `Origin` 的转发请求按 `Host` 闸门放行 | 修正单点规则本身，不新增检查 |
 
 共同点：**每次都是「发现一条新路径 → 在这条路径上加一个检查」**。这类修复有两个结构性缺陷：
 
@@ -81,7 +81,7 @@
 - **动作分类强制**：测试枚举每个工具的 `action` 枚举值，要求每个 `(tool, action)` 都在 `EGRESS_CLASSIFICATION` 里被显式分类（memory / caller-input / external / other）。新增 action 必须先回答「它的输出里有没有库里的正文」才能提交；memory 类由出口测试实际执行（`context restore` 检查的是 `agent.inject` 的正文，而不是工具状态行）。
 - **出口收口**：`aim_search` 先改为单一出口——本地检索、向量/RRF、SQL 兜底各分支只拼纯文本，最后统一 `renderMemoryText` 包一次边界（此前只包住向量段，SQL 行和兜底说明在边界外）。随后 `aim_memory` 的 remember/learn/incident/promote、`aim_context` 的 list/restore 注入、`aim_search` 的 SQL 早退也都换到同一个出口函数；旧的 `wrapMemoryData(...)` 调用保留为一行注释备查。边界实现仍然只有 `lib/egress.js` 一处。
 - **信任标签**：`formatHits`、`formatSnapshotList`、`formatRestoreContext` 不再返回裸字符串，而是返回 `tagMemory(...)` 标记；组装点必须用 `taggedText(...)` 取正文，出口再 `renderMemoryText` 包一次。标记对象在字符串化时**直接抛错**（不是 `[object Object]`），所以任何忘记取正文的插值都会在出错的那一行报「必须用 taggedText() 取值」；另有静态守卫扫描三处 formatter 的调用行。面板 `/search` 等走同一工具，返回的本来就是带边界的文本，不受影响。
-- **起始标记也必须中和（未发布）**：`wrapMemoryData` 此前只替换 END；正文里伪造 START 会让 `containsMemoryBoundary` 误判“已经包过”，整段记忆直接裸奔。现在 START/END 都在写入时中和，`containsMemoryBoundary` 只接受“以 START 开头、以 END 结尾、且各出现一次”的完整边界，正文中间出现 START 不再能跳过包裹。回归在 `test/adversarial.test.mjs`。
+- **起始标记也必须中和（0.8.0）**：`wrapMemoryData` 此前只替换 END；正文里伪造 START 会让 `containsMemoryBoundary` 误判“已经包过”，整段记忆直接裸奔。现在 START/END 都在写入时中和，`containsMemoryBoundary` 只接受“以 START 开头、以 END 结尾、且各出现一次”的完整边界，正文中间出现 START 不再能跳过包裹。回归在 `test/adversarial.test.mjs`。
 - **运行期兜底（读取台账）**：每次工具调用跑在 `AsyncLocalStorage` 台账里（`lib/egress.js` 的 `runWithMemoryLedger`），`MemoryStore` 的 `search()` / `documents()` 读到正文时记一笔；工具出口由 `withMemoryLedger` 包装，发现「本次读过库 + 结果是 ≥120 字符的长文本 + 没有边界」就整段补包并注明是自动兜底。短状态行（如 restore 的「将在下一步生效」）与显式豁免动作（`aim_context:restore`）不受影响；面板不在台账里读库，JSON 保持纯净。
 - **标签下沉到 store 读取层**：`MemoryStore.search()` 支持 `tagText: true`——命中项的 `title`/`text` 在 store 边界就变成 `tagMemory` 标记（`knowledge/search/text`），工具的两个检索通道都带这个开关，`formatHits`/`foldDuplicateHits`/`summarizeHits` 用 `taggedText` 取正文。这样即使新代码绕过 formatter 直接拿 store 命中做拼装，只要忘了取正文就会在那一行抛错；面板调用 `search()` 不带开关，依旧是纯 JSON。
 - **`documents()` 列表回显：评估后不做**——面板需要纯数组；工具侧的列表出口都走 search/formatter，已由 `tagText` 与 `renderMemoryText` 覆盖，单独给 `documents()` 加标记只会多一个无人调用的开关。
@@ -91,16 +91,16 @@
 
 - **能力令牌（已实现）**：`capabilityExport` / `capabilityForget` / `capabilityRepair` / `capabilityMcp` / `capabilityApi` 五个布尔能力默认全部关闭。删除知识（含面板按保留期批量清理）、导出记忆、`aim_repair` 写回、开启 MCP、写入 DSH 云端模型配置或切换模型都要先显式授权；未授权时工具返回带能力名的说明，拒绝事件写审计（`capability.denied`，带能力 id），放行事件写 `capability.granted`。面板「设置 → 破坏性能力」可开关，配置里直接改同样生效；`mcpEnabled=true` 但缺 `capabilityMcp` 时 MCP 保持关闭并写明原因。
 - **启动自检（已实现）**：新增 `lib/security-check.js`，只读检查记忆根/知识/快照/上下文/决策/会话/导出目录的 0700、知识文件抽样 0600、`audit.jsonl` 0600、迁移备份的存在与数量、schema 版本、MCP 能力与 token 文件是否匹配；Windows 上对根目录、各子目录和知识文件样本额外解析 `icacls`，报告 Users/Everyone/Authenticated Users 的宽泛写 ACE，不再只把 POSIX 检查标成“不适用”。插件启动时若配置了固定 `root` 就检查一次并写日志；面板「诊断」页新增「安全体检」区显示每条结果（不通过标明原因），也可直接 `GET /ai-for-memory/api/security/check`。自检永不阻塞操作。0.5.19 补齐 token 文件的 0600 检查、自定义 `mcpToken` 不要求自动 token 文件、Windows 上不再把不存在的 POSIX mode 报成失败。
-- **出口能力（未发布）**：`capabilityExport` 覆盖全部正文出口——`knowledge/export`、`memory/export`、`record/download`，以及 Git 同步的 `init/commit/push/pull`（`sessions/`、`contexts/` 在同步白名单里，属于同等敏感的 egress）。导出与下载共用 `artifact-egress`：临时文件 + fsync + rename 的原子写，以及出口侧二次脱敏（`redactSecrets` 打开后，早于它写入的旧文档也不会原样出门；SQL 导出的 SQLite 二进制不受文本脱敏影响）。
+- **出口能力（0.8.0）**：`capabilityExport` 覆盖全部正文出口——`knowledge/export`、`memory/export`、`record/download`，以及 Git 同步的 `init/commit/push/pull`（`sessions/`、`contexts/` 在同步白名单里，属于同等敏感的 egress）。导出与下载共用 `artifact-egress`：临时文件 + fsync + rename 的原子写，以及出口侧二次脱敏（`redactSecrets` 打开后，早于它写入的旧文档也不会原样出门；SQL 导出的 SQLite 二进制不受文本脱敏影响）。
 
 ### P3（进行中）
 - **P3-1 覆盖率抬升（已完成，0.5.22）**：补上面板 `state` / `diagnostics` / `session-logs` / `config` 的载荷用例后，`lib/api.js` 行覆盖从 31.00% 升到 51.07%（Node 22/26 一致），全局行覆盖 86%+；按文件地板把 `api.js` 从 27% 提到 48%（行）/40%（分支）/45%（函数），只升不降。
-- **P3-2 类型收紧（部分完成，0.5.22 + 未发布）**：启用六个严格子项——`noImplicitThis`、`alwaysStrict`、`strictBindCallApply`、`strictFunctionTypes`、`noImplicitOverride`、`useUnknownInCatchVariables`；catch 变量统一走 `errorMessage()` / `errorCode()`，84 个 `unknown` 错误清零。剩余 `strictNullChecks` 269 个、`noImplicitAny` 1349 个，按 `api.js` → `tools.js` → `store.js` 分批处理，不一次性打开 `strict`。
+- **P3-2 类型收紧（部分完成，0.5.22 + 0.8.0）**：启用六个严格子项——`noImplicitThis`、`alwaysStrict`、`strictBindCallApply`、`strictFunctionTypes`、`noImplicitOverride`、`useUnknownInCatchVariables`；catch 变量统一走 `errorMessage()` / `errorCode()`，84 个 `unknown` 错误清零。剩余 `strictNullChecks` 269 个、`noImplicitAny` 1349 个，按 `api.js` → `tools.js` → `store.js` 分批处理，不一次性打开 `strict`。
 - **P3-3 MCP token 轮换（已完成，0.5.22）**：后端 `POST /api/mcp/rotate` 删除并重建自动 token，运行中的 MCP 路由立即改用新值，旧 token 下一次请求即 401；自定义 `mcpToken` 拒绝轮换并提示改配置。面板「MCP 出口」加了「轮换自动令牌」按钮，拒绝/轮换都写审计。
 - **P3-4 market 索引自动提交（已完成，0.5.22）**：`market` 改为 checkout `main`，构建后如果 `market/index.json` 有变化就由 `github-actions[bot]` 提交并推送（提交信息带 `[skip ci]`），不再依赖本地手动提交；需要仓库允许 bot 推送 main，分支保护下会在该步骤失败。
 - **P3-5 路径统一剩余面（已完成，0.5.22）**：核查 `knowledgeDatabasePath()` 由 `store.root` 直接派生、面板 reveal 只接受登记根/固定根，均无用户可控拼接；补了「未登记根 reveal 返回 404」与安全体检路由的用例。SQLite 库文件与 reveal 不新增 `safe-path` 包装，避免把无输入的路径也套一层解析。
 - **P3-6 评估记录：SQLite authorizer 拒读 `sqlite_*` 不可行**——SQLite 内部查询也会读 `sqlite_master.ROWID`，安装后正常 `SELECT count(*)` 都会被拒；保留解析层（关系白名单）作为唯一闸门，不引入第二套半可用的检查。
-- **P3-7 云端 API 的出网与凭据边界（已完成，未发布）**：`aim_api` 是本插件第一个「目标地址由模型决定」的功能，按不变量补两处。其一，凭据绑定保存时的 **origin**（scheme + host + 端口）：已存 Key 的 provider 换到另一个 origin 时 `save` 必须重填 `api_key`，否则拒绝写入，堵住「沿用旧凭据、只换 `base_url`」把用户 Key 送到攻击者服务器的链路（只改路径仍复用 Key）。其二，`test` 走 `lib/net-guard.js` 的公网校验——回环、RFC1918、链路本地（含云元数据 `169.254.169.254`）、CGNAT、IPv6 ULA、多播，以及解析到这些地址的域名，全部拒绝；请求固定 `redirect: 'manual'`，3xx 按失败处理；该 action 与 save/remove 一样要求 `capabilityApi`。检索/Embedding 端点**不套**这层闸门：本机 127.0.0.1 上的 llama.cpp / Ollama 是受支持配置，端点地址属于用户。
+- **P3-7 云端 API 的出网与凭据边界（已完成，0.8.0）**：`aim_api` 是本插件第一个「目标地址由模型决定」的功能，按不变量补两处。其一，凭据绑定保存时的 **origin**（scheme + host + 端口）：已存 Key 的 provider 换到另一个 origin 时 `save` 必须重填 `api_key`，否则拒绝写入，堵住「沿用旧凭据、只换 `base_url`」把用户 Key 送到攻击者服务器的链路（只改路径仍复用 Key）。其二，`test` 走 `lib/net-guard.js` 的公网校验——回环、RFC1918、链路本地（含云元数据 `169.254.169.254`）、CGNAT、IPv6 ULA、多播，以及解析到这些地址的域名，全部拒绝；请求固定 `redirect: 'manual'`，3xx 按失败处理；该 action 与 save/remove 一样要求 `capabilityApi`。检索/Embedding 端点**不套**这层闸门：本机 127.0.0.1 上的 llama.cpp / Ollama 是受支持配置，端点地址属于用户。
 
 
 ## 6. 明确不做（以及为什么）

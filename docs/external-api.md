@@ -1,0 +1,118 @@
+# 外部 HTTP API（NAS）
+
+> 返回 [主 README](../README.md)。这是 0.8.0 网络主线的第一个外部接口；Git 同步仍是
+> 独立的传输方式，二者不互相替代。
+
+外部 API 是插件自己启动的独立 HTTP 监听器，供 NAS 或其他常驻设备调用。它不是 DSH
+面板的同源路由，也不是 MCP：NAS 只需要一个 Bearer token 和 JSON，不需要浏览器、
+不需要 DSH 会话，也不需要把 NAS 挂成记忆目录。
+
+## 默认关闭，且需要三次显式打开
+
+```yaml
+externalApiEnabled: true          # 启动监听器
+capabilityExternalApi: true       # 能力授权；没有它时 API 保持关闭
+externalApiAllowRemote: true      # 允许绑定非回环地址（NAS 要连时必须）
+externalApiAllowWrites: true      # 可选；只有需要 remember 时打开
+externalApiHost: 0.0.0.0          # 或某个局域网 IP
+externalApiPort: 8765
+```
+
+- 默认 `externalApiHost: 127.0.0.1`，只允许本机访问；
+- 绑定 `0.0.0.0` / `::` / 局域网 IP 必须同时设置 `externalApiAllowRemote: true`；
+- 公网 IP 字面量一律拒绝，需要出公网时请放在 TLS 反向代理后面；
+- 首次开启后生成 `$DSH_HOME/ai-for-memory/external-api-token`，内容只在本机文件里；
+  也可以用 `externalApiToken` 显式指定；
+- API 默认**只读**；`remember` 需要 `externalApiAllowWrites: true`。
+
+面板「设置 → 常规与上下文」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
+开关和 token 设置；保存后自动重载插件。
+
+## 认证
+
+所有 `/v1/*` 路由都需要：
+
+```http
+Authorization: Bearer <token>
+```
+
+也接受 `X-API-Key: <token>`。`GET /health` 不需要 token，只返回服务名和版本，不返回
+记忆内容。token 比较使用哈希后的常数时间比较；不要在 URL 查询参数里放 token。
+
+## 端点
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| `GET` | `/health` | 健康检查，不需要 token |
+| `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
+| `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
+| `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
+| `GET` | `/v1/status?root=...` | 记忆状态摘要 |
+| `POST` | `/v1/contexts` | 上下文存档列表；体 `{root, scope?}` |
+| `POST` | `/v1/contexts/restore` | 恢复上下文；体 `{root, context_id}` |
+
+返回统一是 JSON；工具类结果放在 `text` 字段，保留原有的来源、引用编号和边界提示：
+
+```json
+{"ok":true,"tool":"aim_search","root":"D:\\project\\.ai-for-memory","text":"..."}
+```
+
+示例：
+
+```bash
+TOKEN=$(cat ~/.dsh/ai-for-memory/external-api-token)
+curl -s http://nas-host:8765/health
+curl -s -H "Authorization: Bearer $TOKEN" http://nas-host:8765/v1/roots
+curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"root":"D:\\project\\.ai-for-memory","query":"发布前要跑什么"}' \
+  http://nas-host:8765/v1/search
+```
+
+## WebDAV 只读视图
+
+同一个监听器在 `/webdav/` 提供**只读** WebDAV 视图，NAS 可以直接挂载查看：
+
+```text
+http://nas-host:8765/webdav/
+```
+
+- 随外部 API 一起开启，同样需要 `externalApiEnabled` + `capabilityExternalApi`；
+- 需要固定 `root` 配置；没有固定根目录时返回 503；
+- 认证用 HTTP Basic，用户名任意，密码填 `externalApiToken`（或自动生成的
+  `external-api-token`）；也接受 Bearer / `X-API-Key`；
+- 支持 `OPTIONS`、`PROPFIND`（Depth 0/1）、`GET`、`HEAD`；
+- 不支持 `PUT`/`DELETE`/`MKCOL`/`MOVE`/`LOCK`，写操作请走 `/v1/remember` 或面板；
+  这样挂载客户端不能绕过记忆层的索引、锁和确认状态直接改原始文件；
+- 跳过 `.lock`、临时文件和符号链接，路径越出 `root` 返回 400/403。
+
+这是 NAS 访问记忆目录的 WebDAV 入口，不是“把插件根目录放到 WebDAV 服务器上”的
+原生存储后端；后者需要替换存储层的文件系统抽象，见 [NAS 存储](nas-storage.md)。
+
+## NAS 侧建议
+
+- **备份/索引**：定时调用 `/v1/search`、`/v1/contexts` 读取；不要直接对记忆目录做
+  多机同时写入。外部 API 和 DSH 在同一个进程里，写锁仍是本机锁。
+- **写入**：只在确实需要 NAS 往共享层追加知识时打开 `externalApiAllowWrites`；写入的
+  文档是模型/外部来源，默认未确认，检索会降权。
+- **网络**：只在 LAN/VPN/Tailscale 内监听；跨公网必须加 TLS 反向代理，并限制来源。
+- **凭据**：token 文件按敏感文件管理；不要写进 NAS 的公开配置或日志。
+- **单实例**：一个记忆根同一时间只让一个主机进程写；需要多设备同步时继续用
+  [Git 同步](network.md)，不要两个进程同时写同一个 NAS 挂载目录。
+
+## 与 MCP 的区别
+
+| | MCP | 外部 HTTP API |
+|---|---|---|
+| 监听 | DSH 的回环 Web 服务器 | 插件自己的独立监听器 |
+| 客户端 | Claude Desktop / Cursor 等 MCP 客户端 | NAS、脚本、任意 HTTP 客户端 |
+| 默认网络范围 | 回环 | 回环；局域网需要显式开关 |
+| 协议 | MCP JSON-RPC | REST/JSON |
+| 工具面 | 可按 `mcpTools` 白名单裁剪 | 固定 read/write 小接口，不暴露 export/forget/repair |
+
+## 已知边界
+
+- 外部 API 不提供 TLS；明文 HTTP 只适合可信 LAN 或前置 TLS 代理；
+- 不提供按 token 分根目录的细粒度授权；持有 token 即可访问所有已登记根；
+- 没有独立的速率限制和审计 UI；写入会写审计日志，认证失败也会记录；
+- NAS 作为**存储**（SMB/NFS 挂载）见 [NAS 存储](nas-storage.md)；它不在这个 HTTP
+  API 里实现，二者可以并存但不要同时写同一份语料。

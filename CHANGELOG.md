@@ -2,19 +2,26 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布（2026-12-14）
+## 0.8.0（2026-12-14）
 
 ### 修复
 
+- **新对话默认搜不到共享记忆**：`aim_search` 的 `scope=all` 仍默认不混入共享层，但当本对话/已授权对话无命中时自动回退共享层一次；显式 `scope=session` 保持隔离，`include_shared=true`/`scope=shared` 仍直接包含。共享层写入、授权语义不变。
+- **长知识/长过程记录被直接拒绝**：知识文档和 `stage` 记录超过 `maxContentChars` 时改为尾部截断并标注 `…（已截断，原 N 字符）`，不再抛 `text/content 过长`；这使实现与 `docs/configuration.md` 的“超出按尾部截断”一致。
 - **面板保存会抹掉非默认检索参数**：`/state` 少发 `recencyWeight`、`recencyGapFill`、`bm25K1`、`bm25B`、`ttlDays` 五个面板可编辑字段，表单永远看到初始值，任何一次保存都把改过的值重置为默认，并因回读比较缺键而每次等满 8 秒再报“仍在重载”。这五个键进入 `/state`；保存改为只提交与最近一次成功读取不同的键；面板从未成功读到配置时禁用保存并提示，避免把整包默认值写回 `config.json`。
 - **两个无门的数据出口**：`record/download` 直接回传 `knowledge/`、`contexts/`、`snapshots/` 原始字节，Git 的 `init/commit/push/pull` 会把会话与上下文推到远端，两者都不检查能力位。现在与 `knowledge/export`、`memory/export` 一样要求 `capabilityExport`，拒绝时写能力审计；导出落盘改为同目录临时文件 + fsync + rename，多制品导出不再留下半写的最终文件。
 - **派生写失败被当成事实写失败**：知识写入先落盘 JSON、再写 SQLite 镜像，镜像抛错（`SQLITE_BUSY`、WAL 满）会让已经成功的 `remember` 报错，调用方重试后可能被当成冲突。镜像与索引侧车改为 best-effort：失败只标记待重建，不再冒泡；派生索引刷新移出知识写锁的异常路径。
 - **不可读文档被当成“不存在”**：`readJson` 对损坏/被占用文件返回 `null`，SQLite 镜像重建据此把对应行 `pruneMissing` 掉。新增 `readJsonState` 区分 absent/unreadable，导入期间遇到任何不可读文档即跳过删除派生行。
 - **保留清理与写入不互斥**：staging 清理现在在 `staging/.write.lock` 内重新判定后删除，避免删掉另一个进程正在追加的小时文件；迁移备份清理在 `schema.json` 锁内执行，不再与迁移交错。
 - **MCP 白名单按内部名比对**：`mcpTools` 存的是 MCP 工具名（`aim_remember`、`aim_status`……），`runMcpTool` 却拿内部名（`aim_memory`）去匹配，一旦设置白名单，六个工具里有四个一调用就报“未授权”。判定保留在 `mcp.js`（按 MCP 名），删除内部名复检与已无意义的参数。
+- **面板「读取记忆失败：请求来源不受信任」**：Desktop 壳把面板请求转发到回环 `Host` 时会剥掉 `Origin` 与 `Sec-Fetch-Site`，旧的逐路由信任检查要求浏览器标记，于是面板拒绝了它自己的请求。信任闸门现在与 DSH 的 `isTrustedApiRequest` 同一规则：回环对端 + `Host` 字面量闸门；带 `Origin` 时必须同源，显式 `cross-site` 与 `null` 一律拒绝；10 份注释副本删除，MCP 继续用 Bearer token。面板请求改回永远同源相对路径，导出/下载不再变成跨站导航。
+- **续接包重复注入与状态错标**：任务锚点不变时续接包逐字复用；后续压力重置若范围没盖住旧包，新写入的只是「【上下文清理】…存档 …」指针，窗口里不再出现第二份续接包；锚点变化才折叠旧包写入新包。写不写与 `brief: new|reused` 使用同一个谓词，「最近进展」标注写于第几轮，旧进展不再被当成当前进展。
+- **进程级配置泄漏**：`apply` 里的 worker 模式、检索缓存预算、引擎槽位与超时默认值都先快照旧值，再通过 `ctx.effect` 注册回滚；配置保存（宿主会重跑 `apply`）不再把上一个 profile 的预算带进新激活，启动期安全体检只跑一次。
 
 ### 优化
 
+- **外部 HTTP API（NAS，0.8.0 网络主线）**：新增独立监听器与 REST 接口 `/health`、`/v1/roots`、`/v1/search`、`/v1/remember`、`/v1/status`、`/v1/contexts`、`/v1/contexts/restore`，以及同一监听器的只读 `/webdav/` 视图（Basic/Bearer token，支持 PROPFIND/GET/HEAD，写操作仍走 REST）；默认关闭/回环/只读，绑定局域网需 `externalApiAllowRemote`，写入需 `externalApiAllowWrites`，并受 `capabilityExternalApi` 授权；面板设置页可配置开关、地址/端口、局域网/写入和 token。详见 [外部 HTTP API](docs/external-api.md)。
+- **NAS 存储（SMB/NFS 挂载，0.8.0 网络主线）**：新增 `storageBackend: local|network`；允许 UNC/网络根并启用网络锁策略，`networkLockStaleMs` / `networkLockTimeoutMs` 控制跨主机锁，异步锁刷新 owner 心跳，避免慢共享盘写入被误接管；面板可切换本机/NAS 并调整锁参数。原生 WebDAV 后端仍未实现；详见 [NAS 存储](docs/nas-storage.md)。
 - **启动失败真正可见**：诊断页新增「启动注册失败」卡片，展示 `/state` 的 `pluginHealth`（代码、详情、时间）；`archiveHealth` 与续接包 `brief` 是否展示仍待评估。
 - **RAG 状态读取不再解析全部分片**：`ragStats()` 只读 manifest（每次知识写入都会触发它，旧实现会按语料规模解析所有 shard）；重建时不再先删旧 shard 再写 manifest，并发读者不会看到「旧 manifest + 已删除 shard」的混代际状态。
 - **依赖方向修正**：`SIMILARITY_DEFAULT` 移入无依赖的 `retrieval-defaults.js`（`config` 不再拖入检索栈）；上下文层直接从 `tool-core.js` 取 `memoryContext/writeSource/externalOpEndpointFrom`，不再经由组合根 `tools.js` 反向依赖。
@@ -42,7 +49,7 @@
 - **根目录前奏跨文件共享**：`rootOrReply(api, response, value)` 移到 `api-core.js`，memory 路由 13 处与 settings 路由 4 处（`rag/index`、`network/status`、`network`、`network/action`）共用同一实现；两处文件内不再各自复制。
 - **`_rememberLocked` 内部拆分**：把「与已存记录合并」整段（文件定位、revision/TTL、evidence/changes/tags/provenance/confirmed 折叠，约 85 行）抽成纯读的 `_mergeStoredKnowledge(doc, change)`，写入口只剩冲突门与持久化两步；行为不变，Merge 逻辑可单独读。
 - **user/skills 的根解析也复用 api-core**：新增 `resolveRootQuiet(api, value)`（不回复、失败返回空串），`api-routes-user.js` 两处与 `api-routes-skills.js` 一处改为调用它；两个文件保留各自的统一 400 文案，与共享的 `rootOrReply` 并存。
-- **0.8.0 升级/回滚说明**：新增 [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md)，把本周期所有行为变化（出口能力、迁移互斥、Key 边界、会话写回闸、派生写）与升级步骤、自检清单、回滚条件合成一份预发布说明。
+- **0.8.0 升级/回滚说明**：新增 [docs/release-notes-v0.8.0.md](docs/release-notes-v0.8.0.md)，把本周期所有行为变化（出口能力、迁移互斥、Key 边界、会话写回闸、派生写）与升级步骤、自检清单、回滚条件合成一份发布说明。
 - **注入载体收敛**：`context-management` 的画像、请求锚点、记忆触发三种 notice 共用 `appendNotice(session, {text, summary})`（`ai-for-memory` + `form: 'notice'` + `surfaceOp: append`，拒绝时不打断 pre-step）；`storeOfSession`/`sharedStoreOfSession` 共用 `contextOfSession`。清理通知因自带 replace range 保持原样。
 - **注入载体再收一步**：`appendNotice` 增加 `surfaceOp`/`sourceEventSeqs`/`swallow` 选项，清理通知（replace range、异常向上抛）也改用它，四个 notice 只剩一种装配方式；新增 `isAuthoredNotice(source)` 统一「是否本插件注入」的判断（4 处）。
 - **检索缓存与秩计算收敛**：`retrieval` 的 tokens/vectors/chunks 三个 per-doc 缓存共用 `cachedByKey`（get → compute → set），`search` 里两份排名表构建共用 `ranksOf`。
@@ -77,17 +84,6 @@
 - **最后的 61 个状态收进 `usePanelState()`**：`Dashboard` 的 `useState` 从 206 降到 **0**，组件只剩派生值、动作与渲染。状态调用点在顶部，代价是 122 个值/setter 的解构，行数由 2432 变为 2553。
 - **面板壳状态拆三组、两块渲染壳出栈**：61 个状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；`sessionLogCard`/`hitRateCard` 改为工厂级 `renderSessionLogCard()`/`renderHitRateCard()`。`Dashboard` 2401 行，`useState` 0。
 - **修复面板不注册（`invalid package-local chunk`）**：分片注册的 `chunk` 字段从 `"./client.locales.js"` 改为裸文件名 `"client.locales.js"`。宿主 `client-modules` 的 `CLIENT_CHUNK_FILE` 只接受 `client.*.js` 裸名，带 `./` 会让 `__ModuleLoader__.load` 直接抛错，`require.async` 失败、`apply()` 拒绝、侧栏入口与主面板都不出现；VM 冒烟的假 loader 此前不校验名字，所以测试没拦住。`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在按宿主正则校验注册名。
-
-## 0.7.15（2026-12-13）
-
-### 修复
-
-- **面板「读取记忆失败：请求来源不受信任」**：Desktop 壳把面板请求转发到回环 `Host` 时会剥掉 `Origin` 与 `Sec-Fetch-Site`，旧的逐路由信任检查要求浏览器标记，于是面板拒绝了它自己的请求。信任闸门现在与 DSH 的 `isTrustedApiRequest` 同一规则：回环对端 + `Host` 字面量闸门；带 `Origin` 时必须同源，显式 `cross-site` 与 `null` 一律拒绝；10 份注释副本删除，MCP 继续用 Bearer token。面板请求改回永远同源相对路径，导出/下载不再变成跨站导航。
-- **续接包重复注入与状态错标**：任务锚点不变时续接包逐字复用；后续压力重置若范围没盖住旧包，新写入的只是「【上下文清理】…存档 …」指针，窗口里不再出现第二份续接包；锚点变化才折叠旧包写入新包。写不写与 `brief: new|reused` 使用同一个谓词，「最近进展」标注写于第几轮，旧进展不再被当成当前进展。
-- **进程级配置泄漏**：`apply` 里的 worker 模式、检索缓存预算、引擎槽位与超时默认值都先快照旧值，再通过 `ctx.effect` 注册回滚；配置保存（宿主会重跑 `apply`）不再把上一个 profile 的预算带进新激活，启动期安全体检只跑一次。
-
-### 优化
-
 - **启动失败可见**：工具、上下文钩子或面板 API 注册失败进入 `runtime.health`，`/state` 新增 `pluginHealth`（最近 20 条），排障时能直接看到缺的是哪个工具，而不是只有一行 `console.error`。
 - **检索融合与截断**：`rrfScore()` 成为唯一的秩函数，`STORE_RRF_K` 直接取 `RRF_K`（删掉重复的 `10`）；RAG 通道的时间信号改为与本地路径相同的 RRF 通道（同 `k`、同权重尺度），词面并列时由 recency 定序；`top_k` 真正到达 SQL 列表/标签/置信度计划，不再固定 `LIMIT 20`。
 - **引擎生命周期**：上下文引擎在插件卸载时调用 `dispose()` 释放空闲停止与失败重试定时器，重载后旧闭包不会再停掉新实例的本地引擎。
@@ -1520,4 +1516,3 @@ AI for Memory 是面向 DSH 的项目级记忆插件；`0.1.0` 是本插件的�
 - 可选 RAG：Embedding + Rerank + 分片索引；
 - 上下文存档可 `restore`，恢复按预算只注入最近轮次；
 - Git 同步默认关闭，传输层复用已有 SSH/HTTP remote。
-

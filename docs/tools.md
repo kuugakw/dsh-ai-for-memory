@@ -157,7 +157,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 |---|---|
 | `query` | 检索词或自然语言问题，必填 |
 | `scope` | `all`（默认）/ `session` / `shared`；`all` 默认不附带共享层 |
-| `include_shared` | `scope=all` 时是否附带共享层，默认 `false` |
+| `include_shared` | `scope=all` 时是否始终附带共享层，默认 `false`；为 `false` 时仅在无命中后回退共享层一次 |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
 | `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |

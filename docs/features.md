@@ -4,7 +4,7 @@
 >
 > 它不替代主 [README](../README.md)，也不替代安装、工具参数、面板操作、本地模型等专门文档。需要精确操作时，请以对应文档和面板为准。
 >
-> 对应版本：**0.7.15**。
+> 对应版本：**0.8.0**。
 
 ---
 
@@ -111,7 +111,7 @@ sessions/s_<hash>/
 
 - **本对话 `session`**：默认写入范围；其他对话默认看不到；
 - **共享层 `shared`**：记忆根目录下的公共层，所有对话可读；
-- **全部 `all`**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，需要显式 `include_shared=true` 或 `scope=shared`。
+- **全部 `all`**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，但本对话/已授权对话无命中时自动回退共享层一次；需要始终混入时显式 `include_shared=true` 或 `scope=shared`。
 
 “全部”不是“磁盘上所有目录”，未开放的对话不会出现在检索、恢复和合并视图里，避免默认泄露别人的完整对话存档。
 
@@ -294,7 +294,7 @@ verified: false
 
 跨对话检索知识库。
 
-- 默认范围 `all`，但只包含已打开的对话；共享层默认不混入，需显式 `include_shared=true` 或 `scope=shared`；
+- 默认范围 `all`，但只包含已打开的对话；共享层默认不混入，无命中时自动回退共享层一次；始终混入需显式 `include_shared=true` 或 `scope=shared`；
 - `scope=session|shared|all` 可收窄；
 - `category` 可按分类过滤；
 - `route=auto|sql|vector|hybrid` 选择检索通道；
@@ -797,6 +797,7 @@ models/
 - **API（云端模型）**：provider 列表、当前模型、token 限额、保存/测试/移除；
 - **高级策略与保留**：上下文预算、清理预算、知识上限、快照上限、保留天数、请求锚点等；
 - **网络同步**：Git 同步开关、角色、remote、同步内容、初始化/提交/推送/拉取/探测；
+- **NAS 存储与外部 API**：SMB/NFS 网络根、网络锁 stale/超时；外部 HTTP API 开关、监听地址/端口、允许局域网/写入、token；
 - **当前对话**：对话名称、是否对其他对话开放、记忆文件夹。
 
 设置保存后自动重载插件并刷新，不需要手动重载。
@@ -853,6 +854,34 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 - `aim_remember` 固定写共享层，标记 `source: mcp`，仍按模型自述处理；
 - MCP 的 `serverInfo.version` 来自 `package.json`，不再手写版本常量；
 - 不需要时在面板关闭 MCP 开关。
+
+## 10.1 外部 HTTP API（NAS）
+
+0.8.0 起提供面向 NAS/常驻设备的外部 REST API，使用独立监听器，不复用 MCP 的回环
+Web 服务器：
+
+- 默认关闭；需要 `externalApiEnabled`、`capabilityExternalApi`，绑定非回环地址还要
+  `externalApiAllowRemote`；
+- 首次开启生成 `external-api-token`，所有 `/v1/*` 路由要求 Bearer token；
+- 默认只读；`remember` 需要 `externalApiAllowWrites`；
+- 端点：`/health`、`/v1/roots`、`/v1/search`、`/v1/remember`、`/v1/status`、
+  `/v1/contexts`、`/v1/contexts/restore`；
+- 同一监听器的 `/webdav/` 提供只读 WebDAV 视图，供 NAS 挂载查看；写操作仍走 REST；
+- 不暴露 export/forget/repair，NAS 持有 token 也不能删除语料。
+
+完整配置、curl 示例和 NAS 侧建议见 [外部 HTTP API](external-api.md)。
+
+## 10.2 NAS 存储（SMB/NFS 挂载）
+
+0.8.0 支持把记忆根放到已经挂载的 NAS 目录：
+
+- `storageBackend: network` 才允许 UNC/网络根，并启用网络锁策略；
+- `networkLockStaleMs` / `networkLockTimeoutMs` 控制跨主机锁的 stale 与等待上限；
+- 异步锁会刷新 owner 心跳，避免慢 SMB/NFS 写入被其他主机误接管；
+- 原生 WebDAV 后端不在这一版；WebDAV 请先挂载成 OS 目录；
+- 仍然不是分布式数据库，多台主机不要同时编辑同一份语料。
+
+配置与一致性边界见 [NAS 存储](nas-storage.md)。
 
 ---
 

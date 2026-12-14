@@ -138,3 +138,28 @@
 **2026-12-10 补了 claim 级冲突检测，但没有把 R@1 变成新结论。** `lib/claims.js` 不再依赖 Jaccard ≥0.55：它识别同一 Subject 下的默认状态、令牌要求、唯一性、可见范围、绑定地址、归档语义、恢复预算、导出授权和数值属性冲突；写入路径 `findConflicts` 会把这些报成待确认冲突，检索路径输出 `claim_conflicts` 并给相关命中加语义冲突标记。它能覆盖本基准里的 `k_mcp_auth`/`k_mcp_open`、`k_sqlite_mirror`/`k_sqlite_only`、`k_snapshot_state`/`k_snapshot_archive`、引擎绑定等已知陷阱。
 
 **仍然不是“排序层解决了”。** 检测器不知道两条已确认文本哪条为真，也不会为了 R@1 把未确认项抬到已验证项前面；对历史遗留的两条 `verified:true` 冲突，它只能暴露冲突，不能裁决。真正的修复是**写入时不让第二条未解决冲突变成 verified**（现在会被 gate 拦下并记录），以及冲突确认后保留 `changes`/证据，而不是让检索器猜。没有证据的情况下，把 verified 自动降级为“不可信”同样会制造新的错误；这条边界必须保留。
+
+## 11. 外部 HTTP API（NAS）的安全边界
+
+**现状**：0.8.0 新增独立外部 HTTP 监听器，默认关闭；只有同时打开
+`externalApiEnabled` 与 `capabilityExternalApi` 才启动。非回环绑定还要
+`externalApiAllowRemote`，写入还要 `externalApiAllowWrites`；所有 `/v1/*` 路由要求
+Bearer token，token 用哈希后的常数时间比较。只暴露 roots/search/remember/status/
+contexts/restore，不暴露 export/forget/repair；公网 IP 字面量直接拒绝。
+
+**残余风险**：
+
+- **没有 TLS**：token 和记忆正文在 LAN 上是明文，必须在可信 LAN/VPN 内使用，出公网
+  请加 TLS 反向代理；
+- **token 是根级授权**：持有 token 即可访问所有已登记根目录，没有按根/按操作的细粒度
+  token；
+- **没有速率限制/独立审计 UI**：认证失败和写入会写审计日志，但不会自动封禁来源；
+- **写入仍是未确认知识**：`remember` 写共享层并标 `source=external-api`，检索会按
+  模型/外部来源降权，用户仍需在面板确认；
+- **多机写同一挂载目录仍不安全**：外部 API 的锁是本机锁；NAS 存储模式虽有网络锁心跳
+  和更长 stale，但同步锁没有独立心跳，仍不是分布式数据库。NAS 只作为调用方没问题，
+  多台主机同时把记忆目录挂到 NAS 上写仍应避免。
+
+**为什么保留**：NAS 需要一个不需要 DSH 会话、不需要浏览器、能用 curl 调用的接口；
+默认回环 + 两次显式开启 + 只读默认已经把“误暴露”变成需要用户主动选择。真正需要
+更强保证时，应在前面加 TLS 和来源限制，或只给 NAS 只读 token。

@@ -1,9 +1,31 @@
-# 0.8.0 — 出口、权限与结构地基（未发布）
+# 0.8.0 — 出口、权限与结构地基
 
-**状态**：预发布，尚未打 tag；从 `0.7.15` 升级。
+**状态**：正式发布；从 `0.7.14` 升级。
 **日期**：2026-12-14
 
 0.8.0 没有新的检索算法，处理的是“数据离开记忆根目录之前”和“两个写者同时动一份数据”的边界：出口能力、出口脱敏、迁移互斥、本地引擎接管、会话写回闸，以及一批把重复实现收敛成单一入口的结构整理。下面按“会不会改变你的使用方式”分开写。
+
+## 网络主线：外部 HTTP API（NAS）
+
+新增面向 NAS/常驻设备的独立 REST 监听器，默认关闭、默认只读、所有数据路由要求
+Bearer token；绑定非回环地址需要 `externalApiAllowRemote`，写入需要
+`externalApiAllowWrites`，并受 `capabilityExternalApi` 二次授权。它不会暴露
+export/forget/repair，持有 token 的 NAS 也删不了语料。同一监听器还提供只读
+`/webdav/`，供 NAS 直接挂载查看；写操作仍走 REST。完整端点、配置和 curl 示例见
+[外部 HTTP API](external-api.md)。
+
+同时支持把记忆根放到已挂载的 NAS 目录：`storageBackend: network` 允许 UNC/网络根，
+并启用更长的跨主机锁 stale 窗口与异步锁 owner 心跳。它不是原生 WebDAV 客户端，
+WebDAV 需要先挂载成 OS 目录；边界见 [NAS 存储](nas-storage.md)。
+
+## 一并包含的上一批修复
+
+原计划放在 0.7.15、但从未发布的内容现在随 0.8.0 一并交付：
+
+- 面板请求来源信任闸与 DSH 的回环 Host/Origin 规则对齐；
+- 任务续接包幂等复用，不再重复注入或把旧进展标成当前进展；
+- 配置保存重跑 `apply` 时回滚进程级 worker/缓存/引擎默认值；
+- 启动注册失败进入 `/state` 的 `pluginHealth`，检索融合与引擎卸载生命周期修正。
 
 ## 升级前必读（行为变化）
 
@@ -60,4 +82,4 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 | 面板视图 | 总览 / 记忆数据 / 诊断 / 设置提成 `OverviewView` / `LayersView` / `DiagnosticsView` / `SettingsView`；`Dashboard` 6442 → 3677 行，未显示视图不构建 |
 | 面板状态 | 108 个 `form*` 收进 `useSettingsFormState()`；23 个设置动作收进 `useSettingsActions()`；诊断状态/effect 收进 `useDiagnosticsState()`；技能与用户层收进 `useSkillLibrary()`；搜索与临时动作收进 `useMemoryActions()`；面板壳状态拆成 `usePanelShellState()`/`useSettingsPanelState()`/`useKnowledgeState()`；两块渲染壳搬进工厂级 renderer；`Dashboard` 的 `useState` 206 → 0，行数 6442 → 2401 |
 
-详见 [CHANGELOG](../CHANGELOG.md) 的「未发布」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。
+详见 [CHANGELOG](../CHANGELOG.md) 的「0.8.0」段、[安全架构](security-architecture.md)、[残留风险](residual-risks.md) 与 [2026-12-13 事故记录](incident-2026-12-13.md)。

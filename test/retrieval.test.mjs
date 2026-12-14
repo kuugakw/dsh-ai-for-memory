@@ -66,6 +66,27 @@ test('retrieval entry points share one user-visible default profile', () => {
   assert.equal(config.recencyGapFill, RETRIEVAL_DEFAULTS.recencyGapFill);
 });
 
+test('knowledge text over the record budget is clipped, not rejected', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { maxContentChars: 3000 });
+    const written = store.remember({
+      doc_id: 'k_long_record',
+      text: `长记录开头。${'证据'.repeat(2000)}`,
+      category: 'errors_fixes',
+    });
+    assert.equal(written.doc_id, 'k_long_record');
+    assert.ok(written.text.length <= 3000, `length=${written.text.length}`);
+    assert.match(written.text, /已截断，原 \d+ 字符/);
+    assert.match(store.documents().find((doc) => doc.doc_id === 'k_long_record')?.text ?? '', /已截断/);
+    const staged = store.stage({ content: `长记录开头。${'证据'.repeat(2000)}`, kind: 'action' });
+    assert.ok(staged.content.length <= 3000, `staged=${staged.content.length}`);
+    assert.match(staged.content, /已截断，原 \d+ 字符/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('tokenizer folds accents so unaccented queries still match', () => {
   assert.ok(tokenize('café').includes('cafe'));
   assert.deepEqual(tokenize('CAFÉ'), tokenize('cafe'));
@@ -631,6 +652,19 @@ test('cross conversation search labels every hit', async () => {
     }, execA);
     const sharedSearch = await searchTool.execute({ query: '共用', scope: 'shared' }, execB);
     assert.match(sharedSearch, /对话：共享/);
+
+    // A brand-new conversation has no own documents and no open peers. Its
+    // default `all` search must still find the shared fact, but only through
+    // the explicit empty-result fallback; `scope=session` stays isolated.
+    const execC = { agent: { session: { id: 'conv-gamma', header: { cwd: root }, ownEvents: () => [] } } };
+    const freshDefault = await searchTool.execute({ query: '共用' }, execC);
+    assert.match(freshDefault, /自动回退共享层/);
+    assert.match(freshDefault, /shared_fact|对话：共享/);
+    const freshSession = await searchTool.execute({ query: '共用', scope: 'session' }, execC);
+    assert.doesNotMatch(freshSession, /shared_fact/);
+    const freshExplicitShared = await searchTool.execute({ query: '共用', include_shared: true }, execC);
+    assert.match(freshExplicitShared, /shared_fact/);
+    assert.doesNotMatch(freshExplicitShared, /自动回退共享层/);
 
     // Decisions follow the same scope rule as the other writes.
     const decideTool = registered.find((tool) => tool.name === 'aim_decide');

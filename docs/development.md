@@ -205,6 +205,8 @@ lib/audit.js                    # 面板审计日志
 lib/api-routes-hit-rate.js      # 命中率/触发指标路由
 lib/api-routes-skills.js        # 技能库路由
 lib/api-routes-user.js          # 用户层路由
+lib/external-api.js             # 面向 NAS 的独立 HTTP API（token、网络绑定、读写开关）
+lib/network-storage.js          # NAS 网络根的进程级锁策略与回滚
 
 lib/session-repair.js           # 会话日志修复、扫描与报告（对外入口）
 lib/session-log-codec.js        # zstd 帧、序列区间、行编解码与日志发现
@@ -244,6 +246,8 @@ test/trigger.test.mjs           # 记忆触发：线索/报错/改动、去抖�
 test/context-engine.test.mjs    # 引擎生命周期工厂（注入式）
 test/retrieval.test.mjs         # BM25/SQL/RAG、RRF、查询理解
 test/tools.test.mjs             # 工具/面板/MCP/外部模型/引擎
+test/external-api.test.mjs      # 外部 HTTP API：token、绑定、读写开关与端点
+test/network-storage.test.mjs   # NAS 网络存储：UNC 根校验、网络锁策略与心跳
 test/misc.test.mjs              # 其余边界场景
 test/security-invariants.test.mjs # 安全不变量
 test/session-doctor.test.mjs    # 会话日志诊断

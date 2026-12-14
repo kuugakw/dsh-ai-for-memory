@@ -3,15 +3,15 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.7.15-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.7.15-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.8.0-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.8.0-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
 >
 > 适合把 AI 当长期协作者的项目：约定、错误修复、决策和上下文需要跨轮次保留，又不想把它们交给不可审查的云端记忆。安装见 [快速开始](#快速开始)；版本与更新见 [CHANGELOG](CHANGELOG.md)。
 
-**快速入口：** [English overview](docs/plugin.en.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
+**快速入口：** [English overview](docs/plugin.en.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [外部 HTTP API](docs/external-api.md) · [NAS 存储](docs/nas-storage.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
 
 ---
 
@@ -37,7 +37,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 - **对话上下文**：太长的对话可以清掉，但清掉前先完整存档，之后能恢复；
 - **项目记忆**：过程记录、归档、快照、知识库、决策和上下文构成六层准确性记忆，用户画像是第七层（面向 AI，不保证项目事实）；触发注入率只是辅助统计；
-- **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；共享层默认不混入，需要时显式 `include_shared=true` 或 `scope=shared`。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
+- **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；共享层默认不混入，但 `all` 无命中时会自动回退共享层一次，要始终混入用 `include_shared=true` 或 `scope=shared`。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.35`，只对追问句生效，普通查询不付时间税；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 检索 → 检索方式」填额外模型目录和 llama-server 路径；
@@ -51,7 +51,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 能力 | 一句话 |
 |---|---|
 | 七层记忆 | 过程记录、归档、快照、知识库、决策、上下文六层准确性记忆，加一层面向 AI 的用户画像；每层都有检索、列表和恢复入口（见下节） |
-| 对话隔离 | 每个对话默认只读写自己的记忆；共享层显式 `include_shared` / `scope=shared` 才混入；跨对话读取要在面板按对话授权 |
+| 对话隔离 | 每个对话默认只读写自己的记忆；`all` 无命中时自动回退共享层，始终混入用 `include_shared` / `scope=shared`；跨对话读取要在面板按对话授权 |
 | 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
 | 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`（[检索](docs/search.md)） |
 | 知识库 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出（[知识库](docs/knowledge.md)） |
@@ -61,6 +61,8 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
 | 云模型与外部服务 | `aim_api` 管理 DSH 的云端模型 provider；`aim_ask` 调插件自己的外部 chat/embed/rerank；外部 Embedding/Rerank 也可接（[模型](docs/models.md)） |
 | MCP 出口 | 可选、默认关闭；开启后用 Bearer token 暴露记忆工具给 MCP 客户端（[MCP](docs/mcp.md)） |
+| 外部 HTTP API | 可选、默认关闭；面向 NAS/常驻设备的 REST API + 只读 `/webdav/`，token 认证、可绑定局域网（[外部 API](docs/external-api.md)） |
+| NAS 存储 | 可选、默认关闭；通过已挂载的 SMB/NFS 根目录使用网络存储，跨主机锁带心跳与更长 stale（[NAS 存储](docs/nas-storage.md)） |
 | 网络同步 | 可选的 Git 同步（主机 + 其他设备上传/拉取），默认关闭（[网络同步](docs/network.md)） |
 | 数据与迁移 | JSON 是底座，SQLite/RAG/导出都是派生视图；`schema.json` 迁移前自动备份，记忆目录布局见 [配置](docs/configuration.md) |
 | 质量模式 | 默认自动（没有模型时落到本地）；可显式选本地 / Embedding / Embedding+Rerank，质量与资源按需加码（[默认自动与高质量选项](docs/quality-modes.md)） |
@@ -104,7 +106,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **本对话**：当前对话自己的记忆；
 - **共享层**：根目录下的一份公共记忆，所有对话都能读；
 - **其他对话**：默认不可见；在面板里可以把它开放给**指定的几个对话**（可多选），或者开放给全部对话；
-- **全部对话**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，需要时显式 `include_shared=true` 或 `scope=shared`。
+- **全部对话**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，但无命中时自动回退共享层一次，需要始终混入时用 `include_shared=true` 或 `scope=shared`。
 
 `aim_search` 默认范围是 `all`，但“所有”只包含**本对话有权读取**的对话：没开放、或没有授权给本对话的，在检索、恢复和面板合并视图里都不可见。授权是单向的——A 开放给 B，只让 B 能读 A，B 不需要反过来开放给 A。
 
@@ -152,7 +154,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.7.15
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.0
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -256,10 +258,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.7.15**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.8.0**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.7.15](docs/release-notes-v0.7.15.md)
+- 本版发布说明：[0.8.0](docs/release-notes-v0.8.0.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 

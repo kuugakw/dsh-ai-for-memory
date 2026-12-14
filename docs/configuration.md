@@ -36,6 +36,7 @@
 - `root` 留空：跟随工作区，放在 `.ai-for-memory/`；
 - `root` 绝对路径：所有项目共用这个目录；
 - 相对路径：相对工作区解析。
+- `root` 是 UNC/网络路径时必须设置 `storageBackend: network`，见 [NAS 存储](nas-storage.md)。
 
 用过的根目录会登记到 `$DSH_HOME/ai-for-memory/roots.json`，面板的“记忆地址”下拉从这里读取。
 
@@ -45,7 +46,7 @@
 
 - 锁是数据文件旁的 `<file>.lock/` 目录（`mkdir` 原子创建，目录里的 `owner.json` 记录 pid/主机/时间），进程结束即删；
 - 写者发现锁超过 10 秒没更新，会认定持有者已崩溃并接管（`staleMs`）；如果锁的 owner 记录里是同一台机器上已经不存在的 pid，则立即接管；如果锁目录里根本没有 owner 记录（崩溃发生在「建目录」和「写 owner」之间）且已存在超过 1 秒，也会被接管；等待超过 5 秒仍未拿到锁会抛错，而不是静默写入（`timeoutMs`）；释放前会校验 owner 的 nonce/pid/host，锁被接管后旧持有者不会删掉新锁；
-- **记忆目录不支持跨机器共享**：锁的存活判断依赖同机 pid 和本机时钟，跨机器（NFS/SMB 同时挂载）时活锁只能等 `staleMs` 超时，而调用方通常先超时。需要多机访问时请每台机器各自用自己的记忆目录（或用 Git 同步，但别同时写）；
+- **跨机器共享需要显式网络模式**：默认本地模式下，锁的存活判断依赖同机 pid 和本机时钟，不能把记忆目录直接放到 NFS/SMB。设置 `storageBackend: network` 后允许 UNC/网络根，异步锁会刷新 owner 心跳并使用更长的 stale 窗口；这降低了误接管风险，但仍不是分布式数据库，见 [NAS 存储](nas-storage.md)。多台主机仍不要同时编辑同一份语料；
 - 覆盖范围：知识用量权重 `_usage.json`、待确认/待提炼队列、提炼账本、`roots.json`、`session.json`、上下文存档的每会话 `context-ranges.d/` / `context-index.d/` 分片读改写、过期知识 sweep/restore、以及带 fsync 的 JSONL 追加；根 `context-ranges.json` / `context-index.json` 只是兼容聚合，不参与存档锁；`staging` 这类高频日志仍走无锁追加（单行 O_APPEND，读侧容忍半行）。
 - **上下文存档按会话分锁并分片**：归档正文、`context-ranges.d/<session>.json` 和 `context-index.d/<session>.json` 都写在自己的 `.save-<hash>.lock` 下，不同会话可以并行；根 `context-ranges.json` / `context-index.json` 仅作为兼容聚合无锁尽力更新，不再让 A 会话的整段存档或 sidecar 写回阻塞 B 会话。
 - **同步锁与异步锁**：宿主钩子（`ensureSession`/`setTitle`）和迁移、登记表用同步锁；检索热路径（`recordKnowledgeUsage`）、知识写入（`rememberAsync` 等）和面板写（`session.json` 的 `touchAsync`/`setPublic`/`setViewers`）改用异步锁，等待时不再用 `Atomics.wait` 卡住事件循环。异步锁对同步回调会在释放后才返回，避免「同进程异步持有 + 同步等待」的互等。
@@ -71,6 +72,9 @@
 | 配置 | 默认 | 说明 |
 |---|---|---|
 | `root` | 空 | 记忆目录；空=跟随工作区 |
+| `storageBackend` | `local` | 记忆根存储：`local` 只接受本机路径；`network` 用于已挂载的 NAS SMB/NFS 目录，UNC 根必须配合它 |
+| `networkLockStaleMs` | `60000` | 网络存储模式下跨主机锁的 stale 窗口（5000–600000）；异步锁期间会刷新 owner 心跳 |
+| `networkLockTimeoutMs` | `30000` | 网络存储模式下等待文件锁的最长时间（1000–300000） |
 | `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名；必须是单个相对目录名，不能是 `.`、`..` 或含斜杠/盘符 |
 | `defaultTopK` | 5 | 默认返回条数，1–50 |
 | `bm25K1` | 1.2 | BM25 词频饱和参数（0.1–3）；越高越奖励重复词，短记忆库通常不需要调 |
@@ -142,6 +146,12 @@
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
 | `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
+| `externalApiEnabled` | `false` | 是否启动面向 NAS 的独立外部 HTTP API；默认关闭，开启后才生成 `external-api-token` |
+| `externalApiHost` | `127.0.0.1` | 外部 API 监听地址；必须是 IP 字面量，默认只回环。绑定局域网地址需同时打开 `externalApiAllowRemote` |
+| `externalApiPort` | `8765` | 外部 API 监听端口（1–65535） |
+| `externalApiToken` | 空 | 可选的外部 API Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
+| `externalApiAllowRemote` | `false` | 是否允许监听非回环地址；为 `false` 时 NAS/其他设备无法直接连接 |
+| `externalApiAllowWrites` | `false` | 外部 API 是否允许 `remember` 写入；默认只读，打开后写入共享层并标 `source=external-api` |
 | `skillDirs` | `[]` | 额外技能根目录（数组，最多 20 个；绝对路径或相对工作区）。每个根下按 `<name>/SKILL.md` 发现技能，只读；托管目录 `<记忆根>/skills` 始终生效且同名优先。用于把已装插件的 `skills/` 挂进来检索，不必复制正文 |
 | `skillMaxChars` | 12000 | `aim_skill action=read` 一次返回的技能正文字符上限（1000–60000）；超出标注截断并给出文件路径，避免一整份长技能挤占上下文 |
 | `capabilityExport` | `false` | 允许 `aim_memory_admin action=export`、面板的 knowledge/memory 导出、`record/download`，以及 Git 同步的 `init/commit/push/pull`（同步白名单含 `sessions/`、`contexts/`）；默认关闭，只有显式设为 `true` 才生效 |
@@ -149,6 +159,7 @@
 | `capabilityRepair` | `false` | 允许 `aim_repair` 与面板会话日志修复在 `apply=true` 时写回（`scan` 与预演不受限）；默认关闭 |
 | `allowLocalValidatorWrite` | `false` | 宿主会话校验器不可用时，是否允许 `aim_repair` 按插件逆向规则写回（仍会先备份）。默认关闭：此时只做预演，避免 DSH 改版后旧规则改写新日志 |
 | `capabilityMcp` | `false` | 允许真正开启 MCP 出口；`mcpEnabled=true` 但未授权时 MCP 保持关闭并在日志说明 |
+| `capabilityExternalApi` | `false` | 允许真正开启外部 HTTP API；`externalApiEnabled=true` 但未授权时 API 保持关闭并在日志说明 |
 | `capabilityApi` | `false` | 允许 `aim_api` 的 save/remove/test/select 与面板「API（云端模型）」写入 DSH 的 `llm-pi-ai` 配置、凭据或当前模型选择；`list` / `models` 只读不受限。`test` 会向调用方给出的地址发请求，因此和写入一样需要授权 |
 | `decisionRetentionDays` | 0 | 决策记录保留天数；0=不自动删 |
 | `autoDecisionRetentionDays` | 30 | 每轮自动活动记录（`decision_auto_*`）保留天数；只删这类记录，0=只看数量上限；`aim_decide` 审查记录不受它影响 |

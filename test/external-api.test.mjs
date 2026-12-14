@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { normalizeConfig } from '../lib/config.js';
+import { createExternalApiServer, validateExternalBindHost } from '../lib/external-api.js';
+
+function configFor(overrides = {}) {
+  return {
+    ...normalizeConfig({
+      externalApiEnabled: true,
+      capabilityExternalApi: true,
+      externalApiHost: '127.0.0.1',
+      externalApiAllowRemote: false,
+      externalApiAllowWrites: false,
+      externalApiToken: 'test-token',
+    }),
+    externalApiPort: 0,
+    ...overrides,
+  };
+}
+
+test('external API exposes health, roots and search behind a bearer token', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor(),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args, target) => {
+          calls.push({ tool, args, target });
+          return `${tool}:${args.query ?? args.text ?? args.action}`;
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    const healthBody = await health.json();
+    assert.equal(healthBody.ok, true);
+    assert.equal(healthBody.service, 'dsh-ai-for-memory');
+
+    const anonymous = await fetch(`${base}/v1/roots`);
+    assert.equal(anonymous.status, 401);
+
+    const roots = await fetch(`${base}/v1/roots`, {
+      headers: { authorization: 'Bearer test-token' },
+    });
+    assert.equal(roots.status, 200);
+    const rootsBody = await roots.json();
+    assert.equal(rootsBody.ok, true);
+    assert.equal(rootsBody.roots[0].root, memoryRoot);
+
+    const search = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '部署约定' }),
+    });
+    assert.equal(search.status, 200);
+    const searchBody = await search.json();
+    assert.equal(searchBody.ok, true);
+    assert.match(searchBody.text, /aim_search:部署约定/);
+    assert.equal(calls.at(-1).args.scope, 'shared');
+
+    const writeDenied = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '外部写入' }),
+    });
+    assert.equal(writeDenied.status, 403);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('external API writes require the explicit write switch', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-write-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({ externalApiAllowWrites: true }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args, target) => {
+          calls.push({ tool, args, target });
+          return `${tool}:${args.action}:${args.text}`;
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const response = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '外部写入的事实', category: 'project_facts' }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(calls.at(-1).tool, 'aim_memory');
+    assert.equal(calls.at(-1).args.action, 'remember');
+    assert.equal(calls.at(-1).args.scope, 'shared');
+    assert.equal(calls.at(-1).args.source, 'external-api');
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('external API exposes a read-only WebDAV view of the fixed memory root', async () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-webdav-'));
+  const memoryRoot = path.join(workspace, 'memory');
+  let handle;
+  try {
+    fs.mkdirSync(path.join(memoryRoot, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(memoryRoot, 'hello.txt'), 'hello dav');
+    fs.writeFileSync(path.join(memoryRoot, 'knowledge', 'note.json'), '{"ok":true}');
+    handle = createExternalApiServer({
+      config: configFor(),
+      token: 'test-token',
+      deps: {
+        root: memoryRoot,
+        registryDir: workspace,
+        version: 'test',
+        listRoots: () => [],
+        runTool: async () => '',
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const basic = `Basic ${Buffer.from('nas:test-token').toString('base64')}`;
+
+    const options = await fetch(`${base}/webdav/`, { method: 'OPTIONS' });
+    assert.equal(options.status, 204);
+    assert.equal(options.headers.get('dav'), '1');
+
+    const unauthorized = await fetch(`${base}/webdav/`, { method: 'PROPFIND' });
+    assert.equal(unauthorized.status, 401);
+    assert.match(unauthorized.headers.get('www-authenticate') ?? '', /Basic/);
+
+    const listing = await fetch(`${base}/webdav/`, {
+      method: 'PROPFIND',
+      headers: { authorization: basic, depth: '1' },
+    });
+    assert.equal(listing.status, 207);
+    const xml = await listing.text();
+    assert.match(xml, /<D:multistatus/);
+    assert.match(xml, /knowledge/);
+    assert.match(xml, /hello\.txt/);
+
+    const file = await fetch(`${base}/webdav/hello.txt`, {
+      headers: { authorization: basic },
+    });
+    assert.equal(file.status, 200);
+    assert.equal(await file.text(), 'hello dav');
+
+    const write = await fetch(`${base}/webdav/hello.txt`, {
+      method: 'PUT',
+      headers: { authorization: basic, 'content-type': 'text/plain' },
+      body: 'changed',
+    });
+    assert.equal(write.status, 405);
+
+    const traversal = await fetch(`${base}/webdav/..%2Foutside`, {
+      headers: { authorization: basic },
+    });
+    assert.equal(traversal.status, 400);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test('external API refuses public binds and non-loopback binds without the opt-in', () => {
+  assert.match(validateExternalBindHost('203.0.113.10', true), /公网/);
+  assert.match(validateExternalBindHost('192.168.1.20', false), /externalApiAllowRemote/);
+  assert.equal(validateExternalBindHost('192.168.1.20', true), '');
+  assert.match(validateExternalBindHost('nas.local', true), /IP 字面量/);
+  assert.equal(validateExternalBindHost('127.0.0.1', false), '');
+});
