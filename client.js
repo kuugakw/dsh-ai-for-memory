@@ -4550,6 +4550,24 @@ window.__ModuleLoader__.load({
     setRetentionBusy,
     setSaving,
     showTool,
+    cloudDraft,
+    llamaBinary,
+    llamaCtx,
+    llamaExtra,
+    llamaKind,
+    llamaModelKind,
+    llamaModelPath,
+    llamaPooling,
+    llamaPort,
+    llamaSelected,
+    llamaTimeout,
+    settingsSection,
+    setCloudBusy,
+    setCloudCurrent,
+    setCloudDraft,
+    setCloudModels,
+    setCloudNotice,
+    setCloudProviders,
   }) {
     const {
       formAllowLocalValidatorWrite,
@@ -4661,7 +4679,12 @@ window.__ModuleLoader__.load({
       setFormMcpToken,
       setFormNetworkPaths,
       setFormRerankKey,
-    } = formState;
+
+      setFormEmbedBase,
+      setFormEmbedModel,
+      setFormEnginePreferredChat,
+      setFormRerankBase,
+      setFormRerankModel,    } = formState;
     const saveConfig = async () => {
       setSaving(true);
       setNotice(null);
@@ -5210,6 +5233,311 @@ window.__ModuleLoader__.load({
       }
     };
 
+    const loadCloudProviders = React.useCallback(async (silent = false) => {
+      if (!silent) setCloudBusy(true);
+      try {
+        const payload = await callApi('/cloud-providers');
+        setCloudProviders(Array.isArray(payload?.providers) ? payload.providers : []);
+        if (!silent) setCloudModels(Array.isArray(payload?.dsh_models) ? payload.dsh_models : []);
+        setCloudCurrent(payload?.current ?? null);
+        if (payload?.available === false) {
+          setCloudNotice({ kind: 'err', text: String(payload.error ?? t.apiNoEditor) });
+        }
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: `${t.apiLoadFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        if (!silent) setCloudBusy(false);
+      }
+    }, []);
+    const pollCloudSelection = React.useCallback(async () => {
+      try {
+        const payload = await callApi('/model-selection');
+        setCloudCurrent(payload?.current ?? null);
+      } catch { /* the selected model is still usable; retry on the next poll */ }
+    }, []);
+    React.useEffect(() => {
+      if (settingsSection !== 'api') return undefined;
+      void loadCloudProviders();
+      const timer = setInterval(() => { void pollCloudSelection(); }, 2000);
+      return () => clearInterval(timer);
+    }, [settingsSection, loadCloudProviders, pollCloudSelection]);
+
+    const selectCloudModel = async (provider, model) => {
+      setCloudBusy(true);
+      setCloudNotice(null);
+      try {
+        const result = await callApi('/cloud-providers', {
+          method: 'POST',
+          body: { action: 'select', provider, model },
+        });
+        setCloudCurrent(result?.current ?? { provider, model });
+        setCloudNotice({ kind: 'ok', text: result?.handoff === true ? t.apiHandoff : `${t.apiCurrent}：${provider}/${model}` });
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: `${t.apiSelectFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setCloudBusy(false);
+      }
+    };
+    const saveCloudLimit = async (row, patch) => {
+      setCloudBusy(true);
+      setCloudNotice(null);
+      try {
+        await callApi('/cloud-providers', {
+          method: 'POST',
+          body: {
+            action: 'limits',
+            provider: row.provider,
+            model: row.model,
+            enabled: patch.enabled ?? row.enabled,
+            rpm: patch.rpm ?? row.rpm,
+            rpd: patch.rpd ?? row.rpd,
+            tpm: patch.tpm ?? row.tpm,
+            tpd: patch.tpd ?? row.tpd,
+            itpm: patch.itpm ?? row.itpm,
+            otpm: patch.otpm ?? row.otpm,
+            concurrency: patch.concurrency ?? row.concurrency,
+            qps: patch.qps ?? row.qps,
+            context_window: patch.context_window ?? row.context_window_override ?? 0,
+          },
+        });
+        setCloudModels((rows) => rows.map((item) => (
+          item.provider === row.provider && item.model === row.model
+            ? {
+              ...item,
+              ...patch,
+              // The input reads this name (the server-side row field is
+              // `context_window_override`, not `context_window`).
+              context_window_override: patch.context_window ?? item.context_window_override,
+            }
+            : item
+        )));
+        setCloudNotice({ kind: 'ok', text: t.apiLimitSaved });
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setCloudBusy(false);
+      }
+    };
+
+    const saveCloudProvider = async () => {
+      setCloudBusy(true);
+      setCloudNotice(null);
+      try {
+        const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+        const result = await callApi('/cloud-providers', {
+          method: 'POST',
+          body: {
+            action: 'save',
+            provider: cloudDraft.provider,
+            display_name: cloudDraft.display_name,
+            base_url: cloudDraft.base_url,
+            api: cloudDraft.api,
+            models,
+            api_key: cloudDraft.api_key,
+          },
+        });
+        setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
+        setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
+        await loadCloudProviders();
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setCloudBusy(false);
+      }
+    };
+    const testCloudProvider = async () => {
+      setCloudBusy(true);
+      setCloudNotice(null);
+      try {
+        const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+        const result = await callApi('/cloud-providers', {
+          method: 'POST',
+          body: {
+            action: 'test',
+            provider: cloudDraft.provider || 'probe',
+            base_url: cloudDraft.base_url,
+            api: cloudDraft.api,
+            models,
+            api_key: cloudDraft.api_key,
+          },
+        });
+        setCloudNotice({ kind: 'ok', text: t.apiTested.replace('{n}', String(result?.count ?? 0)) });
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: String(error?.message ?? error) });
+      } finally {
+        setCloudBusy(false);
+      }
+    };
+    const removeCloudProvider = async (provider) => {
+      if (!window.confirm(t.apiDeleteConfirm)) return;
+      setCloudBusy(true);
+      setCloudNotice(null);
+      try {
+        await callApi('/cloud-providers', { method: 'POST', body: { action: 'remove', provider } });
+        await loadCloudProviders();
+      } catch (error) {
+        setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
+      } finally {
+        setCloudBusy(false);
+      }
+    };
+
+
+
+
+
+    const applyLocalModel = async (category, model) => {
+      if (!model) return;
+      const capability = String(category === 'Loose' ? model.kind : category ?? '').toLowerCase();
+      if (capability.includes('chat')) {
+        // Chat has a consumer (optional LLM rewrite via the local engine), but
+        // "apply" must not overwrite the external chat endpoint: it only sets
+        // the panel preference, and the feature stays off unless saved.
+        setFormEnginePreferredChat(model.id);
+        setNotice({ kind: 'ok', text: t.localModelChatApplied });
+        return;
+      }
+      if (!capability.includes('embed') && !capability.includes('rerank')) {
+        // Routing and future categories are discovery-only until the plugin
+        // has a consumer for them. Do not silently stuff them into the chat
+        // endpoint.
+        setNotice({ kind: 'ok', text: t.localModelReserved });
+        return;
+      }
+      const fill = (baseUrl, modelName) => {
+        if (capability.includes('embed')) {
+          setFormEmbedBase(baseUrl);
+          setFormEmbedModel(modelName);
+        } else {
+          setFormRerankBase(baseUrl);
+          setFormRerankModel(modelName);
+        }
+      };
+      if (model.runnable === true) {
+        setLocalModelBusy(model.id);
+        setNotice({ kind: 'ok', text: t.localModelStarting });
+        try {
+          const payload = await callApi('/local-engine/start', {
+            method: 'POST',
+            body: { model: model.id, root: model.modelsRoot },
+          });
+          if (payload?.ok !== true || !payload?.endpoint) {
+            setNotice({
+              kind: 'err',
+              text: payload?.stale === true
+                ? t.localModelStale
+                : `${t.localModelStartFailed}: ${clipPreview(payload?.error ?? '', 500)}`,
+            });
+            // Refresh the engine list so the persistent diagnostics block
+            // below the model row keeps the stderr tail, not just a toast.
+            await load('');
+            return;
+          }
+          fill(payload.endpoint.baseUrl, payload.endpoint.model || model.model);
+          setNotice({ kind: 'ok', text: t.localModelStarted });
+        } catch (error) {
+          setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${String(error?.message ?? error)}` });
+        } finally {
+          setLocalModelBusy('');
+        }
+        return;
+      }
+      if (model.configured !== true) {
+        setNotice({ kind: 'err', text: model.error || t.localModelUnconfigured });
+        return;
+      }
+      fill(model.baseUrl, model.model);
+      setNotice({ kind: 'ok', text: t.localModelApplied });
+    };
+    /** Persist device-local Git sync settings; network stays idle until enabled. */
+
+
+
+
+    const saveLlamaConfig = async () => {
+      if (!llamaSelected) return;
+      setLocalModelBusy(llamaSelected.id);
+      setNotice(null);
+      try {
+        await callApi('/local-engine/config', {
+          method: 'POST',
+          body: {
+            model: llamaSelected.id,
+            root: llamaSelected.modelsRoot,
+            kind: llamaKind,
+            modelPath: llamaModelPath.trim(),
+            ctxSize: Number(llamaCtx),
+            port: Number(llamaPort),
+            pooling: llamaPooling,
+            startupTimeoutMs: Number(llamaTimeout),
+            binary: llamaBinary.trim(),
+            extraArgs: llamaExtra.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+          },
+        });
+        setNotice({ kind: 'ok', text: t.llamaSaved });
+        await load('');
+      } catch (llamaError) {
+        setNotice({ kind: 'err', text: `${t.llamaSaveFailed}: ${String(llamaError?.message ?? llamaError)}` });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+    const startLlamaModel = async (model = llamaSelected) => {
+      if (!model) return;
+      setLocalModelBusy(model.id);
+      setNotice({ kind: 'ok', text: t.localModelStarting });
+      try {
+        const payload = await callApi('/local-engine/start', {
+          method: 'POST',
+          body: { model: model.id, root: model.modelsRoot },
+        });
+        if (payload?.ok !== true) {
+          setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${clipPreview(payload?.error ?? '', 500)}` });
+        } else {
+          const endpoint = payload.endpoint ?? {};
+          const baseUrl = endpoint.baseUrl ?? '';
+          const modelName = endpoint.model || model.model;
+          if (llamaModelKind(model) === 'embedding') {
+            setFormEmbedBase(baseUrl);
+            setFormEmbedModel(modelName);
+          } else if (llamaModelKind(model) === 'rerank') {
+            setFormRerankBase(baseUrl);
+            setFormRerankModel(modelName);
+          } else if (llamaModelKind(model) === 'chat') {
+            // Chat is opt-in: starting the engine here only fills the panel
+            // preference. Nothing is routed until the settings are saved.
+            setFormEnginePreferredChat(model.id);
+          }
+          setNotice({ kind: 'ok', text: t.localModelStarted });
+        }
+        await load('');
+      } catch (startError) {
+        setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${String(startError?.message ?? startError)}` });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+    const stopLlamaModel = async (model = llamaSelected) => {
+      if (!model) return;
+      if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
+      setLocalModelBusy(model.id);
+      try {
+        const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
+        setNotice({
+          kind: 'ok',
+          text: stopPayload?.stale ? t.localModelStaleLockStopped : t.localModelStopped,
+        });
+        await load('');
+      } catch (stopError) {
+        setNotice({ kind: 'err', text: `${t.localModelStopFailed}: ${String(stopError?.message ?? stopError)}` });
+      } finally {
+        setLocalModelBusy('');
+      }
+    };
+
+
+
+
     return {
       saveConfig,
       saveLocalPaths,
@@ -5223,6 +5551,17 @@ window.__ModuleLoader__.load({
       stopLocalEngine,
       runRetentionCleanup,
       buildRag,
+      saveLlamaConfig,
+      startLlamaModel,
+      stopLlamaModel,
+      applyLocalModel,
+      loadCloudProviders,
+      pollCloudSelection,
+      selectCloudModel,
+      saveCloudLimit,
+      saveCloudProvider,
+      testCloudProvider,
+      removeCloudProvider,
     };
   }
 
@@ -5907,223 +6246,10 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const loadCloudProviders = React.useCallback(async (silent = false) => {
-        if (!silent) setCloudBusy(true);
-        try {
-          const payload = await callApi('/cloud-providers');
-          setCloudProviders(Array.isArray(payload?.providers) ? payload.providers : []);
-          if (!silent) setCloudModels(Array.isArray(payload?.dsh_models) ? payload.dsh_models : []);
-          setCloudCurrent(payload?.current ?? null);
-          if (payload?.available === false) {
-            setCloudNotice({ kind: 'err', text: String(payload.error ?? t.apiNoEditor) });
-          }
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: `${t.apiLoadFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          if (!silent) setCloudBusy(false);
-        }
-      }, []);
-      const pollCloudSelection = React.useCallback(async () => {
-        try {
-          const payload = await callApi('/model-selection');
-          setCloudCurrent(payload?.current ?? null);
-        } catch { /* the selected model is still usable; retry on the next poll */ }
-      }, []);
-      React.useEffect(() => {
-        if (settingsSection !== 'api') return undefined;
-        void loadCloudProviders();
-        const timer = setInterval(() => { void pollCloudSelection(); }, 2000);
-        return () => clearInterval(timer);
-      }, [settingsSection, loadCloudProviders, pollCloudSelection]);
-
-      const selectCloudModel = async (provider, model) => {
-        setCloudBusy(true);
-        setCloudNotice(null);
-        try {
-          const result = await callApi('/cloud-providers', {
-            method: 'POST',
-            body: { action: 'select', provider, model },
-          });
-          setCloudCurrent(result?.current ?? { provider, model });
-          setCloudNotice({ kind: 'ok', text: result?.handoff === true ? t.apiHandoff : `${t.apiCurrent}：${provider}/${model}` });
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: `${t.apiSelectFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setCloudBusy(false);
-        }
-      };
-      const saveCloudLimit = async (row, patch) => {
-        setCloudBusy(true);
-        setCloudNotice(null);
-        try {
-          await callApi('/cloud-providers', {
-            method: 'POST',
-            body: {
-              action: 'limits',
-              provider: row.provider,
-              model: row.model,
-              enabled: patch.enabled ?? row.enabled,
-              rpm: patch.rpm ?? row.rpm,
-              rpd: patch.rpd ?? row.rpd,
-              tpm: patch.tpm ?? row.tpm,
-              tpd: patch.tpd ?? row.tpd,
-              itpm: patch.itpm ?? row.itpm,
-              otpm: patch.otpm ?? row.otpm,
-              concurrency: patch.concurrency ?? row.concurrency,
-              qps: patch.qps ?? row.qps,
-              context_window: patch.context_window ?? row.context_window_override ?? 0,
-            },
-          });
-          setCloudModels((rows) => rows.map((item) => (
-            item.provider === row.provider && item.model === row.model
-              ? {
-                ...item,
-                ...patch,
-                // The input reads this name (the server-side row field is
-                // `context_window_override`, not `context_window`).
-                context_window_override: patch.context_window ?? item.context_window_override,
-              }
-              : item
-          )));
-          setCloudNotice({ kind: 'ok', text: t.apiLimitSaved });
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setCloudBusy(false);
-        }
-      };
-
-      const saveCloudProvider = async () => {
-        setCloudBusy(true);
-        setCloudNotice(null);
-        try {
-          const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
-          const result = await callApi('/cloud-providers', {
-            method: 'POST',
-            body: {
-              action: 'save',
-              provider: cloudDraft.provider,
-              display_name: cloudDraft.display_name,
-              base_url: cloudDraft.base_url,
-              api: cloudDraft.api,
-              models,
-              api_key: cloudDraft.api_key,
-            },
-          });
-          setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
-          setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
-          await loadCloudProviders();
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setCloudBusy(false);
-        }
-      };
-      const testCloudProvider = async () => {
-        setCloudBusy(true);
-        setCloudNotice(null);
-        try {
-          const models = cloudDraft.models.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
-          const result = await callApi('/cloud-providers', {
-            method: 'POST',
-            body: {
-              action: 'test',
-              provider: cloudDraft.provider || 'probe',
-              base_url: cloudDraft.base_url,
-              api: cloudDraft.api,
-              models,
-              api_key: cloudDraft.api_key,
-            },
-          });
-          setCloudNotice({ kind: 'ok', text: t.apiTested.replace('{n}', String(result?.count ?? 0)) });
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: String(error?.message ?? error) });
-        } finally {
-          setCloudBusy(false);
-        }
-      };
-      const removeCloudProvider = async (provider) => {
-        if (!window.confirm(t.apiDeleteConfirm)) return;
-        setCloudBusy(true);
-        setCloudNotice(null);
-        try {
-          await callApi('/cloud-providers', { method: 'POST', body: { action: 'remove', provider } });
-          await loadCloudProviders();
-        } catch (error) {
-          setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
-        } finally {
-          setCloudBusy(false);
-        }
-      };
 
 
 
 
-
-      const applyLocalModel = async (category, model) => {
-        if (!model) return;
-        const capability = String(category === 'Loose' ? model.kind : category ?? '').toLowerCase();
-        if (capability.includes('chat')) {
-          // Chat has a consumer (optional LLM rewrite via the local engine), but
-          // "apply" must not overwrite the external chat endpoint: it only sets
-          // the panel preference, and the feature stays off unless saved.
-          setFormEnginePreferredChat(model.id);
-          setNotice({ kind: 'ok', text: t.localModelChatApplied });
-          return;
-        }
-        if (!capability.includes('embed') && !capability.includes('rerank')) {
-          // Routing and future categories are discovery-only until the plugin
-          // has a consumer for them. Do not silently stuff them into the chat
-          // endpoint.
-          setNotice({ kind: 'ok', text: t.localModelReserved });
-          return;
-        }
-        const fill = (baseUrl, modelName) => {
-          if (capability.includes('embed')) {
-            setFormEmbedBase(baseUrl);
-            setFormEmbedModel(modelName);
-          } else {
-            setFormRerankBase(baseUrl);
-            setFormRerankModel(modelName);
-          }
-        };
-        if (model.runnable === true) {
-          setLocalModelBusy(model.id);
-          setNotice({ kind: 'ok', text: t.localModelStarting });
-          try {
-            const payload = await callApi('/local-engine/start', {
-              method: 'POST',
-              body: { model: model.id, root: model.modelsRoot },
-            });
-            if (payload?.ok !== true || !payload?.endpoint) {
-              setNotice({
-                kind: 'err',
-                text: payload?.stale === true
-                  ? t.localModelStale
-                  : `${t.localModelStartFailed}: ${clipPreview(payload?.error ?? '', 500)}`,
-              });
-              // Refresh the engine list so the persistent diagnostics block
-              // below the model row keeps the stderr tail, not just a toast.
-              await load('');
-              return;
-            }
-            fill(payload.endpoint.baseUrl, payload.endpoint.model || model.model);
-            setNotice({ kind: 'ok', text: t.localModelStarted });
-          } catch (error) {
-            setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${String(error?.message ?? error)}` });
-          } finally {
-            setLocalModelBusy('');
-          }
-          return;
-        }
-        if (model.configured !== true) {
-          setNotice({ kind: 'err', text: model.error || t.localModelUnconfigured });
-          return;
-        }
-        fill(model.baseUrl, model.model);
-        setNotice({ kind: 'ok', text: t.localModelApplied });
-      };
-      /** Persist device-local Git sync settings; network stays idle until enabled. */
 
 
 
@@ -6388,87 +6514,6 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const saveLlamaConfig = async () => {
-        if (!llamaSelected) return;
-        setLocalModelBusy(llamaSelected.id);
-        setNotice(null);
-        try {
-          await callApi('/local-engine/config', {
-            method: 'POST',
-            body: {
-              model: llamaSelected.id,
-              root: llamaSelected.modelsRoot,
-              kind: llamaKind,
-              modelPath: llamaModelPath.trim(),
-              ctxSize: Number(llamaCtx),
-              port: Number(llamaPort),
-              pooling: llamaPooling,
-              startupTimeoutMs: Number(llamaTimeout),
-              binary: llamaBinary.trim(),
-              extraArgs: llamaExtra.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
-            },
-          });
-          setNotice({ kind: 'ok', text: t.llamaSaved });
-          await load('');
-        } catch (llamaError) {
-          setNotice({ kind: 'err', text: `${t.llamaSaveFailed}: ${String(llamaError?.message ?? llamaError)}` });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
-      const startLlamaModel = async (model = llamaSelected) => {
-        if (!model) return;
-        setLocalModelBusy(model.id);
-        setNotice({ kind: 'ok', text: t.localModelStarting });
-        try {
-          const payload = await callApi('/local-engine/start', {
-            method: 'POST',
-            body: { model: model.id, root: model.modelsRoot },
-          });
-          if (payload?.ok !== true) {
-            setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${clipPreview(payload?.error ?? '', 500)}` });
-          } else {
-            const endpoint = payload.endpoint ?? {};
-            const baseUrl = endpoint.baseUrl ?? '';
-            const modelName = endpoint.model || model.model;
-            if (llamaModelKind(model) === 'embedding') {
-              setFormEmbedBase(baseUrl);
-              setFormEmbedModel(modelName);
-            } else if (llamaModelKind(model) === 'rerank') {
-              setFormRerankBase(baseUrl);
-              setFormRerankModel(modelName);
-            } else if (llamaModelKind(model) === 'chat') {
-              // Chat is opt-in: starting the engine here only fills the panel
-              // preference. Nothing is routed until the settings are saved.
-              setFormEnginePreferredChat(model.id);
-            }
-            setNotice({ kind: 'ok', text: t.localModelStarted });
-          }
-          await load('');
-        } catch (startError) {
-          setNotice({ kind: 'err', text: `${t.localModelStartFailed}: ${String(startError?.message ?? startError)}` });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
-      const stopLlamaModel = async (model = llamaSelected) => {
-        if (!model) return;
-        if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
-        setLocalModelBusy(model.id);
-        try {
-          const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
-          setNotice({
-            kind: 'ok',
-            text: stopPayload?.stale ? t.localModelStaleLockStopped : t.localModelStopped,
-          });
-          await load('');
-        } catch (stopError) {
-          setNotice({ kind: 'err', text: `${t.localModelStopFailed}: ${String(stopError?.message ?? stopError)}` });
-        } finally {
-          setLocalModelBusy('');
-        }
-      };
-
 
 
 
@@ -6678,6 +6723,15 @@ window.__ModuleLoader__.load({
         stopLocalEngine,
         runRetentionCleanup,
         buildRag,
+        saveLlamaConfig,
+        startLlamaModel,
+        stopLlamaModel,
+        applyLocalModel,
+        selectCloudModel,
+        saveCloudLimit,
+        saveCloudProvider,
+        testCloudProvider,
+        removeCloudProvider,
       } = useSettingsActions({
         data,
         formState,
@@ -6698,6 +6752,24 @@ window.__ModuleLoader__.load({
         setRetentionBusy,
         setSaving,
         showTool,
+        cloudDraft,
+        llamaBinary,
+        llamaCtx,
+        llamaExtra,
+        llamaKind,
+        llamaModelKind,
+        llamaModelPath,
+        llamaPooling,
+        llamaPort,
+        llamaSelected,
+        llamaTimeout,
+        settingsSection,
+        setCloudBusy,
+        setCloudCurrent,
+        setCloudDraft,
+        setCloudModels,
+        setCloudNotice,
+        setCloudProviders,
       });
       const tabs = [
         { id: 'staging', label: t.tabStaging, count: counts.staging },

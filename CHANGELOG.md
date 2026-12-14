@@ -69,6 +69,7 @@
 - **设置视图也拆出来了**：原先散在返回树里的 11 个 `isSettings` 分支收成 `SettingsView`（一个 `React.Fragment`，323 个显式 props），四个视图现在都是工厂级组件；`Dashboard` 累计 6442 → 3711 行。四个视图各有一条无数据渲染用例；`panel-views` 测试同样覆盖 `SettingsView` 的 props 完整性。约 130 个 `form*` 状态仍在 `Dashboard`，下一步收进 `useSettingsState` hook 后 props 包才能收窄。
 - **设置表单状态收进 `useSettingsFormState()`**：108 个 `form*` 状态从 `Dashboard` 移到工厂级 hook，`Dashboard` 的 `useState` 从 206 降到 99，解构后原有渲染与 `load` 初始化代码一行未改。`useSettingsFormState` 由 `Dashboard` 调用（不是 `SettingsView`），未保存的编辑才能跨 tab 保留。设置动作仍留在 `Dashboard`，下一步收进 `useSettingsActions`。
 - **设置动作第一批收进 `useSettingsActions()`**：`saveConfig`、`saveLocalPaths`、`testExternal`、`rotateMcpToken`、`saveNetwork`、`runNetwork`、`toggleNetworkPath`、`saveLocalKind`、`saveLocalCtx`、`stopLocalEngine`、`runRetentionCleanup`、`buildRag` 共 12 个动作移入工厂级 hook，函数体逐行比对未变；共享状态通过命名参数传入，`formState` 作为单个对象传递。hook 在 `load()`/`showTool()` 之后、视图构建之前调用。`Dashboard` 降到 3174 行；本地引擎与云模型动作仍在 `Dashboard`。
+- **本地引擎与云模型动作也搬进 `useSettingsActions()`**：`saveLlamaConfig`、`startLlamaModel`、`stopLlamaModel`、`applyLocalModel`、`loadCloudProviders`、`pollCloudSelection`、`selectCloudModel`、`saveCloudLimit`、`saveCloudProvider`、`testCloudProvider`、`removeCloudProvider` 共 11 个动作连同云模型轮询 effect 移入同一个 hook；11 个函数体逐行比对未变。设置动作至此全部离开 `Dashboard`，后者降到 **2907 行**，剩下 99 个 `useState` 集中在诊断、技能/用户层、搜索与 UI 状态。
 
 ## 0.7.15（2026-12-13）
 
