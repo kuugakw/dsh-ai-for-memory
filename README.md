@@ -55,7 +55,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
 | 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；`related=true` 可附带知识联想（[检索](docs/search.md)） |
 | 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
-| 十一个工具 | `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`；`enabledTools` 可按工具单独开关（[工具参考](docs/tools.md)） |
+| 十一个工具 | `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`；每个工具有「模型可见」和「整体停用」两个开关（[工具参考](docs/tools.md)） |
 | 技能库 | `aim_skill` 按需搜索/读取本地 `SKILL.md`，可导入技能目录；不自动注入正文（[工具参考](docs/tools.md)） |
 | 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
 | 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
@@ -171,7 +171,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 十一个工具
 
-> 默认 `toolsMode: 'core'` 注册前七个（含 `aim_related`；`aim_user` 默认在 core，用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册。`enabledTools` 可按工具名覆盖默认集合（`null`=默认、`[]`=全部关闭）；面板「设置 → 注册给模型的工具」可逐项开关，关掉不用的工具会直接省掉它每轮随附的 schema。
+> 默认 `toolsMode: 'core'` 注册前七个（含 `aim_related`；`aim_user` 默认在 core，用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册。面板「设置 → 注册给模型的工具」每个工具有两个开关：**「模型」**只决定它的 schema 是否发给模型（关闭后功能仍可通过面板/MCP/自动流程运行），**「整体」**则是整个功能停用（不发给模型、不能通过面板/MCP 调用，并停止对应的自动行为，已有数据保留）。配置分别是 `enabledTools` 和 `disabledFeatures`。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|

@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers the seven everyday tools: `aim_memory`, `aim_search`, `aim_related`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. `enabledTools` can override either default per individual tool (`null` = use `toolsMode`, an array = register exactly those tools, `[]` = register none); the panel settings page has one switch per tool. `aim_user` belongs to core (only its automatic injection is opt-in). `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'` unless listed explicitly in `enabledTools`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers the seven everyday tools: `aim_memory`, `aim_search`, `aim_related`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. The panel settings page gives every tool two switches: **Model** controls only schema exposure (`enabledTools`, with `null` = use `toolsMode`, an array = register exactly those, `[]` = hide all from the model; the feature keeps running via panel/MCP/automatic flows), while **Overall** stops the whole feature (`disabledFeatures`: no model schema, panel/MCP/external calls refused, and its automatic work — injection, cleanup, prefetch, decision logging, knowledge promotion, snapshots — is disabled; existing data is retained). `aim_user` belongs to core (only its automatic injection is opt-in). `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'` unless listed explicitly in `enabledTools`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The seven layers
 
@@ -287,7 +287,8 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | --- | --- | --- |
 | `workerMode` | `auto` | `auto` follows CPU and memory (tiny hosts disable workers); `off` runs retrieval on the main thread; `max` raises caps to 4 within the memory budget |
 | `toolsMode` | `core` | `core` (7 tools) or `full` (11 tools); `enabledTools` can override per tool (`null` = default, `[]` = none) |
-| `enabledTools` | `null` | Exact model-facing tool list; `null` uses `toolsMode`, `[]` disables all tool schemas; does not affect panel, MCP allowlist, or automatic injection/cleanup |
+| `enabledTools` | `null` | Model visibility only: exact model-facing tool list; `null` uses `toolsMode`, `[]` hides all tool schemas; the features still run via panel/MCP/automatic flows |
+| `disabledFeatures` | `[]` | Whole-feature gate: no model schema, panel/MCP/external execution refused, and associated automatic work is disabled; existing data is kept |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Alternate models auto-started per kind (0–20; 0 disables auto-start); not a request-concurrency knob |

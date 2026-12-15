@@ -251,3 +251,25 @@ test('category graph ACL hides other-category documents and concepts', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('disabling the related feature also removes the search related section', async () => {
+  const root = tempRoot();
+  try {
+    const config = normalizeConfig({ root, disabledFeatures: ['aim_related'] });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    const tools = createTools(config, {}, runtime);
+    const memory = tools.find((tool) => tool.name === 'aim_memory');
+    const search = tools.find((tool) => tool.name === 'aim_search');
+    const exec = fakeExec(root);
+    await memory.execute({
+      action: 'remember', doc_id: 's1', text: '机械传动负载', category: 'project_facts', tags: ['机械'],
+    }, exec);
+    await memory.execute({
+      action: 'remember', doc_id: 's2', text: '机械齿轮负载', category: 'project_facts', tags: ['机械'],
+    }, exec);
+    const output = await search.execute({ query: '机械', related: true, include_shared: true, mode: 'bm25' }, exec);
+    assert.doesNotMatch(output, /相关联想/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

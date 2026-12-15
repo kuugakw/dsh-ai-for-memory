@@ -39,6 +39,7 @@ import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureExternalApiToken, ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
 import { createRuntimeState } from './lib/runtime-state.js';
+import { featureRuntimeConfig, isFeatureDisabled } from './lib/tool-names.js';
 
 export const name = 'dsh-ai-for-memory';
 
@@ -71,6 +72,7 @@ export { installContextManagement, planPrefixReset } from './lib/context-managem
  */
 export function apply(ctx, config) {
   const resolved = normalizeConfig(config);
+  const runtimeConfig = featureRuntimeConfig(resolved);
   const reloading = activatedOnce;
   activatedOnce = true;
   const runtime = createRuntimeState();
@@ -147,7 +149,9 @@ export function apply(ctx, config) {
   // Only intercept the host's model waterfall when some model actually has
   // throttling enabled: a plugin that never throttles must not sit on every
   // request. A panel save calls ensureCloudRateLimit again to install it.
-  ensureCloudRateLimit(ctx, registryDir, { maxWaitMs: resolved.cloudLimitMaxWaitMs });
+  if (!isFeatureDisabled(resolved, 'aim_api')) {
+    ensureCloudRateLimit(ctx, registryDir, { maxWaitMs: resolved.cloudLimitMaxWaitMs });
+  }
   // Startup self-check, only when the memory root is fixed in the config: a
   // failing check is reported once and never blocks the plugin. The panel can
   // re-run it at any time through GET /ai-for-memory/api/security/check.
@@ -193,6 +197,7 @@ export function apply(ctx, config) {
    */
   const runMcpTool = async (toolName, args, target = {}) => {
     if (typeof toolName !== 'string' || toolName === '') throw new Error('缺少工具名');
+    if (isFeatureDisabled(resolved, toolName)) throw new Error(`功能已整体关闭：${toolName}`);
     const root = typeof target.root === 'string' && target.root !== ''
       ? target.root
       : resolved.root;
@@ -249,7 +254,7 @@ export function apply(ctx, config) {
   const listMcpRoots = () => listRootRows(registryDir, resolved.root);
 
   try {
-    installContextManagement(ctx, resolved, deps, runtime);
+  installContextManagement(ctx, runtimeConfig, deps, runtime);
   } catch (error) {
     console.error(`[ai-for-memory] 上下文管理注册失败：${errorMessage(error)}`);
     recordHealth('context-management', errorMessage(error));
@@ -258,7 +263,7 @@ export function apply(ctx, config) {
   // Tool schemas are re-sent on every request of every step. `toolsMode: 'core'`
   // (the default) registers only the four a normal turn uses; the administrative
   // tools stay available opt-in through `toolsMode: 'full'`.
-  for (const raw of selectTools(createTools(resolved, deps, runtime), resolved.toolsMode, resolved.enabledTools)) {
+  for (const raw of selectTools(createTools(resolved, deps, runtime), resolved.toolsMode, resolved.enabledTools, resolved.disabledFeatures)) {
     const tool = toRegistrableTool(raw);
     try {
       if (typeof ctx?.effect === 'function') {

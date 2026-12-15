@@ -2307,6 +2307,8 @@ window.__ModuleLoader__.load({
       formToolsMode,
       formEnabledTools,
       setFormEnabledTools,
+      formDisabledFeatures,
+      setFormDisabledFeatures,
       formTopK,
       formTopical,
       formTriggerBudget,
@@ -3987,47 +3989,84 @@ window.__ModuleLoader__.load({
           h('option', { value: 'core' }, t.modeToolsCore),
           h('option', { value: 'full' }, t.modeToolsFull))),
         h('p', { style: styles.hint }, t.modeToolsHint),
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' } },
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' } },
           ...(Array.isArray(data?.toolNames) ? data.toolNames : []).map((name) => {
-            const effective = Array.isArray(formEnabledTools)
+            const base = Array.isArray(formEnabledTools)
               ? formEnabledTools
               : (formToolsMode === 'full'
                 ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
                 : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
-            const active = effective.includes(name);
+            const featureOff = Array.isArray(formDisabledFeatures) && formDisabledFeatures.includes(name);
+            const modelActive = !featureOff && base.includes(name);
             const core = Array.isArray(data?.coreToolNames) && data.coreToolNames.includes(name);
-            return h('button', {
+            return h('div', {
               key: name,
+              style: {
+                display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
+                padding: '4px 6px', borderRadius: '6px',
+                border: '1px solid rgba(127,127,127,0.22)',
+                opacity: featureOff ? 0.62 : 1,
+              },
+            },
+            h('span', { style: { flex: '1 1 150px', fontSize: '12.5px' }, title: core ? t.modeToolsCoreBadge : t.modeToolsFullBadge }, name),
+            h('button', {
               type: 'button',
               className: 'aim-btn',
-              'aria-pressed': active,
-              title: core ? t.modeToolsCoreBadge : t.modeToolsFullBadge,
+              'aria-pressed': modelActive,
+              title: t.modeToolModelHint,
+              disabled: featureOff,
               style: {
                 ...styles.button,
-                ...(active ? styles.primary : {}),
-                opacity: active ? 1 : 0.6,
+                ...(modelActive ? styles.primary : {}),
+                opacity: featureOff ? 0.45 : 1,
+                fontSize: '12px',
+                padding: '3px 8px',
               },
               onClick: () => setFormEnabledTools((current) => {
-                const base = Array.isArray(current)
+                const modelBase = Array.isArray(current)
                   ? current
                   : (formToolsMode === 'full'
                     ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
                     : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
-                if (base.includes(name)) return base.filter((value) => value !== name);
-                return [...base, name];
+                if (modelBase.includes(name)) return modelBase.filter((value) => value !== name);
+                return [...modelBase, name];
               }),
-            }, `${active ? '✓ ' : ''}${name}`);
+            }, `${modelActive ? '✓ ' : ''}${t.modeToolModel}`),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              'aria-pressed': !featureOff,
+              title: t.modeToolFeatureHint,
+              style: {
+                ...styles.button,
+                ...(!featureOff ? styles.primary : {}),
+                fontSize: '12px',
+                padding: '3px 8px',
+              },
+              onClick: () => setFormDisabledFeatures((current) => {
+                const list = Array.isArray(current) ? current : [];
+                return list.includes(name)
+                  ? list.filter((value) => value !== name)
+                  : [...list, name];
+              }),
+            }, `${!featureOff ? '✓ ' : ''}${t.modeToolFeature}`));
           })),
         h('div', { style: { ...styles.actions, marginTop: '6px' } },
           h('span', { style: styles.meta },
             Array.isArray(formEnabledTools)
               ? t.modeToolsCustom : t.modeToolsDefault),
+          Array.isArray(formDisabledFeatures) && formDisabledFeatures.length > 0
+            ? h('span', { style: styles.meta }, `${t.modeToolsFeatureOff}：${formDisabledFeatures.join('、')}`)
+            : null,
           h('button', {
             type: 'button',
             className: 'aim-btn',
             style: styles.button,
-            disabled: formEnabledTools === null,
-            onClick: () => setFormEnabledTools(null),
+            disabled: formEnabledTools === null && (!Array.isArray(formDisabledFeatures) || formDisabledFeatures.length === 0),
+            onClick: () => {
+              setFormEnabledTools(null);
+              setFormDisabledFeatures([]);
+            },
           }, t.modeToolsReset))),
       // Hot-layer prefetch. Same switch shape as the snapshot row so the
       // panel reads consistently; the byte budget is edited in MiB.
@@ -4770,6 +4809,7 @@ window.__ModuleLoader__.load({
     const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
     const [formToolsMode, setFormToolsMode] = React.useState('core');
     const [formEnabledTools, setFormEnabledTools] = React.useState(null);
+    const [formDisabledFeatures, setFormDisabledFeatures] = React.useState([]);
     const [formPrefetchEnabled, setFormPrefetchEnabled] = React.useState(true);
     const [formPrefetchDocs, setFormPrefetchDocs] = React.useState(24);
     const [formPrefetchContexts, setFormPrefetchContexts] = React.useState(2);
@@ -4890,6 +4930,7 @@ window.__ModuleLoader__.load({
       setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
       formUsage, setFormUsage, formMaxTokens,
       setFormMaxTokens, formToolsMode, setFormToolsMode, formEnabledTools, setFormEnabledTools,
+      formDisabledFeatures, setFormDisabledFeatures,
       formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
       setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
       formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
@@ -5109,6 +5150,7 @@ window.__ModuleLoader__.load({
       formThreshold,
       formToolsMode,
       formEnabledTools,
+      formDisabledFeatures,
       formTopK,
       formTopical,
       formTriggerBudget,
@@ -5166,6 +5208,7 @@ window.__ModuleLoader__.load({
           : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
         toolsMode: formToolsMode === 'full' ? 'full' : 'core',
         enabledTools: Array.isArray(formEnabledTools) ? formEnabledTools : null,
+        disabledFeatures: Array.isArray(formDisabledFeatures) ? formDisabledFeatures : [],
         prefetchEnabled: formPrefetchEnabled,
         prefetchMaxDocs: numberOrDefault(formPrefetchDocs, 24),
         prefetchMaxContexts: numberOrDefault(formPrefetchContexts, 2),
@@ -5294,6 +5337,7 @@ window.__ModuleLoader__.load({
         && payload.contextMaxTokens === body.contextMaxTokens
         && payload.toolsMode === body.toolsMode
         && JSON.stringify(payload.enabledTools ?? null) === JSON.stringify(body.enabledTools ?? null)
+        && JSON.stringify(payload.disabledFeatures ?? []) === JSON.stringify(body.disabledFeatures ?? [])
         && payload.prefetchEnabled === body.prefetchEnabled
         && payload.prefetchMaxDocs === body.prefetchMaxDocs
         && payload.prefetchMaxContexts === body.prefetchMaxContexts
@@ -7486,6 +7530,7 @@ window.__ModuleLoader__.load({
         setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
         formUsage, setFormUsage, formMaxTokens,
         setFormMaxTokens, formToolsMode, setFormToolsMode, formEnabledTools, setFormEnabledTools,
+        formDisabledFeatures, setFormDisabledFeatures,
         formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
         setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
         formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
@@ -7716,6 +7761,8 @@ window.__ModuleLoader__.load({
         if (payload.toolsMode === 'core' || payload.toolsMode === 'full') setFormToolsMode(payload.toolsMode);
           if (Array.isArray(payload.enabledTools)) setFormEnabledTools(payload.enabledTools);
           else setFormEnabledTools(null);
+          if (Array.isArray(payload.disabledFeatures)) setFormDisabledFeatures(payload.disabledFeatures);
+          else setFormDisabledFeatures([]);
           if (typeof payload.prefetchEnabled === 'boolean') setFormPrefetchEnabled(payload.prefetchEnabled);
           if (Number.isInteger(payload.prefetchMaxDocs)) setFormPrefetchDocs(payload.prefetchMaxDocs);
           if (Number.isInteger(payload.prefetchMaxContexts)) setFormPrefetchContexts(payload.prefetchMaxContexts);
@@ -9618,6 +9665,8 @@ window.__ModuleLoader__.load({
           formToolsMode,
           formEnabledTools,
           setFormEnabledTools,
+          formDisabledFeatures,
+          setFormDisabledFeatures,
           formTopK,
           formTopical,
           formTriggerBudget,

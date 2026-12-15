@@ -294,6 +294,7 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.triggerMaxHits, 3);
     assert.equal(body.triggerBudgetChars, 480);
     assert.equal(body.enabledTools, null);
+    assert.deepEqual(body.disabledFeatures, []);
     assert.equal(body.toolNames.length, 11);
     assert.deepEqual(body.effectiveTools, body.coreToolNames);
     assert.equal(typeof body.knowledgeStorage.fts5Available, 'boolean');
@@ -980,6 +981,7 @@ test('panel config save reaches the editor only after validation', async () => {
         contextMaxTokens: 0,
         toolsMode: 'full',
         enabledTools: ['aim_search', 'aim_ask'],
+        disabledFeatures: ['aim_ask'],
         contextUsagePercent: 45,
         queryExpand: false,
         localRerank: true,
@@ -990,6 +992,7 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(edited.merge.contextMaxTokens, 0, '0 must not fall back to the 60000 default');
     assert.equal(edited.merge.toolsMode, 'full');
     assert.deepEqual(edited.merge.enabledTools, ['aim_search', 'aim_ask']);
+    assert.deepEqual(edited.merge.disabledFeatures, ['aim_ask']);
     assert.equal(edited.merge.contextUsagePercent, 45);
     assert.equal(edited.merge.queryExpand, false);
     assert.equal(edited.merge.localRerank, true);
@@ -1613,6 +1616,28 @@ test('knowledge relation routes create, discover, verify and expand the associat
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
+test('overall-disabled features reject direct panel write routes', async () => {
+  const { root, routes, deps, store } = setup();
+  try {
+    deps.config.disabledFeatures = ['aim_related', 'aim_user'];
+    const relation = await call(routes, `${PREFIX}/knowledge/relations`, {
+      body: { root, scope: 'shared', from: 'doc:k_fact', to: 'doc:k_claim', relation: 'related_to' },
+    });
+    assert.equal(relation.statusCode, 403, relation.body);
+    assert.match(json(relation).error, /整体关闭/);
+    assert.equal(store.graphData().relations.length, 0);
+    const user = await call(routes, `${PREFIX}/user-profile`, {
+      body: { root, scope: 'shared', action: 'verify', doc_id: 'u_missing' },
+    });
+    assert.equal(user.statusCode, 403, user.body);
+    const state = await call(routes, `${PREFIX}/state`, { method: 'GET' });
+    assert.equal(state.statusCode, 200, state.body);
+    assert.deepEqual(json(state).disabledFeatures, ['aim_related', 'aim_user']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

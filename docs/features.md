@@ -230,7 +230,7 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。`enabledTools` 可以按工具名覆盖默认集合（`null`=默认，字符串数组=精确注册，`[]`=全部关闭）；面板「设置 → 注册给模型的工具」提供逐项开关，关闭后该工具的 schema 不再随每次请求发送。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。`enabledTools` 控制模型可见性（`null`=默认，字符串数组=精确注册，`[]`=不发给模型）；`disabledFeatures` 控制整体停用（不发给模型、拒绝面板/MCP/外部调用，并停止该功能对应的自动行为，已有数据保留）。面板「设置 → 注册给模型的工具」每个工具有「模型」和「整体」两个开关；关闭模型 schema 后该工具不再随每次请求发送。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -980,7 +980,8 @@ Web 服务器：
 | `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
 | `workerMode` | `auto` | `auto` 跟随机器预算（1 核 1GB 自动关闭）/ `off` 回主线程 / `max` 在内存预算内提高上限 |
 | `toolsMode` | `core` | 注册给模型的默认工具：`core`（7 个：`aim_memory`/`aim_search`/`aim_related`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（11 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`）；逐项覆盖见 `enabledTools` |
-| `enabledTools` | `null` | 精确工具名数组覆盖默认集合；`null`=用 `toolsMode`，`[]`=关闭全部模型可见工具；面板逐项开关写入此字段 |
+| `enabledTools` | `null` | 模型可见性：精确工具名数组覆盖默认集合；`null`=用 `toolsMode`，`[]`=不发给模型任何工具；面板「模型」开关写入此字段 |
+| `disabledFeatures` | `[]` | 整体停用的功能名数组；停用后不发给模型、不能通过面板/MCP/外部调用，并停止对应自动行为；面板「整体」开关写入此字段 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |

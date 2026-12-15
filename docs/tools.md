@@ -4,7 +4,7 @@
 
 ## 十一个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 可按工具名覆盖默认集合（`null`=默认；`[]`=全部关闭；也可在 core 下单独开启 full 工具），面板「设置 → 注册给模型的工具」提供逐项开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 只控制**模型可见性**（`null`=默认；`[]`=不发给模型；也可在 core 下单独开启 full 工具）；`disabledFeatures` 控制**整体停用**（不发给模型、拒绝面板/MCP/外部调用、停止对应的自动行为，已有数据保留）。面板「设置 → 注册给模型的工具」每个工具都有「模型」和「整体」两个开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 

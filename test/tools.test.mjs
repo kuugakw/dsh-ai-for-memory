@@ -28,6 +28,7 @@ import { readRoots } from '../lib/registry.js';
 import { decodeSeqRanges, decodeZstdLog, DEFAULT_MAX_DECODED_BYTES, dshValidatorStatus, encodeSeqRanges, encodeZstdLog, formatRepairReport, formatScanReport, repairSessionLog, resolveSessionLogTarget, scanSessionLogs, scanZstdFrames, validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported } from '../lib/session-repair.js';
 import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, installContextManagement, normalizeConfig, selectTools, workspaceOf } from '../index.js';
 import { toRegistrableTool } from '../lib/tool-core.js';
+import { featureRuntimeConfig } from '../lib/tool-names.js';
 import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice } from './helpers.mjs';
 
 test('turn activity becomes one observed decision with tools, failures and files', () => {
@@ -116,6 +117,16 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
   );
   assert.deepEqual(selectTools(all, 'full', []), [], 'an explicit empty list disables every model-facing tool');
   assert.equal(selectTools(all, 'core', null).length, 7, 'null keeps the toolsMode default');
+  assert.deepEqual(
+    selectTools(all, 'full', null, ['aim_search', 'aim_ask']).map((tool) => tool.name).sort(),
+    ['aim_api', 'aim_context', 'aim_decide', 'aim_memory', 'aim_memory_admin', 'aim_related', 'aim_repair', 'aim_skill', 'aim_user'],
+    'disabledFeatures removes a tool even from full',
+  );
+  assert.deepEqual(
+    selectTools(all, 'core', ['aim_search', 'aim_ask'], ['aim_search']).map((tool) => tool.name),
+    ['aim_ask'],
+    'a feature-off tool stays out even if enabledTools lists it',
+  );
   const chars = (tools) => tools.reduce((sum, tool) => sum + JSON.stringify({
     name: tool.name, description: tool.description, parameters: compileParameterSchema(tool.parameters),
   }).length, 0);
@@ -490,6 +501,7 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.contextMaxTokens, 60000);
   assert.equal(defaults.toolsMode, 'core');
   assert.equal(defaults.enabledTools, null);
+  assert.deepEqual(defaults.disabledFeatures, []);
   assert.equal(defaults.maxContextChars, 30000);
   assert.equal(defaults.defaultPublic, false);
   assert.equal(defaults.topicalClear, true);
@@ -547,6 +559,24 @@ test('config validator bounds auto settings', () => {
   assert.ok(validator({ enabledTools: 'aim_search' }).issues);
   assert.ok(validator({ enabledTools: ['not_a_tool'] }).issues);
   assert.deepEqual(normalizeConfig({ enabledTools: ['aim_search', 'aim_search'] }).enabledTools, ['aim_search']);
+  assert.deepEqual(validator({ disabledFeatures: ['aim_search'] }).value.disabledFeatures, ['aim_search']);
+  assert.deepEqual(validator({ disabledFeatures: [] }).value.disabledFeatures, []);
+  assert.ok(validator({ disabledFeatures: 'aim_search' }).issues);
+  assert.ok(validator({ disabledFeatures: ['not_a_tool'] }).issues);
+  assert.deepEqual(
+    featureRuntimeConfig(normalizeConfig({ disabledFeatures: ['aim_search', 'aim_user', 'aim_context', 'aim_decide', 'aim_memory'] })),
+    {
+      ...normalizeConfig({ disabledFeatures: ['aim_search', 'aim_user', 'aim_context', 'aim_decide', 'aim_memory'] }),
+      autoEnabled: false,
+      requestAnchor: false,
+      autoSnapshot: false,
+      autoKnowledge: false,
+      prefetchEnabled: false,
+      memoryTrigger: false,
+      autoDecisionLog: false,
+      userProfileInject: false,
+    },
+  );
   assert.equal(validator({ autoDecisionRetentionDays: 120 }).value.autoDecisionRetentionDays, 120);
   assert.ok(validator({ autoDecisionRetentionDays: 4000 }).issues);
   assert.ok(validator({ autoDecisionRetentionDays: 90.5 }).issues);

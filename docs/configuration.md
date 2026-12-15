@@ -96,7 +96,8 @@
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
 | `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
 | `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 7 个 / full 11 个 |
-| `enabledTools` | `null` | 按工具单独注册：`null`=使用 `toolsMode` 默认集合；工具名数组=只注册这些工具（`[]` 关闭全部模型可见工具）。列表可包含 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；只影响模型看到的工具 schema，不影响面板、MCP 白名单和自动注入/清理。面板「设置 → 注册给模型的工具」提供逐项开关 |
+| `enabledTools` | `null` | **只控制模型可见性**：`null`=使用 `toolsMode` 默认集合；工具名数组=只把这些工具 schema 注册给模型（`[]` 不发给模型任何工具）。列表可包含 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；关闭后功能本身仍可通过面板、MCP、自动流程运行。面板「设置 → 注册给模型的工具」的「模型」开关写此字段 |
+| `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用，并停止该功能对应的自动行为（如自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
