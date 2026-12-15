@@ -12,7 +12,7 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 
 面板「设置 → 常规与上下文 → MCP 出口」会显示当前完整地址，并可用开关启用/停用；同一区域可以勾选工具白名单。**默认关闭**（开启还需要 `capabilityMcp` 能力令牌）；开启后只接受回环地址（`127.0.0.1` / `localhost` / `::1`）和可信 Host，这层校验与面板 API 相同，用来防止 DNS rebinding。MCP 不是浏览器会话，所以不要求 `Sec-Fetch-Site`/`Origin`，改用本机 bearer token 作为访问门槛，见下文「访问令牌」。
 
-配置项 `mcpTools` 与面板勾选同义：空数组表示全部六个记忆工具（兼容旧配置；`aim_api` 是宿主配置工具，不走 MCP），非空数组则只暴露列出的工具；`tools/list` 和 `tools/call` 都会按同一白名单过滤/拒绝。例如只允许只读检索：
+配置项 `mcpTools` 与面板勾选同义：空数组表示全部八个封装工具（兼容旧配置；`aim_api` 是宿主配置工具，不走 MCP），非空数组则只暴露列出的工具；`tools/list` 和 `tools/call` 都会按同一白名单过滤/拒绝。例如只允许只读检索：
 
 ```json
 { "mcpTools": ["aim_roots", "aim_search", "aim_context_list", "aim_context_restore"] }
@@ -26,12 +26,14 @@ http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 |---|---|
 | `aim_roots` | 列出已登记的记忆根目录，先选 `root` |
 | `aim_search` | 检索知识库（默认跨已授权对话；MCP 无对话时共享层作为兜底） |
+| `aim_related` | 知识联想：沿概念/关系与标签关联返回相关知识和路径 |
 | `aim_remember` | 向**共享层**写一条知识；MCP 写入不会落到临时会话 |
+| `aim_relate` | 向共享层创建/更新知识关系；端点可用 `concept:名称` 自动创建概念，关系默认待确认 |
 | `aim_status` | 查看分层统计 |
 | `aim_context_list` | 列出上下文存档，找到 `context_id` |
 | `aim_context_restore` | 读取存档并返回文本；只返回，不注入 DSH 对话 |
 
-这组 MCP 工具与设置里的 `toolsMode`（`core` / `full`）**无关**：`toolsMode` 只控制 DSH 模型看到的插件工具 schema；MCP 出口始终只暴露上表六个封装工具，按 `mcpTools` 白名单过滤。
+这组 MCP 工具与设置里的 `toolsMode`（`core` / `full`）**无关**：`toolsMode` 只控制 DSH 模型看到的插件工具 schema；MCP 出口始终只暴露上表八个封装工具，按 `mcpTools` 白名单过滤。
 
 除 `aim_roots` 外，工具都必须显式传 `root`。省略 `root` 会报错并列出可选根目录，MCP 不会猜测默认根；传入未登记的路径也会直接报错，不会读取任意目录。`aim_remember` 固定写共享层，并标记 `source: mcp`、`provenance: model`，面板上会显示独立的 **MCP** 徽章。
 

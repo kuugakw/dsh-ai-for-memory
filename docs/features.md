@@ -28,7 +28,8 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 - **清理前先存档**：上下文离开窗口之前先写入 `contexts/`，之后可以恢复；
 - **对话默认隔离**：每个对话有自己的六层准确性记忆，默认不互相读取；用户层在根目录跨对话共享；
 - **本地优先**：默认使用本地规则和本地检索，不联网、不需要 API Key；
-- **可选增强**：SQL、RAG、本地 llama.cpp 模型、网络同步都是可选的。
+- **可选增强**：SQL、RAG、本地 llama.cpp 模型、网络同步都是可选的；
+- **知识联想**：知识不是孤立卡片，概念节点与带类型的关系让“机械 ↔ 电气”这类关系可解释、可审核、可多跳展开。
 
 ---
 
@@ -39,7 +40,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 | `staging` 过程记录 | 原始工作日志 | 刚发生了什么，一行一条追加；只追加，不改写 |
 | `archive` 分类归档 | 派生视图 | 同一批记录的按类标签，`stage` 时同步写入，不是第二步整理 |
 | `snapshots` 快照 | 状态存档 | 保存任意状态对象，之后原样恢复 |
-| `knowledge` 知识库 | 项目事实卡片 | 一条一句结论，可检索、可提炼、可导出 |
+| `knowledge` 知识库 | 项目事实卡片 + 概念关系网 | 一条一句结论，可检索、可提炼、可导出；概念/关系支持联想与多跳查询 |
 | `decisions` 决策 | 决策复盘 + 活动日志 | `origin=review` 是复盘，`origin=auto` 是每轮活动；默认视图只看复盘 |
 | `contexts` 上下文 | 对话存档 | 清理前保存完整轮次，之后可以恢复 |
 | `user` 用户画像 | 给 AI 的偏好说明书 | 第七层：偏好、表达风格、习惯、禁忌、环境、目标；分共享与本对话，共享跨对话、本对话只影响当前对话；不参与项目事实与六层准确性统计 |
@@ -59,7 +60,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 ```text
 过程记录 ──同一次写入──► 分类归档（派生视图）
    │                        │
-   └────────提炼───────────► 知识库 ──► 可选 SQL / RAG 视图
+   └────────提炼───────────► 知识库 ──► 概念/关系图 + 可选 SQL / RAG 视图
                              ▲
 上下文、决策(review) ──提炼──┘
 
@@ -225,11 +226,11 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 ---
 
-## 4. 十个工具
+## 4. 十一个工具
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 只注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -243,6 +244,9 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 | `learn` | 批量写知识 |
 | `incident` | 单独记录一次事故 |
 | `status` | 查看分层统计 |
+| `relate` | 创建/更新概念或知识之间的关系 |
+| `unrelate` | 删除关系 |
+| `concept` | 创建/更新概念及别名 |
 | `diagnose` | 存储异常自诊断：根目录、权限、空间、不可读项与 JSON 层解析；只读 |
 
 ### 4.1.1 `aim_memory_admin`（`toolsMode: 'full'`）
@@ -307,6 +311,7 @@ verified: false
 - `top_k` 控制返回条数；
 - `detail=summary` 默认只返回查询附近的摘要和全文长度；
 - `detail=full` 才返回完整正文；
+- `related=true` 在命中后追加相关联想（关系路径、概念、证据；不改变主排序）；
 - 缓存路由是内部实现（倒排索引原地增量 + 库级向量表），不作为工具参数暴露。
 
 输出会标注：
@@ -316,6 +321,10 @@ verified: false
 - 最近使用权重；
 - 模型自述与确认状态；
 - 摘要/全文状态。
+
+### 4.2.1 `aim_related`
+
+知识联想：从 `doc_id`、`concept` 或 `query` 出发，沿概念/知识关系（`part_of`、`depends_on`、`causes`、`related_to` 等）做最多 4 跳展开，并附带基于共同标签/词面/出处的自动关联。输出包括相关知识、概念、关系路径、证据和自动关联标记；显式关系默认待确认，自动关联不落盘、不改变知识确认状态。`depth` 默认 3，`include_auto=false` 只看显式关系。关系写入用 `aim_memory action=relate/concept/unrelate`，面板知识库页可发现候选、确认/取消确认和删除。
 
 ### 4.3 `aim_context`
 
@@ -970,7 +979,7 @@ Web 服务器：
 | `localRerank` | `false` | 本地 BM25 前 24 条交给 Rerank 模型重排（显式出网，失败退回） |
 | `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
 | `workerMode` | `auto` | `auto` 跟随机器预算（1 核 1GB 自动关闭）/ `off` 回主线程 / `max` 在内存预算内提高上限 |
-| `toolsMode` | `core` | 注册给模型的工具：`core`（6 个：`aim_memory`/`aim_search`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（10 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`） |
+| `toolsMode` | `core` | 注册给模型的工具：`core`（7 个：`aim_memory`/`aim_search`/`aim_related`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（11 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`） |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |

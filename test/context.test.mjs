@@ -94,9 +94,12 @@ test('tool schemas stay within the per-turn context budget', () => {
   const total = sizes.reduce((sum, row) => sum + row.chars, 0);
   // The schemas are injected every turn. Keep the manual in docs/tools.md and
   // only retain trigger conditions/critical constraints here.
-  assert.ok(total < 7000, `core tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
+  // The knowledge-association layer adds aim_related and the relation fields
+  // on aim_memory. Keep the manual in docs/tools.md; this budget only tracks
+  // the critical schema surface, not prose. It was 7000 before that feature.
+  assert.ok(total < 9500, `core tool schema budget exceeded: ${total} chars (${JSON.stringify(sizes)})`);
   for (const row of sizes) {
-    assert.ok(row.chars < 3000, `${row.name} schema too large: ${row.chars} chars`);
+    assert.ok(row.chars < 4000, `${row.name} schema too large: ${row.chars} chars`);
   }
   for (const tool of tools) {
     assert.ok(String(tool.description).length < 600, `${tool.name} description is becoming a manual again`);

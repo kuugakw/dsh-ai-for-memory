@@ -1543,6 +1543,67 @@ test('panel search scope=all keeps shared out unless include_shared is explicit'
   }
 });
 
+test('knowledge relation routes create, discover, verify and expand the association graph', async () => {
+  const { root, registryDir, routes, store } = setup();
+  try {
+    store.remember({ doc_id: 'k_mech', text: '机械传动选型', category: 'project_facts', tags: ['机械'] });
+    store.remember({ doc_id: 'k_drive', text: '驱动负载匹配', category: 'project_facts', tags: ['机械', '驱动'] });
+
+    const concept = await call(routes, `${PREFIX}/knowledge/concepts`, {
+      body: { root, scope: 'shared', name: '机械', aliases: ['机构'] },
+    });
+    assert.equal(concept.statusCode, 200, concept.body);
+    assert.equal(json(concept).concept.name, '机械');
+
+    const relation = await call(routes, `${PREFIX}/knowledge/relations`, {
+      body: {
+        root, scope: 'shared', from: 'doc:k_mech', to: 'concept:机械', relation: 'part_of',
+        weight: 0.8, evidence: ['选型属于机械'],
+      },
+    });
+    assert.equal(relation.statusCode, 200, relation.body);
+    const relationId = json(relation).relation.relation_id;
+    await call(routes, `${PREFIX}/knowledge/relations`, {
+      body: { root, scope: 'shared', from: 'doc:k_drive', to: 'concept:机械', relation: 'part_of', weight: 0.8 },
+    });
+
+    const related = await call(routes, `${PREFIX}/knowledge/related`, {
+      body: { root, scope: 'shared', doc_id: 'k_mech', depth: 2, limit: 10, include_auto: false },
+    });
+    assert.equal(related.statusCode, 200, related.body);
+    assert.ok(json(related).hits.some((row) => row.doc_id === 'k_drive'));
+
+    const discovered = await call(routes, `${PREFIX}/knowledge/relations/discover`, {
+      body: { root, scope: 'shared', limit: 20 },
+    });
+    assert.equal(discovered.statusCode, 200, discovered.body);
+    assert.ok(Array.isArray(json(discovered).candidates));
+
+    const verified = await call(routes, `${PREFIX}/knowledge/relations/verify`, {
+      body: { root, scope: 'shared', relation_id: relationId, verified: true },
+    });
+    assert.equal(verified.statusCode, 200, verified.body);
+    assert.equal(json(verified).relation.verified, true);
+
+    const state = await call(routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: '?scope=shared',
+    });
+    assert.equal(state.statusCode, 200, state.body);
+    assert.ok(json(state).knowledgeConcepts.some((row) => row.name === '机械'));
+    assert.ok(json(state).knowledgeRelations.some((row) => row.relation_id === relationId));
+
+    const forgotten = await call(routes, `${PREFIX}/knowledge/relations/forget`, {
+      body: { root, scope: 'shared', relation_id: relationId },
+    });
+    assert.equal(forgotten.statusCode, 200, forgotten.body);
+    assert.equal(store.graphSnapshot().relations.some((row) => row.relation_id === relationId), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(registryDir, { recursive: true, force: true });
+  }
+});
+
 test('knowledge verify routes await the async lock twins', async () => {
   const { root, routes } = setup();
   const proto = MemoryStore.prototype;

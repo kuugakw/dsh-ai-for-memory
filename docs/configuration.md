@@ -16,7 +16,7 @@
 ├── staging/        # 过程记录
 ├── archive/        # 分类归档
 ├── snapshots/      # 快照
-├── knowledge/      # 知识库 JSON；可选 SQLite 镜像和 _usage.json；.index-snapshot/.index-log 是可删的派生索引
+├── knowledge/      # 知识库 JSON + _graph.json（概念/关系图）；可选 SQLite 镜像和 _usage.json；.index-snapshot/.index-log 是可删的派生索引
 ├── decisions/      # 决策审查
 ├── contexts/       # 上下文存档
 ├── metrics/        # 辅助统计：hit-rate.json、counterfactual.jsonl、turn-latency.json、turn-injection.json、citation-rate.json（触发/降权/探针/每轮延迟、独立注入量与引用曝光/引用率；不是一层）
@@ -95,7 +95,7 @@
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
 | `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
-| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 6 个 / full 10 个 |
+| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 7 个 / full 11 个 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |

@@ -100,11 +100,11 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
   // `aim_user` is always available: the user layer is a correction channel for
   // the knowledge base, and only its automatic injection is opt-in.
   const all = createTools(normalizeConfig({}), {});
-  assert.equal(all.length, 10);
+  assert.equal(all.length, 11);
   const core = selectTools(all, 'core');
   assert.deepEqual([...core.map((tool) => tool.name)].sort(), [...CORE_TOOL_NAMES].sort());
-  assert.equal(core.length, 6);
-  assert.equal(selectTools(all, 'full').length, 10);
+  assert.equal(core.length, 7);
+  assert.equal(selectTools(all, 'full').length, 11);
   // The administrative schemas cost ~2.5k chars (~0.9k tokens) on every
   // request; dropping them in core mode is the cheap default.
   assert.ok(!core.some((tool) => tool.name === 'aim_memory_admin'));
@@ -122,7 +122,7 @@ test('the registry keeps its order and every tool comes from its factory', () =>
   const names = createTools(normalizeConfig({}), {}).map((tool) => tool.name);
   assert.deepEqual(names, [
     'aim_memory', 'aim_memory_admin', 'aim_user', 'aim_skill', 'aim_search',
-    'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair',
+    'aim_related', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair',
   ]);
   const tools = createTools(normalizeConfig({}), {});
   for (const tool of tools) {
@@ -271,7 +271,7 @@ test('tools are registered and executable against the session workspace', async 
       get: () => undefined,
     };
     apply(ctx, { toolsMode: 'full' });
-    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_memory_admin', 'aim_user', 'aim_skill', 'aim_search', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
+    assert.deepEqual(registered.map((tool) => tool.name), ['aim_memory', 'aim_memory_admin', 'aim_user', 'aim_skill', 'aim_search', 'aim_related', 'aim_api', 'aim_decide', 'aim_context', 'aim_ask', 'aim_repair']);
     for (const tool of registered) {
       assert.equal(tool.parameters.type, 'object');
       assert.ok(tool.output.render);

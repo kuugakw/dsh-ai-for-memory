@@ -20,7 +20,7 @@
 - 面板 API 的“当前会话”来自当前标签页请求头 `x-ai-for-memory-session`（下载链接用同一 `identity` 查询参数），不从进程级“最近活动会话”推断；多标签页交错活动不会改变授权身份；用户层确认/删除和 hit-rate 重置一律要求写权限，目标会话无法解析时失败关闭；
 - **MCP 出口默认关闭**，需要时在面板打开；开启后会在 `$DSH_HOME/ai-for-memory/mcp-token` 生成令牌，所有 MCP 请求都必须带 `Authorization: Bearer`。它只接受回环监听器，但本机进程可以直接 POST，所以不用时保持关闭；
 - MCP 的 `aim_remember` 固定写共享层，标记 `source: mcp`、`provenance: model`，面板显示 **MCP** 标记，仍按模型自述处理；
-- **外部 HTTP API 默认关闭**，需要 `externalApiEnabled` + `capabilityExternalApi`；绑定非回环地址还要 `externalApiAllowRemote`，写入还要 `externalApiAllowWrites`。它使用独立监听器、Bearer token（WebDAV 还支持 Basic），默认只读，可另设始终只读的 `externalApiReadToken`；可用 `externalApiAllowedRoots` / `externalApiReadRoots` 按令牌类型限制根范围，用 `externalApiCategory` / `externalApiReadCategory` 限制知识分类，用 `externalApiMaxTopK` / `externalApiReadMaxTopK` 限制检索条数；分类范围令牌不能使用 contexts/status/WebDAV；`/webdav/` 只读挂载，不暴露 export/forget/repair；没有按子目录/具体查询文本的细粒度权限；没有 TLS，只应在可信 LAN/VPN 内使用，出公网请加 TLS 反向代理；
+- **外部 HTTP API 默认关闭**，需要 `externalApiEnabled` + `capabilityExternalApi`；绑定非回环地址还要 `externalApiAllowRemote`，写入还要 `externalApiAllowWrites`。它使用独立监听器、Bearer token（WebDAV 还支持 Basic），默认只读，可另设始终只读的 `externalApiReadToken`；可用 `externalApiAllowedRoots` / `externalApiReadRoots` 按令牌类型限制根范围，用 `externalApiCategory` / `externalApiReadCategory` 限制知识分类，用 `externalApiMaxTopK` / `externalApiReadMaxTopK` 限制检索条数；分类范围令牌不能使用 contexts/status/WebDAV/related；`/webdav/` 只读挂载，不暴露 export/forget/repair；没有按子目录/具体查询文本的细粒度权限；没有 TLS，只应在可信 LAN/VPN 内使用，出公网请加 TLS 反向代理；
 - **NAS 存储默认关闭**，需要 `storageBackend: network`；它支持已挂载的 SMB/NFS 目录，异步锁有心跳但同步锁没有独立心跳，仍不是分布式数据库，见 [NAS 存储](nas-storage.md)；
 - 模型写入的知识默认未确认，不会直接当作项目事实。
 

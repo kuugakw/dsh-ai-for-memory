@@ -398,6 +398,80 @@ test('external API enforces category scopes and top_k limits', async () => {
   }
 });
 
+test('external API exposes related queries with the token top_k cap', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-related-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({ externalApiMaxTopK: 5 }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args, target) => {
+          calls.push({ tool, args, target });
+          return `${tool}:related:${args.doc_id ?? args.concept ?? args.query}`;
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const related = await fetch(`${base}/v1/related`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, doc_id: 'mech', limit: 3 }),
+    });
+    assert.equal(related.status, 200);
+    assert.equal(calls.at(-1).tool, 'aim_related');
+    assert.equal(calls.at(-1).args.doc_id, 'mech');
+    assert.equal(calls.at(-1).args.limit, 3);
+    assert.equal(calls.at(-1).args.scope, 'shared');
+    const tooMany = await fetch(`${base}/v1/related`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, doc_id: 'mech', limit: 6 }),
+    });
+    assert.equal(tooMany.status, 403);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('category-scoped external tokens cannot bypass the category boundary through graph traversal', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-related-scope-'));
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({ externalApiCategory: 'project_facts' }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async () => 'should-not-run',
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const related = await fetch(`${base}/v1/related`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, doc_id: 'mech' }),
+    });
+    assert.equal(related.status, 403);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('external API exposes a read-only WebDAV view of the fixed memory root', async () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-webdav-'));
   const memoryRoot = path.join(workspace, 'memory');

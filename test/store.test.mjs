@@ -480,6 +480,8 @@ test('MCP egress lists and routes root-scoped memory tools', async () => {
     assert.equal(MCP_PATH, '/ai-for-memory/mcp');
     assert.ok(mcpToolNames().includes('aim_search'));
     assert.ok(mcpToolNames().includes('aim_remember'));
+    assert.ok(mcpToolNames().includes('aim_related'));
+    assert.ok(mcpToolNames().includes('aim_relate'));
 
     const init = await handleMcpMessage({
       jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' },
@@ -534,6 +536,28 @@ test('MCP egress lists and routes root-scoped memory tools', async () => {
     assert.equal(calls[1].args.action, 'remember');
     assert.equal(calls[1].args.scope, 'shared');
     assert.equal(calls[1].args.source, 'mcp');
+
+    const related = await handleMcpMessage({
+      jsonrpc: '2.0', id: 42, method: 'tools/call',
+      params: { name: 'aim_related', arguments: { doc_id: 'k1', root: roots[1].root, depth: 3 } },
+    }, deps);
+    assert.equal(related.result.isError, false);
+    assert.equal(calls.at(-1).name, 'aim_related');
+    assert.equal(calls.at(-1).args.depth, 3);
+
+    const relationship = await handleMcpMessage({
+      jsonrpc: '2.0', id: 43, method: 'tools/call',
+      params: {
+        name: 'aim_relate',
+        arguments: { from: 'doc:k1', to: 'concept:机械', type: 'part_of', root: roots[0].root },
+      },
+    }, deps);
+    assert.equal(relationship.result.isError, false);
+    assert.equal(calls.at(-1).name, 'aim_memory');
+    assert.equal(calls.at(-1).args.action, 'relate');
+    assert.equal(calls.at(-1).args.relation, 'part_of');
+    assert.equal(calls.at(-1).args.scope, 'shared');
+    assert.equal(calls.at(-1).args.source, 'mcp');
 
     const missingRoot = await handleMcpMessage({
       jsonrpc: '2.0', id: 41, method: 'tools/call',

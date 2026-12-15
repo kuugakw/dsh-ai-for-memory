@@ -53,9 +53,9 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 七层记忆 | 过程记录、归档、快照、知识库、决策、上下文六层准确性记忆，加一层面向 AI 的用户画像；每层都有检索、列表和恢复入口（见下节） |
 | 对话隔离 | 每个对话默认只读写自己的记忆；`all` 无命中时自动回退共享层，始终混入用 `include_shared` / `scope=shared`；跨对话读取要在面板按对话授权 |
 | 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
-| 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`（[检索](docs/search.md)） |
-| 知识库 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出（[知识库](docs/knowledge.md)） |
-| 十个工具 | `aim_memory` / `aim_search` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`（[工具参考](docs/tools.md)） |
+| 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；`related=true` 可附带知识联想（[检索](docs/search.md)） |
+| 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、自动候选、多跳联想、面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
+| 十一个工具 | `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`（[工具参考](docs/tools.md)） |
 | 技能库 | `aim_skill` 按需搜索/读取本地 `SKILL.md`，可导入技能目录；不自动注入正文（[工具参考](docs/tools.md)） |
 | 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
 | 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
@@ -76,7 +76,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 过程记录 `staging` | 工作日志 | 刚发生了什么，先一行一条记下来 |
 | 分类归档 `archive` | 整理后的档案 | 把过程记录按错误、决策、界面事实等分类 |
 | 快照 `snapshots` | 状态存档 | 保存任意状态对象，之后原样恢复 |
-| 知识库 `knowledge` | 项目事实卡片 | 一条一句的结论，可检索、可提炼、可导出 |
+| 知识库 `knowledge` | 项目事实卡片 + 概念关系网 | 一条一句的结论，可检索、可提炼、可导出；概念与有类型的关系把“机械/电气”这类知识连起来，供 `aim_related` 联想 |
 | 决策 `decisions` | 决策复盘 + 执行记录 | 高风险操作的正反理由、可逆性和结论；每轮的工具调用与本地文件改动也会自动记一条 |
 | 上下文 `contexts` | 对话存档 | 清理前保存完整轮次，之后可 search 定位、restore 调回 |
 | 用户画像 `user` | 给 AI 的偏好说明书 | 第七层：偏好、表达风格、习惯、禁忌、环境、目标；和六层一样分共享与本对话——共享跨对话生效，本对话只影响当前对话（例如本对话想玩一个角色）；不参与项目事实与六层准确性统计 |
@@ -88,7 +88,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 ```text
 过程记录 ──归档──► 分类归档
     │                  │
-    └──────提炼───────► 知识库 ──► 可选 SQL / RAG 视图
+    └──────提炼───────► 知识库 ──► 概念/关系图 + 可选 SQL / RAG 视图
                            ▲
 上下文、决策 ───提炼──────┘
 
@@ -169,15 +169,16 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ---
 
-## 十个工具
+## 十一个工具
 
-> 默认 `toolsMode: 'core'` 注册前六个（`aim_user` 始终可用；用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
+> 默认 `toolsMode: 'core'` 注册前七个（含 `aim_related`；`aim_user` 始终可用，用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册，schema 常驻成本随请求付。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
 | `aim_memory` | 写过程记录、归档、知识库、事故和状态，或做存储自诊断 | [工具参考](docs/tools.md) |
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
+| `aim_related` | 知识联想：沿概念/关系与标签线索返回相关知识、路径和证据 | [工具参考](docs/tools.md) |
 | `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
 | `aim_user` | 用户层（第七层，面向 AI）：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（始终可用；自动注入默认关闭，确认后才注入；不参与六层准确性统计） | [工具参考](docs/tools.md) |
 | `aim_skill` | 按需技能库：搜/读本地 `SKILL.md`，可导入本地技能目录（不自动注入正文） | [工具参考](docs/tools.md) |
@@ -238,7 +239,8 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - **本地检索**：BM25 + 128 维哈希向量，用排名融合；长文档按段落切块、用最匹配的块计分，摘要从命中段落开始；倒排索引按文档原地增量更新、缓存全部 LRU；默认每条只返回摘要，`detail=full` 才取全文；`knowledgeBackend=sqlite` 时可选 `mode=fts5` 走 SQLite FTS5 索引（预分词，支持中文双字）；
 - **SQL 通道**：计数、分组、精确 id、最近 N 条等问题走只读 SQL；
 - **检索方式**：面板可选「本地算法 / Embedding 语义 / Embedding + Rerank / 自动」四种模式，作用于知识库检索和上下文清理；知识库可单独覆盖。Knowledge RAG 索引只是知识库这一入口的实现，结果与 BM25 用 RRF 融合；长文档按块嵌入和重排；
-- **知识库**：九类、来源、确认状态、冲突/更新闸门、完整 JSON 文档形状。
+- **知识库**：九类、来源、确认状态、冲突/更新闸门、完整 JSON 文档形状；
+- **知识联想**：概念节点、`related_to` / `part_of` / `depends_on` / `causes` / `contradicts` / `supersedes` / `example_of` / `sibling_of` 关系；标签/词面自动候选只读不落盘，用户确认后才成为已确认关系；
 
 详见 [检索与 RAG](docs/search.md) 和 [知识库](docs/knowledge.md)。
 

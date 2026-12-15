@@ -114,6 +114,7 @@ lib/tools.js                    # 九个 aim_* 工具定义（createTools/select
 lib/tool-core.js                # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
 lib/tools-memory.js             # aim_memory：六层记忆写入
 lib/tools-search.js             # aim_search：跨对话检索与 SQL 聚合
+lib/tools-related.js            # aim_related：知识联想、关系路径与概念展开
 lib/tools-context.js            # aim_context：上下文存档工具
 lib/tools-decide.js             # aim_decide：高风险决策审查
 lib/tools-api.js                # aim_api：DSH 云模型供应商与限流
@@ -162,6 +163,8 @@ lib/store-snapshot.js           # 快照读写
 lib/store-context.js            # 上下文存档与恢复点
 lib/store-decisions.js          # 决策记录
 lib/store-knowledge.js          # 知识库读写、检索、提炼、TTL
+lib/store-relations.js          # 概念/关系图谱存储、联想查询与自动候选
+lib/knowledge-graph.js          # 关系类型、关联打分与图遍历（纯函数）
 lib/migrate.js                  # store 布局迁移
 
 lib/knowledge.js                # 知识规范化、冲突、提炼候选
@@ -249,6 +252,7 @@ lib/util.js                     # 通用工具（锁、JSON、脱敏、权限）
 lib/version.js                  # 插件版本唯一来源
 
 test/knowledge.test.mjs         # 知识、冲突、提炼、TTL
+test/knowledge-graph.test.mjs   # 概念/关系图、自动关联、多跳联想与工具
 test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
 test/context.test.mjs           # 上下文清理/恢复、锚点、预算
 test/hot-swap-cache.test.mjs    # 库级索引内存热交换层与常驻下限

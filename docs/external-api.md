@@ -69,6 +69,7 @@ Authorization: Bearer <token>
 | `GET` | `/v1/capabilities` | 返回 API 版本、当前令牌角色、可读/可写状态、端点能力、限制、根白名单范围和只读 WebDAV 信息 |
 | `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
 | `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
+| `POST` | `/v1/related` | 知识联想；体 `{root, doc_id?, concept?, query?, depth?, limit?, include_auto?, category?}`，`limit` 受令牌 `max_top_k` 限制；分类范围令牌不可用（403） |
 | `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
 | `GET` | `/v1/status?root=...` | 记忆状态摘要 |
 | `POST` | `/v1/contexts` | 上下文存档列表；体 `{root, scope?}` |
@@ -140,7 +141,8 @@ http://nas-host:8765/webdav/
 
 - 端到端验收（真实工具层 + HTTP + WebDAV + 双进程共享根）见 [网络端到端验收](network-e2e.md)；
 - 外部 API 不提供 TLS；明文 HTTP 只适合可信 LAN 或前置 TLS 代理；
-- 不提供按 token 分根目录的细粒度授权；持有 token 即可访问所有已登记根；
+- 根白名单/单分类范围/检索上限已按 token 类型约束；仍没有用户身份、子目录级或查询文本级 ACL；
+- 知识联想默认按共享层读取；`/v1/related` 对分类范围令牌返回 403，因为没有文档分类之外的图节点 ACL，禁止图遍历绕过分类边界；根白名单仍照常约束 `root`；
 - 没有独立的速率限制和审计 UI；写入会写审计日志，认证失败也会记录；
 - NAS 作为**存储**（SMB/NFS 挂载）见 [NAS 存储](nas-storage.md)；它不在这个 HTTP
   API 里实现，二者可以并存但不要同时写同一份语料。

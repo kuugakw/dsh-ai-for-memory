@@ -88,4 +88,75 @@
 - `aim_memory_admin action=sweep` 默认只预演。真正移动还有两道闸：过期后要再等 `sweepGraceDays`（默认 7 天），单次最多移动 `sweepMax`（默认 50）篇，超过必须显式 `force=true`——填错 `ttlDays` 不会一条命令清空知识库；
 - `apply=true` 把文件移进 `archive/knowledge-expired/` 并记一行 `knowledge/_expired.json`，**归档而不是删除**；`restore=true` 可以把它们移回主库（已存在的文件不覆盖）。
 
+### 知识联想：概念、关系与多跳
+
+知识不是孤立卡片。一个记忆根的记忆层下有一张可审查的关系图，保存在
+`knowledge/_graph.json`（JSON 是底座，随完整快照/知识导出一起备份；SQLite、RAG、索引都是派生视图，不包含这张图）。
+
+**概念节点**是一类可复用的主题，例如「机电系统」「机械」「电气」：
+
+```json
+{
+  "id": "c_…",
+  "name": "机电系统",
+  "aliases": ["机电"],
+  "description": "",
+  "created_at": "...",
+  "updated_at": "..."
+}
+```
+
+**关系**连接知识或概念，端点写作 `doc:<doc_id>` 或 `concept:<概念 id>`：
+
+```json
+{
+  "relation_id": "r_…",
+  "from": "concept:c_…",
+  "to": "doc:k_…",
+  "type": "part_of",
+  "weight": 0.9,
+  "evidence": ["机械属于机电系统"],
+  "source": "manual",
+  "verified": false,
+  "created_at": "...",
+  "updated_at": "..."
+}
+```
+
+关系类型：
+
+- `related_to`（弱相关，对称）
+- `part_of`（组成）
+- `depends_on`（依赖）
+- `causes`（因果）
+- `contradicts`（冲突，对称）
+- `supersedes`（替换）
+- `example_of`（示例）
+- `sibling_of`（同属一个概念/同级，对称）
+
+`weight` 只用于排序；它不是事实置信度。`verified` 默认 `false`，只有在面板确认后才转为已确认；自动关联不会写回图谱。
+
+**写入与查看**
+
+```text
+aim_memory action=concept name=机械 aliases=[机构]
+aim_memory action=concept name=机电系统 aliases=[机电]
+aim_memory action=relate from=concept:机械 to=concept:机电系统 relation=part_of weight=0.9
+aim_memory action=relate from=doc:k_motor to=concept:机械 relation=related_to
+aim_memory action=relate from=doc:k_motor to=doc:k_drive relation=related_to evidence=[同属机电系统]
+aim_related doc_id=k_motor depth=2
+aim_search query=机械 related=true
+```
+
+知识库页面提供「知识联想与关系」：发现候选、手动添加、确认/取消确认、删除关系、查看概念列表，以及按 `doc_id` 或 `concept:名称` 做一次联想。发现候选只基于**共同标签、共同词面和相同出处**，不会自动落盘；候选确认后才写入并标为已确认。`aim_related` 的自动关联（`include_auto` 默认 true）是在读取时临时计算的，不改变图谱。
+
+**多跳与边界**
+
+- `depth` 默认 3：例如 `知识 k_motor → 概念 机械 → 概念 电气 → 知识 k_drive`；`depth=1` 只看直接邻居，`depth=4` 可穿过共同父概念（`机械 → 机电系统 → 电气`），边权重按 0.6 衰减；
+- 遍历同时沿出边和入边，输出 `via` 关系路径、方向、权重、来源和确认状态，方便解释“为什么带出这条”；
+- 自动关联只用于发现/展示，不会把未确认知识升级，也不会替代 `verified`、冲突闸门或证据链；
+- 删除/过期迁移一篇知识时，同一把知识写锁下清理它的边，避免留下悬挂关系；概念节点在删除知识后保留（方便后续复用）；
+- 跨对话/共享的图跟随文档所在 store，`aim_related` 只遍历当前调用者有权读取的 store；外部 API 的分类范围 token 不能使用图遍历（`/v1/related` 返回 403），避免绕过分类边界；
+- 路径展开有跳数、结果条数和候选数量上限；自动候选不会把所有共现词都变成关系。
+
 ---

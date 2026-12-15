@@ -2,9 +2,9 @@
 
 > 返回 [主 README](../README.md)。
 
-## 十个工具
+## 十一个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 六个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附：core 6 个约 7.0k 字符，full 10 个约 12.3k 字符。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -21,6 +21,9 @@
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
 | `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项和 JSON 层解析；只读 |
+| `relate` | `from`、`to`、`relation`；可选 `weight`、`evidence` | 创建/更新一条概念或知识之间的关系；端点用 `doc_id` 或 `concept:名称`，`concept:` 不存在时自动创建概念；模型写入默认待确认 |
+| `unrelate` | `relation_id` | 删除一条关系 |
+| `concept` | `name`；可选 `aliases`、`description`、`concept_id` | 创建/更新概念节点（别名用于“机械/机构”这类同义入口） |
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
@@ -163,6 +166,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `category` | 只搜某个分类 |
 | `top_k` | 返回条数，默认 5，最大 50 |
 | `detail` | `summary`（默认，查询附近摘要 + 全文长度）/ `full`（完整正文） |
+| `related` | 是否在命中后附带相关知识联想，默认 `false`；联想只追加在结果末尾，不改变主排序 |
 
 它会自动选择通道：
 
@@ -209,7 +213,27 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 
 检索结果会标出来源对话、分类、来源、最近使用权重和未确认标记。跨对话的相同内容会折叠成一条，其他来源写成“另见”，不重复占返回名额。
 
+`related=true` 时会从命中条目出发做最多 2 跳的关联（知识→概念→知识），也把基于共同标签/词面/出处的自动关联作为“相关联想”追加在末尾；结果会标明关系路径或证据，且不会把自动关联写回图谱。
+
 `scope=all` 只遍历**本对话有权读取**的其他对话：对方必须 `public: true`，或它的 `viewers` 里点名了本对话（面板「仅对这些对话开放」）。没授权的不出现在结果里，也不会泄露名字和规模；本对话自己的记忆永远可读。
+
+### `aim_related`：知识联想
+
+从一条知识、一个概念或一个主题出发，沿显式关系和自动关联返回相关知识、概念、关系路径与证据。
+
+| 参数 | 说明 |
+|---|---|
+| `doc_id` | 起点知识 id，支持唯一前缀 |
+| `concept` | 起点概念 id、名称或别名 |
+| `query` | 起点主题或问题；用本地 BM25 取前几条作为起点 |
+| `scope` | `all`（默认）/ `session` / `shared` |
+| `include_shared` | `scope=all` 时是否始终包含共享层，语义同 `aim_search` |
+| `category` | 只返回该分类的关联知识 |
+| `depth` | 关系跳数，默认 3（知识→概念→知识或知识→概念→概念→知识），最大 4；穿过共同父概念时用 4 |
+| `limit` | 返回条数，默认 10，最大 50 |
+| `include_auto` | 是否包含共同标签/词面/出处的自动关联，默认 `true`；`false` 只看显式关系 |
+
+`aim_related` 的输出是**联想数据**，不是事实裁决：显式关系默认 `verified=false`，面板确认后才转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/unrelate`，在面板「知识库」页审核。
 
 ### `aim_decide`：高风险操作审查
 

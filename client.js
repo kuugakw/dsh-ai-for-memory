@@ -686,6 +686,7 @@ window.__ModuleLoader__.load({
       pendingBusy,
       query,
       resolvePendingUpdate,
+      relationUi,
       restoreContextRow,
       restoreSnapshotRow,
       rowOpen,
@@ -1203,6 +1204,138 @@ window.__ModuleLoader__.load({
           row.origin_label ? h('div', { style: { opacity: 0.8 } }, `对话：${row.origin_label}`) : null,
           )))
           : null,
+        h('section', { style: styles.card },
+          h('h3', { style: styles.cardTitle }, t.relationsTitle),
+          h('p', { style: styles.hint }, t.relationsHint),
+          h('div', { style: styles.actions },
+            h('button', {
+              type: 'button', className: 'aim-btn', style: styles.button,
+              disabled: relationUi.busy === 'discover',
+              onClick: relationUi.discover,
+            }, relationUi.busy === 'discover' ? t.relationsDiscovering : t.relationsDiscover)),
+          relationUi.candidates.length > 0
+            ? h('div', { style: { marginTop: '8px' } },
+              h('div', { style: { fontSize: '12.5px', fontWeight: 600 } }, t.relationsCandidates),
+              ...relationUi.candidates.slice(0, 10).map((candidate) => h('div', {
+                key: `${candidate.from}:${candidate.to}:${candidate.type}`,
+                style: { padding: '5px 0', borderTop: '1px dashed rgba(127,127,127,0.25)' },
+              },
+              h('div', { style: { fontSize: '12.5px' } },
+                `${candidate.from_label || candidate.from} → [${candidate.type}] → ${candidate.to_label || candidate.to}`),
+              h('div', { style: styles.meta },
+                `权重 ${Number(candidate.weight).toFixed(2)}`
+                  + (Array.isArray(candidate.evidence) && candidate.evidence.length > 0
+                    ? `｜${candidate.evidence.join('；')}` : '')),
+              h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
+                h('button', {
+                  type: 'button', className: 'aim-btn', style: styles.primary,
+                  disabled: relationUi.busy === 'accept',
+                  onClick: () => void relationUi.acceptCandidate(candidate),
+                }, t.relationAdd),
+                h('button', {
+                  type: 'button', className: 'aim-btn', style: styles.button,
+                  onClick: () => relationUi.ignoreCandidate(candidate),
+                }, t.relationIgnore)))))
+            : null,
+          h('div', { style: { ...styles.actions, marginTop: '8px' } },
+            h('input', {
+              style: { ...styles.input, minWidth: '180px' },
+              placeholder: t.relationFrom,
+              value: relationUi.from,
+              onChange: (event) => relationUi.setFrom(event.target.value),
+            }),
+            h('input', {
+              style: { ...styles.input, minWidth: '180px' },
+              placeholder: t.relationTo,
+              value: relationUi.to,
+              onChange: (event) => relationUi.setTo(event.target.value),
+            }),
+            h('select', {
+              style: { ...styles.input, width: 'auto' },
+              value: relationUi.type,
+              onChange: (event) => relationUi.setType(event.target.value),
+            }, ...['related_to', 'part_of', 'depends_on', 'causes', 'contradicts', 'supersedes', 'example_of', 'sibling_of']
+              .map((type) => h('option', { key: type, value: type }, type))),
+            h('input', {
+              style: { ...styles.input, width: '76px' },
+              type: 'number', min: 0, max: 1, step: 0.05,
+              title: t.relationWeight,
+              value: relationUi.weight,
+              onChange: (event) => relationUi.setWeight(event.target.value),
+            })),
+          h('div', { style: styles.actions },
+            h('input', {
+              style: { ...styles.input, minWidth: '260px', flex: '1 1 260px' },
+              placeholder: t.relationEvidence,
+              value: relationUi.evidence,
+              onChange: (event) => relationUi.setEvidence(event.target.value),
+            }),
+            h('button', {
+              type: 'button', className: 'aim-btn', style: styles.primary,
+              disabled: relationUi.busy === 'add',
+              onClick: relationUi.add,
+            }, t.relationAdd)),
+          relationUi.relations.length === 0
+            ? h('p', { style: styles.hint }, t.relationsEmpty)
+            : h('div', { style: styles.list },
+              ...relationUi.relations.slice(0, 12).map((row) => {
+                const relationId = row.relation_id || row.id;
+                const rowKey = `${row.session_scope ?? ''}:${row.session_key ?? ''}:${relationId}`;
+                return h('div', { key: rowKey, style: { padding: '6px 0', borderTop: '1px dashed rgba(127,127,127,0.25)' } },
+                  h('div', { style: { fontSize: '12.5px' } },
+                    `${row.from_label || row.from} → [${row.type}] → ${row.to_label || row.to}`),
+                  h('div', { style: styles.meta },
+                    `权重 ${Number(row.weight).toFixed(2)}｜${row.verified === true ? t.relationVerified : t.relationUnverified}`
+                      + (row.source ? `｜${row.source}` : '')
+                      + (Array.isArray(row.evidence) && row.evidence.length > 0 ? `｜${row.evidence.join('；')}` : '')),
+                  h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
+                    h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button,
+                      disabled: relationUi.busy === `verify:${relationId}`,
+                      onClick: () => void relationUi.verify(row),
+                    }, row.verified === true ? t.relationUnverify : t.relationVerify),
+                    h('button', {
+                      type: 'button', className: 'aim-btn', style: styles.button,
+                      disabled: relationUi.busy === `forget:${relationId}`,
+                      onClick: () => void relationUi.forget(row),
+                    }, t.relationForget)));
+              })),
+          relationUi.concepts.length > 0
+            ? h('div', { style: { marginTop: '8px' } },
+              h('div', { style: { fontSize: '12.5px', fontWeight: 600 } }, t.conceptsTitle),
+              h('div', { style: styles.meta },
+                relationUi.concepts.slice(0, 20).map((concept) => `${concept.name}${Array.isArray(concept.aliases) && concept.aliases.length > 0 ? `（${concept.aliases.join('/')}）` : ''}`).join('、')))
+            : h('p', { style: styles.hint }, t.conceptsEmpty),
+          h('div', { style: { ...styles.actions, marginTop: '8px' } },
+            h('input', {
+              style: { ...styles.input, minWidth: '240px', flex: '1 1 240px' },
+              placeholder: t.relatedPlaceholder,
+              value: relationUi.relatedInput,
+              onChange: (event) => relationUi.setRelatedInput(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') void relationUi.runRelated();
+              },
+            }),
+            h('button', {
+              type: 'button', className: 'aim-btn', style: styles.button,
+              disabled: relationUi.busy === 'related' || relationUi.relatedInput.trim() === '',
+              onClick: relationUi.runRelated,
+            }, relationUi.busy === 'related' ? t.relatedSearching : t.relatedRun)),
+          relationUi.related.length === 0
+            ? (relationUi.relatedInput.trim() === '' ? null : h('p', { style: styles.hint }, t.relatedEmpty))
+            : h('div', { style: { marginTop: '8px' } },
+              h('div', { style: { fontSize: '12.5px', fontWeight: 600 } }, t.relatedResults),
+              ...relationUi.related.slice(0, 10).map((row) => h('div', {
+                key: `${row.origin_scope ?? ''}:${row.origin_key ?? ''}:${row.doc_id}`,
+                style: { padding: '5px 0', borderTop: '1px dashed rgba(127,127,127,0.25)' },
+              },
+              h('div', { style: { fontSize: '12.5px' } },
+                `[${row.category}] ${row.doc_id}（${row.origin_label || ''}｜score=${Number(row.score).toFixed(2)}`
+                  + `${row.verified === true ? `｜${t.relationVerified}` : ''}${row.auto === true ? '｜auto' : ''}）`),
+              h('div', { style: { fontSize: '12.5px', whiteSpace: 'pre-wrap' } }, String(row.text ?? '')),
+              Array.isArray(row.evidence) && row.evidence.length > 0
+                ? h('div', { style: styles.meta }, row.evidence.join('；'))
+                : null)))),
         knowledge.length === 0
           ? h(Empty, { text: query.trim() === '' ? t.emptyKnowledge : t.emptyKnowledgeSearch })
           : h('div', { style: styles.list },
@@ -6990,6 +7123,15 @@ window.__ModuleLoader__.load({
       const [verifyingId, setVerifyingId] = React.useState('');
       const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
       const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
+      const [relationBusy, setRelationBusy] = React.useState('');
+      const [relationCandidates, setRelationCandidates] = React.useState(/** @type {any[]} */ ([]));
+      const [relatedRows, setRelatedRows] = React.useState(/** @type {any[]} */ ([]));
+      const [relatedInput, setRelatedInput] = React.useState('');
+      const [relationFrom, setRelationFrom] = React.useState('');
+      const [relationTo, setRelationTo] = React.useState('');
+      const [relationType, setRelationType] = React.useState('related_to');
+      const [relationWeight, setRelationWeight] = React.useState('0.5');
+      const [relationEvidence, setRelationEvidence] = React.useState('');
     return {
       knowledgeCategory,
       setKnowledgeCategory,
@@ -7009,6 +7151,24 @@ window.__ModuleLoader__.load({
       setKnowledgeEditingId,
       knowledgeDraft,
       setKnowledgeDraft,
+      relationBusy,
+      setRelationBusy,
+      relationCandidates,
+      setRelationCandidates,
+      relatedRows,
+      setRelatedRows,
+      relatedInput,
+      setRelatedInput,
+      relationFrom,
+      setRelationFrom,
+      relationTo,
+      setRelationTo,
+      relationType,
+      setRelationType,
+      relationWeight,
+      setRelationWeight,
+      relationEvidence,
+      setRelationEvidence,
     };
   }
 
@@ -7142,6 +7302,24 @@ window.__ModuleLoader__.load({
       setKnowledgeEditingId,
       knowledgeDraft,
       setKnowledgeDraft,
+      relationBusy,
+      setRelationBusy,
+      relationCandidates,
+      setRelationCandidates,
+      relatedRows,
+      setRelatedRows,
+      relatedInput,
+      setRelatedInput,
+      relationFrom,
+      setRelationFrom,
+      relationTo,
+      setRelationTo,
+      relationType,
+      setRelationType,
+      relationWeight,
+      setRelationWeight,
+      relationEvidence,
+      setRelationEvidence,
     } = useKnowledgeState();
 
 
@@ -8045,6 +8223,174 @@ window.__ModuleLoader__.load({
       const panelScope = scope?.kind === 'shared'
         ? 'shared'
         : scope?.kind === 'all' ? 'all' : 'session';
+      const relationStoreScope = panelScope === 'shared' ? 'shared' : 'session';
+      const relationBody = (extra = {}) => ({
+        root: selectedRoot,
+        scope: relationStoreScope,
+        session: panelSession,
+        ...extra,
+      });
+      const relationRowBody = (row, extra = {}) => ({
+        root: selectedRoot,
+        scope: row?.session_scope === 'shared' ? 'shared' : 'session',
+        session: row?.session_scope === 'shared' ? '' : (row?.session_key || panelSession),
+        ...extra,
+      });
+      const discoverKnowledgeRelations = async () => {
+        setRelationBusy('discover');
+        setNotice(null);
+        try {
+          const result = await callApi('/knowledge/relations/discover', {
+            method: 'POST',
+            body: relationBody({ limit: 20 }),
+          });
+          const candidates = Array.isArray(result?.candidates) ? result.candidates : [];
+          setRelationCandidates(candidates);
+          setNotice({ kind: 'ok', text: candidates.length > 0 ? t.relationFound : t.relationNoCandidates });
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const acceptRelationCandidate = async (candidate) => {
+        setRelationBusy('accept');
+        setNotice(null);
+        try {
+          await callApi('/knowledge/relations', {
+            method: 'POST',
+            body: relationBody({
+              from: candidate.from,
+              to: candidate.to,
+              relation: candidate.type,
+              weight: candidate.weight,
+              evidence: candidate.evidence,
+              source: 'auto',
+              verified: true,
+            }),
+          });
+          setRelationCandidates((prev) => prev.filter((row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type)));
+          setNotice({ kind: 'ok', text: t.relationAdded });
+          await load(selectedRoot);
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const verifyRelationRow = async (row) => {
+        const relationId = row?.relation_id || row?.id;
+        if (!relationId) return;
+        setRelationBusy(`verify:${relationId}`);
+        setNotice(null);
+        try {
+          await callApi('/knowledge/relations/verify', {
+            method: 'POST',
+            body: relationRowBody(row, { relation_id: relationId, verified: row.verified !== true }),
+          });
+          setNotice({ kind: 'ok', text: row.verified === true ? t.relationUnverified : t.relationVerified });
+          await load(selectedRoot);
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationVerifyFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const forgetRelationRow = async (row) => {
+        const relationId = row?.relation_id || row?.id;
+        if (!relationId) return;
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t.relationDeleteConfirm)) return;
+        setRelationBusy(`forget:${relationId}`);
+        setNotice(null);
+        try {
+          await callApi('/knowledge/relations/forget', {
+            method: 'POST',
+            body: relationRowBody(row, { relation_id: relationId }),
+          });
+          setNotice({ kind: 'ok', text: t.relationForgetDone });
+          await load(selectedRoot);
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const addManualRelation = async () => {
+        if (relationFrom.trim() === '' || relationTo.trim() === '') {
+          setNotice({ kind: 'err', text: t.relationEndpointsRequired });
+          return;
+        }
+        setRelationBusy('add');
+        setNotice(null);
+        const weight = Number(relationWeight);
+        try {
+          await callApi('/knowledge/relations', {
+            method: 'POST',
+            body: relationBody({
+              from: relationFrom.trim(),
+              to: relationTo.trim(),
+              relation: relationType,
+              weight: Number.isFinite(weight) ? weight : 0.5,
+              evidence: relationEvidence.split(/[\n;；]+/).map((item) => item.trim()).filter(Boolean),
+              source: 'manual',
+              verified: false,
+            }),
+          });
+          setRelationFrom('');
+          setRelationTo('');
+          setRelationEvidence('');
+          setNotice({ kind: 'ok', text: t.relationAdded });
+          await load(selectedRoot);
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const runRelatedQuery = async () => {
+        const value = relatedInput.trim();
+        if (value === '') return;
+        setRelationBusy('related');
+        setNotice(null);
+        const body = relationBody({ depth: 3, limit: 10, include_auto: true });
+        if (value.startsWith('concept:')) body.concept = value.slice('concept:'.length).trim();
+        else if (value.startsWith('doc:')) body.doc_id = value.slice('doc:'.length).trim();
+        else body.doc_id = value;
+        try {
+          const result = await callApi('/knowledge/related', { method: 'POST', body });
+          setRelatedRows(Array.isArray(result?.hits) ? result.hits : []);
+        } catch (relatedError) {
+          setNotice({ kind: 'err', text: `${t.relatedFailed}: ${String(relatedError?.message ?? relatedError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
+      const relationUi = {
+        busy: relationBusy,
+        candidates: relationCandidates,
+        related: relatedRows,
+        relatedInput,
+        setRelatedInput,
+        from: relationFrom,
+        to: relationTo,
+        type: relationType,
+        weight: relationWeight,
+        evidence: relationEvidence,
+        setFrom: setRelationFrom,
+        setTo: setRelationTo,
+        setType: setRelationType,
+        setWeight: setRelationWeight,
+        setEvidence: setRelationEvidence,
+        discover: discoverKnowledgeRelations,
+        acceptCandidate: acceptRelationCandidate,
+        ignoreCandidate: (candidate) => setRelationCandidates((prev) => prev.filter((row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type))),
+        verify: verifyRelationRow,
+        forget: forgetRelationRow,
+        add: addManualRelation,
+        runRelated: runRelatedQuery,
+        concepts: Array.isArray(data?.knowledgeConcepts) ? data.knowledgeConcepts : [],
+        relations: Array.isArray(data?.knowledgeRelations) ? data.knowledgeRelations : [],
+      };
       const showTool = (title, text) => {
         setToolTitle(title);
         setToolText(String(text ?? ''));
@@ -8456,6 +8802,7 @@ window.__ModuleLoader__.load({
         panelSession,
         pendingBusy,
         query,
+        relationUi,
         resolvePendingUpdate,
         restoreContextRow,
         restoreSnapshotRow,
