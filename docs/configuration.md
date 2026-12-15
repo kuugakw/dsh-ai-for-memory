@@ -151,6 +151,8 @@
 | `externalApiPort` | `8765` | 外部 API 监听端口（1–65535） |
 | `externalApiToken` | 空 | 可选的外部 API Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
 | `externalApiReadToken` | 空 | 可选的独立只读令牌；可读取 capabilities/roots/search/status/contexts 和只读 WebDAV，不能 remember；留空=不启用，面板不回显明文 |
+| `externalApiAllowedRoots` | `[]` | 主令牌允许访问的记忆根白名单；留空=所有已登记根。只限制外部 API，不影响插件自身；WebDAV 固定根也必须在此范围内 |
+| `externalApiReadRoots` | `[]` | 只读令牌允许访问的记忆根白名单；留空=继承 `externalApiAllowedRoots`，两者都为空=所有已登记根 |
 | `externalApiAllowRemote` | `false` | 是否允许监听非回环地址；为 `false` 时 NAS/其他设备无法直接连接 |
 | `externalApiAllowWrites` | `false` | 外部 API 是否允许 `remember` 写入；默认只读，打开后写入共享层并标 `source=external-api` |
 | `skillDirs` | `[]` | 额外技能根目录（数组，最多 20 个；绝对路径或相对工作区）。每个根下按 `<name>/SKILL.md` 发现技能，只读；托管目录 `<记忆根>/skills` 始终生效且同名优先。用于把已装插件的 `skills/` 挂进来检索，不必复制正文 |

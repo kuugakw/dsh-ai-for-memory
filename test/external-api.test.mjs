@@ -199,6 +199,94 @@ test('external API separates read-only tokens and exposes capability discovery',
   }
 });
 
+test('external API enforces per-token root allowlists', async () => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-roots-'));
+  const rootA = path.join(workspace, 'root-a');
+  const rootB = path.join(workspace, 'root-b');
+  fs.mkdirSync(rootA, { recursive: true });
+  fs.mkdirSync(rootB, { recursive: true });
+  fs.writeFileSync(path.join(rootB, 'hello.txt'), 'root b');
+  let handle;
+  try {
+    handle = createExternalApiServer({
+      config: configFor({
+        externalApiAllowWrites: true,
+        externalApiReadToken: 'read-token',
+        externalApiAllowedRoots: [rootA],
+        externalApiReadRoots: [rootB],
+      }),
+      token: 'test-token',
+      deps: {
+        registryDir: workspace,
+        root: rootB,
+        version: 'test',
+        listRoots: () => [
+          { root: rootA, label: '根 A', workspace, updatedAt: '' },
+          { root: rootB, label: '根 B', workspace, updatedAt: '' },
+        ],
+        runTool: async (tool) => `${tool}:ok`,
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+
+    const primaryRoots = await fetch(`${base}/v1/roots`, {
+      headers: { authorization: 'Bearer test-token' },
+    });
+    assert.equal(primaryRoots.status, 200);
+    assert.deepEqual((await primaryRoots.json()).roots.map((row) => row.root), [rootA]);
+
+    const readRoots = await fetch(`${base}/v1/roots`, {
+      headers: { authorization: 'Bearer read-token' },
+    });
+    assert.equal(readRoots.status, 200);
+    assert.deepEqual((await readRoots.json()).roots.map((row) => row.root), [rootB]);
+
+    const primaryCaps = await fetch(`${base}/v1/capabilities`, {
+      headers: { authorization: 'Bearer test-token' },
+    });
+    const primaryCapsBody = await primaryCaps.json();
+    assert.equal(primaryCapsBody.root_scope.restricted, true);
+    assert.deepEqual(primaryCapsBody.root_scope.roots, [rootA]);
+
+    const wrongRoot = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: rootB, query: '越权' }),
+    });
+    assert.equal(wrongRoot.status, 404);
+
+    const readAllowed = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: rootB, query: '允许' }),
+    });
+    assert.equal(readAllowed.status, 200);
+
+    const readWrongRoot = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: rootA, query: '越权' }),
+    });
+    assert.equal(readWrongRoot.status, 404);
+
+    const webdavPrimary = await fetch(`${base}/webdav/hello.txt`, {
+      headers: { authorization: 'Bearer test-token' },
+    });
+    assert.equal(webdavPrimary.status, 403);
+
+    const webdavRead = await fetch(`${base}/webdav/hello.txt`, {
+      headers: { authorization: 'Bearer read-token' },
+    });
+    assert.equal(webdavRead.status, 200);
+    assert.equal(await webdavRead.text(), 'root b');
+  } finally {
+    await handle?.stop();
+    fs.rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test('external API exposes a read-only WebDAV view of the fixed memory root', async () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-webdav-'));
   const memoryRoot = path.join(workspace, 'memory');

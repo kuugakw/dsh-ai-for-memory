@@ -4422,6 +4422,22 @@ window.__ModuleLoader__.load({
           onChange: (event) => formState.setFormExternalApiReadToken(event.target.value),
         })),
       h('p', { style: styles.hint }, t.externalApiReadTokenHint),
+      h('label', { style: styles.label },
+        t.externalApiAllowedRootsLabel,
+        h('textarea', {
+          style: { ...styles.input, minHeight: '64px' },
+          value: formState.formExternalApiAllowedRoots,
+          onChange: (event) => formState.setFormExternalApiAllowedRoots(event.target.value),
+        })),
+      h('p', { style: styles.hint }, t.externalApiAllowedRootsHint),
+      h('label', { style: styles.label },
+        t.externalApiReadRootsLabel,
+        h('textarea', {
+          style: { ...styles.input, minHeight: '64px' },
+          value: formState.formExternalApiReadRoots,
+          onChange: (event) => formState.setFormExternalApiReadRoots(event.target.value),
+        })),
+      h('p', { style: styles.hint }, t.externalApiReadRootsHint),
       h('div', {
         style: {
           borderTop: '1px solid rgba(127,127,127,0.22)',
@@ -4588,6 +4604,8 @@ window.__ModuleLoader__.load({
     const [formExternalApiPort, setFormExternalApiPort] = React.useState(8765);
     const [formExternalApiToken, setFormExternalApiToken] = React.useState('');
     const [formExternalApiReadToken, setFormExternalApiReadToken] = React.useState('');
+    const [formExternalApiAllowedRoots, setFormExternalApiAllowedRoots] = React.useState('');
+    const [formExternalApiReadRoots, setFormExternalApiReadRoots] = React.useState('');
     const [formExternalApiAllowRemote, setFormExternalApiAllowRemote] = React.useState(false);
     const [formExternalApiAllowWrites, setFormExternalApiAllowWrites] = React.useState(false);
     const [formCapabilityExternalApi, setFormCapabilityExternalApi] = React.useState(false);
@@ -4677,6 +4695,8 @@ window.__ModuleLoader__.load({
       formExternalApiHost, setFormExternalApiHost, formExternalApiPort,
       setFormExternalApiPort, formExternalApiToken, setFormExternalApiToken,
       formExternalApiReadToken, setFormExternalApiReadToken,
+      formExternalApiAllowedRoots, setFormExternalApiAllowedRoots,
+      formExternalApiReadRoots, setFormExternalApiReadRoots,
       formExternalApiAllowRemote, setFormExternalApiAllowRemote,
       formExternalApiAllowWrites, setFormExternalApiAllowWrites,
       formCapabilityExternalApi, setFormCapabilityExternalApi, formStorage,
@@ -4927,6 +4947,10 @@ window.__ModuleLoader__.load({
         externalApiPort: Math.max(1, Math.min(65535, Math.floor(numberOrDefault(formState.formExternalApiPort, 8765)) || 8765)),
         externalApiToken: formState.formExternalApiToken.trim(),
         externalApiReadToken: formState.formExternalApiReadToken.trim(),
+        externalApiAllowedRoots: formState.formExternalApiAllowedRoots
+          .split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+        externalApiReadRoots: formState.formExternalApiReadRoots
+          .split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         externalApiAllowRemote: formState.formExternalApiAllowRemote,
         externalApiAllowWrites: formState.formExternalApiAllowWrites,
         capabilityExternalApi: formState.formCapabilityExternalApi,
@@ -7419,6 +7443,12 @@ window.__ModuleLoader__.load({
       if (typeof payload.externalApiAllowRemote === 'boolean') formState.setFormExternalApiAllowRemote(payload.externalApiAllowRemote);
       if (typeof payload.externalApiAllowWrites === 'boolean') formState.setFormExternalApiAllowWrites(payload.externalApiAllowWrites);
       if (typeof payload.capabilityExternalApi === 'boolean') formState.setFormCapabilityExternalApi(payload.capabilityExternalApi);
+      if (Array.isArray(payload.externalApiAllowedRoots)) {
+        formState.setFormExternalApiAllowedRoots(payload.externalApiAllowedRoots.join('\n'));
+      }
+      if (Array.isArray(payload.externalApiReadRoots)) {
+        formState.setFormExternalApiReadRoots(payload.externalApiReadRoots.join('\n'));
+      }
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');

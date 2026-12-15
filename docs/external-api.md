@@ -17,6 +17,8 @@ externalApiAllowWrites: true      # 可选；只有需要 remember 时打开
 externalApiHost: 0.0.0.0          # 或某个局域网 IP
 externalApiPort: 8765
 externalApiReadToken: ''          # 可选；给只读客户端的独立令牌，留空则不启用
+externalApiAllowedRoots: []       # 可选；主令牌可访问的记忆根，留空=全部
+externalApiReadRoots: []          # 可选；只读令牌可访问的记忆根，留空=继承主令牌范围
 ```
 
 - 默认 `externalApiHost: 127.0.0.1`，只允许本机访问；
@@ -27,6 +29,10 @@ externalApiReadToken: ''          # 可选；给只读客户端的独立令牌�
 - API 默认**只读**；`remember` 需要 `externalApiAllowWrites: true`。
 - 可另设 `externalApiReadToken` 给只读客户端；它与主令牌必须不同，即使打开了
   `externalApiAllowWrites`，该令牌也不能调用 `/v1/remember`。留空表示不启用独立只读令牌。
+- `externalApiAllowedRoots` / `externalApiReadRoots` 是可选根白名单：前者约束主令牌，
+  后者约束只读令牌；`/v1/roots` 只列出当前令牌可见的根，其他根上的
+  `search/remember/status/contexts` 返回 404。WebDAV 的固定根也必须落在当前令牌的
+  允许范围内，否则返回 403。只读白名单留空时继承主令牌白名单。
 
 面板「设置 → 常规与上下文」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
 开关和 token 设置；保存后自动重载插件。
@@ -50,7 +56,7 @@ Authorization: Bearer <token>
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | `GET` | `/health` | 健康检查，不需要 token |
-| `GET` | `/v1/capabilities` | 返回 API 版本、当前令牌角色、可读/可写状态、端点能力、限制和只读 WebDAV 信息 |
+| `GET` | `/v1/capabilities` | 返回 API 版本、当前令牌角色、可读/可写状态、端点能力、限制、根白名单范围和只读 WebDAV 信息 |
 | `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
 | `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
 | `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
