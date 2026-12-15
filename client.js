@@ -4412,6 +4412,16 @@ window.__ModuleLoader__.load({
           onChange: (event) => formState.setFormExternalApiToken(event.target.value),
         })),
       h('p', { style: styles.hint }, t.externalApiTokenHint)),
+      h('label', { style: styles.label },
+        t.externalApiReadTokenLabel,
+        h('input', {
+          style: styles.input,
+          type: 'password',
+          value: formState.formExternalApiReadToken,
+          placeholder: t.externalApiReadTokenPlaceholder,
+          onChange: (event) => formState.setFormExternalApiReadToken(event.target.value),
+        })),
+      h('p', { style: styles.hint }, t.externalApiReadTokenHint),
       h('div', {
         style: {
           borderTop: '1px solid rgba(127,127,127,0.22)',
@@ -4577,6 +4587,7 @@ window.__ModuleLoader__.load({
     const [formExternalApiHost, setFormExternalApiHost] = React.useState('127.0.0.1');
     const [formExternalApiPort, setFormExternalApiPort] = React.useState(8765);
     const [formExternalApiToken, setFormExternalApiToken] = React.useState('');
+    const [formExternalApiReadToken, setFormExternalApiReadToken] = React.useState('');
     const [formExternalApiAllowRemote, setFormExternalApiAllowRemote] = React.useState(false);
     const [formExternalApiAllowWrites, setFormExternalApiAllowWrites] = React.useState(false);
     const [formCapabilityExternalApi, setFormCapabilityExternalApi] = React.useState(false);
@@ -4665,6 +4676,7 @@ window.__ModuleLoader__.load({
       setFormNetworkLockTimeout, formExternalApiEnabled, setFormExternalApiEnabled,
       formExternalApiHost, setFormExternalApiHost, formExternalApiPort,
       setFormExternalApiPort, formExternalApiToken, setFormExternalApiToken,
+      formExternalApiReadToken, setFormExternalApiReadToken,
       formExternalApiAllowRemote, setFormExternalApiAllowRemote,
       formExternalApiAllowWrites, setFormExternalApiAllowWrites,
       formCapabilityExternalApi, setFormCapabilityExternalApi, formStorage,
@@ -4914,6 +4926,7 @@ window.__ModuleLoader__.load({
         externalApiHost: formState.formExternalApiHost.trim(),
         externalApiPort: Math.max(1, Math.min(65535, Math.floor(numberOrDefault(formState.formExternalApiPort, 8765)) || 8765)),
         externalApiToken: formState.formExternalApiToken.trim(),
+        externalApiReadToken: formState.formExternalApiReadToken.trim(),
         externalApiAllowRemote: formState.formExternalApiAllowRemote,
         externalApiAllowWrites: formState.formExternalApiAllowWrites,
         capabilityExternalApi: formState.formCapabilityExternalApi,

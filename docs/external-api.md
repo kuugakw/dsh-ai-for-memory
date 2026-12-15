@@ -16,6 +16,7 @@ externalApiAllowRemote: true      # 允许绑定非回环地址（NAS 要连时�
 externalApiAllowWrites: true      # 可选；只有需要 remember 时打开
 externalApiHost: 0.0.0.0          # 或某个局域网 IP
 externalApiPort: 8765
+externalApiReadToken: ''          # 可选；给只读客户端的独立令牌，留空则不启用
 ```
 
 - 默认 `externalApiHost: 127.0.0.1`，只允许本机访问；
@@ -24,13 +25,15 @@ externalApiPort: 8765
 - 首次开启后生成 `$DSH_HOME/ai-for-memory/external-api-token`，内容只在本机文件里；
   也可以用 `externalApiToken` 显式指定；
 - API 默认**只读**；`remember` 需要 `externalApiAllowWrites: true`。
+- 可另设 `externalApiReadToken` 给只读客户端；它与主令牌必须不同，即使打开了
+  `externalApiAllowWrites`，该令牌也不能调用 `/v1/remember`。留空表示不启用独立只读令牌。
 
 面板「设置 → 常规与上下文」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
 开关和 token 设置；保存后自动重载插件。
 
 ## 认证
 
-所有 `/v1/*` 路由都需要：
+所有 `/v1/*` 路由都需要主令牌或只读令牌：
 
 ```http
 Authorization: Bearer <token>
@@ -39,11 +42,15 @@ Authorization: Bearer <token>
 也接受 `X-API-Key: <token>`。`GET /health` 不需要 token，只返回服务名和版本，不返回
 记忆内容。token 比较使用哈希后的常数时间比较；不要在 URL 查询参数里放 token。
 
+主令牌在 `externalApiAllowWrites: true` 时拥有写权限；`externalApiReadToken` 永远只有
+读权限。WebDAV 的 Bearer/Basic 认证也接受这两个令牌，但 WebDAV 本身始终只读。
+
 ## 端点
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | `GET` | `/health` | 健康检查，不需要 token |
+| `GET` | `/v1/capabilities` | 返回 API 版本、当前令牌角色、可读/可写状态、端点能力、限制和只读 WebDAV 信息 |
 | `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
 | `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
 | `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
@@ -62,6 +69,7 @@ Authorization: Bearer <token>
 ```bash
 TOKEN=$(cat ~/.dsh/ai-for-memory/external-api-token)
 curl -s http://nas-host:8765/health
+curl -s -H "Authorization: Bearer $TOKEN" http://nas-host:8765/v1/capabilities
 curl -s -H "Authorization: Bearer $TOKEN" http://nas-host:8765/v1/roots
 curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"root":"D:\\project\\.ai-for-memory","query":"发布前要跑什么"}' \

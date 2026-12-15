@@ -151,8 +151,8 @@ contexts/restore，不暴露 export/forget/repair；公网 IP 字面量直接拒
 
 - **没有 TLS**：token 和记忆正文在 LAN 上是明文，必须在可信 LAN/VPN 内使用，出公网
   请加 TLS 反向代理；
-- **token 是根级授权**：持有 token 即可访问所有已登记根目录，没有按根/按操作的细粒度
-  token；
+- **token 是根级授权**：主令牌可访问所有已登记根目录；只读令牌 `externalApiReadToken`
+  虽然按操作限制为只读，但仍没有按根隔离，也没有按目录或具体查询范围的细粒度授权；
 - **没有速率限制/独立审计 UI**：认证失败和写入会写审计日志，但不会自动封禁来源；
 - **写入仍是未确认知识**：`remember` 写共享层并标 `source=external-api`，检索会按
   模型/外部来源降权，用户仍需在面板确认；

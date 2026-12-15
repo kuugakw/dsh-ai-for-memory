@@ -125,6 +125,80 @@ test('external API writes require the explicit write switch', async () => {
   }
 });
 
+test('external API separates read-only tokens and exposes capability discovery', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-scopes-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({
+        externalApiAllowWrites: true,
+        externalApiReadToken: 'read-token',
+      }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        root: memoryRoot,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          return `${tool}:${args.query ?? args.text ?? args.action}`;
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+
+    const readCaps = await fetch(`${base}/v1/capabilities`, {
+      headers: { authorization: 'Bearer read-token' },
+    });
+    assert.equal(readCaps.status, 200);
+    const readCapsBody = await readCaps.json();
+    assert.equal(readCapsBody.role, 'read');
+    assert.equal(readCapsBody.write, false);
+    assert.ok(readCapsBody.operations.some((row) => row.name === 'search' && row.write === false));
+    assert.ok(readCapsBody.operations.some((row) => row.name === 'remember' && row.write === true));
+
+    const writeCaps = await fetch(`${base}/v1/capabilities`, {
+      headers: { authorization: 'Bearer test-token' },
+    });
+    assert.equal(writeCaps.status, 200);
+    const writeCapsBody = await writeCaps.json();
+    assert.equal(writeCapsBody.role, 'write');
+    assert.equal(writeCapsBody.write, true);
+
+    const search = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '只读查询' }),
+    });
+    assert.equal(search.status, 200);
+    assert.equal(calls.at(-1).tool, 'aim_search');
+
+    const beforeWrite = calls.length;
+    const writeDenied = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '不应写入' }),
+    });
+    assert.equal(writeDenied.status, 403);
+    assert.equal(calls.length, beforeWrite, 'a read-only token must not reach remember');
+
+    const writeAllowed = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '主令牌写入' }),
+    });
+    assert.equal(writeAllowed.status, 200);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('external API exposes a read-only WebDAV view of the fixed memory root', async () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-webdav-'));
   const memoryRoot = path.join(workspace, 'memory');
@@ -141,7 +215,7 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     fs.mkdirSync(path.join(memoryRoot, 'backups'), { recursive: true });
     fs.writeFileSync(path.join(memoryRoot, 'backups', 'plain.txt'), `token=ghp_${'b'.repeat(36)}`);
     handle = createExternalApiServer({
-      config: configFor({ redactSecrets: true }),
+      config: configFor({ redactSecrets: true, externalApiReadToken: 'read-token' }),
       token: 'test-token',
       deps: {
         root: memoryRoot,
@@ -163,6 +237,13 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     const unauthorized = await fetch(`${base}/webdav/`, { method: 'PROPFIND' });
     assert.equal(unauthorized.status, 401);
     assert.match(unauthorized.headers.get('www-authenticate') ?? '', /Basic/);
+
+    const readBasic = `Basic ${Buffer.from('nas:read-token').toString('base64')}`;
+    const readOnlyFile = await fetch(`${base}/webdav/hello.txt`, {
+      headers: { authorization: readBasic },
+    });
+    assert.equal(readOnlyFile.status, 200);
+    assert.equal(await readOnlyFile.text(), 'hello dav');
 
     const listing = await fetch(`${base}/webdav/`, {
       method: 'PROPFIND',
