@@ -240,6 +240,8 @@ const EGRESS_CLASSIFICATION = {
   'aim_memory:relate': 'memory',
   'aim_memory:unrelate': 'memory',
   'aim_memory:concept': 'memory',
+  'aim_memory:concept_delete': 'memory',
+  'aim_memory:relate_discover': 'memory',
   'aim_context:save': 'other',
   'aim_context:clear': 'other',
   'aim_context:restore': 'memory',

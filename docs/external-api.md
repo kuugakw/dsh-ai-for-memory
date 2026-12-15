@@ -35,12 +35,13 @@ externalApiReadMaxTopK: 50        # 可选；只读令牌 search top_k 上限
   `externalApiAllowWrites`，该令牌也不能调用 `/v1/remember`。留空表示不启用独立只读令牌。
 - `externalApiAllowedRoots` / `externalApiReadRoots` 是可选根白名单：前者约束主令牌，
   后者约束只读令牌；`/v1/roots` 只列出当前令牌可见的根，其他根上的
-  `search/remember/status/contexts` 返回 404。WebDAV 的固定根也必须落在当前令牌的
+   `search/related/remember/status/contexts` 返回 404。WebDAV 的固定根也必须落在当前令牌的
   允许范围内，否则返回 403。只读白名单留空时继承主令牌白名单。
 - `externalApiCategory` / `externalApiReadCategory` 是可选单分类范围：填写后该令牌的
-  `search` 强制只查这个分类，`remember` 只能写到这个分类，请求其他分类返回 403；
-  为避免绕过分类边界，范围令牌不能使用 `status`、`contexts`、`contexts/restore`
-  和 WebDAV 原始文件视图。只读分类范围留空时继承主令牌范围。
+  `search` 强制只查这个分类，`remember` 只能写到这个分类，`related` 强制使用该分类并
+  在分类级图 ACL 子图上遍历；请求其他分类返回 403。为避免绕过分类边界，范围令牌不能
+  使用 `status`、`contexts`、`contexts/restore` 和 WebDAV 原始文件视图。只读分类范围
+  留空时继承主令牌范围。
 - `externalApiMaxTopK` / `externalApiReadMaxTopK` 限制单次检索的 `top_k`，范围 1–50；
   超过上限的请求返回 403。未显式传 `top_k` 而工具默认值超过上限时，自动压到上限。
 
@@ -69,7 +70,7 @@ Authorization: Bearer <token>
 | `GET` | `/v1/capabilities` | 返回 API 版本、当前令牌角色、可读/可写状态、端点能力、限制、根白名单范围和只读 WebDAV 信息 |
 | `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
 | `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
-| `POST` | `/v1/related` | 知识联想；体 `{root, doc_id?, concept?, query?, depth?, limit?, include_auto?, category?}`，`limit` 受令牌 `max_top_k` 限制；分类范围令牌不可用（403） |
+| `POST` | `/v1/related` | 知识联想；体 `{root, doc_id?, concept?, query?, depth?, limit?, include_auto?, category?}`，`limit` 受令牌 `max_top_k` 限制；分类范围令牌强制使用该分类，并在分类级图 ACL 子图上遍历 |
 | `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
 | `GET` | `/v1/status?root=...` | 记忆状态摘要 |
 | `POST` | `/v1/contexts` | 上下文存档列表；体 `{root, scope?}` |
@@ -142,7 +143,7 @@ http://nas-host:8765/webdav/
 - 端到端验收（真实工具层 + HTTP + WebDAV + 双进程共享根）见 [网络端到端验收](network-e2e.md)；
 - 外部 API 不提供 TLS；明文 HTTP 只适合可信 LAN 或前置 TLS 代理；
 - 根白名单/单分类范围/检索上限已按 token 类型约束；仍没有用户身份、子目录级或查询文本级 ACL；
-- 知识联想默认按共享层读取；`/v1/related` 对分类范围令牌返回 403，因为没有文档分类之外的图节点 ACL，禁止图遍历绕过分类边界；根白名单仍照常约束 `root`；
+- 知识联想默认按共享层读取；分类范围令牌调用 `/v1/related` 时强制带该分类，图在读取前只保留该分类文档、直接连到这些文档或命中其标签的概念，以及两端都在允许集合内的关系，禁止沿关系边绕过分类边界；请求指定其他分类返回 403；根白名单仍照常约束 `root`；
 - 没有独立的速率限制和审计 UI；写入会写审计日志，认证失败也会记录；
 - NAS 作为**存储**（SMB/NFS 挂载）见 [NAS 存储](nas-storage.md)；它不在这个 HTTP
   API 里实现，二者可以并存但不要同时写同一份语料。

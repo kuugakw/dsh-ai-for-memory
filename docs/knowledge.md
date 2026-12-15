@@ -144,19 +144,21 @@ aim_memory action=concept name=机电系统 aliases=[机电]
 aim_memory action=relate from=concept:机械 to=concept:机电系统 relation=part_of weight=0.9
 aim_memory action=relate from=doc:k_motor to=concept:机械 relation=related_to
 aim_memory action=relate from=doc:k_motor to=doc:k_drive relation=related_to evidence=[同属机电系统]
+aim_memory action=concept_delete concept_id=c_xxx
+aim_memory action=relate_discover method=lexical|embedding|llm
 aim_related doc_id=k_motor depth=2
 aim_search query=机械 related=true
 ```
 
-知识库页面提供「知识联想与关系」：发现候选、手动添加、确认/取消确认、删除关系、查看概念列表，以及按 `doc_id` 或 `concept:名称` 做一次联想。发现候选只基于**共同标签、共同词面和相同出处**，不会自动落盘；候选确认后才写入并标为已确认，用户手动添加的关系直接标为已确认。`aim_related` 的自动关联（`include_auto` 默认 true）是在读取时临时计算的，不改变图谱。
+知识库页面提供「知识联想与关系」：按词面/embedding/LLM 发现候选、手动添加、确认/取消确认、删除关系、删除概念、查看概念列表，以及按 `doc_id` 或 `concept:名称` 做一次联想。词面发现只基于**共同标签、共同词面和相同出处**；`embedding` / `llm` 会显式调用已配置的外部模型并发送本次范围内的知识文本，可能产生错误候选；三种方式都只返回候选，不会自动落盘，确认后才写入并标为已确认，用户手动添加的关系直接标为已确认。`aim_related` 的自动关联（`include_auto` 默认 true）是在读取时临时计算的，不改变图谱。
 
 **多跳与边界**
 
 - `depth` 默认 3：例如 `知识 k_motor → 概念 机械 → 概念 电气 → 知识 k_drive`；`depth=1` 只看直接邻居，`depth=4` 可穿过共同父概念（`机械 → 机电系统 → 电气`），边权重按 0.6 衰减；
 - 遍历同时沿出边和入边，输出 `via` 关系路径、方向、权重、来源和确认状态，方便解释“为什么带出这条”；
 - 自动关联只用于发现/展示，不会把未确认知识升级，也不会替代 `verified`、冲突闸门或证据链；
-- 永久删除一篇知识时，同一把知识写锁下清理它的边，避免留下悬挂关系；TTL 归档只移动正文、**保留关系图**，这样 `restore` 后原来的关系仍然可用（遍历会跳过当前不在主库的文档）；概念节点在删除知识后保留（方便后续复用）；
-- 跨对话/共享的图跟随文档所在 store，`aim_related` 只遍历当前调用者有权读取的 store；外部 API 的分类范围 token 不能使用图遍历（`/v1/related` 返回 403），避免绕过分类边界；
+- 永久删除一篇知识时，同一把知识写锁下清理它的边，避免留下悬挂关系；TTL 归档只移动正文、**保留关系图**，这样 `restore` 后原来的关系仍然可用（遍历会跳过当前不在主库的文档）；概念节点在删除知识后保留（方便后续复用）；删除概念用 `concept_delete`（或面板概念列表的删除按钮），会移除该概念及所有关联边，但保留知识正文；
+- 跨对话/共享的图跟随文档所在 store，`aim_related` 只遍历当前调用者有权读取的 store；外部 API 的分类范围 token 可以使用 `/v1/related`，但工具强制带上该分类，图在读取前应用分类节点 ACL：只允许该分类的文档、直接连到这些文档或命中其标签的概念，以及两端都在允许集合内的关系；跨分类节点和关系在遍历前被过滤；
 - 路径展开有跳数、结果条数和候选数量上限；自动候选不会把所有共现词都变成关系。
 
 ---

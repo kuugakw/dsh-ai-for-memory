@@ -165,6 +165,7 @@ lib/store-decisions.js          # 决策记录
 lib/store-knowledge.js          # 知识库读写、检索、提炼、TTL
 lib/store-relations.js          # 概念/关系图谱存储、联想查询与自动候选
 lib/knowledge-graph.js          # 关系类型、关联打分与图遍历（纯函数）
+lib/relation-discovery.js       # embedding/LLM 关系候选发现（显式调用外部模型，不写图）
 lib/migrate.js                  # store 布局迁移
 
 lib/knowledge.js                # 知识规范化、冲突、提炼候选
@@ -253,6 +254,7 @@ lib/version.js                  # 插件版本唯一来源
 
 test/knowledge.test.mjs         # 知识、冲突、提炼、TTL
 test/knowledge-graph.test.mjs   # 概念/关系图、自动关联、多跳联想与工具
+test/relation-discovery.test.mjs # embedding/LLM 关系候选发现与端点校验
 test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
 test/context.test.mjs           # 上下文清理/恢复、锚点、预算
 test/hot-swap-cache.test.mjs    # 库级索引内存热交换层与常驻下限

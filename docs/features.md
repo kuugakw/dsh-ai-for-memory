@@ -324,7 +324,7 @@ verified: false
 
 ### 4.2.1 `aim_related`
 
-知识联想：从 `doc_id`、`concept` 或 `query` 出发，沿概念/知识关系（`part_of`、`depends_on`、`causes`、`related_to` 等）做最多 4 跳展开，并附带基于共同标签/词面/出处的自动关联。输出包括相关知识、概念、关系路径、证据和自动关联标记；模型/MCP 写入的关系默认待确认，面板手动添加或确认候选后转为已确认，自动关联不落盘、不改变知识确认状态。`depth` 默认 3，`include_auto=false` 只看显式关系。关系写入用 `aim_memory action=relate/concept/unrelate`，面板知识库页可发现候选、确认/取消确认和删除。
+知识联想：从 `doc_id`、`concept` 或 `query` 出发，沿概念/知识关系（`part_of`、`depends_on`、`causes`、`related_to` 等）做最多 4 跳展开，并附带基于共同标签/词面/出处的自动关联。输出包括相关知识、概念、关系路径、证据和自动关联标记；模型/MCP 写入的关系默认待确认，面板手动添加或确认候选后转为已确认，自动关联不落盘、不改变知识确认状态。`depth` 默认 3，`include_auto=false` 只看显式关系。关系写入用 `aim_memory action=relate/concept/concept_delete/unrelate`；`relate_discover` 可按词面/embedding/LLM 返回候选但不写图；面板知识库页可发现候选、确认/取消确认、删除关系和概念。`category` 过滤会在读取前应用分类级图节点 ACL，跨分类文档/概念不参与遍历。
 
 ### 4.3 `aim_context`
 
@@ -877,8 +877,8 @@ Web 服务器：
 - 默认关闭；需要 `externalApiEnabled`、`capabilityExternalApi`，绑定非回环地址还要
   `externalApiAllowRemote`；
 - 首次开启生成 `external-api-token`，所有 `/v1/*` 路由要求 Bearer token；
-- 默认只读；`remember` 需要 `externalApiAllowWrites`；可另设只读令牌 `externalApiReadToken`，并可用根白名单、单分类范围和 `top_k` 上限进一步约束；`GET /v1/capabilities` 可查询版本、角色和能力；
-- 端点：`/health`、`/v1/roots`、`/v1/search`、`/v1/remember`、`/v1/status`、
+- 默认只读；`remember` 需要 `externalApiAllowWrites`；可另设只读令牌 `externalApiReadToken`，并可用根白名单、单分类范围和 `top_k` 上限进一步约束；`GET /v1/capabilities` 可查询版本、角色和能力；分类范围令牌的 `/v1/related` 强制使用该分类并在分类子图上遍历；
+- 端点：`/health`、`/v1/roots`、`/v1/search`、`/v1/related`、`/v1/remember`、`/v1/status`、
   `/v1/contexts`、`/v1/contexts/restore`；
 - 同一监听器的 `/webdav/` 提供只读 WebDAV 视图，供 NAS 挂载查看；写操作仍走 REST；
 - 不暴露 export/forget/repair，NAS 持有 token 也不能删除语料。

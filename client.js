@@ -1208,6 +1208,15 @@ window.__ModuleLoader__.load({
           h('h3', { style: styles.cardTitle }, t.relationsTitle),
           h('p', { style: styles.hint }, t.relationsHint),
           h('div', { style: styles.actions },
+            h('select', {
+              style: styles.input,
+              value: relationUi.method,
+              title: t.relationsMethodHint,
+              onChange: (event) => relationUi.setMethod(event.target.value),
+            },
+            h('option', { value: 'lexical' }, t.relationsMethodLexical),
+            h('option', { value: 'embedding' }, t.relationsMethodEmbedding),
+            h('option', { value: 'llm' }, t.relationsMethodLlm)),
             h('button', {
               type: 'button', className: 'aim-btn', style: styles.button,
               disabled: relationUi.busy === 'discover',
@@ -1303,8 +1312,18 @@ window.__ModuleLoader__.load({
           relationUi.concepts.length > 0
             ? h('div', { style: { marginTop: '8px' } },
               h('div', { style: { fontSize: '12.5px', fontWeight: 600 } }, t.conceptsTitle),
-              h('div', { style: styles.meta },
-                relationUi.concepts.slice(0, 20).map((concept) => `${concept.name}${Array.isArray(concept.aliases) && concept.aliases.length > 0 ? `（${concept.aliases.join('/')}）` : ''}`).join('、')))
+              ...relationUi.concepts.slice(0, 20).map((concept) => h('div', {
+                key: `${concept.origin_scope ?? ''}:${concept.origin_key ?? ''}:${concept.id}`,
+                style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', borderTop: '1px dashed rgba(127,127,127,0.25)' },
+              },
+              h('span', { style: { fontSize: '12.5px', flex: '1 1 auto' } },
+                `${concept.name}${Array.isArray(concept.aliases) && concept.aliases.length > 0 ? `（${concept.aliases.join('/')}）` : ''}`
+                  + (concept.description ? `｜${concept.description}` : '')),
+              h('button', {
+                type: 'button', className: 'aim-btn', style: styles.button,
+                disabled: relationUi.busy === `concept:${concept.id}`,
+                onClick: () => void relationUi.forgetConcept(concept),
+              }, relationUi.busy === `concept:${concept.id}` ? '…' : t.conceptForget))))
             : h('p', { style: styles.hint }, t.conceptsEmpty),
           h('div', { style: { ...styles.actions, marginTop: '8px' } },
             h('input', {
@@ -7124,6 +7143,7 @@ window.__ModuleLoader__.load({
       const [knowledgeEditingId, setKnowledgeEditingId] = React.useState('');
       const [knowledgeDraft, setKnowledgeDraft] = React.useState('');
       const [relationBusy, setRelationBusy] = React.useState('');
+      const [relationMethod, setRelationMethod] = React.useState('lexical');
       const [relationCandidates, setRelationCandidates] = React.useState(/** @type {any[]} */ ([]));
       const [relatedRows, setRelatedRows] = React.useState(/** @type {any[]} */ ([]));
       const [relatedInput, setRelatedInput] = React.useState('');
@@ -7153,6 +7173,8 @@ window.__ModuleLoader__.load({
       setKnowledgeDraft,
       relationBusy,
       setRelationBusy,
+      relationMethod,
+      setRelationMethod,
       relationCandidates,
       setRelationCandidates,
       relatedRows,
@@ -7304,6 +7326,8 @@ window.__ModuleLoader__.load({
       setKnowledgeDraft,
       relationBusy,
       setRelationBusy,
+      relationMethod,
+      setRelationMethod,
       relationCandidates,
       setRelationCandidates,
       relatedRows,
@@ -8242,11 +8266,16 @@ window.__ModuleLoader__.load({
         try {
           const result = await callApi('/knowledge/relations/discover', {
             method: 'POST',
-            body: relationBody({ limit: 20 }),
+            body: relationBody({ limit: 20, method: relationMethod }),
           });
           const candidates = Array.isArray(result?.candidates) ? result.candidates : [];
           setRelationCandidates(candidates);
-          setNotice({ kind: 'ok', text: candidates.length > 0 ? t.relationFound : t.relationNoCandidates });
+          setNotice({
+            kind: 'ok',
+            text: candidates.length > 0
+              ? `${t.relationFound}${result?.note ? `：${result.note}` : ''}`
+              : t.relationNoCandidates,
+          });
         } catch (relationError) {
           setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
         } finally {
@@ -8315,6 +8344,25 @@ window.__ModuleLoader__.load({
           setRelationBusy('');
         }
       };
+      const forgetConceptRow = async (concept) => {
+        const conceptId = concept?.id;
+        if (!conceptId) return;
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t.conceptDeleteConfirm)) return;
+        setRelationBusy(`concept:${conceptId}`);
+        setNotice(null);
+        try {
+          await callApi('/knowledge/concepts/delete', {
+            method: 'POST',
+            body: relationBody({ concept_id: conceptId }),
+          });
+          setNotice({ kind: 'ok', text: t.conceptDeleted });
+          await load(selectedRoot);
+        } catch (relationError) {
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+        } finally {
+          setRelationBusy('');
+        }
+      };
       const addManualRelation = async () => {
         if (relationFrom.trim() === '' || relationTo.trim() === '') {
           setNotice({ kind: 'err', text: t.relationEndpointsRequired });
@@ -8369,6 +8417,8 @@ window.__ModuleLoader__.load({
       };
       const relationUi = {
         busy: relationBusy,
+        method: relationMethod,
+        setMethod: setRelationMethod,
         candidates: relationCandidates,
         related: relatedRows,
         relatedInput,
@@ -8388,6 +8438,7 @@ window.__ModuleLoader__.load({
         ignoreCandidate: (candidate) => setRelationCandidates((prev) => prev.filter((row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type))),
         verify: verifyRelationRow,
         forget: forgetRelationRow,
+        forgetConcept: forgetConceptRow,
         add: addManualRelation,
         runRelated: runRelatedQuery,
         concepts: Array.isArray(data?.knowledgeConcepts) ? data.knowledgeConcepts : [],

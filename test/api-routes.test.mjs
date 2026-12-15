@@ -1554,6 +1554,7 @@ test('knowledge relation routes create, discover, verify and expand the associat
     });
     assert.equal(concept.statusCode, 200, concept.body);
     assert.equal(json(concept).concept.name, '机械');
+    const conceptId = json(concept).concept.id;
 
     const relation = await call(routes, `${PREFIX}/knowledge/relations`, {
       body: {
@@ -1598,6 +1599,12 @@ test('knowledge relation routes create, discover, verify and expand the associat
     });
     assert.equal(forgotten.statusCode, 200, forgotten.body);
     assert.equal(store.graphSnapshot().relations.some((row) => row.relation_id === relationId), false);
+    const deletedConcept = await call(routes, `${PREFIX}/knowledge/concepts/delete`, {
+      body: { root, scope: 'shared', name: '机械' },
+    });
+    assert.equal(deletedConcept.statusCode, 200, deletedConcept.body);
+    assert.equal(store.graphSnapshot().concepts.some((row) => row.name === '机械'), false);
+    assert.equal(store.graphSnapshot().relations.some((row) => row.from === `concept:${conceptId}` || row.to === `concept:${conceptId}`), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(registryDir, { recursive: true, force: true });

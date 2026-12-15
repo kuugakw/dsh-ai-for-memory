@@ -149,6 +149,11 @@ test('memory and related tools manage and expand associations', async () => {
     assert.match(removeOut, /已删除关系/);
     const graphOut = await memory.execute({ action: 'relate', from: 'concept:不存在', to: 'doc:mech_tool', relation: 'related_to' }, exec);
     assert.match(graphOut, /已创建关系|已更新关系/);
+    const discoverOut = await memory.execute({ action: 'relate_discover', method: 'lexical', limit: 5 }, exec);
+    assert.match(discoverOut, /关系候选/);
+    assert.match(discoverOut, /尚未写入图谱/);
+    const deleteConceptOut = await memory.execute({ action: 'concept_delete', name: '不存在' }, exec);
+    assert.match(deleteConceptOut, /已删除概念/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -182,6 +187,66 @@ test('TTL archive keeps graph edges so restore can bring the relations back', ()
     const related = store.relatedDocs({ doc_id: 'expiring', depth: 2, include_auto: false });
     assert.equal(related.ok, true);
     assert.ok(related.concepts.some((row) => row.name === '测试'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('concept deletion removes incident edges while keeping knowledge documents', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'doc_a', text: '机械负载计算', category: 'project_facts', tags: ['机械'] });
+    const concept = store.upsertConcept({ name: '传动系统', aliases: ['传动'] });
+    store.relate({ from: 'doc:doc_a', to: `concept:${concept.concept.id}`, relation: 'related_to' });
+    store.relate({ from: `concept:${concept.concept.id}`, to: 'concept:机械', relation: 'part_of' });
+    const result = store.removeConcept(concept.concept.id);
+    assert.equal(result.ok, true);
+    assert.equal(result.removed_concepts, 1);
+    assert.equal(result.removed_relations, 2);
+    assert.equal(store.graphData().concepts.some((row) => row.id === concept.concept.id), false);
+    assert.equal(store.graphData().relations.some((row) => row.from.includes(concept.concept.id) || row.to.includes(concept.concept.id)), false);
+    assert.equal(store.documents().some((row) => row.doc_id === 'doc_a'), true);
+    assert.equal(store.removeConcept('不存在的概念').ok, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('category graph ACL hides other-category documents and concepts', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'a1', text: '项目机械负载', category: 'project_facts', tags: ['机械'] });
+    store.remember({ doc_id: 'a2', text: '项目电气负载', category: 'project_facts', tags: ['电气'] });
+    store.remember({ doc_id: 'b1', text: '界面按钮布局', category: 'ui_facts', tags: ['界面'] });
+    const shared = store.upsertConcept({ name: '共享概念' });
+    const projectOnly = store.upsertConcept({ name: '项目概念' });
+    const uiOnly = store.upsertConcept({ name: '界面概念' });
+    store.relate({ from: 'doc:a1', to: `concept:${shared.concept.id}`, relation: 'related_to' });
+    store.relate({ from: 'doc:b1', to: `concept:${shared.concept.id}`, relation: 'related_to' });
+    store.relate({ from: `concept:${shared.concept.id}`, to: `concept:${projectOnly.concept.id}`, relation: 'part_of' });
+    store.relate({ from: `concept:${shared.concept.id}`, to: `concept:${uiOnly.concept.id}`, relation: 'part_of' });
+    store.relate({ from: 'doc:a1', to: 'doc:a2', relation: 'related_to' });
+    store.relate({ from: 'doc:a1', to: 'doc:b1', relation: 'related_to' });
+
+    const scoped = store.relatedDocs({ doc_id: 'a1', category: 'project_facts', depth: 2, limit: 10, include_auto: false });
+    assert.equal(scoped.ok, true);
+    assert.ok(scoped.hits.some((row) => row.doc_id === 'a2'));
+    assert.equal(scoped.hits.some((row) => row.doc_id === 'b1'), false);
+    assert.equal(scoped.hits.some((row) => row.doc_id === 'a1'), false);
+    assert.equal(JSON.stringify(scoped).includes('界面概念'), false);
+    assert.equal(store.relatedDocs({ doc_id: 'b1', category: 'project_facts', include_auto: false }).ok, false);
+    assert.equal(store.resolveConcept('界面概念', { category: 'project_facts' }), null);
+    assert.equal(store.resolveConcept('界面概念').name, '界面概念');
+
+    const snapshot = store.graphSnapshot('project_facts');
+    assert.equal(snapshot.relations.some((row) => row.from === 'doc:b1' || row.to === 'doc:b1'), false);
+    assert.equal(snapshot.concepts.some((row) => row.name === '界面概念'), false);
+
+    const discovered = store.discoverRelations({ category: 'project_facts', limit: 20 });
+    assert.equal(discovered.ok, true);
+    assert.equal(discovered.candidates.some((row) => row.from === 'doc:b1' || row.to === 'doc:b1'), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

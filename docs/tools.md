@@ -24,6 +24,8 @@
 | `relate` | `from`、`to`、`relation`；可选 `weight`、`evidence` | 创建/更新一条概念或知识之间的关系；端点用 `doc_id` 或 `concept:名称`，`concept:` 不存在时自动创建概念；模型写入默认待确认 |
 | `unrelate` | `relation_id` | 删除一条关系 |
 | `concept` | `name`；可选 `aliases`、`description`、`concept_id` | 创建/更新概念节点（别名用于“机械/机构”这类同义入口） |
+| `concept_delete` | `concept_id` 或 `name` | 删除概念节点及所有与它相连的关系边；知识正文保留 |
+| `relate_discover` | 可选 `method`（`lexical` 默认 / `embedding` / `llm`）、`category`；面板/HTTP 路由还可传 `limit`、`min_score` | 只返回候选关系，不写入图谱；`embedding`/`llm` 显式调用已配置外部模型并发送本次范围内的知识文本 |
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
@@ -228,12 +230,12 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 | `query` | 起点主题或问题；用本地 BM25 取前几条作为起点 |
 | `scope` | `all`（默认）/ `session` / `shared` |
 | `include_shared` | `scope=all` 时是否始终包含共享层，语义同 `aim_search` |
-| `category` | 只返回该分类的关联知识 |
+| `category` | 只返回该分类的关联知识；同时在读取前过滤图节点和关系，跨分类文档/概念不参与遍历 |
 | `depth` | 关系跳数，默认 3（知识→概念→知识或知识→概念→概念→知识），最大 4；穿过共同父概念时用 4 |
 | `limit` | 返回条数，默认 10，最大 50 |
 | `include_auto` | 是否包含共同标签/词面/出处的自动关联，默认 `true`；`false` 只看显式关系 |
 
-`aim_related` 的输出是**联想数据**，不是事实裁决：模型/MCP 写入的关系默认 `verified=false`，面板手动添加或确认候选后转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/unrelate`，在面板「知识库」页审核。
+`aim_related` 的输出是**联想数据**，不是事实裁决：模型/MCP 写入的关系默认 `verified=false`，面板手动添加或确认候选后转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/concept_delete/unrelate`；候选发现可用 `aim_memory action=relate_discover` 或面板「知识库」页审核，语义/LLM 候选同样不会自动写入。
 
 ### `aim_decide`：高风险操作审查
 

@@ -54,7 +54,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 对话隔离 | 每个对话默认只读写自己的记忆；`all` 无命中时自动回退共享层，始终混入用 `include_shared` / `scope=shared`；跨对话读取要在面板按对话授权 |
 | 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
 | 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；`related=true` 可附带知识联想（[检索](docs/search.md)） |
-| 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、自动候选、多跳联想、面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
+| 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
 | 十一个工具 | `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`（[工具参考](docs/tools.md)） |
 | 技能库 | `aim_skill` 按需搜索/读取本地 `SKILL.md`，可导入技能目录；不自动注入正文（[工具参考](docs/tools.md)） |
 | 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
@@ -240,7 +240,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - **SQL 通道**：计数、分组、精确 id、最近 N 条等问题走只读 SQL；
 - **检索方式**：面板可选「本地算法 / Embedding 语义 / Embedding + Rerank / 自动」四种模式，作用于知识库检索和上下文清理；知识库可单独覆盖。Knowledge RAG 索引只是知识库这一入口的实现，结果与 BM25 用 RRF 融合；长文档按块嵌入和重排；
 - **知识库**：九类、来源、确认状态、冲突/更新闸门、完整 JSON 文档形状；
-- **知识联想**：概念节点、`related_to` / `part_of` / `depends_on` / `causes` / `contradicts` / `supersedes` / `example_of` / `sibling_of` 关系；标签/词面自动候选只读不落盘，用户确认后才成为已确认关系；
+- **知识联想**：概念节点、`related_to` / `part_of` / `depends_on` / `causes` / `contradicts` / `supersedes` / `example_of` / `sibling_of` 关系；词面自动候选本地计算，embedding/LLM 候选通过 `aim_memory action=relate_discover` 显式触发，所有候选都不落盘，用户确认后才成为已确认关系；概念可删除，分类过滤应用图节点 ACL；
 
 详见 [检索与 RAG](docs/search.md) 和 [知识库](docs/knowledge.md)。
 

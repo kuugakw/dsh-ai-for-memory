@@ -442,8 +442,9 @@ test('external API exposes related queries with the token top_k cap', async () =
   }
 });
 
-test('category-scoped external tokens cannot bypass the category boundary through graph traversal', async () => {
+test('category-scoped external tokens pass their category to related queries', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-related-scope-'));
+  const calls = [];
   let handle;
   try {
     const memoryRoot = path.join(root, 'memory');
@@ -454,7 +455,10 @@ test('category-scoped external tokens cannot bypass the category boundary throug
         registryDir: root,
         version: 'test',
         listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
-        runTool: async () => 'should-not-run',
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          return `${tool}:${args.category ?? ''}`;
+        },
       },
       log: () => {},
     });
@@ -465,7 +469,15 @@ test('category-scoped external tokens cannot bypass the category boundary throug
       headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
       body: JSON.stringify({ root: memoryRoot, doc_id: 'mech' }),
     });
-    assert.equal(related.status, 403);
+    assert.equal(related.status, 200);
+    assert.equal(calls.at(-1).tool, 'aim_related');
+    assert.equal(calls.at(-1).args.category, 'project_facts');
+    const wrongCategory = await fetch(`${base}/v1/related`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, doc_id: 'mech', category: 'ui_facts' }),
+    });
+    assert.equal(wrongCategory.status, 403);
   } finally {
     await handle?.stop();
     fs.rmSync(root, { recursive: true, force: true });
