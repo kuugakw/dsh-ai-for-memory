@@ -20,6 +20,7 @@
 - **引用率读数**：新增 `lib/citation-metrics.js`，把检索/触发的文档曝光与 assistant 消息的真实引用分开计数，写入 `metrics/citation-rate.json`，并在 `/api/state` 的 `live.citation` 与 `/api/diagnostics` 的 `citation` 暴露；新增 `npm run bench:citation` 受控探针（真实 `aim_search` 曝光 3 篇、固定回答引用 1 篇，读数 33.3%），边界（不是线上真实流量）写在 `docs/citation-rate.md`。
 - **答案层重测**：`scripts/bench-answer.mjs` 支持 `--retrieval=fts5`；`scripts/bench-answer-paths.mjs` 覆盖 20 题不包含的追问时间序门控与 SQL 路由。2026-12-14 用 Occamy 本机模型重跑当前代码：BM25 45%、hybrid 55%、FTS5 45%、oracle 100%（20 题，max_tokens 256，单次）；门控探针 recencyWeight 0/0.35 分别为未命中/命中且答错/答对，SQL 路由 auto/vector 分别为答对/答错。原始 JSON 在 `benchmarks/`，不与旧 Qwen4 表直接横比。
 - **第二模型答案读数**：本机 Qwen4 系变体（与 0.7.4 的 Strata `compact` 不是同一权重）仅 retrieved 重跑：BM25 55%、hybrid 55%，hit@5 95%。
+- **WSL2 本地 SMB/NFS 协议验收**：2026-12-15 在 Windows + Debian 13 WSL2 中用 Samba 4.22.11 和 nfs-kernel-server 2.8.3 建立本地共享，`AIM_E2E_NAS_ROOT` 跑通 Windows Node 26 → SMB3 UNC、WSL Node 22 → CIFS 挂载、NFSv4.2 挂载，三条路径均 5/5；仍不是实体 NAS/跨物理主机验收，属性缓存、时钟漂移、延迟 I/O 和 fencing 未被覆盖。
 
 ## 0.8.0（2026-12-14）
 

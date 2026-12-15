@@ -63,6 +63,28 @@ npm run e2e:network
 本仓库的 `test.yml` 在 Ubuntu / Node 22 上执行 `npm run e2e:network`；`publish.yml`
 也会在发布前执行同一步。后续发布如果破坏这条链路，发布会被拦住。
 
+## WSL2 本地 SMB/NFS 协议实测（2026-12-15）
+
+环境：Windows 主机 + Debian 13（trixie）WSL2，内核
+`6.18.58.1-microsoft-standard-WSL2`；本地服务为 Samba `4.22.11` 与
+`nfs-kernel-server` `2.8.3`。这不是实体 NAS，但走的是真实 SMB/NFS 客户端与内核
+挂载路径，而不是“本地目录 + network 锁策略”。
+
+| 客户端路径 | Node | 结果 | 耗时 |
+|---|---|---|---|
+| Windows → WSL Samba SMB3（UNC 根） | `26.13.0` | **5/5 PASS** | 约 9.9 秒 |
+| WSL Linux CIFS 挂载（SMB3，同一 Samba） | `22.24.0` | **5/5 PASS** | 约 6.5 秒 |
+| WSL Linux NFSv4.2 挂载 | `22.24.0` | **5/5 PASS** | 约 7.2 秒 |
+
+三次都包含双进程并发写共享根并核对 20 条知识全部保留。Windows UNC 复跑时，需要
+在同一次命令会话里先用 `net use` 建立到测试共享的凭据会话，否则 Windows 可能把
+连接状态显示为 Disconnected。
+
+本地 SMB 挂载实际显示的缓存选项为 `cache=strict,actimeo=1,closetimeo=1`，
+NFSv4.2 挂载为默认属性缓存。这只能说明当前 WSL 客户端组合下协议链路可用，**不能**
+替代跨物理主机、不同 NFS/SMB 客户端缓存参数、时钟漂移、掉电/延迟 I/O 和 fencing
+的验收。
+
 ## 这份证据能说明什么、不能说明什么
 
 **能说明：**
@@ -71,14 +93,15 @@ npm run e2e:network
 - 外部 API 写入的文档确实被真实存储落盘，并能被检索、被 WebDAV 读到；
 - 上下文恢复确实经过真实 `agent.inject` 路径，注入内容带边界；
 - 重启后数据仍在；
-- 两个独立插件进程共享一个根时，本机文件锁/网络锁路径不会丢这组并发写入。
+- 两个独立插件进程共享一个根时，本机文件锁/网络锁路径不会丢这组并发写入；
+- 2026-12-15 起，Windows→WSL SMB3 UNC、WSL CIFS 和 WSL NFSv4.2 三条真实协议/
+  挂载路径均跑通 5/5，但仍不是实体 NAS 或多物理主机验收。
 
 **不能说明：**
 
-- **没有实机 SMB/NFS 证据**：这台机器没有挂载 NAS，默认运行用的是“临时本地目录 +
-  `storageBackend: network` 策略”，它验证的是插件侧的锁/心跳/写入路径，不验证
-  SMB/NFS 内核的 rename、缓存和时钟语义。真正上 NAS 时请设置
-  `AIM_E2E_NAS_ROOT` 重跑，并保留输出；
+- **没有实体 NAS / 跨主机证据**：本地 WSL2 共享验证了 SMB/NFS 客户端内核的 rename
+  和基本挂载链路，但不能证明不同物理主机的属性缓存、时钟漂移、网络中断和延迟 I/O
+  下的行为。真正上 NAS 时仍请设置 `AIM_E2E_NAS_ROOT` 重跑，并保留输出；
 - **不是真实模型回合**：没有启动 DSH 会话、模型或工具调用循环；它证明插件调用链，
   不重复[端到端答案基准](answer-benchmark.md)的模型答对率评测；
 - WebDAV 目前是只读视图（无 `LOCK`），写路径仍走 REST；HTTP 没有 TLS；
