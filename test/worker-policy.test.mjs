@@ -50,7 +50,7 @@ test('queued heavy work is rejected when teardown flushes the limiter', async ()
   assert.equal(workerLimiterStats().queued, 0);
 });
 
-test('workerMode off disables slots and max raises the budget', async () => {
+test('workerMode off disables slots and max stays within the CPU/memory budget', async () => {
   configureWorkerMode('off');
   try {
     assert.equal(workerLimiterStats().limit, 0);
@@ -64,7 +64,11 @@ test('workerMode off disables slots and max raises the budget', async () => {
 
   configureWorkerMode('max');
   try {
-    assert.ok(WORKER_POLICY.heavyWorkers >= 2);
+    assert.equal(
+      WORKER_POLICY.heavyWorkers,
+      Math.min(4, WORKER_POLICY.memoryBudget, Math.max(1, WORKER_POLICY.logicalCpus)),
+    );
+    assert.ok(WORKER_POLICY.heavyWorkers >= 1);
     assert.equal(workerLimiterStats().limit, WORKER_POLICY.heavyWorkers);
   } finally {
     configureWorkerMode('auto');
@@ -158,4 +162,45 @@ test('consumer defaults: 4C8T/8GB stays at two heavy workers', () => {
   const big = runPolicy({ AI_FOR_MEMORY_CPUS: '12', AI_FOR_MEMORY_MEMORY_GB: '32' });
   assert.equal(big.heavyWorkers, 4);
   assert.equal(big.workerMinChars, 128 * 1024);
+});
+
+test('2-core NAS defaults stay at one heavy worker and remain memory-bounded', () => {
+  const nas4 = runPolicy({ AI_FOR_MEMORY_CPUS: '2', AI_FOR_MEMORY_MEMORY_GB: '4' });
+  assert.equal(nas4.logicalCpus, 2);
+  assert.equal(nas4.constrained, true);
+  assert.equal(nas4.memoryBudget, 1);
+  assert.equal(nas4.heavyWorkers, 1);
+  assert.equal(nas4.sqliteWorkers, 1);
+  assert.equal(nas4.ioParallelism, 1);
+  assert.equal(nas4.uv, '1');
+  assert.equal(nas4.idleMs, 60_000);
+  assert.equal(nas4.queueMax, 8);
+  assert.equal(nas4.taskTimeoutMs, 45_000);
+  assert.equal(nas4.workerMinChars, 256 * 1024);
+  assert.equal(nas4.corpusCacheEntries, 1);
+
+  const nas4Max = runPolicy({
+    AI_FOR_MEMORY_CPUS: '2',
+    AI_FOR_MEMORY_MEMORY_GB: '4',
+    AI_FOR_MEMORY_TEST_MODE: 'max',
+  });
+  assert.equal(nas4Max.heavyWorkers, 1, 'max cannot exceed the 1-worker memory budget');
+  assert.equal(nas4Max.sqliteWorkers, 1);
+  assert.equal(nas4Max.ioParallelism, 2, '2 logical CPUs allow two IO slots in max mode');
+  assert.equal(nas4Max.uv, '1');
+
+  const nas8 = runPolicy({ AI_FOR_MEMORY_CPUS: '2', AI_FOR_MEMORY_MEMORY_GB: '8' });
+  assert.equal(nas8.memoryBudget, 2);
+  assert.equal(nas8.heavyWorkers, 1);
+  assert.equal(nas8.sqliteWorkers, 1);
+  assert.equal(nas8.ioParallelism, 1);
+  assert.equal(nas8.corpusCacheEntries, 2);
+
+  const nas8Max = runPolicy({
+    AI_FOR_MEMORY_CPUS: '2',
+    AI_FOR_MEMORY_MEMORY_GB: '8',
+    AI_FOR_MEMORY_TEST_MODE: 'max',
+  });
+  assert.equal(nas8Max.heavyWorkers, 2, 'max is bounded by both CPUs and the 2-worker memory budget');
+  assert.equal(nas8Max.sqliteWorkers, 2);
 });

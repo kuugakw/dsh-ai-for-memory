@@ -66,6 +66,11 @@ jobs:
 
       - name: Test
         run: npm test
+      - name: Test on simulated 2-core NAS
+        run: taskset -c 0,1 npm test
+        env:
+          AI_FOR_MEMORY_CPUS: '2'
+          AI_FOR_MEMORY_MEMORY_GB: '4'
       - name: Network end-to-end acceptance
         run: npm run e2e:network
       - name: Per-turn injection measurement

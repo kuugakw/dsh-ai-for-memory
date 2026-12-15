@@ -8,6 +8,7 @@
 - **WebDAV 路径别名加固**：拒绝 Windows ADS 路径（`::$DATA` 等），隐藏目录和 MIME/脱敏判断使用 Win32 逻辑规范化名（去尾点/尾空格、剥 ADS、大小写折叠），并对真实路径再做一次检查；`.git.`、`backups.` 等别名不再可见。
 - **外部 API 参数前置校验**：`search` 的 `scope/mode/detail/category`、`remember` 的 `tags/confidence/url/category`、`related` 的 `depth/include_auto/limit/scope` 等在进入工具前按 schema 拒绝，非法参数返回 400 而不是 200 文本。
 - **文档边界澄清**：分类图 ACL 是读取前过滤，不是写授权边界；图谱写删仍由本地面板/主令牌保护，外部 API 不暴露图谱写操作。
+- **2 核 NAS 测试门禁**：`workerMode=max` 测试不再假定至少有 2 个 worker，改为按 CPU/内存预算断言；新增 2 核/4 GB 与 2 核/8 GB 的 worker policy 用例（auto/max、IO、SQLite、缓存、超时）。CI 新增 `test-2core` 任务，用 `taskset -c 0,1` + `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试；发布工作流也重跑该模拟。
 
 ## 0.8.1（2026-12-15）
 

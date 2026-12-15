@@ -63,3 +63,28 @@ jobs:
         # error count grows. Lower the budget as modules are annotated.
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm run typecheck:strict
+
+  test-2core:
+    # Standard GitHub-hosted runners have four vCPUs. Restrict affinity to two
+    # CPUs and pin the policy memory budget so the 2-core/4 GB NAS profile is
+    # exercised on every change instead of being inferred from the 4+ core
+    # matrix. The environment values also keep the policy deterministic if a
+    # runner already exposes fewer logical CPUs.
+    name: ubuntu-latest / Node 22 (2-core NAS simulation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AI_FOR_MEMORY_CPUS: '2'
+      AI_FOR_MEMORY_MEMORY_GB: '4'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Run tests on two CPUs with a 4 GB budget
+        run: taskset -c 0,1 npm test
+      - name: Lint, type and metadata checks
+        run: npm run check

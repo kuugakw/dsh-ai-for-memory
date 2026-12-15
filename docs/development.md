@@ -66,7 +66,7 @@ npm run bench:citation # 引用信号曝光/引用率受控探针
 npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针（需模型）
 ```
 
-类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；覆盖率仍只在 ubuntu + Node 22 上跑，避免六个矩阵任务重复付费。
+类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；另有 `test-2core` 任务在 Ubuntu 上用 `taskset -c 0,1` 限制到两个 CPU，并设置 `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试，覆盖最常见的 2 核/4 GB NAS 配置。覆盖率仍只在 ubuntu + Node 22 上跑，避免七个矩阵任务重复付费。
 
 `test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 与 `client.locales.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等文案分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
@@ -103,7 +103,7 @@ npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针�
 
 **插件激活与卸载**：面板保存配置时宿主会在同一进程里重新 `apply` 一次。因此 `apply` 里的进程级设置（worker 模式、检索缓存预算、引擎槽位与超时默认值）都会先快照旧值，再通过 `ctx.effect` 注册撤回函数；卸载或重载时按相反顺序恢复，避免上一个 profile 的预算泄漏到下一次激活。启动期只做一次的工作（安全体检）由模块内的 `activatedOnce` 跳过第二次；工具、上下文钩子或面板路由注册失败不再只写 `console.error`，而是进入 `runtime.health`，由 `/state` 的 `pluginHealth` 返回最近 20 条，排障时能直接看到「少的是哪个工具」。
 
-**质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test`，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
+**质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`，并额外在 `test-2core` 任务中用 2 CPU affinity + 4 GB 预算重跑完整测试；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test` 和 2 核模拟测试，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 
 主要代码（按领域分组；每个 lib 模块都可从这一层找到）：
 
