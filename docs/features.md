@@ -868,7 +868,7 @@ Web 服务器：
 - 默认关闭；需要 `externalApiEnabled`、`capabilityExternalApi`，绑定非回环地址还要
   `externalApiAllowRemote`；
 - 首次开启生成 `external-api-token`，所有 `/v1/*` 路由要求 Bearer token；
-- 默认只读；`remember` 需要 `externalApiAllowWrites`；可另设只读令牌 `externalApiReadToken`，并可用 `externalApiAllowedRoots` / `externalApiReadRoots` 按令牌类型限制根范围；`GET /v1/capabilities` 可查询版本、角色和能力；
+- 默认只读；`remember` 需要 `externalApiAllowWrites`；可另设只读令牌 `externalApiReadToken`，并可用根白名单、单分类范围和 `top_k` 上限进一步约束；`GET /v1/capabilities` 可查询版本、角色和能力；
 - 端点：`/health`、`/v1/roots`、`/v1/search`、`/v1/remember`、`/v1/status`、
   `/v1/contexts`、`/v1/contexts/restore`；
 - 同一监听器的 `/webdav/` 提供只读 WebDAV 视图，供 NAS 挂载查看；写操作仍走 REST；

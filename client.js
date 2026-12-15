@@ -4438,6 +4438,47 @@ window.__ModuleLoader__.load({
           onChange: (event) => formState.setFormExternalApiReadRoots(event.target.value),
         })),
       h('p', { style: styles.hint }, t.externalApiReadRootsHint),
+      h('div', { style: styles.grid2 },
+        h('label', { style: styles.label },
+          t.externalApiCategoryLabel,
+          h('input', {
+            style: styles.input,
+            value: formState.formExternalApiCategory,
+            placeholder: 'project_facts',
+            onChange: (event) => formState.setFormExternalApiCategory(event.target.value),
+          })),
+        h('label', { style: styles.label },
+          t.externalApiReadCategoryLabel,
+          h('input', {
+            style: styles.input,
+            value: formState.formExternalApiReadCategory,
+            placeholder: t.externalApiReadCategoryPlaceholder,
+            onChange: (event) => formState.setFormExternalApiReadCategory(event.target.value),
+          }))),
+      h('p', { style: styles.hint }, t.externalApiCategoryHint),
+      h('p', { style: styles.hint }, t.externalApiReadCategoryHint),
+      h('div', { style: styles.grid2 },
+        h('label', { style: styles.label },
+          t.externalApiMaxTopKLabel,
+          h('input', {
+            style: styles.input,
+            type: 'number',
+            min: 1,
+            max: 50,
+            value: formState.formExternalApiMaxTopK,
+            onChange: (event) => formState.setFormExternalApiMaxTopK(event.target.value),
+          })),
+        h('label', { style: styles.label },
+          t.externalApiReadMaxTopKLabel,
+          h('input', {
+            style: styles.input,
+            type: 'number',
+            min: 1,
+            max: 50,
+            value: formState.formExternalApiReadMaxTopK,
+            onChange: (event) => formState.setFormExternalApiReadMaxTopK(event.target.value),
+          }))),
+      h('p', { style: styles.hint }, t.externalApiMaxTopKHint),
       h('div', {
         style: {
           borderTop: '1px solid rgba(127,127,127,0.22)',
@@ -4606,6 +4647,10 @@ window.__ModuleLoader__.load({
     const [formExternalApiReadToken, setFormExternalApiReadToken] = React.useState('');
     const [formExternalApiAllowedRoots, setFormExternalApiAllowedRoots] = React.useState('');
     const [formExternalApiReadRoots, setFormExternalApiReadRoots] = React.useState('');
+    const [formExternalApiCategory, setFormExternalApiCategory] = React.useState('');
+    const [formExternalApiReadCategory, setFormExternalApiReadCategory] = React.useState('');
+    const [formExternalApiMaxTopK, setFormExternalApiMaxTopK] = React.useState(50);
+    const [formExternalApiReadMaxTopK, setFormExternalApiReadMaxTopK] = React.useState(50);
     const [formExternalApiAllowRemote, setFormExternalApiAllowRemote] = React.useState(false);
     const [formExternalApiAllowWrites, setFormExternalApiAllowWrites] = React.useState(false);
     const [formCapabilityExternalApi, setFormCapabilityExternalApi] = React.useState(false);
@@ -4697,6 +4742,10 @@ window.__ModuleLoader__.load({
       formExternalApiReadToken, setFormExternalApiReadToken,
       formExternalApiAllowedRoots, setFormExternalApiAllowedRoots,
       formExternalApiReadRoots, setFormExternalApiReadRoots,
+      formExternalApiCategory, setFormExternalApiCategory,
+      formExternalApiReadCategory, setFormExternalApiReadCategory,
+      formExternalApiMaxTopK, setFormExternalApiMaxTopK,
+      formExternalApiReadMaxTopK, setFormExternalApiReadMaxTopK,
       formExternalApiAllowRemote, setFormExternalApiAllowRemote,
       formExternalApiAllowWrites, setFormExternalApiAllowWrites,
       formCapabilityExternalApi, setFormCapabilityExternalApi, formStorage,
@@ -4951,6 +5000,10 @@ window.__ModuleLoader__.load({
           .split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
         externalApiReadRoots: formState.formExternalApiReadRoots
           .split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+        externalApiCategory: formState.formExternalApiCategory.trim(),
+        externalApiReadCategory: formState.formExternalApiReadCategory.trim(),
+        externalApiMaxTopK: Math.max(1, Math.min(50, Math.floor(numberOrDefault(formState.formExternalApiMaxTopK, 50)) || 50)),
+        externalApiReadMaxTopK: Math.max(1, Math.min(50, Math.floor(numberOrDefault(formState.formExternalApiReadMaxTopK, 50)) || 50)),
         externalApiAllowRemote: formState.formExternalApiAllowRemote,
         externalApiAllowWrites: formState.formExternalApiAllowWrites,
         capabilityExternalApi: formState.formCapabilityExternalApi,
@@ -7449,6 +7502,10 @@ window.__ModuleLoader__.load({
       if (Array.isArray(payload.externalApiReadRoots)) {
         formState.setFormExternalApiReadRoots(payload.externalApiReadRoots.join('\n'));
       }
+      if (typeof payload.externalApiCategory === 'string') formState.setFormExternalApiCategory(payload.externalApiCategory);
+      if (typeof payload.externalApiReadCategory === 'string') formState.setFormExternalApiReadCategory(payload.externalApiReadCategory);
+      if (payload.externalApiMaxTopK !== undefined) formState.setFormExternalApiMaxTopK(payload.externalApiMaxTopK);
+      if (payload.externalApiReadMaxTopK !== undefined) formState.setFormExternalApiReadMaxTopK(payload.externalApiReadMaxTopK);
           setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
           setMcpHasToken(payload.mcpHasToken === true);
           setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');

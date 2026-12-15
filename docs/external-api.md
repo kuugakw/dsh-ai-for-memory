@@ -19,6 +19,10 @@ externalApiPort: 8765
 externalApiReadToken: ''          # 可选；给只读客户端的独立令牌，留空则不启用
 externalApiAllowedRoots: []       # 可选；主令牌可访问的记忆根，留空=全部
 externalApiReadRoots: []          # 可选；只读令牌可访问的记忆根，留空=继承主令牌范围
+externalApiCategory: ''           # 可选；主令牌只检索/写入一个知识分类
+externalApiReadCategory: ''       # 可选；只读令牌的知识分类范围，留空=继承主令牌
+externalApiMaxTopK: 50            # 可选；主令牌 search top_k 上限
+externalApiReadMaxTopK: 50        # 可选；只读令牌 search top_k 上限
 ```
 
 - 默认 `externalApiHost: 127.0.0.1`，只允许本机访问；
@@ -33,6 +37,12 @@ externalApiReadRoots: []          # 可选；只读令牌可访问的记忆根�
   后者约束只读令牌；`/v1/roots` 只列出当前令牌可见的根，其他根上的
   `search/remember/status/contexts` 返回 404。WebDAV 的固定根也必须落在当前令牌的
   允许范围内，否则返回 403。只读白名单留空时继承主令牌白名单。
+- `externalApiCategory` / `externalApiReadCategory` 是可选单分类范围：填写后该令牌的
+  `search` 强制只查这个分类，`remember` 只能写到这个分类，请求其他分类返回 403；
+  为避免绕过分类边界，范围令牌不能使用 `status`、`contexts`、`contexts/restore`
+  和 WebDAV 原始文件视图。只读分类范围留空时继承主令牌范围。
+- `externalApiMaxTopK` / `externalApiReadMaxTopK` 限制单次检索的 `top_k`，范围 1–50；
+  超过上限的请求返回 403。未显式传 `top_k` 而工具默认值超过上限时，自动压到上限。
 
 面板「设置 → 常规与上下文」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
 开关和 token 设置；保存后自动重载插件。

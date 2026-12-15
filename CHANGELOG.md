@@ -14,6 +14,7 @@
 - WebDAV 只读视图隐藏 `.git`、`.sync`、`backups/` 等内部目录，并拒绝按直接路径访问，避免只读挂载读到 remote 凭据或迁移前明文备份；补充了对应回归用例。
 - 外部 API 增加 `/v1/capabilities` 能力发现，返回 API 版本、令牌角色、读写能力、操作清单、请求限制和只读 WebDAV 信息；新增可选的 `externalApiReadToken` 独立只读令牌，即使打开 `externalApiAllowWrites` 也不能写入，便于把 NAS 搜索/索引客户端和写入客户端分开。
 - 外部 API 增加 `externalApiAllowedRoots` / `externalApiReadRoots` 根白名单：主令牌和只读令牌可分别限制到不同记忆根；`/v1/roots` 过滤、越权根返回 404，WebDAV 固定根越权返回 403；`/v1/capabilities` 返回 `root_scope`。
+- 外部 API 增加 `externalApiCategory` / `externalApiReadCategory` 单分类范围与 `externalApiMaxTopK` / `externalApiReadMaxTopK` 检索上限：分类范围强制 search/remember 到该分类，越界返回 403，并禁用 contexts/status/WebDAV 以防绕过；超过 top_k 上限返回 403；`/v1/capabilities` 返回 `category_scope` 和 `query_scope`。
 
 ### 测试与证据
 

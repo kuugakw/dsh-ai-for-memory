@@ -287,6 +287,117 @@ test('external API enforces per-token root allowlists', async () => {
   }
 });
 
+test('external API enforces category scopes and top_k limits', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-category-'));
+  const memoryRoot = path.join(root, 'memory');
+  const calls = [];
+  let handle;
+  try {
+    handle = createExternalApiServer({
+      config: configFor({
+        externalApiAllowWrites: true,
+        externalApiReadToken: 'read-token',
+        externalApiCategory: 'project_facts',
+        externalApiReadCategory: 'ui_facts',
+        externalApiMaxTopK: 5,
+        externalApiReadMaxTopK: 2,
+        defaultTopK: 10,
+      }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        root: memoryRoot,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          return `${tool}:ok`;
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+
+    const primarySearch = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '检索' }),
+    });
+    assert.equal(primarySearch.status, 200);
+    assert.equal(calls.at(-1).args.category, 'project_facts');
+    assert.equal(calls.at(-1).args.top_k, 5);
+
+    const readSearch = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '检索' }),
+    });
+    assert.equal(readSearch.status, 200);
+    assert.equal(calls.at(-1).args.category, 'ui_facts');
+    assert.equal(calls.at(-1).args.top_k, 2);
+
+    const wrongCategory = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '检索', category: 'ui_facts' }),
+    });
+    assert.equal(wrongCategory.status, 403);
+
+    const tooMany = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '检索', top_k: 6 }),
+    });
+    assert.equal(tooMany.status, 403);
+
+    const readTooMany = await fetch(`${base}/v1/search`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, query: '检索', top_k: 3 }),
+    });
+    assert.equal(readTooMany.status, 403);
+
+    const primaryRemember = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '分类范围写入' }),
+    });
+    assert.equal(primaryRemember.status, 200);
+    assert.equal(calls.at(-1).args.category, 'project_facts');
+
+    const wrongRememberCategory = await fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '不应写入', category: 'ui_facts' }),
+    });
+    assert.equal(wrongRememberCategory.status, 403);
+
+    const categories = await fetch(`${base}/v1/capabilities`, {
+      headers: { authorization: 'Bearer read-token' },
+    });
+    const categoryBody = await categories.json();
+    assert.equal(categoryBody.category_scope.category, 'ui_facts');
+    assert.equal(categoryBody.query_scope.max_top_k, 2);
+
+    const contexts = await fetch(`${base}/v1/contexts`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer read-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot }),
+    });
+    assert.equal(contexts.status, 403);
+
+    const webdav = await fetch(`${base}/webdav/`, {
+      method: 'PROPFIND',
+      headers: { authorization: 'Bearer read-token' },
+    });
+    assert.equal(webdav.status, 403);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('external API exposes a read-only WebDAV view of the fixed memory root', async () => {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-webdav-'));
   const memoryRoot = path.join(workspace, 'memory');
