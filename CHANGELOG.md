@@ -4,7 +4,8 @@
 
 ## 未发布（2026-12-15）
 
-- **关系图读失败不再清空整张图**：`knowledge/_graph.json` 损坏、无权限或网络盘瞬时读失败时，图读写抛错并保留原文件，不再按空图继续写入；概念/关系超过 4000/10000 上限时写入失败关闭，不再静默截断；关系遍历 frontier 按节点去重，避免枢纽节点重复入队造成近似平方放大。
+- **关系图读失败不再清空整张图**：`knowledge/_graph.json` 损坏、无权限或网络盘瞬时读失败时，图读写抛错并保留原文件，不再按空图继续写入；概念/关系新增超过 4000/10000 上限时失败关闭，不再静默截断；已经超限的图仍可读取，并可通过删除概念/关系逐步自愈；关系遍历 frontier 按节点去重，避免枢纽节点重复入队造成近似平方放大。
+- **去除并发 flaky 测试**：`rememberAsync waits for the writer lock without parking the event loop` 不再用 60ms 内 `setInterval` 次数判断，改为等待一次 `setImmediate` 事件循环回合并检查 Promise 尚未 settle，消除高负载下的随机失败。
 - **WebDAV 路径别名加固**：拒绝 Windows ADS 路径（`::$DATA` 等），隐藏目录和 MIME/脱敏判断使用 Win32 逻辑规范化名（去尾点/尾空格、剥 ADS、大小写折叠），并对真实路径再做一次检查；`.git.`、`backups.` 等别名不再可见。
 - **外部 API 参数前置校验**：`search` 的 `scope/mode/detail/category`、`remember` 的 `tags/confidence/url/category`、`related` 的 `depth/include_auto/limit/scope` 等在进入工具前按 schema 拒绝，非法参数返回 400 而不是 200 文本。
 - **文档边界澄清**：分类图 ACL 是读取前过滤，不是写授权边界；图谱写删仍由本地面板/主令牌保护，外部 API 不暴露图谱写操作。

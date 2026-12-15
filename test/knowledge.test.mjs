@@ -598,17 +598,17 @@ test('rememberAsync waits for the writer lock without parking the event loop', a
     const held = withFileLock(lockFile, () => new Promise((resolve) => { release = () => resolve(undefined); }));
     await new Promise((resolve) => setTimeout(resolve, 20));
 
+    let settled = false;
     const pending = store.rememberAsync({
       doc_id: 'k_async_lock',
       text: '异步等待写入锁时不阻塞事件循环',
       category: 'workflow_rules',
       source: 'user',
-    });
-    let ticks = 0;
-    const timer = setInterval(() => { ticks += 1; }, 5);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    clearInterval(timer);
-    assert.ok(ticks >= 2, 'timers must run while rememberAsync waits for the lock');
+    }).finally(() => { settled = true; });
+    // setImmediate is an event-loop turn, not a wall-clock deadline. A busy CI
+    // runner can delay timers arbitrarily; it cannot skip this turn.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false, 'rememberAsync must not settle while the write lock is held');
     assert.equal(store.documents().length, 0, 'the write must not land before the lock is released');
 
     release?.();

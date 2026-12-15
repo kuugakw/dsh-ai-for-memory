@@ -322,3 +322,30 @@ test('graph limits fail closed instead of silently truncating a write', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('an over-limit graph can still be read and repaired by removing concepts', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'seed', text: '种子文档', category: 'project_facts' });
+    const concepts = Array.from({ length: MAX_GRAPH_CONCEPTS + 1 }, (_, index) => ({
+      id: `c_${index}`,
+      name: `概念${index}`,
+      aliases: [],
+      description: '',
+      created_at: '',
+      updated_at: '',
+    }));
+    fs.writeFileSync(store.graphFile(), JSON.stringify({ version: 1, concepts, relations: [] }));
+    assert.equal(store.graphData().concepts.length, MAX_GRAPH_CONCEPTS + 1);
+    assert.throws(
+      () => store.relate({ from: 'doc:seed', to: 'concept:新概念', relation: 'related_to' }),
+      /超过上限/,
+    );
+    const removed = store.removeConcept('c_0');
+    assert.equal(removed.ok, true);
+    assert.equal(store.graphData().concepts.length, MAX_GRAPH_CONCEPTS);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
