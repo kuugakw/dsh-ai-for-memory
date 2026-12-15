@@ -324,7 +324,7 @@ verified: false
 
 ### 4.2.1 `aim_related`
 
-知识联想：从 `doc_id`、`concept` 或 `query` 出发，沿概念/知识关系（`part_of`、`depends_on`、`causes`、`related_to` 等）做最多 4 跳展开，并附带基于共同标签/词面/出处的自动关联。输出包括相关知识、概念、关系路径、证据和自动关联标记；显式关系默认待确认，自动关联不落盘、不改变知识确认状态。`depth` 默认 3，`include_auto=false` 只看显式关系。关系写入用 `aim_memory action=relate/concept/unrelate`，面板知识库页可发现候选、确认/取消确认和删除。
+知识联想：从 `doc_id`、`concept` 或 `query` 出发，沿概念/知识关系（`part_of`、`depends_on`、`causes`、`related_to` 等）做最多 4 跳展开，并附带基于共同标签/词面/出处的自动关联。输出包括相关知识、概念、关系路径、证据和自动关联标记；模型/MCP 写入的关系默认待确认，面板手动添加或确认候选后转为已确认，自动关联不落盘、不改变知识确认状态。`depth` 默认 3，`include_auto=false` 只看显式关系。关系写入用 `aim_memory action=relate/concept/unrelate`，面板知识库页可发现候选、确认/取消确认和删除。
 
 ### 4.3 `aim_context`
 

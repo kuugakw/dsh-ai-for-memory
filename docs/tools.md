@@ -233,7 +233,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 | `limit` | 返回条数，默认 10，最大 50 |
 | `include_auto` | 是否包含共同标签/词面/出处的自动关联，默认 `true`；`false` 只看显式关系 |
 
-`aim_related` 的输出是**联想数据**，不是事实裁决：显式关系默认 `verified=false`，面板确认后才转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/unrelate`，在面板「知识库」页审核。
+`aim_related` 的输出是**联想数据**，不是事实裁决：模型/MCP 写入的关系默认 `verified=false`，面板手动添加或确认候选后转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/unrelate`，在面板「知识库」页审核。
 
 ### `aim_decide`：高风险操作审查
 

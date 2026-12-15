@@ -7,6 +7,7 @@ import { MemoryStore } from '../lib/store.js';
 import { buildKnowledgeExport } from '../lib/export.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { createTools, normalizeConfig } from '../index.js';
+import { readJson, writeJson } from '../lib/util.js';
 import { fakeExec, tempRoot } from './helpers.mjs';
 
 test('concepts and typed relations connect knowledge across hops', () => {
@@ -52,17 +53,32 @@ test('concepts and typed relations connect knowledge across hops', () => {
     const explicitOnly = store.relatedDocs({ doc_id: 'auto1', depth: 1, limit: 10, include_auto: false });
     assert.equal(explicitOnly.hits.some((row) => row.doc_id === 'auto2'), false);
 
+    store.upsertConcept({ name: '电源' });
+    const conceptAuto = store.relatedDocs({ concept: '电源', depth: 2, limit: 10, include_auto: true });
+    assert.ok(conceptAuto.hits.some((row) => row.doc_id === 'auto1'));
+    assert.ok(conceptAuto.hits.some((row) => row.doc_id === 'auto2'));
+    const conceptExplicit = store.relatedDocs({ concept: '电源', depth: 2, limit: 10, include_auto: false });
+    assert.equal(conceptExplicit.ok, true);
+    assert.equal(conceptExplicit.hits.length, 0);
+
     const candidates = store.discoverRelations({ limit: 20 });
     assert.ok(candidates.candidates.some((row) => (
       (row.from_doc_id === 'auto1' && row.to_doc_id === 'auto2')
       || (row.from_doc_id === 'auto2' && row.to_doc_id === 'auto1')
     )), 'discovery should propose the shared-tag pair');
 
+    store.relate({
+      from: 'doc:auto1', to: 'doc:auto2', relation: 'related_to',
+      evidence: ['key=sk-ABCDEFGHIJKLMNOPQRSTUV'],
+    });
+    assert.doesNotMatch(JSON.stringify(store.graphData()), /sk-ABCDEFGHIJKLMNOPQRSTUV/);
+    assert.match(store.graphData().relations.find((row) => row.evidence.some((item) => item.includes('[REDACTED'))).evidence.join('\n'), /\[REDACTED:/);
+
     const snapshot = store.graphSnapshot();
     assert.ok(snapshot.concepts.some((row) => row.name === '机电系统'));
     assert.ok(snapshot.relations.length >= 5);
     assert.ok(snapshot.relations.every((row) => typeof row.from_label === 'string'));
-    assert.equal(store.relationStats().concepts, 3);
+    assert.equal(store.relationStats().concepts, 4);
 
     const exportBundle = buildKnowledgeExport(store);
     assert.ok(exportBundle.graph.concepts.some((row) => row.name === '机电系统'));
@@ -126,10 +142,46 @@ test('memory and related tools manage and expand associations', async () => {
     assert.match(relatedOut2, /关系路径/);
     const searchOut = await search.execute({ query: '机械', related: true, include_shared: true, mode: 'bm25' }, exec);
     assert.match(searchOut, /相关联想/);
+    const sessionExec = { agent: { session: { id: 'session-related-fallback', header: { cwd: root } } } };
+    const fallbackOut = await related.execute({ query: '机械', scope: 'all', depth: 2 }, sessionExec);
+    assert.match(fallbackOut, /mech_tool/);
     const removeOut = await memory.execute({ action: 'unrelate', relation_id: relationId }, exec);
     assert.match(removeOut, /已删除关系/);
     const graphOut = await memory.execute({ action: 'relate', from: 'concept:不存在', to: 'doc:mech_tool', relation: 'related_to' }, exec);
     assert.match(graphOut, /已创建关系|已更新关系/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('TTL archive keeps graph edges so restore can bring the relations back', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root, { ttlDays: 1, sweepGraceDays: 0 });
+    store.remember({
+      doc_id: 'expiring', text: '待过期模型知识', category: 'project_facts',
+      provenance: 'model', verified: false, source: 'reasoning',
+    });
+    store.relate({ from: 'doc:expiring', to: 'concept:测试', relation: 'related_to' });
+    const file = store.knowledgeFilePath('expiring');
+    const data = readJson(file);
+    data.expires_at = new Date(Date.now() - 2 * 86400000).toISOString();
+    writeJson(file, data);
+    store._documentsCache = null;
+    store._knowledgeStatsCache = null;
+    store._fileCache?.clear?.();
+
+    const swept = store.sweepExpired({ apply: true, graceDays: 0 });
+    assert.equal(swept.moved, 1);
+    assert.equal(store.documents().some((row) => row.doc_id === 'expiring'), false);
+    assert.equal(store.graphData().relations.filter((row) => row.from === 'doc:expiring' || row.to === 'doc:expiring').length, 1);
+
+    const restored = store.restoreExpired();
+    assert.equal(restored.restored, 1);
+    assert.equal(store.documents().some((row) => row.doc_id === 'expiring'), true);
+    const related = store.relatedDocs({ doc_id: 'expiring', depth: 2, include_auto: false });
+    assert.equal(related.ok, true);
+    assert.ok(related.concepts.some((row) => row.name === '测试'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

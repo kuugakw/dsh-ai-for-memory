@@ -8333,7 +8333,9 @@ window.__ModuleLoader__.load({
               weight: Number.isFinite(weight) ? weight : 0.5,
               evidence: relationEvidence.split(/[\n;；]+/).map((item) => item.trim()).filter(Boolean),
               source: 'manual',
-              verified: false,
+              // A person typing the edge in the panel is the confirmation;
+              // model/MCP/auto-candidate writes stay unverified until review.
+              verified: true,
             }),
           });
           setRelationFrom('');
