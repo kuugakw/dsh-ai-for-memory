@@ -115,6 +115,7 @@ lib/tool-core.js                # 工具层辅助：schema、工作区/范围、
 lib/tools-memory.js             # aim_memory：六层记忆写入
 lib/tools-search.js             # aim_search：跨对话检索与 SQL 聚合
 lib/tools-related.js            # aim_related：知识联想、关系路径与概念展开
+lib/tool-names.js               # 模型可见工具名清单（配置/选择器/状态共用）
 lib/tools-context.js            # aim_context：上下文存档工具
 lib/tools-decide.js             # aim_decide：高风险决策审查
 lib/tools-api.js                # aim_api：DSH 云模型供应商与限流

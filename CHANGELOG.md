@@ -6,6 +6,7 @@
 
 ### 新功能
 
+- **逐工具开关**：新增 `enabledTools` 配置（`null`=使用 `toolsMode` 默认集合，工具名数组=精确注册，`[]`=全部关闭），面板设置页提供 11 个工具的逐项开关和「恢复 toolsMode 默认」。关闭某个工具后其 schema 不再随每次请求发送，直接减少上下文占用；可单独启用 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，也可在 core 下关闭任意 core 工具。只影响模型可见工具，不影响面板、MCP 白名单和自动注入/清理。
 - **知识联想与关系图谱**：知识库新增概念节点与有类型的关系（`related_to` / `part_of` / `depends_on` / `causes` / `contradicts` / `supersedes` / `example_of` / `sibling_of`），存于 `knowledge/_graph.json`。新增核心工具 `aim_related`（多跳关系路径、概念、证据、自动关联）和 `aim_search related=true` 可选联想区块；`aim_memory` 新增 `relate` / `unrelate` / `concept` / `concept_delete` / `relate_discover`；面板知识页新增概念删除、词面/Embedding/LLM 候选发现、手动关系、确认/取消确认、删除与联想查询；MCP 新增 `aim_related` / `aim_relate`；外部 API 新增 `/v1/related`，分类范围令牌强制使用该分类并走分类级图 ACL；知识导出/完整快照携带关系图。
 - 关系图与文档共用知识写锁；永久删除知识时清理关联边，TTL 归档保留关系以便恢复；删除知识概念会连同其关系边移除；词面自动关联只基于共同标签/词面/出处，读取时计算，不落盘、不把未确认内容升级；Embedding/LLM 候选发现是显式调用外部模型，只返回候选、不写图；分类过滤在读取前裁剪图节点 ACL，跨分类文档/概念不参与遍历；分类范围外部令牌可使用 `/v1/related`，但强制带分类且不能绕过分类子图。
 - 核心工具 schema 预算从 7.0k 调整到 9.5k 字符以容纳 `aim_related` 与关系参数；单工具预算同步调整到 4.0k。

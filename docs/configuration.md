@@ -95,7 +95,8 @@
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
 | `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
-| `toolsMode` | `core` | 注册给模型的工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 7 个 / full 11 个 |
+| `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 7 个 / full 11 个 |
+| `enabledTools` | `null` | 按工具单独注册：`null`=使用 `toolsMode` 默认集合；工具名数组=只注册这些工具（`[]` 关闭全部模型可见工具）。列表可包含 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；只影响模型看到的工具 schema，不影响面板、MCP 白名单和自动注入/清理。面板「设置 → 注册给模型的工具」提供逐项开关 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
@@ -141,7 +142,7 @@
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
-| `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 工具始终注册：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars` 字，同一对话只注入一次，画像更新或清理后再次注入） |
+| `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 默认属于 core 工具集（可用 `enabledTools` 关闭）：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars` 字，同一对话只注入一次，画像更新或清理后再次注入） |
 | `userProfileInjectChars` | 400 | 开启后每次注入的字符上限（0–4000）；`0`=保留画像但不注入 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |

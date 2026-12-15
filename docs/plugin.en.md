@@ -1,6 +1,6 @@
 # AI for Memory — layered project memory for DeepSeek Harness
 
-> Current release: see [CHANGELOG](../CHANGELOG.md). AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six accuracy layers plus one user-profile layer for the AI, ten `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
+> Current release: see [CHANGELOG](../CHANGELOG.md). AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six accuracy layers plus one user-profile layer for the AI, eleven `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
 > This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
 
@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers the six everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. `aim_user` is always available (the user layer is a correction channel); only its automatic injection is opt-in. `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers the seven everyday tools: `aim_memory`, `aim_search`, `aim_related`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. `enabledTools` can override either default per individual tool (`null` = use `toolsMode`, an array = register exactly those tools, `[]` = register none); the panel settings page has one switch per tool. `aim_user` belongs to core (only its automatic injection is opt-in). `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'` unless listed explicitly in `enabledTools`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The seven layers
 
@@ -198,7 +198,7 @@ The full review (thesis, antithesis, verdict, risk, reversibility, recovery path
 
 Independently, every `turn/end` in which tools were used appends an `outcome: observed` activity record to `decisions`: tool counts and names, files read/modified, failures, and an inferred risk level (`rm`/`git rm`/`git mv`/`Remove-Item`/kill = high, writes = medium, reads = low). The inference expands `sudo`/`env`/`timeout`/shell `-c`/`xargs`/`find -exec`/`$()` but does not resolve aliases or unknown wrappers; it is an audit hint, not a security gate. `autoDecisionLog: false` disables it. Activity records are never promoted into knowledge and are distinguished from real reviews by explicit fields, not filename prefixes.
 
-## 9. The ten tools
+## 9. The eleven tools
 
 | Tool | Purpose | Mode |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
-| `aim_user` | User layer (the seventh layer, AI-facing; always registered): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
+| `aim_user` | User layer (the seventh layer, AI-facing; part of core, can be removed via `enabledTools`): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
 | `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `core` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
@@ -236,7 +236,7 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
 | `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
-| `userProfileInject` | `false` | Automatic injection switch for the user layer (default off). `aim_user` is always registered — the layer is an AI-facing aid, not the place where AI claims are audited; this key only decides whether a short profile block is injected once per conversation |
+| `userProfileInject` | `false` | Automatic injection switch for the user layer (default off). `aim_user` is part of the core tool set and can be removed via `enabledTools` — the layer is an AI-facing aid, not the place where AI claims are audited; this key only decides whether a short profile block is injected once per conversation |
 | `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |
 | `similarityThreshold` | internal default | Topical-clear similarity threshold |
@@ -286,7 +286,8 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `workerMode` | `auto` | `auto` follows CPU and memory (tiny hosts disable workers); `off` runs retrieval on the main thread; `max` raises caps to 4 within the memory budget |
-| `toolsMode` | `core` | `core` (5 tools: memory/search/context/decide/user) or `full` (9 tools) |
+| `toolsMode` | `core` | `core` (7 tools) or `full` (11 tools); `enabledTools` can override per tool (`null` = default, `[]` = none) |
+| `enabledTools` | `null` | Exact model-facing tool list; `null` uses `toolsMode`, `[]` disables all tool schemas; does not affect panel, MCP allowlist, or automatic injection/cleanup |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | empty | Preferred model id per kind for Always on / Per turn |
 | `engineStartCount` | `1` | Alternate models auto-started per kind (0–20; 0 disables auto-start); not a request-concurrency knob |

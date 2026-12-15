@@ -54,7 +54,7 @@ let activatedOnce = false;
 import { auditCapability, normalizeConfig } from './lib/config.js';
 export { Config, DEFAULTS, NUMERIC_BOUNDS, PROMOTE_BOUNDARY_NOTE, normalizeConfig } from './lib/config.js';
 export {
-  CORE_TOOL_NAMES, closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
+  CORE_TOOL_NAMES, MEMORY_TOOL_NAMES, closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
   readableConversations, scopeVisibleTo, searchWithRag, selectTools, workspaceOf,
 } from './lib/tools.js';
 
@@ -258,7 +258,7 @@ export function apply(ctx, config) {
   // Tool schemas are re-sent on every request of every step. `toolsMode: 'core'`
   // (the default) registers only the four a normal turn uses; the administrative
   // tools stay available opt-in through `toolsMode: 'full'`.
-  for (const raw of selectTools(createTools(resolved, deps, runtime), resolved.toolsMode)) {
+  for (const raw of selectTools(createTools(resolved, deps, runtime), resolved.toolsMode, resolved.enabledTools)) {
     const tool = toRegistrableTool(raw);
     try {
       if (typeof ctx?.effect === 'function') {

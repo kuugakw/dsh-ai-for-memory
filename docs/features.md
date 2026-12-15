@@ -78,7 +78,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 
 `aim_user` 用 `scope=shared|session` 选择写哪一半；`show` 默认两半都列，并给每条标出「共享 / 本对话」。注入时本对话优先、共享补后，本对话可以细化共享。模型写入的条目仍然标「模型推断（未确认）」。
 
-- **默认关闭的只是「自动注入」**：`aim_user` 工具始终注册——它是第七层的管理入口，不依赖注入开关。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级策略与保留 → 用户层画像注入」；
+- **默认关闭的只是「自动注入」**：`aim_user` 默认属于 core 工具集——它是第七层的管理入口，不依赖注入开关；也可以用 `enabledTools` 单独关闭这个工具 schema。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级策略与保留 → 用户层画像注入」；
 - 在面板/对话里频繁起草、评审 PR 这类场景，偏好容易被总结成临时规则，因此建议只在长期稳定的工作方式上开启注入；开着觉得吵就关掉，已存数据仍在共享或本对话的 `user/profile.json`，随时可用 aim_user 修正；
 - 共享画像跨对话生效，本对话画像只作用于当前对话；换对话不会把角色扮演之类的临时设定带过去；
 - 开启注入后，每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并，≤`userProfileInjectChars`，默认 400 字；画像更新或上下文被清理后会再注入一次）；同一个对话不会每轮重复注入，需要时模型可随时 `aim_user show`；
@@ -230,7 +230,7 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。`enabledTools` 可以按工具名覆盖默认集合（`null`=默认，字符串数组=精确注册，`[]`=全部关闭）；面板「设置 → 注册给模型的工具」提供逐项开关，关闭后该工具的 schema 不再随每次请求发送。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -272,9 +272,9 @@ verified: false
 
 检索时降权，面板显示黄色“模型自述（未确认）”。用户确认后才会变成已确认事实。
 
-### 4.1.2 `aim_user`（注入默认关闭，工具始终可用）
+### 4.1.2 `aim_user`（注入默认关闭，默认属于 core 工具集）
 
-用户层（第七层，面向 AI）：给模型看的用户画像，根目录 `user/profile.json` 是共享画像，`sessions/s_*/user/profile.json` 是本对话画像；**始终注册**，不依赖 `userProfileInject`（那个开关只管自动注入）。面板可确认/删除单条，新增/修正走 `aim_user`。
+用户层（第七层，面向 AI）：给模型看的用户画像，根目录 `user/profile.json` 是共享画像，`sessions/s_*/user/profile.json` 是本对话画像；**默认属于 core 工具集**，不依赖 `userProfileInject`（那个开关只管自动注入），但可用 `enabledTools` 单独关闭这个工具 schema。面板可确认/删除单条，新增/修正走 `aim_user`。
 
 | action | 作用 |
 |---|---|
@@ -979,7 +979,8 @@ Web 服务器：
 | `localRerank` | `false` | 本地 BM25 前 24 条交给 Rerank 模型重排（显式出网，失败退回） |
 | `llmRewrite` | `false` | 召回不足时用 Chat 模型改写查询（只发查询、不发正文；按检索证据筛选） |
 | `workerMode` | `auto` | `auto` 跟随机器预算（1 核 1GB 自动关闭）/ `off` 回主线程 / `max` 在内存预算内提高上限 |
-| `toolsMode` | `core` | 注册给模型的工具：`core`（7 个：`aim_memory`/`aim_search`/`aim_related`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（11 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`） |
+| `toolsMode` | `core` | 注册给模型的默认工具：`core`（7 个：`aim_memory`/`aim_search`/`aim_related`/`aim_context`/`aim_decide`/`aim_user`/`aim_skill`）/ `full`（11 个，含 `aim_memory_admin`/`aim_ask`/`aim_api`/`aim_repair`）；逐项覆盖见 `enabledTools` |
+| `enabledTools` | `null` | 精确工具名数组覆盖默认集合；`null`=用 `toolsMode`，`[]`=关闭全部模型可见工具；面板逐项开关写入此字段 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `autoSnapshot` | `true` | 自动快照 |

@@ -4,7 +4,7 @@
 
 ## 十一个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 可按工具名覆盖默认集合（`null`=默认；`[]`=全部关闭；也可在 core 下单独开启 full 工具），面板「设置 → 注册给模型的工具」提供逐项开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -29,7 +29,7 @@
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
-给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。和六层一样分两半：共享 `user/profile.json`（跨对话）与本对话 `sessions/s_*/user/profile.json`（只影响当前对话，例如“本对话玩一个 PR 角色”）。**始终注册**；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并；画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
+给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。和六层一样分两半：共享 `user/profile.json`（跨对话）与本对话 `sessions/s_*/user/profile.json`（只影响当前对话，例如“本对话玩一个 PR 角色”）。**默认属于 core 工具集**（可用 `enabledTools` 关闭）；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并；画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
@@ -56,7 +56,7 @@
 
 技能正文来自本地文件，读取后才成为任务说明；来自外部只读目录的技能会在结果里标注来源，按其中步骤执行前先核对适用条件。
 
-### `aim_memory_admin`：记忆管理动作（`toolsMode: 'full'`）
+### `aim_memory_admin`：记忆管理动作（默认 `toolsMode: 'full'`，或 `enabledTools` 显式包含）
 
 | action | 主要参数 | 作用 |
 |---|---|---|

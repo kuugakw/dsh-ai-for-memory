@@ -293,6 +293,9 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
     assert.equal(body.triggerOnWrite, true);
     assert.equal(body.triggerMaxHits, 3);
     assert.equal(body.triggerBudgetChars, 480);
+    assert.equal(body.enabledTools, null);
+    assert.equal(body.toolNames.length, 11);
+    assert.deepEqual(body.effectiveTools, body.coreToolNames);
     assert.equal(typeof body.knowledgeStorage.fts5Available, 'boolean');
     assert.equal(typeof body.knowledgeStorage.fts5Index, 'boolean');
     // These five were accepted in a save but never echoed by /state: the panel
@@ -976,6 +979,7 @@ test('panel config save reaches the editor only after validation', async () => {
         root,
         contextMaxTokens: 0,
         toolsMode: 'full',
+        enabledTools: ['aim_search', 'aim_ask'],
         contextUsagePercent: 45,
         queryExpand: false,
         localRerank: true,
@@ -985,6 +989,7 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(capped.statusCode, 200, capped.body);
     assert.equal(edited.merge.contextMaxTokens, 0, '0 must not fall back to the 60000 default');
     assert.equal(edited.merge.toolsMode, 'full');
+    assert.deepEqual(edited.merge.enabledTools, ['aim_search', 'aim_ask']);
     assert.equal(edited.merge.contextUsagePercent, 45);
     assert.equal(edited.merge.queryExpand, false);
     assert.equal(edited.merge.localRerank, true);

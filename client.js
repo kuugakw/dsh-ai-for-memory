@@ -2305,6 +2305,8 @@ window.__ModuleLoader__.load({
       formSweepMax,
       formThreshold,
       formToolsMode,
+      formEnabledTools,
+      setFormEnabledTools,
       formTopK,
       formTopical,
       formTriggerBudget,
@@ -3970,18 +3972,63 @@ window.__ModuleLoader__.load({
               value: formMaxTokens,
               onChange: (event) => setFormMaxTokens(event.target.value),
             })),
-          h('label', { style: { ...styles.label, maxWidth: '240px' } },
-            t.modeToolsMode,
-            h('select', {
-              style: styles.input,
-              value: formToolsMode,
-              onChange: (event) => setFormToolsMode(event.target.value),
-            },
-            h('option', { value: 'core' }, t.modeToolsCore),
-            h('option', { value: 'full' }, t.modeToolsFull))))
+          null)
         : null,
       h('p', { style: styles.hint }, t.modeBudgetHint),
       h('p', { style: styles.budgetNote }, t.modeBudgetNote),
+      h('div', { style: { marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(127,127,127,0.22)' } },
+        h('div', { style: styles.modeRow },
+          h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.modeToolsMode),
+          h('select', {
+            style: { ...styles.input, maxWidth: '260px' },
+            value: formToolsMode,
+            onChange: (event) => setFormToolsMode(event.target.value),
+          },
+          h('option', { value: 'core' }, t.modeToolsCore),
+          h('option', { value: 'full' }, t.modeToolsFull))),
+        h('p', { style: styles.hint }, t.modeToolsHint),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' } },
+          ...(Array.isArray(data?.toolNames) ? data.toolNames : []).map((name) => {
+            const effective = Array.isArray(formEnabledTools)
+              ? formEnabledTools
+              : (formToolsMode === 'full'
+                ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
+                : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
+            const active = effective.includes(name);
+            const core = Array.isArray(data?.coreToolNames) && data.coreToolNames.includes(name);
+            return h('button', {
+              key: name,
+              type: 'button',
+              className: 'aim-btn',
+              'aria-pressed': active,
+              title: core ? t.modeToolsCoreBadge : t.modeToolsFullBadge,
+              style: {
+                ...styles.button,
+                ...(active ? styles.primary : {}),
+                opacity: active ? 1 : 0.6,
+              },
+              onClick: () => setFormEnabledTools((current) => {
+                const base = Array.isArray(current)
+                  ? current
+                  : (formToolsMode === 'full'
+                    ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
+                    : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
+                if (base.includes(name)) return base.filter((value) => value !== name);
+                return [...base, name];
+              }),
+            }, `${active ? '✓ ' : ''}${name}`);
+          })),
+        h('div', { style: { ...styles.actions, marginTop: '6px' } },
+          h('span', { style: styles.meta },
+            Array.isArray(formEnabledTools)
+              ? t.modeToolsCustom : t.modeToolsDefault),
+          h('button', {
+            type: 'button',
+            className: 'aim-btn',
+            style: styles.button,
+            disabled: formEnabledTools === null,
+            onClick: () => setFormEnabledTools(null),
+          }, t.modeToolsReset))),
       // Hot-layer prefetch. Same switch shape as the snapshot row so the
       // panel reads consistently; the byte budget is edited in MiB.
       h('div', { style: styles.modeRow },
@@ -4722,6 +4769,7 @@ window.__ModuleLoader__.load({
     const [formUsage, setFormUsage] = React.useState(50);
     const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
     const [formToolsMode, setFormToolsMode] = React.useState('core');
+    const [formEnabledTools, setFormEnabledTools] = React.useState(null);
     const [formPrefetchEnabled, setFormPrefetchEnabled] = React.useState(true);
     const [formPrefetchDocs, setFormPrefetchDocs] = React.useState(24);
     const [formPrefetchContexts, setFormPrefetchContexts] = React.useState(2);
@@ -4841,7 +4889,7 @@ window.__ModuleLoader__.load({
       formAutoSnapshot, setFormAutoSnapshot, formSnapshotEvery,
       setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
       formUsage, setFormUsage, formMaxTokens,
-      setFormMaxTokens, formToolsMode, setFormToolsMode,
+      setFormMaxTokens, formToolsMode, setFormToolsMode, formEnabledTools, setFormEnabledTools,
       formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
       setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
       formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
@@ -5060,6 +5108,7 @@ window.__ModuleLoader__.load({
       formSweepMax,
       formThreshold,
       formToolsMode,
+      formEnabledTools,
       formTopK,
       formTopical,
       formTriggerBudget,
@@ -5116,6 +5165,7 @@ window.__ModuleLoader__.load({
           ? 60000
           : Math.max(0, Math.floor(Number(formMaxTokens)) || 0),
         toolsMode: formToolsMode === 'full' ? 'full' : 'core',
+        enabledTools: Array.isArray(formEnabledTools) ? formEnabledTools : null,
         prefetchEnabled: formPrefetchEnabled,
         prefetchMaxDocs: numberOrDefault(formPrefetchDocs, 24),
         prefetchMaxContexts: numberOrDefault(formPrefetchContexts, 2),
@@ -5243,6 +5293,7 @@ window.__ModuleLoader__.load({
         && payload.contextUsagePercent === body.contextUsagePercent
         && payload.contextMaxTokens === body.contextMaxTokens
         && payload.toolsMode === body.toolsMode
+        && JSON.stringify(payload.enabledTools ?? null) === JSON.stringify(body.enabledTools ?? null)
         && payload.prefetchEnabled === body.prefetchEnabled
         && payload.prefetchMaxDocs === body.prefetchMaxDocs
         && payload.prefetchMaxContexts === body.prefetchMaxContexts
@@ -7434,7 +7485,7 @@ window.__ModuleLoader__.load({
         formAutoSnapshot, setFormAutoSnapshot, formSnapshotEvery,
         setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
         formUsage, setFormUsage, formMaxTokens,
-        setFormMaxTokens, formToolsMode, setFormToolsMode,
+        setFormMaxTokens, formToolsMode, setFormToolsMode, formEnabledTools, setFormEnabledTools,
         formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
         setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
         formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
@@ -7663,6 +7714,8 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
         if (Number.isInteger(payload.contextMaxTokens)) setFormMaxTokens(payload.contextMaxTokens);
         if (payload.toolsMode === 'core' || payload.toolsMode === 'full') setFormToolsMode(payload.toolsMode);
+          if (Array.isArray(payload.enabledTools)) setFormEnabledTools(payload.enabledTools);
+          else setFormEnabledTools(null);
           if (typeof payload.prefetchEnabled === 'boolean') setFormPrefetchEnabled(payload.prefetchEnabled);
           if (Number.isInteger(payload.prefetchMaxDocs)) setFormPrefetchDocs(payload.prefetchMaxDocs);
           if (Number.isInteger(payload.prefetchMaxContexts)) setFormPrefetchContexts(payload.prefetchMaxContexts);
@@ -9563,6 +9616,8 @@ window.__ModuleLoader__.load({
           formSweepMax,
           formThreshold,
           formToolsMode,
+          formEnabledTools,
+          setFormEnabledTools,
           formTopK,
           formTopical,
           formTriggerBudget,

@@ -109,6 +109,13 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
   // request; dropping them in core mode is the cheap default.
   assert.ok(!core.some((tool) => tool.name === 'aim_memory_admin'));
   assert.ok(all.some((tool) => tool.name === 'aim_memory_admin'));
+  assert.deepEqual(
+    selectTools(all, 'core', ['aim_ask', 'aim_search']).map((tool) => tool.name).sort(),
+    ['aim_ask', 'aim_search'],
+    'an explicit list can enable a full-only tool and omit core tools',
+  );
+  assert.deepEqual(selectTools(all, 'full', []), [], 'an explicit empty list disables every model-facing tool');
+  assert.equal(selectTools(all, 'core', null).length, 7, 'null keeps the toolsMode default');
   const chars = (tools) => tools.reduce((sum, tool) => sum + JSON.stringify({
     name: tool.name, description: tool.description, parameters: compileParameterSchema(tool.parameters),
   }).length, 0);
@@ -482,6 +489,7 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.contextUsagePercent, 50);
   assert.equal(defaults.contextMaxTokens, 60000);
   assert.equal(defaults.toolsMode, 'core');
+  assert.equal(defaults.enabledTools, null);
   assert.equal(defaults.maxContextChars, 30000);
   assert.equal(defaults.defaultPublic, false);
   assert.equal(defaults.topicalClear, true);
@@ -533,6 +541,12 @@ test('config validator bounds auto settings', () => {
   assert.ok(validator({ contextExternalTimeoutMs: 200000 }).issues);
   assert.equal(validator({ toolsMode: 'full' }).value.toolsMode, 'full');
   assert.ok(validator({ toolsMode: 'all' }).issues);
+  assert.deepEqual(validator({ enabledTools: ['aim_search'] }).value.enabledTools, ['aim_search']);
+  assert.deepEqual(validator({ enabledTools: [] }).value.enabledTools, []);
+  assert.equal(validator({ enabledTools: null }).value.enabledTools, null);
+  assert.ok(validator({ enabledTools: 'aim_search' }).issues);
+  assert.ok(validator({ enabledTools: ['not_a_tool'] }).issues);
+  assert.deepEqual(normalizeConfig({ enabledTools: ['aim_search', 'aim_search'] }).enabledTools, ['aim_search']);
   assert.equal(validator({ autoDecisionRetentionDays: 120 }).value.autoDecisionRetentionDays, 120);
   assert.ok(validator({ autoDecisionRetentionDays: 4000 }).issues);
   assert.ok(validator({ autoDecisionRetentionDays: 90.5 }).issues);
