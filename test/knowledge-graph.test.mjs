@@ -7,6 +7,7 @@ import { MemoryStore } from '../lib/store.js';
 import { buildKnowledgeExport } from '../lib/export.js';
 import { buildUiState } from '../lib/ui-state.js';
 import { createTools, normalizeConfig } from '../index.js';
+import { MAX_GRAPH_CONCEPTS } from '../lib/knowledge-graph.js';
 import { readJson, writeJson } from '../lib/util.js';
 import { fakeExec, tempRoot } from './helpers.mjs';
 
@@ -269,6 +270,54 @@ test('disabling the related feature also removes the search related section', as
     }, exec);
     const output = await search.execute({ query: '机械', related: true, include_shared: true, mode: 'bm25' }, exec);
     assert.doesNotMatch(output, /相关联想/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a corrupt graph file is never silently replaced by a graph write', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'a', text: '文档 A', category: 'project_facts' });
+    store.remember({ doc_id: 'b', text: '文档 B', category: 'project_facts' });
+    fs.writeFileSync(store.graphFile(), '{broken');
+    assert.throws(() => store.graphData(), /无法读取或已损坏/);
+    assert.throws(
+      () => store.relate({ from: 'doc:a', to: 'doc:b', relation: 'related_to' }),
+      /无法读取或已损坏/,
+    );
+    assert.equal(fs.readFileSync(store.graphFile(), 'utf8'), '{broken');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('graph limits fail closed instead of silently truncating a write', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'seed', text: '种子文档', category: 'project_facts' });
+    const concepts = Array.from({ length: MAX_GRAPH_CONCEPTS }, (_, index) => ({
+      id: `c_${index}`,
+      name: `概念${index}`,
+      aliases: [],
+      description: '',
+      created_at: '',
+      updated_at: '',
+    }));
+    fs.writeFileSync(store.graphFile(), JSON.stringify({ version: 1, concepts, relations: [] }));
+    assert.equal(store.graphData().concepts.length, MAX_GRAPH_CONCEPTS);
+    assert.throws(
+      () => store.relate({ from: 'doc:seed', to: 'concept:新概念', relation: 'related_to' }),
+      /超过上限/,
+    );
+    assert.equal(store.graphData().concepts.length, MAX_GRAPH_CONCEPTS);
+    assert.equal(JSON.parse(fs.readFileSync(store.graphFile(), 'utf8')).concepts.length, MAX_GRAPH_CONCEPTS);
+    assert.throws(
+      () => store.relate({ from: 'doc:missing', to: 'concept:新概念', relation: 'related_to' }),
+      /未找到知识/,
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

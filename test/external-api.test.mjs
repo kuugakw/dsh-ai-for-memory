@@ -125,6 +125,49 @@ test('external API writes require the explicit write switch', async () => {
   }
 });
 
+test('external API rejects out-of-schema arguments before invoking a tool', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-schema-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({ externalApiAllowWrites: true }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          return 'ok';
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const post = (route, body) => fetch(`${base}${route}`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, ...body }),
+    });
+
+    const badSearch = await post('/v1/search', { query: '测试', mode: 'made-up' });
+    assert.equal(badSearch.status, 400);
+    const badTags = await post('/v1/remember', { text: '测试', tags: 'not-an-array' });
+    assert.equal(badTags.status, 400);
+    const badConfidence = await post('/v1/remember', { text: '测试', confidence: 2 });
+    assert.equal(badConfidence.status, 400);
+    const badDepth = await post('/v1/related', { doc_id: 'doc_a', depth: 99 });
+    assert.equal(badDepth.status, 400);
+    assert.equal(calls.length, 0, 'schema errors must not reach the tool runner');
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('external API separates read-only tokens and exposes capability discovery', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-scopes-'));
   const calls = [];
@@ -492,9 +535,15 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     fs.mkdirSync(path.join(memoryRoot, 'knowledge'), { recursive: true });
     fs.writeFileSync(path.join(memoryRoot, 'hello.txt'), 'hello dav');
     fs.writeFileSync(path.join(memoryRoot, 'secret.txt'), `token=ghp_${'a'.repeat(36)}`);
-    fs.writeFileSync(path.join(memoryRoot, 'knowledge', 'note.json'), '{"ok":true}');
+    fs.writeFileSync(path.join(memoryRoot, 'knowledge', 'note.json'), `{"token":"ghp_${'c'.repeat(36)}"}`);
     fs.mkdirSync(path.join(memoryRoot, '.git'), { recursive: true });
     fs.writeFileSync(path.join(memoryRoot, '.git', 'config'), '[remote "origin"]\n\turl = https://token@example.invalid/repo.git\n');
+    try {
+      fs.mkdirSync(path.join(memoryRoot, '.git.'));
+      fs.writeFileSync(path.join(memoryRoot, '.git.', 'config'), 'trailing-dot alias');
+    } catch {
+      // Windows treats `.git.` as an alias of the existing `.git` directory.
+    }
     fs.mkdirSync(path.join(memoryRoot, '.sync'), { recursive: true });
     fs.writeFileSync(path.join(memoryRoot, '.sync', 'owned'), '{"owner":"ai-for-memory"}');
     fs.mkdirSync(path.join(memoryRoot, 'backups'), { recursive: true });
@@ -557,12 +606,21 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     assert.doesNotMatch(secretBody, /ghp_/);
     assert.match(secretBody, /REDACTED/);
 
-    for (const hidden of ['.git/config', '.sync/owned', 'backups/plain.txt']) {
+    for (const hidden of ['.git/config', '.git./config', '.sync/owned', 'backups/plain.txt']) {
       const response = await fetch(`${base}/webdav/${hidden}`, {
         headers: { authorization: basic },
       });
       assert.equal(response.status, 404, `${hidden} must not be exposed by direct GET`);
     }
+
+    // Windows treats `::$DATA` as the default stream of the base file. Even
+    // when the OS resolves it, the WebDAV view must not serve an unredacted
+    // JSON document through that alias.
+    const ads = await fetch(`${base}/webdav/knowledge/note.json::$DATA`, {
+      headers: { authorization: basic },
+    });
+    assert.equal(ads.status, 400, 'alternate-data-stream paths are rejected');
+    assert.doesNotMatch(await ads.text(), /ghp_/);
 
     const write = await fetch(`${base}/webdav/hello.txt`, {
       method: 'PUT',
