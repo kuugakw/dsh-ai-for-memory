@@ -99,23 +99,33 @@ window.__ModuleLoader__.load({
 @keyframes aim-indicator-in { from { opacity: 0; transform: scaleX(.35); } to { opacity: 1; transform: scaleX(1); } }
 @keyframes aim-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 
-.aim-page { animation: aim-fade-up .26s cubic-bezier(.2,.7,.3,1) both; }
+.aim-page { animation: none; }
 .aim-nav-item { transition: background-color .14s ease, color .14s ease, border-color .14s ease; }
 .aim-nav-item:focus { outline: none !important; box-shadow: none !important; }
+.aim-nav-item-on:focus { box-shadow: inset 3px 0 0 #4d6bfe !important; }
 .aim-nav-item:focus-visible { outline: 2px solid #4d6bfe !important; outline-offset: 1px; }
 .aim-nav-item:hover:not(.aim-nav-item-on) { background: rgba(127,127,127,.08); }
-.aim-stat-card { transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
-.aim-stat-card:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(0,0,0,.08); border-color: rgba(77,107,254,.35) !important; }
+.aim-stat-card { transition: border-color .14s ease, box-shadow .14s ease; }
+.aim-stat-card:hover { box-shadow: none; border-color: rgba(77,107,254,.35) !important; }
 .aim-shell { min-height: 0; }
 @media (max-width: 980px) {
-  .aim-shell { flex-direction: column !important; overflow: auto !important; height: auto !important; }
-  .aim-sidebar { width: auto !important; flex: none !important; border-right: 0 !important; border-bottom: 1px solid rgba(127,127,127,.22); }
-  .aim-sidebar .aim-nav-group { flex-direction: row !important; flex-wrap: wrap; }
-  .aim-sidebar .aim-nav-group-title { display: none; }
-  .aim-app-main { min-height: 0; }
-  .aim-settings-shell { flex-direction: column !important; }
-  .aim-settings-nav { width: auto !important; flex: none !important; flex-direction: row !important; flex-wrap: wrap; position: static !important; }
+  .aim-settings-shell { grid-template-columns: 1fr !important; }
+  .aim-settings-nav { position: sticky !important; top: 0 !important; z-index: 2; display: flex !important; flex-direction: row !important; flex-wrap: wrap; gap: 12px !important; }
   .aim-overview-grid { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 760px) {
+  .aim-shell { flex-direction: column !important; overflow: auto !important; height: auto !important; }
+  .aim-sidebar {
+    width: auto !important; flex: none !important; flex-direction: row !important;
+    flex-wrap: wrap; align-items: center; gap: 8px !important; padding: 10px 12px !important;
+    border-right: 0 !important; border-bottom: 1px solid rgba(127,127,127,.22);
+  }
+  .aim-sidebar .aim-brand { padding: 0 8px 0 0 !important; }
+  .aim-sidebar .aim-nav-group { flex-direction: row !important; flex-wrap: wrap; }
+  .aim-sidebar .aim-nav-item { width: auto !important; flex: 0 0 auto; }
+  .aim-sidebar .aim-nav-group-title { display: none; }
+  .aim-sidebar .aim-sidebar-footer { display: none; }
+  .aim-app-main { min-height: 0; }
 }
 .aim-fade-up { animation: aim-fade-up .22s cubic-bezier(.2,.7,.3,1) both; }
 .aim-content { animation: aim-fade .24s ease-out both; }
@@ -132,8 +142,8 @@ window.__ModuleLoader__.load({
 .aim-tab:hover { opacity: .9; }
 .aim-tab:active { transform: translateY(1px); }
 
-.aim-row, .aim-tile { transition: transform .18s cubic-bezier(.2,.7,.3,1), box-shadow .18s ease, border-color .18s ease; }
-.aim-row:hover, .aim-tile:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.10); }
+.aim-row, .aim-tile { transition: border-color .14s ease, background-color .14s ease; }
+.aim-row:hover, .aim-tile:hover { box-shadow: none; border-color: rgba(77,107,254,.35); }
 
 .aim-icon { transition: transform .2s cubic-bezier(.2,.7,.3,1); }
 .aim-icon:hover { transform: translateY(-1px) scale(1.06); }
@@ -243,12 +253,12 @@ window.__ModuleLoader__.load({
       shell: {
         display: 'flex', height: '100%', minHeight: 0, width: '100%',
         background: colors.bg2, color: colors.label, overflow: 'hidden',
-        border: `1px solid ${colors.border}`, borderRadius: '16px',
+        border: `1px solid ${colors.border}`, borderRadius: '10px',
       },
       sidebar: {
-        width: '210px', flex: '0 0 210px', minHeight: 0, overflowY: 'auto',
-        display: 'flex', flexDirection: 'column', gap: '16px',
-        padding: '18px 10px 14px', borderRight: `1px solid ${colors.border}`,
+        width: '224px', flex: '0 0 224px', minHeight: 0, overflowY: 'auto',
+        display: 'flex', flexDirection: 'column', gap: '14px',
+        padding: '16px 10px 12px', borderRight: `1px solid ${colors.border}`,
         background: colors.bg, boxSizing: 'border-box',
       },
       brand: { display: 'flex', alignItems: 'center', gap: '9px', padding: '0 6px 14px' },
@@ -261,13 +271,13 @@ window.__ModuleLoader__.load({
       },
       navItem: {
         display: 'flex', alignItems: 'center', gap: '9px', width: '100%', boxSizing: 'border-box',
-        padding: '7px 10px', border: '1px solid transparent', borderRadius: '8px',
+        padding: '6px 9px', border: '1px solid transparent', borderRadius: '6px',
         background: 'transparent', color: colors.label, font: 'inherit', fontSize: '12.5px',
         textAlign: 'left', cursor: 'pointer',
       },
       navItemOn: {
-        background: 'rgba(77,107,254,.13)', borderColor: 'rgba(77,107,254,.55)',
-        color: '#4d6bfe', fontWeight: 650,
+        background: 'rgba(77,107,254,.10)', borderColor: 'transparent',
+        color: colors.accent, fontWeight: 650, boxShadow: 'inset 3px 0 0 #4d6bfe',
       },
       navBadge: {
         marginLeft: 'auto', fontSize: '10.5px', color: colors.secondary,
@@ -276,19 +286,24 @@ window.__ModuleLoader__.load({
       sidebarFooter: { marginTop: 'auto', padding: '10px 10px 0', borderTop: `1px solid ${colors.border}` },
       appMain: { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' },
       topbar: {
-        display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap',
-        padding: '12px 22px', borderBottom: `1px solid ${colors.border}`,
-        background: colors.bg, boxSizing: 'border-box',
+        display: 'flex', flexDirection: 'column', gap: '10px', flex: 'none',
+        padding: '11px 22px 10px', borderBottom: `1px solid ${colors.border}`,
+        background: colors.bg, boxSizing: 'border-box', zIndex: 5,
       },
+      topbarTitleRow: { display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' },
       topbarTitle: { display: 'flex', flexDirection: 'column', gap: '1px', marginRight: '4px' },
       topbarTitleText: { fontSize: '15px', fontWeight: 700, margin: 0, lineHeight: 1.3 },
       topbarSubText: { fontSize: '11.5px', color: colors.secondary, margin: 0 },
-      topbarActions: { marginLeft: 'auto', display: 'flex', alignItems: 'flex-end', gap: '8px', flexWrap: 'wrap' },
-      main: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px 36px', boxSizing: 'border-box' },
+      topbarActions: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+      topbarContext: {
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+        gap: '8px 10px', alignItems: 'end',
+      },
+      main: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 22px 32px', boxSizing: 'border-box' },
       page: {
         display: 'flex', flexDirection: 'column', gap: '16px', color: colors.label,
         fontSize: '13px', lineHeight: '1.6', padding: 0,
-        maxWidth: '1180px', margin: '0 auto', width: '100%', boxSizing: 'border-box',
+        maxWidth: '1400px', margin: '0 auto', width: '100%', boxSizing: 'border-box',
         height: 'auto', overflow: 'visible',
       },
       hero: {
@@ -310,19 +325,25 @@ window.__ModuleLoader__.load({
         padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '4px',
       },
       overviewGrid: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(260px, .8fr)', gap: '14px' },
-      settingsShell: { display: 'flex', gap: '18px', alignItems: 'flex-start' },
-      settingsNav: {
-        width: '184px', flex: '0 0 184px', display: 'flex', flexDirection: 'column', gap: '3px',
-        position: 'sticky', top: 0,
+      settingsShell: {
+        display: 'grid', gridTemplateColumns: '196px minmax(0, 1fr)',
+        gap: '20px', alignItems: 'start',
       },
+      settingsNav: {
+        display: 'flex', flexDirection: 'column', gap: '14px',
+        position: 'sticky', top: 0, padding: '12px 10px',
+        border: `1px solid ${colors.border}`, borderRadius: '8px',
+        background: colors.bg, boxSizing: 'border-box',
+      },
+      settingsNavGroup: { display: 'flex', flexDirection: 'column', gap: '2px' },
       settingsNavItem: {
-        display: 'block', width: '100%', boxSizing: 'border-box', padding: '7px 10px',
-        border: '1px solid transparent', borderRadius: '8px', background: 'transparent',
+        display: 'block', width: '100%', boxSizing: 'border-box', padding: '6px 9px',
+        border: '1px solid transparent', borderRadius: '6px', background: 'transparent',
         color: colors.label, font: 'inherit', fontSize: '12.5px', textAlign: 'left', cursor: 'pointer',
       },
       settingsNavItemOn: {
-        background: 'rgba(77,107,254,.13)', borderColor: 'rgba(77,107,254,.55)',
-        color: '#4d6bfe', fontWeight: 650,
+        background: 'rgba(77,107,254,.10)', borderColor: 'transparent',
+        color: colors.accent, fontWeight: 650, boxShadow: 'inset 3px 0 0 #4d6bfe',
       },
       settingsBody: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '14px' },
       header: {
@@ -360,7 +381,7 @@ window.__ModuleLoader__.load({
       subtitle: { margin: '2px 0 0', color: colors.secondary, fontSize: '12.5px' },
       actions: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' },
       card: {
-        border: `1px solid ${colors.border}`, borderRadius: '10px', background: colors.bg,
+        border: `1px solid ${colors.border}`, borderRadius: '8px', background: colors.bg,
         padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px',
       },
       cardTitle: { fontSize: '13px', fontWeight: 650, margin: 0 },
@@ -375,17 +396,17 @@ window.__ModuleLoader__.load({
       mono: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
       input: {
         font: 'inherit', fontSize: '13px', color: colors.label, background: colors.bg2,
-        border: `1px solid ${colors.border}`, borderRadius: '7px', padding: '6px 9px',
+        border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '6px 9px',
         outline: 'none', minWidth: 0, width: '100%', boxSizing: 'border-box',
       },
       button: {
         font: 'inherit', fontSize: '12.5px', color: colors.label, background: colors.bg2,
-        border: `1px solid ${colors.border}`, borderRadius: '7px', padding: '5px 12px',
+        border: `1px solid ${colors.border}`, borderRadius: '6px', padding: '5px 12px',
         cursor: 'pointer', whiteSpace: 'nowrap',
       },
       primary: {
         font: 'inherit', fontSize: '12.5px', fontWeight: 600, color: colors.label,
-        background: colors.bg2, border: `1px solid ${colors.accent}`, borderRadius: '7px',
+        background: colors.bg2, border: `1px solid ${colors.accent}`, borderRadius: '6px',
         padding: '5px 14px', cursor: 'pointer', whiteSpace: 'nowrap',
       },
       pathRow: {
@@ -2496,7 +2517,7 @@ window.__ModuleLoader__.load({
       setLlamaPort,
       setLlamaTimeout,
       setLocalCtxDrafts,
-      setSettingsSection,
+      selectSettingsSection,
       setSkillImportName,
       setSkillImportSource,
       setSkillRootInput,
@@ -2519,45 +2540,41 @@ window.__ModuleLoader__.load({
       toggleSkillFromPanel,
       unmountSkillRoot,
     } = props;
-    return h(React.Fragment, null,
-      isSettings ? h('div', {
-      style: {
-        display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'flex-end',
-        borderBottom: `1px solid ${colors.border}`, paddingBottom: '8px',
+    if (!isSettings) return null;
+    return h('div', { className: 'aim-settings-shell', style: styles.settingsShell },
+      h('nav', {
+        className: 'aim-settings-nav',
+        style: styles.settingsNav,
+        'aria-label': t.settingsTitle,
       },
-    }, settingsGroups.map((group) => h('div', {
-      key: group.title,
-      style: { display: 'flex', flexDirection: 'column', gap: '4px' },
-    },
-    h('span', {
-      style: {
-        fontSize: '10.5px', color: colors.secondary, fontWeight: 600, letterSpacing: '.04em',
-        padding: '0 2px',
+      ...settingsGroups.map((group) => h('div', {
+        key: group.title,
+        className: 'aim-settings-group',
+        style: styles.settingsNavGroup,
       },
-    }, group.title),
-    h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } },
-      group.items.map((id) => {
+      h('div', { style: styles.navGroupTitle }, group.title),
+      ...group.items.map((id) => {
         const item = settingsSections.find((row) => row.id === id);
         if (!item) return null;
         return h('button', {
           key: item.id,
           type: 'button',
           className: 'aim-btn',
+          'aria-current': settingsSection === item.id ? 'page' : undefined,
           style: {
             ...styles.settingsNavItem,
-            width: 'auto',
-            borderColor: settingsSection === item.id ? 'rgba(77,107,254,.55)' : 'transparent',
             ...(settingsSection === item.id ? styles.settingsNavItemOn : {}),
           },
           onClick: (event) => {
             event.currentTarget.blur();
-            setSettingsSection(item.id);
+            selectSettingsSection(item.id);
           },
         }, item.label);
-      }))))) : null,
+      })))),
+      h('div', { className: 'aim-settings-body', style: styles.settingsBody },
       isSettings && (settingsSection === 'general' || settingsSection === 'models'
-      || settingsSection === 'llama')
-      ? h('div', { style: styles.saveBar },
+      || settingsSection === 'llama' || settingsSection === 'advanced')
+      ? h('div', { className: 'aim-settings-savebar', style: styles.saveBar },
         h('span', { style: styles.hint }, t.settingsSaveHint),
         h('button', {
           type: 'button',
@@ -3910,11 +3927,7 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button', className: 'aim-btn', style: styles.button,
           disabled: retentionBusy, onClick: runRetentionCleanup,
-        }, retentionBusy ? t.retentionCleaning : t.retentionCleanup),
-        h('button', {
-          type: 'button', className: 'aim-btn', style: styles.primary,
-          disabled: saving || data === null, onClick: saveConfig,
-        }, saving ? t.saving : t.save))) : null,
+        }, retentionBusy ? t.retentionCleaning : t.retentionCleanup))) : null,
       isSettings && settingsSection === 'general'
       ? h('section', { style: styles.card },
       h('h3', { style: styles.cardTitle }, t.storageSettings),
@@ -4769,15 +4782,7 @@ window.__ModuleLoader__.load({
           style: { ...styles.switchOption, ...(formAllowLocalValidatorWrite !== true ? styles.switchOptionOn : {}) },
           onClick: () => setFormAllowLocalValidatorWrite(false),
         }, t.switchOff)),
-      h('p', { style: styles.hint }, t.allowLocalValidatorWriteHint),
-      h('div', { style: { display: 'flex', gap: '8px', justifyContent: 'flex-end' } },
-        h('button', {
-          type: 'button',
-          className: 'aim-btn',
-          style: styles.primary,
-          disabled: saving || data === null,
-          onClick: saveConfig,
-        }, saving ? t.saving : t.save))) : null
+      h('p', { style: styles.hint }, t.allowLocalValidatorWriteHint)) : null)
     );
   }
 
@@ -8699,16 +8704,17 @@ window.__ModuleLoader__.load({
       // Sub-navigation grouped by intent instead of storage order, so "where do
       // I change the model path" is a category, not a hunt through seven pills.
       const settingsGroups = [
-        { title: t.settingsGroupBasic, items: ['general', 'advanced'] },
+        { title: t.settingsGroupBasic, items: ['general', 'conversation'] },
         { title: t.settingsGroupRetrieval, items: ['models', 'skills'] },
         { title: t.settingsGroupModels, items: ['api', 'llama'] },
         { title: t.settingsGroupData, items: ['network'] },
-        { title: t.settingsGroupConversation, items: ['conversation'] },
+        { title: t.settingsGroupAdvanced, items: ['advanced'] },
       ];
       const activeLayer = tabs.find((item) => item.id === tab) ?? tabs[0];
       const isOverview = view === 'overview';
       const isSettings = view === 'settings';
       const isDiagnostics = view === 'diagnostics';
+      const activeSettingsSection = settingsSections.find((row) => row.id === settingsSection);
 
 
 
@@ -8759,7 +8765,7 @@ window.__ModuleLoader__.load({
       const navIcon = (id) => {
         const glyphs = {
           overview: '▦', staging: '≡', archive: '▤', snapshots: '◫',
-          knowledge: '◇', decisions: '⌘', contexts: '▧', settings: '⚙', diagnostics: '▣',
+          knowledge: '◇', decisions: '⌘', contexts: '▧', user: '◉', settings: '⚙', diagnostics: '▣',
         };
         return h('span', {
           key: 'icon',
@@ -8770,6 +8776,7 @@ window.__ModuleLoader__.load({
       const navItem = (item, active, onClick) => h('button', {
         key: item.id,
         type: 'button',
+        'aria-current': active ? 'page' : undefined,
         className: active ? 'aim-nav-item aim-nav-item-on' : 'aim-nav-item',
         style: {
           ...styles.navItem,
@@ -9342,40 +9349,48 @@ window.__ModuleLoader__.load({
         engineNotice,
         gitignoreWarning === '' ? '' : `⚠ ${gitignoreWarning}`,
       ].filter((text) => text !== '');
+      const mainRef = React.useRef(null);
+      const selectSettingsSection = (id) => {
+        setSettingsSection(id);
+        if (mainRef.current) mainRef.current.scrollTop = 0;
+      };
 
       return h('div', { className: 'aim-shell', style: styles.shell },
         h('aside', { className: 'aim-sidebar', style: styles.sidebar },
-          h('div', { style: styles.brand },
+          h('div', { className: 'aim-brand', style: styles.brand },
             h(PanelIcon, { size: 24 }),
             h('div', null,
               h('h1', { style: styles.brandTitle }, t.title),
               h('p', { style: styles.brandSub }, t.navLayersHint))),
           h('div', { className: 'aim-nav-group', style: styles.navGroup },
-            h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navOverview),
+            h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navWorkspace),
             navItem({ id: 'overview', label: t.navOverview }, isOverview, goOverview)),
           h('div', { className: 'aim-nav-group', style: styles.navGroup },
-            h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navLayers),
-            ...tabs.map((item) => navItem(item, view === 'layer' && tab === item.id, () => goLayer(item.id)))),
+            h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navAssets),
+            ...tabs.filter((item) => item.id === 'knowledge' || item.id === 'user')
+              .map((item) => navItem(item, view === 'layer' && tab === item.id, () => goLayer(item.id)))),
+          h('div', { className: 'aim-nav-group', style: styles.navGroup },
+            h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navRuns),
+            ...tabs.filter((item) => item.id !== 'knowledge' && item.id !== 'user')
+              .map((item) => navItem(item, view === 'layer' && tab === item.id, () => goLayer(item.id)))),
           h('div', { className: 'aim-nav-group', style: styles.navGroup },
             h('div', { className: 'aim-nav-group-title', style: styles.navGroupTitle }, t.navSystem),
             navItem({ id: 'settings', label: t.navSettings }, isSettings, () => goSettings()),
             navItem({ id: 'diagnostics', label: t.navDiagnostics }, isDiagnostics, () => goDiagnostics())),
-          h('div', { style: styles.sidebarFooter },
+          h('div', { className: 'aim-sidebar-footer', style: styles.sidebarFooter },
             h('p', { style: { ...styles.hint, fontSize: '10.5px' } }, t.sidebarFooter))),
         h('div', { className: 'aim-app-main', style: styles.appMain },
-          h('main', { className: 'aim-main', style: styles.main },
-            h('div', { className: 'aim-page', style: styles.page },
-        h('div', { style: styles.header },
-          h('div', { style: styles.headerTitleRow },
-            h('div', null,
-              h('h2', { style: styles.title }, isSettings
-                ? t.settingsTitle
+          h('header', { className: 'aim-topbar', style: styles.topbar },
+            h('div', { className: 'aim-topbar-title-row', style: styles.topbarTitleRow },
+              h('div', { style: styles.topbarTitle },
+                h('h2', { style: styles.topbarTitleText }, isSettings
+                  ? `${t.settingsTitle}${activeSettingsSection ? ` · ${activeSettingsSection.label}` : ''}`
                 : (isDiagnostics ? t.diagTitle : (isOverview ? t.overviewTitle : (activeLayer?.label ?? t.title)))),
-              h('p', { style: styles.subtitle }, isSettings
+              h('p', { style: styles.topbarSubText }, isSettings
                 ? t.settingsSubtitle
                 : (isDiagnostics ? t.diagSubtitle
                   : (isOverview ? t.overviewSubtitle : ((t.layerShort && t.layerShort[tab]) || t.subtitle))))),
-            h('div', { style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center' } },
+            h('div', { style: styles.topbarActions },
               isSettings ? h('button', {
                 type: 'button',
                 className: 'aim-btn',
@@ -9396,7 +9411,7 @@ window.__ModuleLoader__.load({
                 disabled: busy,
                 onClick: () => load(selectedRoot),
               }, busy ? '…' : t.refresh))),
-          h('div', { style: styles.headerFields },
+          h('div', { className: 'aim-topbar-context', style: styles.topbarContext },
             h('label', { style: { ...styles.label, minWidth: '190px' } },
               t.scopeLabel,
               h('select', {
@@ -9474,6 +9489,8 @@ window.__ModuleLoader__.load({
                 key: row.root,
                 value: row.root,
               }, `${row.fixed ? t.fixedRoot : row.label}${row.root === selectedRoot ? '' : ` — ${row.root}`}`)))))),
+          h('main', { className: 'aim-main', style: styles.main, ref: mainRef },
+            h('div', { className: 'aim-page', style: styles.page },
 
         alertItems.length > 0
           ? h('div', { style: styles.alertBar },
@@ -9731,6 +9748,7 @@ window.__ModuleLoader__.load({
           saving,
           selectCloudModel,
           selectedSession,
+          selectSettingsSection,
           sessionSaving,
           setAskDocs,
           setAskText,
@@ -9854,7 +9872,6 @@ window.__ModuleLoader__.load({
           setLlamaPort,
           setLlamaTimeout,
           setLocalCtxDrafts,
-          setSettingsSection,
           setSkillImportName,
           setSkillImportSource,
           setSkillRootInput,

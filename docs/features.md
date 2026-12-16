@@ -728,7 +728,7 @@ $DSH_HOME/ai-for-memory/models/
 
 读取。插件自带的 `models/` 只是可选扫描源；更新插件不会保留里面的 `model.json`。
 
-模型不在默认位置时，在「设置 → 检索 → 检索方式」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
+模型不在默认位置时，在「设置 → 检索与技能 → 检索方式」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
 
 目录结构：
 
@@ -1082,7 +1082,7 @@ aim_decide decision="删除生产数据库" risk=high irreversible=true
 
 ### 本地模型增强
 
-1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 检索 → 检索方式」填额外模型目录；
+1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 检索与技能 → 检索方式」填额外模型目录；
 2. 在面板「模型」或「llama.cpp」页启动 Embedding / Rerank；
 3. 启动 Embedding（需要重排再启动 Rerank），在「检索方式」选 Embedding 语义或双模型；
 4. 需要时在面板建立/更新 RAG 索引。

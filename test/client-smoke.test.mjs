@@ -51,11 +51,17 @@ const React = {
  * is a chunk, mirroring the host's `__ModuleLoader__` contract.
  *
  * @param {string} language
- * @param {{initialView?: string}} [options]
+ * @param {{initialView?: string, initialSettingsSection?: string}} [options]
  */
 function loadClientModule(language = 'zh-CN', options = {}) {
-  const entrySource = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8')
-    .replace("React.useState('overview')", `React.useState('${options.initialView ?? 'overview'}')`);
+  const source = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
+  const viewMarker = "React.useState('overview')";
+  const sectionMarker = "React.useState('general')";
+  assert.ok(source.includes(viewMarker), 'initial view marker must exist; update the smoke harness');
+  assert.ok(source.includes(sectionMarker), 'initial settings marker must exist; update the smoke harness');
+  const entrySource = source
+    .replace(viewMarker, `React.useState('${options.initialView ?? 'overview'}')`)
+    .replace(sectionMarker, `React.useState('${options.initialSettingsSection ?? 'general'}')`);
   const chunkSource = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
   const entry = { module: null };
   const chunks = new Map();
@@ -194,6 +200,27 @@ for (const view of ['overview', 'layer', 'diagnostics', 'settings']) {
   });
 }
 
+for (const section of ['general', 'conversation', 'models', 'skills', 'api', 'llama', 'network', 'advanced']) {
+  test(`the settings section ${section} renders with no loaded data`, async () => {
+    const { entry: module, require } = loadClientModule('zh-CN', {
+      initialView: 'settings',
+      initialSettingsSection: section,
+    });
+    const clientModule = module.factory(require);
+    const registered = [];
+    await clientModule.apply({
+      effect(fn) { return fn(); },
+      slots: {
+        inject(_name, fn) { return fn(); },
+        register(spec, component) { registered.push({ spec, component }); return () => {}; },
+      },
+    });
+    const main = registered.find(({ spec }) => spec.name === 'main');
+    assert.ok(main, '主面板必须注册');
+    assert.doesNotThrow(() => main.component({}));
+  });
+}
+
 test('the locale chunk registers under a host-valid chunk name', () => {
   const source = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
   const match = /chunk:\s*'([^']+)'/.exec(source);
@@ -202,4 +229,93 @@ test('the locale chunk registers under a host-valid chunk name', () => {
   // no `./` prefix and no path segments.
   assert.match(match[1], /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
     `chunk name must be a bare client.*.js file, got ${JSON.stringify(match[1])}`);
+});
+
+/** @param {any} node @param {(node: any) => void} visit */
+function walk(node, visit) {
+  if (node === null || typeof node !== 'object') return;
+  visit(node);
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit);
+    return;
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) walk(child, visit);
+  }
+}
+
+/** @param {any} root @param {string} className */
+function byClass(root, className) {
+  const rows = [];
+  walk(root, (node) => {
+    if (typeof node.props?.className === 'string' && node.props.className.split(/\s+/).includes(className)) {
+      rows.push(node);
+    }
+  });
+  return rows;
+}
+
+test('the shell exposes a persistent top bar and grouped left navigation', async () => {
+  const { entry: module, require } = loadClientModule('zh-CN', { initialView: 'overview' });
+  const clientModule = module.factory(require);
+  const registered = [];
+  await clientModule.apply({
+    effect(fn) { return fn(); },
+    slots: {
+      inject(_name, fn) { return fn(); },
+      register(spec, component) { registered.push({ spec, component }); return () => {}; },
+    },
+  });
+  const main = registered.find(({ spec }) => spec.name === 'main');
+  const tree = main.component({});
+  assert.equal(byClass(tree, 'aim-topbar').length, 1, 'the shell must render one persistent top bar');
+  const sidebar = byClass(tree, 'aim-sidebar')[0];
+  assert.ok(sidebar, 'the shell must render a left sidebar');
+  const groupTitles = [];
+  walk(sidebar, (node) => {
+    if (node.props?.className === 'aim-nav-group-title') groupTitles.push(node.children.join(''));
+  });
+  assert.deepEqual(groupTitles, ['工作台', '记忆资产', '运行记录', '系统']);
+  const active = byClass(sidebar, 'aim-nav-item-on');
+  assert.equal(active.length, 1);
+  assert.equal(active[0].props['aria-current'], 'page');
+});
+
+test('settings renders a grouped left sub-navigation and one save bar for advanced', async () => {
+  const { entry: module, require } = loadClientModule('zh-CN', {
+    initialView: 'settings',
+    initialSettingsSection: 'advanced',
+  });
+  const clientModule = module.factory(require);
+  const registered = [];
+  await clientModule.apply({
+    effect(fn) { return fn(); },
+    slots: {
+      inject(_name, fn) { return fn(); },
+      register(spec, component) { registered.push({ spec, component }); return () => {}; },
+    },
+  });
+  const main = registered.find(({ spec }) => spec.name === 'main');
+  const tree = main.component({});
+  let settingsTree = null;
+  walk(tree, (node) => {
+    if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
+      settingsTree = node.type(node.props);
+    }
+  });
+  assert.ok(settingsTree, 'the settings view must be rendered from the dashboard');
+  const nav = byClass(settingsTree, 'aim-settings-nav')[0];
+  assert.ok(nav, 'settings must render a left sub-navigation');
+  const groupTitles = [];
+  walk(nav, (node) => {
+    if (node.props?.className === 'aim-settings-group') {
+      const title = node.children.find((child) => child && typeof child === 'object');
+      groupTitles.push(title?.children?.join('') ?? '');
+    }
+  });
+  assert.deepEqual(groupTitles, ['常规', '检索与技能', '模型', '数据与同步', '高级']);
+  const active = byClass(settingsTree, 'aim-btn').filter((node) => node.props['aria-current'] === 'page');
+  assert.equal(active.length, 1);
+  assert.equal(active[0].children.join(''), '高级策略与保留');
+  assert.equal(byClass(settingsTree, 'aim-settings-savebar').length, 1);
 });
