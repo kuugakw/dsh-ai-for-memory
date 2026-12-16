@@ -15,6 +15,29 @@ window.__ModuleLoader__.load({
       throw new Error('[ai-for-memory] 面板需要 DSH 宿主提供的 React 运行时（React 19）；当前 require(\'react\') 没有返回可用的模块。');
     }
     const h = React.createElement;
+    const panelConfirmListeners = new Set();
+    function requestPanelConfirm(message, title, confirmLabel) {
+      const text = String(message ?? '');
+      const listener = panelConfirmListeners.values().next().value;
+      if (!listener) {
+        if (typeof globalThis.confirm === 'function') {
+          try {
+            return Promise.resolve(globalThis.confirm(text));
+          } catch {
+            return Promise.resolve(false);
+          }
+        }
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) => {
+        listener({
+          message: text,
+          title: typeof title === 'string' ? title : '',
+          confirmLabel: typeof confirmLabel === 'string' ? confirmLabel : '',
+          resolve,
+        });
+      });
+    }
 
     /** Why the lifecycle skipped auto-start for a runnable model, if known. */
     function engineSkipFor(data, id) {
@@ -2754,7 +2777,9 @@ window.__ModuleLoader__.load({
           style: styles.button,
           disabled: ragBusy || formKnowledgeMode === 'local' || !ragFormReady,
           onClick: () => {
-            if (window.confirm(t.ragFullConfirm)) void buildRag(true);
+            void requestPanelConfirm(t.ragFullConfirm).then((confirmed) => {
+              if (confirmed) void buildRag(true);
+            });
           },
         }, ragBusy ? t.ragBuilding : t.ragFullBuild),
         h('span', { style: styles.hint }, ragIndex?.built
@@ -5737,7 +5762,7 @@ window.__ModuleLoader__.load({
     };
 
     const stopLocalEngine = async (model) => {
-      if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
+      if (!(await requestPanelConfirm(t.localModelStopConfirm))) return;
       setLocalModelBusy(model.id);
       setNotice(null);
       try {
@@ -5755,7 +5780,7 @@ window.__ModuleLoader__.load({
     };
 
     const runRetentionCleanup = async () => {
-      if (typeof window !== 'undefined' && !window.confirm(t.retentionConfirm)) return;
+      if (!(await requestPanelConfirm(t.retentionConfirm))) return;
       setRetentionBusy(true);
       try {
         const payload = await callApi('/retention/cleanup', {
@@ -5908,7 +5933,7 @@ window.__ModuleLoader__.load({
       }
     };
     const removeCloudProvider = async (provider) => {
-      if (!window.confirm(t.apiDeleteConfirm)) return;
+      if (!(await requestPanelConfirm(t.apiDeleteConfirm))) return;
       setCloudBusy(true);
       setCloudNotice(null);
       try {
@@ -6058,7 +6083,7 @@ window.__ModuleLoader__.load({
     };
     const stopLlamaModel = async (model = llamaSelected) => {
       if (!model) return;
-      if (typeof window !== 'undefined' && !window.confirm(t.localModelStopConfirm)) return;
+      if (!(await requestPanelConfirm(t.localModelStopConfirm))) return;
       setLocalModelBusy(model.id);
       try {
         const stopPayload = await callApi('/local-engine/stop', { method: 'POST', body: { model: model.id } });
@@ -6407,7 +6432,7 @@ window.__ModuleLoader__.load({
       void loadUserLayer();
     }, [view, tab, loadUserLayer]);
     const actOnUserLayer = async (action, row) => {
-      if (action === 'delete' && !window.confirm(t.userLayerDeleteConfirm)) return;
+      if (action === 'delete' && !(await requestPanelConfirm(t.userLayerDeleteConfirm))) return;
       setUserLayerBusy(`${action}:${row.id}`);
       try {
         await callApi('/user-profile', {
@@ -6468,8 +6493,7 @@ window.__ModuleLoader__.load({
       }
     };
     const removeSkillFromPanel = async (name) => {
-      if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-        && !window.confirm(`${t.skillsRemove} ${name}?`)) return;
+      if (!(await requestPanelConfirm(`${t.skillsRemove} ${name}?`))) return;
       setSkillBusy(true);
       try {
         await callApi('/skills/remove', {
@@ -7003,7 +7027,7 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'aim-btn', style: { ...styles.button, color: colors.error },
             disabled: hitRateBusy,
             onClick: async () => {
-              if (!window.confirm(t.hitRateResetConfirm)) return;
+              if (!(await requestPanelConfirm(t.hitRateResetConfirm))) return;
               setHitRateBusy(true);
               try {
                 const payload = await callApi('/hit-rate', {
@@ -8480,7 +8504,7 @@ window.__ModuleLoader__.load({
       const forgetRelationRow = async (row) => {
         const relationId = row?.relation_id || row?.id;
         if (!relationId) return;
-        if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t.relationDeleteConfirm)) return;
+        if (!(await requestPanelConfirm(t.relationDeleteConfirm))) return;
         setRelationBusy(`forget:${relationId}`);
         setNotice(null);
         try {
@@ -8499,7 +8523,7 @@ window.__ModuleLoader__.load({
       const forgetConceptRow = async (concept) => {
         const conceptId = concept?.id;
         if (!conceptId) return;
-        if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(t.conceptDeleteConfirm)) return;
+        if (!(await requestPanelConfirm(t.conceptDeleteConfirm))) return;
         setRelationBusy(`concept:${conceptId}`);
         setNotice(null);
         try {
@@ -9408,23 +9432,41 @@ window.__ModuleLoader__.load({
         if (mainRef.current) mainRef.current.scrollTop = 0;
       };
       const settingsFormDirty = settingsFormBaseline.current.snapshot !== settingsFormSnapshot;
-      const [settingsDiscardPending, setSettingsDiscardPending] = React.useState(null);
+      const [panelConfirmRequest, setPanelConfirmRequest] = React.useState(null);
+      React.useEffect(() => {
+        const listener = (request) => setPanelConfirmRequest(request);
+        panelConfirmListeners.add(listener);
+        return () => {
+          panelConfirmListeners.delete(listener);
+        };
+      }, []);
+      const settlePanelConfirm = (confirmed) => {
+        const request = panelConfirmRequest;
+        setPanelConfirmRequest(null);
+        if (request && typeof request.resolve === 'function') request.resolve(confirmed === true);
+      };
       const requestSettingsAction = (run, revert) => {
         if (!settingsFormDirty) {
           run();
           return;
         }
         if (typeof revert === 'function') revert();
-        setSettingsDiscardPending({ run });
+        void requestPanelConfirm(
+          t.settingsDiscardConfirm,
+          t.settingsDiscardTitle,
+          t.settingsDiscardContinue,
+        ).then((confirmed) => {
+          if (confirmed) run();
+        });
       };
       React.useEffect(() => {
-        if (settingsDiscardPending === null) return undefined;
+        if (panelConfirmRequest === null) return undefined;
         const onKeyDown = (event) => {
-          if (event.key === 'Escape') setSettingsDiscardPending(null);
+          if (event.key === 'Escape') settlePanelConfirm(false);
         };
         globalThis.addEventListener?.('keydown', onKeyDown);
         return () => globalThis.removeEventListener?.('keydown', onKeyDown);
-      }, [settingsDiscardPending]);
+      }, [panelConfirmRequest]);
       React.useEffect(() => {
         if (!exportOpen) return undefined;
         const doc = globalThis.document;
@@ -10046,41 +10088,37 @@ window.__ModuleLoader__.load({
       )
           )
         ),
-        settingsDiscardPending !== null
+        panelConfirmRequest !== null
           ? h('div', {
             className: 'aim-confirm-backdrop',
             style: styles.confirmBackdrop,
             role: 'presentation',
-            onClick: () => setSettingsDiscardPending(null),
+            onClick: () => settlePanelConfirm(false),
           },
           h('div', {
             className: 'aim-confirm-dialog',
             style: styles.confirmDialog,
             role: 'dialog',
             'aria-modal': 'true',
-            'aria-label': t.settingsDiscardTitle,
+            'aria-label': panelConfirmRequest.title || t.confirmTitle,
             onClick: (event) => event.stopPropagation(),
           },
-          h('h3', { style: { ...styles.cardTitle, margin: 0 } }, t.settingsDiscardTitle),
-          h('p', { style: { ...styles.hint, lineHeight: 1.6 } }, t.settingsDiscardConfirm),
+          h('h3', { style: { ...styles.cardTitle, margin: 0 } }, panelConfirmRequest.title || t.confirmTitle),
+          h('p', { style: { ...styles.hint, lineHeight: 1.6 } }, panelConfirmRequest.message),
           h('div', { style: styles.confirmActions },
             h('button', {
               type: 'button',
               className: 'aim-btn',
               style: styles.button,
               autoFocus: true,
-              onClick: () => setSettingsDiscardPending(null),
+              onClick: () => settlePanelConfirm(false),
             }, t.cancel),
             h('button', {
               type: 'button',
               className: 'aim-btn',
               style: styles.primary,
-              onClick: () => {
-                const pending = settingsDiscardPending;
-                setSettingsDiscardPending(null);
-                pending?.run?.();
-              },
-            }, t.settingsDiscardContinue))))
+              onClick: () => settlePanelConfirm(true),
+            }, panelConfirmRequest.confirmLabel || t.confirmAction))))
           : null
       );
     }
