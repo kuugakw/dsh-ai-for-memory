@@ -362,7 +362,8 @@ test('settings renders a grouped left sub-navigation and one save bar for advanc
 test('settings navigation lists every feature and the save bar matrix matches its owner', async () => {
   const settingsTree = await loadSettingsTree('zh-CN', 'general');
   const nav = byClass(settingsTree, 'aim-settings-nav')[0];
-  const labels = byClass(nav, 'aim-btn').map((node) => node.children.join(''));
+  const navItems = byClass(nav, 'aim-btn');
+  const labels = navItems.map((node) => node.children.join(''));
   assert.deepEqual(labels, [
     '常规与存储', '功能与工具', '当前对话',
     '检索', '自动注入', '技能库',
@@ -370,6 +371,17 @@ test('settings navigation lists every feature and the save bar matrix matches it
     'MCP', '外部 HTTP API', '网络同步',
     '高级与保留', '权限与安全',
   ]);
+  for (const item of navItems) {
+    assert.equal(item.props.style.borderWidth, '1px');
+    assert.equal(item.props.style.borderStyle, 'solid');
+    assert.equal(item.props.style.borderColor, 'transparent');
+  }
+  const networkTree = await loadSettingsTree('zh-CN', 'network');
+  for (const toggle of byClass(networkTree, 'aim-switch')) {
+    assert.equal(toggle.props.style.borderWidth, '1px');
+    assert.equal(toggle.props.style.borderStyle, 'solid');
+    assert.ok(toggle.props.style.borderColor, 'switch must keep a border color key in both states');
+  }
 
   const withSaveBar = new Set([
     'general', 'tools', 'retrieval', 'injection', 'models', 'llama',

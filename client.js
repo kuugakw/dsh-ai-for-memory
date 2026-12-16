@@ -327,7 +327,8 @@ window.__ModuleLoader__.load({
       },
       navItem: {
         display: 'flex', alignItems: 'center', gap: '9px', width: '100%', boxSizing: 'border-box',
-        padding: '6px 9px', border: '1px solid transparent', borderRadius: '6px',
+        padding: '6px 9px', borderWidth: '1px', borderStyle: 'solid', borderColor: 'transparent',
+        borderRadius: '6px',
         background: 'transparent', color: colors.label, font: 'inherit', fontSize: '12.5px',
         textAlign: 'left', cursor: 'pointer',
       },
@@ -394,7 +395,8 @@ window.__ModuleLoader__.load({
       settingsNavGroup: { display: 'flex', flexDirection: 'column', gap: '2px' },
       settingsNavItem: {
         display: 'block', width: '100%', boxSizing: 'border-box', padding: '6px 9px',
-        border: '1px solid transparent', borderRadius: '6px', background: 'transparent',
+        borderWidth: '1px', borderStyle: 'solid', borderColor: 'transparent',
+        borderRadius: '6px', background: 'transparent',
         color: colors.label, font: 'inherit', fontSize: '12.5px', textAlign: 'left', cursor: 'pointer',
         outline: 'none',
       },
@@ -490,7 +492,9 @@ window.__ModuleLoader__.load({
       },
       tab: {
         font: 'inherit', fontSize: '12.5px', color: colors.secondary, background: 'transparent',
-        border: 'none', borderBottom: '2px solid transparent', padding: '7px 10px',
+        borderWidth: 0, borderStyle: 'solid', borderColor: 'transparent',
+        borderBottomWidth: '2px', borderBottomStyle: 'solid', borderBottomColor: 'transparent',
+        padding: '7px 10px',
         cursor: 'pointer', display: 'flex', gap: '6px', alignItems: 'center',
       },
       tabOn: { color: colors.label, borderBottomColor: colors.accent, fontWeight: 600 },
@@ -511,7 +515,8 @@ window.__ModuleLoader__.load({
       switchOption: {
         fontSize: '12px', lineHeight: '1.4', minHeight: '26px',
         color: colors.secondary, background: colors.bg2,
-        border: `1px solid ${colors.border}`, borderRadius: '999px', padding: '3px 11px', cursor: 'pointer',
+        borderWidth: '1px', borderStyle: 'solid', borderColor: colors.border,
+        borderRadius: '999px', padding: '3px 11px', cursor: 'pointer',
         textDecoration: 'none', boxShadow: 'none', whiteSpace: 'nowrap',
       },
       switchOptionOn: {
