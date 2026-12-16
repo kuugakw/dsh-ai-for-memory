@@ -502,6 +502,16 @@ window.__ModuleLoader__.load({
         lineHeight: '17px',
       },
       notice: { borderRadius: '8px', padding: '7px 10px', fontSize: '12px', border: '1px solid' },
+      confirmBackdrop: {
+        position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,.42)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px',
+      },
+      confirmDialog: {
+        width: 'min(430px, 100%)', background: colors.bg, border: `1px solid ${colors.border}`,
+        borderRadius: '10px', padding: '18px', boxSizing: 'border-box',
+        boxShadow: '0 18px 48px rgba(0,0,0,.22)', display: 'flex', flexDirection: 'column', gap: '12px',
+      },
+      confirmActions: { display: 'flex', justifyContent: 'flex-end', gap: '8px' },
       details: { borderTop: `1px solid ${colors.border}`, paddingTop: '6px' },
       summary: { cursor: 'pointer', fontWeight: 600, fontSize: '12.5px' },
       grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' },
@@ -980,7 +990,7 @@ window.__ModuleLoader__.load({
           query !== '' ? h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => setQuery('') }, t.clearSearch) : null,
           h('button', {
             type: 'button',
-            className: 'aim-btn',
+            className: 'aim-btn aim-export-toggle',
             style: styles.button,
             onClick: () => setExportOpen((current) => !current),
           }, exportOpen ? t.exportClose : t.exportButton),
@@ -1107,6 +1117,7 @@ window.__ModuleLoader__.load({
         }, toolBusy === `memory:${memoryAction}` ? '…' : t.quickActions)),
         exportOpen
           ? h('div', {
+            className: 'aim-export-panel',
             style: {
               display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center',
               padding: '8px 10px', border: '1px solid rgba(127, 127, 127, 0.28)', borderRadius: '8px',
@@ -9397,15 +9408,45 @@ window.__ModuleLoader__.load({
         if (mainRef.current) mainRef.current.scrollTop = 0;
       };
       const settingsFormDirty = settingsFormBaseline.current.snapshot !== settingsFormSnapshot;
-      const confirmDiscardSettings = () => {
-        if (!settingsFormDirty) return true;
-        try {
-          if (typeof globalThis.confirm === 'function') return globalThis.confirm(t.settingsDiscardConfirm);
-        } catch {
-          return false;
+      const [settingsDiscardPending, setSettingsDiscardPending] = React.useState(null);
+      const requestSettingsAction = (run, revert) => {
+        if (!settingsFormDirty) {
+          run();
+          return;
         }
-        return false;
+        if (typeof revert === 'function') revert();
+        setSettingsDiscardPending({ run });
       };
+      React.useEffect(() => {
+        if (settingsDiscardPending === null) return undefined;
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setSettingsDiscardPending(null);
+        };
+        globalThis.addEventListener?.('keydown', onKeyDown);
+        return () => globalThis.removeEventListener?.('keydown', onKeyDown);
+      }, [settingsDiscardPending]);
+      React.useEffect(() => {
+        if (!exportOpen) return undefined;
+        const doc = globalThis.document;
+        if (!doc || typeof doc.addEventListener !== 'function') return undefined;
+        const onPointerDown = (event) => {
+          const target = event.target;
+          if (target && typeof target.closest === 'function'
+            && target.closest('.aim-export-panel') === null
+            && target.closest('.aim-export-toggle') === null) {
+            setExportOpen(false);
+          }
+        };
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setExportOpen(false);
+        };
+        doc.addEventListener('pointerdown', onPointerDown);
+        doc.addEventListener('keydown', onKeyDown);
+        return () => {
+          doc.removeEventListener('pointerdown', onPointerDown);
+          doc.removeEventListener('keydown', onKeyDown);
+        };
+      }, [exportOpen, setExportOpen]);
       React.useEffect(() => {
         if (!settingsFormDirty) return undefined;
         const beforeUnload = (event) => {
@@ -9470,9 +9511,7 @@ window.__ModuleLoader__.load({
                 className: busy ? 'aim-btn aim-pulse' : 'aim-btn',
                 style: styles.button,
                 disabled: busy,
-                onClick: () => {
-                  if (confirmDiscardSettings()) load(selectedRoot, undefined, { forceForm: true });
-                },
+                onClick: () => requestSettingsAction(() => load(selectedRoot, undefined, { forceForm: true })),
               }, busy ? '…' : t.refresh))),
           h('div', { className: 'aim-topbar-context', style: styles.topbarContext },
             h('label', { style: { ...styles.label, minWidth: '190px' } },
@@ -9481,26 +9520,24 @@ window.__ModuleLoader__.load({
                 style: styles.input,
                 value: scopeValue,
                 onChange: (event) => {
-                  if (!confirmDiscardSettings()) {
-                    event.target.value = scopeValue;
-                    return;
-                  }
                   const value = event.target.value;
-                  if (value === 'all' || value === 'shared') {
-                    const next = { kind: value };
-                    applyScope(next);
-                    load(selectedRoot, next, { forceForm: true });
-                    return;
-                  }
-                  if (value === 'auto') {
-                    const next = { kind: 'session', key: null };
-                    applyScope(next);
-                    load(selectedRoot, next, { forceForm: true });
-                    return;
-                  }
-                  // "pick": stay on the current conversation when one is known,
-                  // otherwise start from the first saved conversation.
-                  pickConversation(activeRow ?? conversationRows[0] ?? null);
+                  requestSettingsAction(() => {
+                    if (value === 'all' || value === 'shared') {
+                      const next = { kind: value };
+                      applyScope(next);
+                      load(selectedRoot, next, { forceForm: true });
+                      return;
+                    }
+                    if (value === 'auto') {
+                      const next = { kind: 'session', key: null };
+                      applyScope(next);
+                      load(selectedRoot, next, { forceForm: true });
+                      return;
+                    }
+                    // "pick": stay on the current conversation when one is known,
+                    // otherwise start from the first saved conversation.
+                    pickConversation(activeRow ?? conversationRows[0] ?? null);
+                  }, () => { event.target.value = scopeValue; });
                 },
               },
               h('option', { value: 'auto' }, t.scopeAuto),
@@ -9516,14 +9553,15 @@ window.__ModuleLoader__.load({
                     ? activeWorkspace
                     : (workspaceGroups[0]?.workspace ?? ''),
                   onChange: (event) => {
-                    if (!confirmDiscardSettings()) {
+                    const value = event.target.value;
+                    requestSettingsAction(() => {
+                      const group = workspaceGroups.find((item) => item.workspace === value);
+                      pickConversation(group?.rows.find((row) => row.current) ?? group?.rows[0] ?? null);
+                    }, () => {
                       event.target.value = workspaceGroups.some((group) => group.workspace === activeWorkspace)
                         ? activeWorkspace
                         : (workspaceGroups[0]?.workspace ?? '');
-                      return;
-                    }
-                    const group = workspaceGroups.find((item) => item.workspace === event.target.value);
-                    pickConversation(group?.rows.find((row) => row.current) ?? group?.rows[0] ?? null);
+                    });
                   },
                 },
                 workspaceGroups.map((group) => h('option', {
@@ -9539,11 +9577,11 @@ window.__ModuleLoader__.load({
                   style: styles.input,
                   value: currentKey ?? '',
                   onChange: (event) => {
-                    if (!confirmDiscardSettings()) {
-                      event.target.value = currentKey ?? '';
-                      return;
-                    }
-                    pickConversation(conversationRows.find((row) => row.key === event.target.value) ?? null);
+                    const value = event.target.value;
+                    requestSettingsAction(
+                      () => pickConversation(conversationRows.find((row) => row.key === value) ?? null),
+                      () => { event.target.value = currentKey ?? ''; },
+                    );
                   },
                 },
                 h('option', { value: '' }, conversationRows.length === 0 ? t.scopeNoConversation : t.scopeChooseConversation),
@@ -9560,11 +9598,11 @@ window.__ModuleLoader__.load({
                 // A conversation key belongs to one root; switching roots must
                 // fall back to "let the Host decide the current conversation".
                 onChange: (event) => {
-                  if (!confirmDiscardSettings()) {
-                    event.target.value = selectedRoot ?? '';
-                    return;
-                  }
-                  load(event.target.value, { kind: 'session', key: null }, { forceForm: true });
+                  const value = event.target.value;
+                  requestSettingsAction(
+                    () => load(value, { kind: 'session', key: null }, { forceForm: true }),
+                    () => { event.target.value = selectedRoot ?? ''; },
+                  );
                 },
               },
               roots.length === 0 ? h('option', { value: '' }, t.noRootShort) : null,
@@ -9627,7 +9665,7 @@ window.__ModuleLoader__.load({
             h('p', { style: styles.hint }, `${t.loadFailed}: ${error}`),
             h('button', {
               type: 'button', className: 'aim-btn', style: styles.button,
-              onClick: () => { if (confirmDiscardSettings()) load(selectedRoot, undefined, { forceForm: true }); },
+              onClick: () => requestSettingsAction(() => load(selectedRoot, undefined, { forceForm: true })),
             }, t.retry))
           : null,
 
@@ -10007,7 +10045,43 @@ window.__ModuleLoader__.load({
           : null
       )
           )
-        )
+        ),
+        settingsDiscardPending !== null
+          ? h('div', {
+            className: 'aim-confirm-backdrop',
+            style: styles.confirmBackdrop,
+            role: 'presentation',
+            onClick: () => setSettingsDiscardPending(null),
+          },
+          h('div', {
+            className: 'aim-confirm-dialog',
+            style: styles.confirmDialog,
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': t.settingsDiscardTitle,
+            onClick: (event) => event.stopPropagation(),
+          },
+          h('h3', { style: { ...styles.cardTitle, margin: 0 } }, t.settingsDiscardTitle),
+          h('p', { style: { ...styles.hint, lineHeight: 1.6 } }, t.settingsDiscardConfirm),
+          h('div', { style: styles.confirmActions },
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.button,
+              autoFocus: true,
+              onClick: () => setSettingsDiscardPending(null),
+            }, t.cancel),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              style: styles.primary,
+              onClick: () => {
+                const pending = settingsDiscardPending;
+                setSettingsDiscardPending(null);
+                pending?.run?.();
+              },
+            }, t.settingsDiscardContinue))))
+          : null
       );
     }
 
