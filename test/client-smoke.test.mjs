@@ -200,7 +200,10 @@ for (const view of ['overview', 'layer', 'diagnostics', 'settings']) {
   });
 }
 
-for (const section of ['general', 'conversation', 'models', 'skills', 'api', 'llama', 'network', 'advanced']) {
+for (const section of [
+  'general', 'tools', 'conversation', 'retrieval', 'injection', 'models',
+  'skills', 'api', 'llama', 'mcp', 'externalApi', 'network', 'advanced', 'capabilities',
+]) {
   test(`the settings section ${section} renders with no loaded data`, async () => {
     const { entry: module, require } = loadClientModule('zh-CN', {
       initialView: 'settings',
@@ -218,6 +221,18 @@ for (const section of ['general', 'conversation', 'models', 'skills', 'api', 'll
     const main = registered.find(({ spec }) => spec.name === 'main');
     assert.ok(main, '主面板必须注册');
     assert.doesNotThrow(() => main.component({}));
+    let settingsTree = null;
+    walk(main.component({}), (node) => {
+      if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
+        settingsTree = node.type(node.props);
+      }
+    });
+    assert.ok(settingsTree, `settings section ${section} must render the settings shell`);
+    let sections = 0;
+    walk(settingsTree, (node) => {
+      if (node.type === 'section') sections += 1;
+    });
+    assert.ok(sections > 0, `settings section ${section} must render at least one card`);
   });
 }
 
@@ -253,6 +268,30 @@ function byClass(root, className) {
     }
   });
   return rows;
+}
+
+async function loadSettingsTree(language, section) {
+  const { entry: module, require } = loadClientModule(language, {
+    initialView: 'settings',
+    initialSettingsSection: section,
+  });
+  const clientModule = module.factory(require);
+  const registered = [];
+  await clientModule.apply({
+    effect(fn) { return fn(); },
+    slots: {
+      inject(_name, fn) { return fn(); },
+      register(spec, component) { registered.push({ spec, component }); return () => {}; },
+    },
+  });
+  const main = registered.find(({ spec }) => spec.name === 'main');
+  let settingsTree = null;
+  walk(main.component({}), (node) => {
+    if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
+      settingsTree = node.type(node.props);
+    }
+  });
+  return settingsTree;
 }
 
 test('the shell exposes a persistent top bar and grouped left navigation', async () => {
@@ -313,9 +352,36 @@ test('settings renders a grouped left sub-navigation and one save bar for advanc
       groupTitles.push(title?.children?.join('') ?? '');
     }
   });
-  assert.deepEqual(groupTitles, ['常规', '检索与技能', '模型', '数据与同步', '高级']);
+  assert.deepEqual(groupTitles, ['常规', '记忆与技能', '模型', '集成', '高级']);
   const active = byClass(settingsTree, 'aim-btn').filter((node) => node.props['aria-current'] === 'page');
   assert.equal(active.length, 1);
-  assert.equal(active[0].children.join(''), '高级策略与保留');
+  assert.equal(active[0].children.join(''), '高级与保留');
   assert.equal(byClass(settingsTree, 'aim-settings-savebar').length, 1);
+});
+
+test('settings navigation lists every feature and the save bar matrix matches its owner', async () => {
+  const settingsTree = await loadSettingsTree('zh-CN', 'general');
+  const nav = byClass(settingsTree, 'aim-settings-nav')[0];
+  const labels = byClass(nav, 'aim-btn').map((node) => node.children.join(''));
+  assert.deepEqual(labels, [
+    '常规与存储', '功能与工具', '当前对话',
+    '检索', '自动注入', '技能库',
+    '模型与引擎', 'llama.cpp', 'API（云端模型）',
+    'MCP', '外部 HTTP API', '网络同步',
+    '高级与保留', '权限与安全',
+  ]);
+
+  const withSaveBar = new Set([
+    'general', 'tools', 'retrieval', 'injection', 'models', 'llama',
+    'api', 'mcp', 'externalApi', 'advanced', 'capabilities',
+  ]);
+  for (const section of [
+    'general', 'tools', 'conversation', 'retrieval', 'injection', 'models',
+    'skills', 'api', 'llama', 'mcp', 'externalApi', 'network', 'advanced', 'capabilities',
+  ]) {
+    const tree = await loadSettingsTree('zh-CN', section);
+    const bars = byClass(tree, 'aim-settings-savebar').length;
+    assert.equal(bars, withSaveBar.has(section) ? 1 : 0,
+      `settings section ${section} must own ${withSaveBar.has(section) ? 'one' : 'no'} top save bar`);
+  }
 });

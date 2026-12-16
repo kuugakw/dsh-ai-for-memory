@@ -10,7 +10,7 @@ MCP 端点跑在当前 DSH Web 监听器上：
 http://127.0.0.1:<DSH 端口>/ai-for-memory/mcp
 ```
 
-面板「设置 → 常规与上下文 → MCP 出口」会显示当前完整地址，并可用开关启用/停用；同一区域可以勾选工具白名单。**默认关闭**（开启还需要 `capabilityMcp` 能力令牌）；开启后只接受回环地址（`127.0.0.1` / `localhost` / `::1`）和可信 Host，这层校验与面板 API 相同，用来防止 DNS rebinding。MCP 不是浏览器会话，所以不要求 `Sec-Fetch-Site`/`Origin`，改用本机 bearer token 作为访问门槛，见下文「访问令牌」。
+面板「设置 → 集成 → MCP」会显示当前完整地址，并可用开关启用/停用；同一区域可以勾选工具白名单。**默认关闭**（开启还需要 `capabilityMcp` 能力令牌）；开启后只接受回环地址（`127.0.0.1` / `localhost` / `::1`）和可信 Host，这层校验与面板 API 相同，用来防止 DNS rebinding。MCP 不是浏览器会话，所以不要求 `Sec-Fetch-Site`/`Origin`，改用本机 bearer token 作为访问门槛，见下文「访问令牌」。
 
 配置项 `mcpTools` 与面板勾选同义：空数组表示全部八个封装工具（兼容旧配置；`aim_api` 是宿主配置工具，不走 MCP），非空数组则只暴露列出的工具；`tools/list` 和 `tools/call` 都会按同一白名单过滤/拒绝。例如只允许只读检索：
 

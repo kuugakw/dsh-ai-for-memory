@@ -45,7 +45,7 @@ externalApiReadMaxTopK: 50        # 可选；只读令牌 search top_k 上限
 - `externalApiMaxTopK` / `externalApiReadMaxTopK` 限制单次检索的 `top_k`，范围 1–50；
   超过上限的请求返回 403。未显式传 `top_k` 而工具默认值超过上限时，自动压到上限。
 
-面板「设置 → 常规与上下文」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
+面板「设置 → 集成 → 外部 HTTP API」也提供外部 HTTP API 开关、监听地址/端口、局域网/写入
 开关和 token 设置；保存后自动重载插件。
 
 ## 认证

@@ -4,7 +4,7 @@
 
 ## 十一个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 只控制**模型可见性**（`null`=默认；`[]`=不发给模型；也可在 core 下单独开启 full 工具）；`disabledFeatures` 控制**整体停用**（不发给模型、拒绝面板/MCP/外部调用、停止对应的自动行为，已有数据保留）。面板「设置 → 注册给模型的工具」每个工具都有「模型」和「整体」两个开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 只控制**模型可见性**（`null`=默认；`[]`=不发给模型；也可在 core 下单独开启 full 工具）；`disabledFeatures` 控制**整体停用**（不发给模型、拒绝面板/MCP/外部调用、停止对应的自动行为，已有数据保留）。面板「设置 → 功能与工具」每个工具都有「模型」和「整体」两个开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -358,7 +358,7 @@ DSH 把一个对话摊在三处，任何一处落后都会表现成「对话打�
 安全约束：
 
 - 写回前先把原文件备份成 `session.v<N>.jsonl.zstd.bak-<时间戳>`，写回后立即复验，复验失败会自动还原。
-- 校验优先使用**当前安装的 DSH 包**（`restoreReleasedV4Artifact` + `KNOWN_SESSION_EVENT_TYPES`），解析不到时退回本地生命周期回放。**写回**（`apply=true`）只接受宿主校验器：宿主包不可用时默认只做预演，确认要用本地规则写回需显式把 `allowLocalValidatorWrite` 设为 `true`（面板「破坏性能力」下有开关，写回仍先备份）。`doctor` 的健康判定与 `repair` 使用同一个校验器，不会再出现两者结论相反。
+- 校验优先使用**当前安装的 DSH 包**（`restoreReleasedV4Artifact` + `KNOWN_SESSION_EVENT_TYPES`），解析不到时退回本地生命周期回放。**写回**（`apply=true`）只接受宿主校验器：宿主包不可用时默认只做预演，确认要用本地规则写回需显式把 `allowLocalValidatorWrite` 设为 `true`（面板「设置 → 高级 → 权限与安全」下有开关，写回仍先备份）。`doctor` 的健康判定与 `repair` 使用同一个校验器，不会再出现两者结论相反。
 - 拒绝修复**仍在进行中的对话**（当前对话，或另一个标签页里正在生成的对话）；只做预演不受影响。修完要重新打开该对话才会重新加载。
 - 写回前按内容复核：读取时记录 `mtime + size + sha256`，备份前和原子替换前各复核一次。会话日志在规划期间被追加、替换或删除（DSH 正在写、另一个 DSH 进程、或同一注册目录里的其他写入者）就放弃本次写回并报告冲突，磁盘上的新事件不会被旧快照覆盖；`compact` 重排走同一条保护。
 - 写入是临时文件 + 原子替换；目标被占用时直接报错，不会截断。

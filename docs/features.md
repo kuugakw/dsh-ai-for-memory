@@ -78,7 +78,7 @@ AI for Memory 是面向 **DeepSeek Harness（DSH）** 的项目级记忆插件�
 
 `aim_user` 用 `scope=shared|session` 选择写哪一半；`show` 默认两半都列，并给每条标出「共享 / 本对话」。注入时本对话优先、共享补后，本对话可以细化共享。模型写入的条目仍然标「模型推断（未确认）」。
 
-- **默认关闭的只是「自动注入」**：`aim_user` 默认属于 core 工具集——它是第七层的管理入口，不依赖注入开关；也可以用 `enabledTools` 单独关闭这个工具 schema。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级策略与保留 → 用户层画像注入」；
+- **默认关闭的只是「自动注入」**：`aim_user` 默认属于 core 工具集——它是第七层的管理入口，不依赖注入开关；也可以用 `enabledTools` 单独关闭这个工具 schema。开启注入的方式：配置 `userProfileInject: true`，或面板「设置 → 高级与保留 → 用户层画像注入」；
 - 在面板/对话里频繁起草、评审 PR 这类场景，偏好容易被总结成临时规则，因此建议只在长期稳定的工作方式上开启注入；开着觉得吵就关掉，已存数据仍在共享或本对话的 `user/profile.json`，随时可用 aim_user 修正；
 - 共享画像跨对话生效，本对话画像只作用于当前对话；换对话不会把角色扮演之类的临时设定带过去；
 - 开启注入后，每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并，≤`userProfileInjectChars`，默认 400 字；画像更新或上下文被清理后会再注入一次）；同一个对话不会每轮重复注入，需要时模型可随时 `aim_user show`；
@@ -230,7 +230,7 @@ token 增量按插件实际 append 的文本估算（优先 DSH `tokenMeter.esti
 
 所有工具的参数 schema 会在调用前真正校验：DSH 注册路径由 `toRegistrableTool` 检查类型/枚举/范围/必填，非法调用返回逐条说明文本而不进入处理器；MCP `tools/call` 对同类错误返回 `-32602`（缺 `root` 仍由 MCP 路由给出带已登记根列表的友好错误）。
 
-默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。`enabledTools` 控制模型可见性（`null`=默认，字符串数组=精确注册，`[]`=不发给模型）；`disabledFeatures` 控制整体停用（不发给模型、拒绝面板/MCP/外部调用，并停止该功能对应的自动行为，已有数据保留）。面板「设置 → 注册给模型的工具」每个工具有「模型」和「整体」两个开关；关闭模型 schema 后该工具不再随每次请求发送。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
+默认 `toolsMode: 'core'` 注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 需要 `full`。`enabledTools` 控制模型可见性（`null`=默认，字符串数组=精确注册，`[]`=不发给模型）；`disabledFeatures` 控制整体停用（不发给模型、拒绝面板/MCP/外部调用，并停止该功能对应的自动行为，已有数据保留）。面板「设置 → 功能与工具」每个工具有「模型」和「整体」两个开关；关闭模型 schema 后该工具不再随每次请求发送。两个 memory 工具共用一个执行器，面板和脚本可直接调用任一动作。
 
 ### 4.1 `aim_memory`
 
@@ -440,7 +440,7 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 ### 4.7 `aim_api`
 
-管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` 只读可直接用，`save` / `remove` / `limits` / `select` / `test` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。同一行还能填**上下文上限**（tokens，默认 0 = 跟随 DSH）：不同模型的最大上下文不一样，而自定义 provider 往往没有模型目录条目，DSH 报告的窗口可能是默认值；填了就以它作为本插件判断上下文占用的分母（达到 `contextUsagePercent` 时清出并载入任务续接包）。它和限流互相独立——填它不会开始限流，关掉限流也不会丢。切换模型时走当前会话的 `agent.model.select()`，不写部署默认值；下一条用户输入前强制走一次与 50% 上下文相同的硬重置 + 任务简报重载，把当前任务交给新模型，即使压力条件未满足也执行。面板「设置 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
+管理接入 DSH 本体的云端模型 API，而不是插件自己的检索模型。它通过 DSH 的 `configEditor` 写入 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，并把 API Key 存进 DSH 凭据库；保存后 provider 会出现在 DSH 模型选择器，适合中转站、公司网关和有限额/并发限制的云服务。`list` / `models` 只读可直接用，`save` / `remove` / `limits` / `select` / `test` 需要 `capabilityApi`。限额按精确 `provider/model` 设置，默认关闭；可从模型下拉框选中一个模型后单独配置 RPM、RPD、TPM、TPD、ITPM、OTPM、并发和 QPS，只有开启的模型才在 `llm/stream` 入口等待，其他模型完全不受影响。同一行还能填**上下文上限**（tokens，默认 0 = 跟随 DSH）：不同模型的最大上下文不一样，而自定义 provider 往往没有模型目录条目，DSH 报告的窗口可能是默认值；填了就以它作为本插件判断上下文占用的分母（达到 `contextUsagePercent` 时清出并载入任务续接包）。它和限流互相独立——填它不会开始限流，关掉限流也不会丢。切换模型时走当前会话的 `agent.model.select()`，不写部署默认值；下一条用户输入前强制走一次与 50% 上下文相同的硬重置 + 任务简报重载，把当前任务交给新模型，即使压力条件未满足也执行。面板「设置 → 模型 → API（云端模型）」还提供与 DSH 本体模型栏双向同步的模型选择器。
 
 ## 5. 上下文清理与恢复
 
@@ -728,7 +728,7 @@ $DSH_HOME/ai-for-memory/models/
 
 读取。插件自带的 `models/` 只是可选扫描源；更新插件不会保留里面的 `model.json`。
 
-模型不在默认位置时，在「设置 → 检索与技能 → 检索方式」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
+模型不在默认位置时，在「设置 → 模型 → 模型与引擎」填「额外模型目录」（绝对路径），插件会先扫描它。`llama-server` 不在 PATH 时，同一个区域可以填可执行文件或 llama.cpp 的 build 目录；模型 `model.json` 里的 `binary` 优先于这个全局值。
 
 目录结构：
 
@@ -802,17 +802,22 @@ models/
 
 ### 9.3 设置页
 
-设置分为：
+设置按功能分成五组、十四个分区：
 
-- **常规与上下文**：记忆目录、目录名、自动整理、自动快照、MCP、SQL、默认开放、上下文清理等；
-- **检索方式**：全局检索方式与覆盖、RAG 索引、额外模型目录、llama-server 路径、外部模型、Embedding/Rerank、连接测试；
+- **常规与存储**：记忆目录、目录名、自动整理、自动快照、SQL、默认开放、上下文清理、SMB/NFS 网络根与网络锁等；
+- **功能与工具**：toolsMode 与每个工具的「模型 / 整体」双开关；
+- **当前对话**：对话名称、是否对其他对话开放、记忆文件夹；
+- **检索**：全局检索方式与覆盖、RAG 索引、查询扩展、本地 rerank、LLM 改写；
+- **自动注入**：热层预取、记忆触发（线索 / 报错 / 改动、命中上限、预算）；
 - **技能库**：技能清单与读取、单条开关、导入本地目录、挂载/移除外部技能根；
+- **模型与引擎**：额外模型目录、llama-server 路径、外部模型、Embedding/Rerank/Chat、连接测试、处理方式；
 - **llama.cpp**：选择模型，调整 ctx-size、端口、pooling、启动超时、binary、额外参数；
-- **API（云端模型）**：provider 列表、当前模型、token 限额、保存/测试/移除；
-- **高级策略与保留**：上下文预算、清理预算、知识上限、快照上限、保留天数、请求锚点等；
+- **API（云端模型）**：provider 列表、当前模型、token 限额、保存/测试/移除、API 能力开关；
+- **MCP**：MCP 出口、工具白名单、地址、token、轮换与 MCP 能力开关；
+- **外部 HTTP API**：开关、监听地址/端口、局域网/写入、主/只读 token、根与分类范围、top_k、外部 API 能力开关；
 - **网络同步**：Git 同步开关、角色、remote、同步内容、初始化/提交/推送/拉取/探测；
-- **NAS 存储与外部 API**：SMB/NFS 网络根、网络锁 stale/超时；外部 HTTP API 开关、监听地址/端口、允许局域网/写入、token；
-- **当前对话**：对话名称、是否对其他对话开放、记忆文件夹。
+- **高级与保留**：上下文预算、清理预算、知识上限、快照上限、保留天数、请求锚点、运行参数等；
+- **权限与安全**：导出/删除/修复能力、本地会话校验器写入。
 
 设置保存后自动重载插件并刷新，不需要手动重载。
 
@@ -1082,7 +1087,7 @@ aim_decide decision="删除生产数据库" risk=high irreversible=true
 
 ### 本地模型增强
 
-1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 检索与技能 → 检索方式」填额外模型目录；
+1. 把 GGUF 和 `model.json` 放到 `$DSH_HOME/ai-for-memory/models/`，或在「设置 → 模型 → 模型与引擎」填额外模型目录；
 2. 在面板「模型」或「llama.cpp」页启动 Embedding / Rerank；
 3. 启动 Embedding（需要重排再启动 Rerank），在「检索方式」选 Embedding 语义或双模型；
 4. 需要时在面板建立/更新 RAG 索引。

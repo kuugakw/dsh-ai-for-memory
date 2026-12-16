@@ -1967,7 +1967,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
           h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('knowledge') }, `${t.tabKnowledge} · ${counts.knowledge ?? 0}`),
           h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goLayer('contexts') }, `${t.tabContexts} · ${counts.contexts ?? 0}`),
-          h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('models') }, t.settingsModels),
+            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('retrieval') }, t.retrievalTitle),
           h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => goSettings('network') }, t.settingsNetwork),
           formKnowledgeMode !== 'local' && ragFormReady
             ? h('button', {
@@ -2541,6 +2541,20 @@ window.__ModuleLoader__.load({
       unmountSkillRoot,
     } = props;
     if (!isSettings) return null;
+    const capabilityRow = (label, value, setter) => h('div', { style: styles.modeRow },
+      h('span', { style: { fontSize: '13px', fontWeight: 600 } }, label),
+      h('button', {
+        type: 'button', role: 'switch', 'aria-checked': value === true,
+        className: 'aim-switch',
+        style: { ...styles.switchOption, ...(value === true ? styles.switchOptionOn : {}) },
+        onClick: () => setter(true),
+      }, t.switchOn),
+      h('button', {
+        type: 'button', role: 'switch', 'aria-checked': value !== true,
+        className: 'aim-switch',
+        style: { ...styles.switchOption, ...(value !== true ? styles.switchOptionOn : {}) },
+        onClick: () => setter(false),
+      }, t.switchOff));
     return h('div', { className: 'aim-settings-shell', style: styles.settingsShell },
       h('nav', {
         className: 'aim-settings-nav',
@@ -2572,8 +2586,7 @@ window.__ModuleLoader__.load({
         }, item.label);
       })))),
       h('div', { className: 'aim-settings-body', style: styles.settingsBody },
-      isSettings && (settingsSection === 'general' || settingsSection === 'models'
-      || settingsSection === 'llama' || settingsSection === 'advanced')
+      isSettings && ['general', 'tools', 'retrieval', 'injection', 'models', 'llama', 'api', 'mcp', 'externalApi', 'capabilities', 'advanced'].includes(settingsSection)
       ? h('div', { className: 'aim-settings-savebar', style: styles.saveBar },
         h('span', { style: styles.hint }, t.settingsSaveHint),
         h('button', {
@@ -2669,7 +2682,7 @@ window.__ModuleLoader__.load({
             onClick: saveConversation,
           }, sessionSaving ? t.saving : t.saveConversation)))
       : null,
-      isSettings && settingsSection === 'models'
+      isSettings && settingsSection === 'retrieval'
       ? h('section', { style: styles.card },
       h('h3', { style: styles.cardTitle }, t.retrievalTitle),
       h('p', { style: styles.hint }, t.retrievalHint),
@@ -2689,17 +2702,6 @@ window.__ModuleLoader__.load({
           : formRetrievalMode === 'embedding' ? t.ragModeHintEmbedding
             : formRetrievalMode === 'hybrid' ? t.ragModeHintHybrid
               : t.ragModeHintAuto),
-      h('div', { style: { ...styles.modeRow, marginTop: '8px' } },
-        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.workerModeTitle),
-        h('select', {
-          style: { ...styles.input, width: 'auto', minWidth: '260px' },
-          value: formWorkerMode,
-          onChange: (event) => setFormWorkerMode(event.target.value),
-        },
-        h('option', { value: 'auto' }, t.workerModeAuto),
-        h('option', { value: 'off' }, t.workerModeOff),
-        h('option', { value: 'max' }, t.workerModeMax))),
-      h('p', { style: styles.hint }, t.workerModeHint),
       h('div', { style: { ...styles.grid2, marginTop: '8px' } },
         h('label', { style: styles.label }, t.retrievalKnowledge,
           h('select', {
@@ -2758,6 +2760,68 @@ window.__ModuleLoader__.load({
         ? h('p', { style: { ...styles.hint, color: '#c2410c' } },
           formKnowledgeMode === 'embedding' ? t.ragNeedEmbedding : t.ragNeedHybrid)
         : null,
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.queryExpandTitle),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formQueryExpand,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formQueryExpand ? styles.switchOptionOn : {}) },
+          onClick: () => setFormQueryExpand(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formQueryExpand,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formQueryExpand ? styles.switchOptionOn : {}) },
+          onClick: () => setFormQueryExpand(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.queryExpandHint),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.localRerankTitle),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formLocalRerank,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formLocalRerank ? styles.switchOptionOn : {}) },
+          onClick: () => setFormLocalRerank(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formLocalRerank,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formLocalRerank ? styles.switchOptionOn : {}) },
+          onClick: () => setFormLocalRerank(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.localRerankHint),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.llmRewriteTitle),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formLlmRewrite,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formLlmRewrite ? styles.switchOptionOn : {}) },
+          onClick: () => setFormLlmRewrite(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': !formLlmRewrite,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formLlmRewrite ? styles.switchOptionOn : {}) },
+          onClick: () => setFormLlmRewrite(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.llmRewriteHint),
+      ) : null,
+      isSettings && settingsSection === 'models'
+      ? h('section', { style: styles.card },
+        h('h3', { style: styles.cardTitle }, t.settingsModels),
+        h('p', { style: styles.hint }, t.settingsModelsHint),
       h('div', { style: { borderTop: `1px solid ${colors.border}`, margin: '10px 0' } }),
       llamaColumns,
       h('h3', { style: styles.cardTitle }, t.externalTitle),
@@ -3375,6 +3439,7 @@ window.__ModuleLoader__.load({
         h('h3', { style: styles.cardTitle }, t.apiTitle),
         h('p', { style: styles.hint }, t.apiHint),
         h('p', { style: styles.hint }, t.apiNeedCapability),
+        capabilityRow(t.capabilityApiLabel, formCapabilityApi, setFormCapabilityApi),
         cloudNotice
           ? h('p', { style: { ...styles.hint, color: cloudNotice.kind === 'err' ? colors.error : colors.success } }, cloudNotice.text)
           : null,
@@ -3715,6 +3780,17 @@ window.__ModuleLoader__.load({
       ? h('section', { style: styles.card },
       h('h3', { style: styles.cardTitle }, t.settingsAdvanced),
       h('p', { style: styles.hint }, t.advancedHint),
+      h('div', { style: { ...styles.modeRow, marginTop: '8px' } },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.workerModeTitle),
+        h('select', {
+          style: { ...styles.input, width: 'auto', minWidth: '260px' },
+          value: formWorkerMode,
+          onChange: (event) => setFormWorkerMode(event.target.value),
+        },
+        h('option', { value: 'auto' }, t.workerModeAuto),
+        h('option', { value: 'off' }, t.workerModeOff),
+        h('option', { value: 'max' }, t.workerModeMax))),
+      h('p', { style: styles.hint }, t.workerModeHint),
       h('div', { style: styles.grid2 },
         h('label', { style: styles.label },
           t.maxContextChars,
@@ -3928,159 +4004,9 @@ window.__ModuleLoader__.load({
           type: 'button', className: 'aim-btn', style: styles.button,
           disabled: retentionBusy, onClick: runRetentionCleanup,
         }, retentionBusy ? t.retentionCleaning : t.retentionCleanup))) : null,
-      isSettings && settingsSection === 'general'
+      isSettings && settingsSection === 'injection'
       ? h('section', { style: styles.card },
-      h('h3', { style: styles.cardTitle }, t.storageSettings),
-      h('div', { style: styles.modeRow },
-        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.autoMode),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': formMode === 'auto',
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(formMode === 'auto' ? styles.switchOptionOn : {}) },
-          onClick: () => setFormMode('auto'),
-        }, t.switchOn),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': formMode === 'manual',
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(formMode === 'manual' ? styles.switchOptionOn : {}) },
-          onClick: () => setFormMode('manual'),
-        }, t.switchOff)),
-      h('p', { style: styles.hint }, formMode === 'auto' ? t.modeHintAuto : t.modeHintManual),
-      formMode === 'auto'
-        ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          h('label', { style: { ...styles.label, maxWidth: '220px' } },
-            t.modeRounds,
-            h('input', {
-              style: styles.input,
-              type: 'number',
-              min: 1,
-              max: 100,
-              value: formRounds,
-              onChange: (event) => setFormRounds(event.target.value),
-            })),
-          h('label', { style: { ...styles.label, maxWidth: '220px' } },
-            t.modeUsage,
-            h('input', {
-              style: styles.input,
-              type: 'number',
-              min: 1,
-              max: 100,
-              step: 5,
-              value: formUsage,
-              onChange: (event) => setFormUsage(event.target.value),
-            })))
-        : null,
-      formMode === 'auto'
-        ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          h('label', { style: { ...styles.label, maxWidth: '240px' } },
-            t.modeMaxTokens,
-            h('input', {
-              style: styles.input,
-              type: 'number',
-              min: 0,
-              max: 2000000,
-              step: 1000,
-              value: formMaxTokens,
-              onChange: (event) => setFormMaxTokens(event.target.value),
-            })),
-          null)
-        : null,
-      h('p', { style: styles.hint }, t.modeBudgetHint),
-      h('p', { style: styles.budgetNote }, t.modeBudgetNote),
-      h('div', { style: { marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(127,127,127,0.22)' } },
-        h('div', { style: styles.modeRow },
-          h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.modeToolsMode),
-          h('select', {
-            style: { ...styles.input, maxWidth: '260px' },
-            value: formToolsMode,
-            onChange: (event) => setFormToolsMode(event.target.value),
-          },
-          h('option', { value: 'core' }, t.modeToolsCore),
-          h('option', { value: 'full' }, t.modeToolsFull))),
-        h('p', { style: styles.hint }, t.modeToolsHint),
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' } },
-          ...(Array.isArray(data?.toolNames) ? data.toolNames : []).map((name) => {
-            const base = Array.isArray(formEnabledTools)
-              ? formEnabledTools
-              : (formToolsMode === 'full'
-                ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
-                : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
-            const featureOff = Array.isArray(formDisabledFeatures) && formDisabledFeatures.includes(name);
-            const modelActive = !featureOff && base.includes(name);
-            const core = Array.isArray(data?.coreToolNames) && data.coreToolNames.includes(name);
-            return h('div', {
-              key: name,
-              style: {
-                display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
-                padding: '4px 6px', borderRadius: '6px',
-                border: '1px solid rgba(127,127,127,0.22)',
-                opacity: featureOff ? 0.62 : 1,
-              },
-            },
-            h('span', { style: { flex: '1 1 150px', fontSize: '12.5px' }, title: core ? t.modeToolsCoreBadge : t.modeToolsFullBadge }, name),
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              'aria-pressed': modelActive,
-              title: t.modeToolModelHint,
-              disabled: featureOff,
-              style: {
-                ...styles.button,
-                ...(modelActive ? styles.primary : {}),
-                opacity: featureOff ? 0.45 : 1,
-                fontSize: '12px',
-                padding: '3px 8px',
-              },
-              onClick: () => setFormEnabledTools((current) => {
-                const modelBase = Array.isArray(current)
-                  ? current
-                  : (formToolsMode === 'full'
-                    ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
-                    : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
-                if (modelBase.includes(name)) return modelBase.filter((value) => value !== name);
-                return [...modelBase, name];
-              }),
-            }, `${modelActive ? '✓ ' : ''}${t.modeToolModel}`),
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              'aria-pressed': !featureOff,
-              title: t.modeToolFeatureHint,
-              style: {
-                ...styles.button,
-                ...(!featureOff ? styles.primary : {}),
-                fontSize: '12px',
-                padding: '3px 8px',
-              },
-              onClick: () => setFormDisabledFeatures((current) => {
-                const list = Array.isArray(current) ? current : [];
-                return list.includes(name)
-                  ? list.filter((value) => value !== name)
-                  : [...list, name];
-              }),
-            }, `${!featureOff ? '✓ ' : ''}${t.modeToolFeature}`));
-          })),
-        h('div', { style: { ...styles.actions, marginTop: '6px' } },
-          h('span', { style: styles.meta },
-            Array.isArray(formEnabledTools)
-              ? t.modeToolsCustom : t.modeToolsDefault),
-          Array.isArray(formDisabledFeatures) && formDisabledFeatures.length > 0
-            ? h('span', { style: styles.meta }, `${t.modeToolsFeatureOff}：${formDisabledFeatures.join('、')}`)
-            : null,
-          h('button', {
-            type: 'button',
-            className: 'aim-btn',
-            style: styles.button,
-            disabled: formEnabledTools === null && (!Array.isArray(formDisabledFeatures) || formDisabledFeatures.length === 0),
-            onClick: () => {
-              setFormEnabledTools(null);
-              setFormDisabledFeatures([]);
-            },
-          }, t.modeToolsReset))),
+        h('h3', { style: styles.cardTitle }, t.settingsInjection),
       // Hot-layer prefetch. Same switch shape as the snapshot row so the
       // panel reads consistently; the byte budget is edited in MiB.
       h('div', { style: styles.modeRow },
@@ -4190,6 +4116,164 @@ window.__ModuleLoader__.load({
             value: formTriggerBudget,
             onChange: (event) => setFormTriggerBudget(event.target.value),
           }))),
+      ) : null,
+      isSettings && settingsSection === 'tools'
+      ? h('section', { style: styles.card },
+        h('h3', { style: styles.cardTitle }, t.settingsTools),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+        h('div', { style: styles.modeRow },
+          h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.modeToolsMode),
+          h('select', {
+            style: { ...styles.input, maxWidth: '260px' },
+            value: formToolsMode,
+            onChange: (event) => setFormToolsMode(event.target.value),
+          },
+          h('option', { value: 'core' }, t.modeToolsCore),
+          h('option', { value: 'full' }, t.modeToolsFull))),
+        h('p', { style: styles.hint }, t.modeToolsHint),
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px' } },
+          ...(Array.isArray(data?.toolNames) ? data.toolNames : []).map((name) => {
+            const base = Array.isArray(formEnabledTools)
+              ? formEnabledTools
+              : (formToolsMode === 'full'
+                ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
+                : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
+            const featureOff = Array.isArray(formDisabledFeatures) && formDisabledFeatures.includes(name);
+            const modelActive = !featureOff && base.includes(name);
+            const core = Array.isArray(data?.coreToolNames) && data.coreToolNames.includes(name);
+            return h('div', {
+              key: name,
+              style: {
+                display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
+                padding: '4px 6px', borderRadius: '6px',
+                border: '1px solid rgba(127,127,127,0.22)',
+                opacity: featureOff ? 0.62 : 1,
+              },
+            },
+            h('span', { style: { flex: '1 1 150px', fontSize: '12.5px' }, title: core ? t.modeToolsCoreBadge : t.modeToolsFullBadge }, name),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              'aria-pressed': modelActive,
+              title: t.modeToolModelHint,
+              disabled: featureOff,
+              style: {
+                ...styles.button,
+                ...(modelActive ? styles.primary : {}),
+                opacity: featureOff ? 0.45 : 1,
+                fontSize: '12px',
+                padding: '3px 8px',
+              },
+              onClick: () => setFormEnabledTools((current) => {
+                const modelBase = Array.isArray(current)
+                  ? current
+                  : (formToolsMode === 'full'
+                    ? (Array.isArray(data?.toolNames) ? data.toolNames : [])
+                    : (Array.isArray(data?.coreToolNames) ? data.coreToolNames : []));
+                if (modelBase.includes(name)) return modelBase.filter((value) => value !== name);
+                return [...modelBase, name];
+              }),
+            }, `${modelActive ? '✓ ' : ''}${t.modeToolModel}`),
+            h('button', {
+              type: 'button',
+              className: 'aim-btn',
+              'aria-pressed': !featureOff,
+              title: t.modeToolFeatureHint,
+              style: {
+                ...styles.button,
+                ...(!featureOff ? styles.primary : {}),
+                fontSize: '12px',
+                padding: '3px 8px',
+              },
+              onClick: () => setFormDisabledFeatures((current) => {
+                const list = Array.isArray(current) ? current : [];
+                return list.includes(name)
+                  ? list.filter((value) => value !== name)
+                  : [...list, name];
+              }),
+            }, `${!featureOff ? '✓ ' : ''}${t.modeToolFeature}`));
+          })),
+        h('div', { style: { ...styles.actions, marginTop: '6px' } },
+          h('span', { style: styles.meta },
+            Array.isArray(formEnabledTools)
+              ? t.modeToolsCustom : t.modeToolsDefault),
+          Array.isArray(formDisabledFeatures) && formDisabledFeatures.length > 0
+            ? h('span', { style: styles.meta }, `${t.modeToolsFeatureOff}：${formDisabledFeatures.join('、')}`)
+            : null,
+          h('button', {
+            type: 'button',
+            className: 'aim-btn',
+            style: styles.button,
+            disabled: formEnabledTools === null && (!Array.isArray(formDisabledFeatures) || formDisabledFeatures.length === 0),
+            onClick: () => {
+              setFormEnabledTools(null);
+              setFormDisabledFeatures([]);
+            },
+          }, t.modeToolsReset))),
+      ) : null,
+      isSettings && settingsSection === 'general'
+      ? h('section', { style: styles.card },
+      h('h3', { style: styles.cardTitle }, t.storageSettings),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.autoMode),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formMode === 'auto',
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formMode === 'auto' ? styles.switchOptionOn : {}) },
+          onClick: () => setFormMode('auto'),
+        }, t.switchOn),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': formMode === 'manual',
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formMode === 'manual' ? styles.switchOptionOn : {}) },
+          onClick: () => setFormMode('manual'),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, formMode === 'auto' ? t.modeHintAuto : t.modeHintManual),
+      formMode === 'auto'
+        ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          h('label', { style: { ...styles.label, maxWidth: '220px' } },
+            t.modeRounds,
+            h('input', {
+              style: styles.input,
+              type: 'number',
+              min: 1,
+              max: 100,
+              value: formRounds,
+              onChange: (event) => setFormRounds(event.target.value),
+            })),
+          h('label', { style: { ...styles.label, maxWidth: '220px' } },
+            t.modeUsage,
+            h('input', {
+              style: styles.input,
+              type: 'number',
+              min: 1,
+              max: 100,
+              step: 5,
+              value: formUsage,
+              onChange: (event) => setFormUsage(event.target.value),
+            })))
+        : null,
+      formMode === 'auto'
+        ? h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          h('label', { style: { ...styles.label, maxWidth: '240px' } },
+            t.modeMaxTokens,
+            h('input', {
+              style: styles.input,
+              type: 'number',
+              min: 0,
+              max: 2000000,
+              step: 1000,
+              value: formMaxTokens,
+              onChange: (event) => setFormMaxTokens(event.target.value),
+            })),
+          null)
+        : null,
+      h('p', { style: styles.hint }, t.modeBudgetHint),
+      h('p', { style: styles.budgetNote }, t.modeBudgetNote),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.snapshotTitle),
         h('button', {
@@ -4298,63 +4382,6 @@ window.__ModuleLoader__.load({
           onClick: () => setFormTopical(false),
         }, t.switchOff)),
       h('p', { style: styles.hint }, t.clearingHint),
-      h('div', { style: styles.modeRow },
-        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.queryExpandTitle),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': formQueryExpand,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(formQueryExpand ? styles.switchOptionOn : {}) },
-          onClick: () => setFormQueryExpand(true),
-        }, t.switchOn),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': !formQueryExpand,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(!formQueryExpand ? styles.switchOptionOn : {}) },
-          onClick: () => setFormQueryExpand(false),
-        }, t.switchOff)),
-      h('p', { style: styles.hint }, t.queryExpandHint),
-      h('div', { style: styles.modeRow },
-        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.localRerankTitle),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': formLocalRerank,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(formLocalRerank ? styles.switchOptionOn : {}) },
-          onClick: () => setFormLocalRerank(true),
-        }, t.switchOn),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': !formLocalRerank,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(!formLocalRerank ? styles.switchOptionOn : {}) },
-          onClick: () => setFormLocalRerank(false),
-        }, t.switchOff)),
-      h('p', { style: styles.hint }, t.localRerankHint),
-      h('div', { style: styles.modeRow },
-        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.llmRewriteTitle),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': formLlmRewrite,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(formLlmRewrite ? styles.switchOptionOn : {}) },
-          onClick: () => setFormLlmRewrite(true),
-        }, t.switchOn),
-        h('button', {
-          type: 'button',
-          role: 'switch',
-          'aria-checked': !formLlmRewrite,
-          className: 'aim-switch',
-          style: { ...styles.switchOption, ...(!formLlmRewrite ? styles.switchOptionOn : {}) },
-          onClick: () => setFormLlmRewrite(false),
-        }, t.switchOff)),
-      h('p', { style: styles.hint }, t.llmRewriteHint),
       formTopical
         ? h('div', { style: styles.grid2 },
           h('label', { style: styles.label },
@@ -4430,13 +4457,7 @@ window.__ModuleLoader__.load({
             value: formDir,
             onChange: (event) => setFormDir(event.target.value),
           }))),
-      h('div', {
-        style: {
-          borderTop: '1px solid rgba(127,127,127,0.22)',
-          marginTop: '14px',
-          paddingTop: '12px',
-        },
-      },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
       h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.storageBackendTitle),
       h('p', { style: styles.hint }, t.storageBackendHint),
       h('div', { style: styles.modeRow },
@@ -4481,14 +4502,11 @@ window.__ModuleLoader__.load({
             onChange: (event) => formState.setFormNetworkLockTimeout(event.target.value),
           }))),
       h('p', { style: styles.hint }, t.networkLockHint)),
-      h('div', {
-        style: {
-          borderTop: '1px solid rgba(127,127,127,0.22)',
-          marginTop: '14px',
-          paddingTop: '12px',
-        },
-      },
-      h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.mcpTitle),
+      ) : null,
+      isSettings && settingsSection === 'mcp'
+      ? h('section', { style: styles.card },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+      h('h3', { style: styles.cardTitle }, t.mcpTitle),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.mcpEnabledLabel),
         h('button', {
@@ -4508,6 +4526,7 @@ window.__ModuleLoader__.load({
           onClick: () => setFormMcpEnabled(false),
         }, t.switchOff)),
       h('p', { style: styles.hint }, t.mcpHint),
+      capabilityRow(t.capabilityMcpLabel, formCapabilityMcp, setFormCapabilityMcp),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.mcpToolsLabel),
         h('button', {
@@ -4569,15 +4588,13 @@ window.__ModuleLoader__.load({
           disabled: !formMcpEnabled,
           onClick: rotateMcpToken,
         }, t.mcpRotate))),
-      h('div', {
-        style: {
-          borderTop: '1px solid rgba(127,127,127,0.22)',
-          marginTop: '14px',
-          paddingTop: '12px',
-        },
-      },
-      h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.externalApiTitle),
+      ) : null,
+      isSettings && settingsSection === 'externalApi'
+      ? h('section', { style: styles.card },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+      h('h3', { style: styles.cardTitle }, t.externalApiTitle),
       h('p', { style: styles.hint }, t.externalApiHint),
+      capabilityRow(t.capabilityExternalApiLabel, formState.formCapabilityExternalApi, formState.setFormCapabilityExternalApi),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.externalApiEnabledLabel),
         h('button', {
@@ -4730,22 +4747,16 @@ window.__ModuleLoader__.load({
             onChange: (event) => formState.setFormExternalApiReadMaxTopK(event.target.value),
           }))),
       h('p', { style: styles.hint }, t.externalApiMaxTopKHint),
-      h('div', {
-        style: {
-          borderTop: '1px solid rgba(127,127,127,0.22)',
-          marginTop: '14px',
-          paddingTop: '12px',
-        },
-      },
-      h('h4', { style: { ...styles.cardTitle, margin: '0 0 6px' } }, t.capabilityTitle),
+      ) : null,
+      isSettings && settingsSection === 'capabilities'
+      ? h('section', { style: styles.card },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+      h('h3', { style: styles.cardTitle }, t.capabilityTitle),
       h('p', { style: styles.hint }, t.capabilityHint),
       ...[
         [t.capabilityExportLabel, formCapabilityExport, setFormCapabilityExport],
         [t.capabilityForgetLabel, formCapabilityForget, setFormCapabilityForget],
         [t.capabilityRepairLabel, formCapabilityRepair, setFormCapabilityRepair],
-        [t.capabilityMcpLabel, formCapabilityMcp, setFormCapabilityMcp],
-        [t.capabilityExternalApiLabel, formState.formCapabilityExternalApi, formState.setFormCapabilityExternalApi],
-        [t.capabilityApiLabel, formCapabilityApi, setFormCapabilityApi],
       ].map(([label, value, setter], index) => h('div', { key: `capability-${index}`, style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, label),
         h('button', {
@@ -5465,7 +5476,7 @@ window.__ModuleLoader__.load({
         const deadline = Date.now() + 8000;
         let refreshed = null;
         do {
-          refreshed = await load(body.root);
+          refreshed = await load(body.root, undefined, { forceForm: true });
           if (configMatches(refreshed)) {
             setNotice({ kind: 'ok', text: t.savedReloaded });
             return;
@@ -7523,6 +7534,18 @@ window.__ModuleLoader__.load({
       // after a DSH restart) should still say that the model is not running.
       const engineReminder = React.useRef({ checked: false, text: '' });
       const formState = useSettingsFormState();
+      const settingsFormSnapshot = JSON.stringify(
+        Object.entries(formState)
+          .filter(([key]) => key.startsWith('form'))
+          .sort(([left], [right]) => left.localeCompare(right)),
+      );
+      const [settingsFormBaselineTick, setSettingsFormBaselineTick] = React.useState(0);
+      const settingsFormBaseline = React.useRef({ tick: 0, snapshot: settingsFormSnapshot });
+      if (settingsFormBaseline.current.tick !== settingsFormBaselineTick) {
+        settingsFormBaseline.current = { tick: settingsFormBaselineTick, snapshot: settingsFormSnapshot };
+      }
+      const settingsFormSnapshotRef = React.useRef(settingsFormSnapshot);
+      settingsFormSnapshotRef.current = settingsFormSnapshot;
       const {        formRoot, setFormRoot, formDir,
         setFormDir, formMode, setFormMode,
         formEngineLifecycle, setFormEngineLifecycle, formEnginePreferredEmbedding,
@@ -7730,7 +7753,7 @@ window.__ModuleLoader__.load({
         setScopeState(next);
       }, []);
 
-      const load = React.useCallback(async (root, nextScope) => {
+      const load = React.useCallback(async (root, nextScope, options = {}) => {
         const requestId = stateRequestSeq.current + 1;
         stateRequestSeq.current = requestId;
         setBusy(true);
@@ -7745,6 +7768,9 @@ window.__ModuleLoader__.load({
           if (stateRequestSeq.current !== requestId) return null;
           setData(payload);
           setError(null);
+          const dirtyNow = settingsFormBaseline.current.snapshot !== settingsFormSnapshotRef.current;
+          const overwriteForm = options?.forceForm === true || !dirtyNow;
+          if (overwriteForm) {
           if (typeof payload.fixedRoot === 'string') setFormRoot(payload.fixedRoot);
           if (typeof payload.directoryName === 'string') setFormDir(payload.directoryName);
           if (typeof payload.autoEnabled === 'boolean') setFormMode(payload.autoEnabled ? 'auto' : 'manual');
@@ -7891,10 +7917,20 @@ window.__ModuleLoader__.load({
           setFormName(selected?.label ?? '');
           setFormPublic(selected?.public === true);
           setFormViewers(Array.isArray(selected?.viewers) ? [...selected.viewers] : []);
+          }
+          // Non-form state still follows the server even when an in-progress
+          // settings draft is protected from being overwritten.
+          setMcpHasToken(payload.mcpHasToken === true);
+          setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
+          if (payload.ragIndex && typeof payload.ragIndex === 'object') setRagIndex(payload.ragIndex);
+          setHasExternalKey(payload.externalHasApiKey === true);
+          setHasEmbedKey(payload.externalEmbedHasApiKey === true);
+          setHasRerankKey(payload.externalRerankHasApiKey === true);
           applyScope({
             kind: typeof payload.scope === 'string' ? payload.scope : kind,
             key: payload?.selectedSession?.key ?? (kind === 'session' ? (active?.key ?? null) : null),
           });
+          if (overwriteForm) setSettingsFormBaselineTick((value) => value + 1);
           return payload;
         } catch (fetchError) {
           if (stateRequestSeq.current !== requestId) return null;
@@ -8693,22 +8729,28 @@ window.__ModuleLoader__.load({
 
       const settingsSections = [
         { id: 'general', label: t.settingsGeneral },
-        { id: 'models', label: t.settingsModels },
+        { id: 'tools', label: t.settingsTools },
+        { id: 'conversation', label: t.settingsConversation },
+        { id: 'retrieval', label: t.settingsRetrieval },
+        { id: 'injection', label: t.settingsInjection },
         { id: 'skills', label: t.settingsSkills },
+        { id: 'models', label: t.settingsModels },
         { id: 'llama', label: t.settingsLlama },
         { id: 'api', label: t.settingsApi },
-        { id: 'advanced', label: t.settingsAdvanced },
+        { id: 'mcp', label: t.settingsMcp },
+        { id: 'externalApi', label: t.settingsExternalApi },
         { id: 'network', label: t.settingsNetwork },
-        { id: 'conversation', label: t.settingsConversation },
+        { id: 'advanced', label: t.settingsAdvanced },
+        { id: 'capabilities', label: t.settingsCapabilities },
       ];
       // Sub-navigation grouped by intent instead of storage order, so "where do
       // I change the model path" is a category, not a hunt through seven pills.
       const settingsGroups = [
-        { title: t.settingsGroupBasic, items: ['general', 'conversation'] },
-        { title: t.settingsGroupRetrieval, items: ['models', 'skills'] },
-        { title: t.settingsGroupModels, items: ['api', 'llama'] },
-        { title: t.settingsGroupData, items: ['network'] },
-        { title: t.settingsGroupAdvanced, items: ['advanced'] },
+        { title: t.settingsGroupBasic, items: ['general', 'tools', 'conversation'] },
+        { title: t.settingsGroupRetrieval, items: ['retrieval', 'injection', 'skills'] },
+        { title: t.settingsGroupModels, items: ['models', 'llama', 'api'] },
+        { title: t.settingsGroupData, items: ['mcp', 'externalApi', 'network'] },
+        { title: t.settingsGroupAdvanced, items: ['advanced', 'capabilities'] },
       ];
       const activeLayer = tabs.find((item) => item.id === tab) ?? tabs[0];
       const isOverview = view === 'overview';
@@ -9354,6 +9396,25 @@ window.__ModuleLoader__.load({
         setSettingsSection(id);
         if (mainRef.current) mainRef.current.scrollTop = 0;
       };
+      const settingsFormDirty = settingsFormBaseline.current.snapshot !== settingsFormSnapshot;
+      const confirmDiscardSettings = () => {
+        if (!settingsFormDirty) return true;
+        try {
+          if (typeof globalThis.confirm === 'function') return globalThis.confirm(t.settingsDiscardConfirm);
+        } catch {
+          return false;
+        }
+        return false;
+      };
+      React.useEffect(() => {
+        if (!settingsFormDirty) return undefined;
+        const beforeUnload = (event) => {
+          event.preventDefault();
+          event.returnValue = '';
+        };
+        globalThis.addEventListener?.('beforeunload', beforeUnload);
+        return () => globalThis.removeEventListener?.('beforeunload', beforeUnload);
+      }, [settingsFormDirty]);
 
       return h('div', { className: 'aim-shell', style: styles.shell },
         h('aside', { className: 'aim-sidebar', style: styles.sidebar },
@@ -9409,7 +9470,9 @@ window.__ModuleLoader__.load({
                 className: busy ? 'aim-btn aim-pulse' : 'aim-btn',
                 style: styles.button,
                 disabled: busy,
-                onClick: () => load(selectedRoot),
+                onClick: () => {
+                  if (confirmDiscardSettings()) load(selectedRoot, undefined, { forceForm: true });
+                },
               }, busy ? '…' : t.refresh))),
           h('div', { className: 'aim-topbar-context', style: styles.topbarContext },
             h('label', { style: { ...styles.label, minWidth: '190px' } },
@@ -9418,17 +9481,21 @@ window.__ModuleLoader__.load({
                 style: styles.input,
                 value: scopeValue,
                 onChange: (event) => {
+                  if (!confirmDiscardSettings()) {
+                    event.target.value = scopeValue;
+                    return;
+                  }
                   const value = event.target.value;
                   if (value === 'all' || value === 'shared') {
                     const next = { kind: value };
                     applyScope(next);
-                    load(selectedRoot, next);
+                    load(selectedRoot, next, { forceForm: true });
                     return;
                   }
                   if (value === 'auto') {
                     const next = { kind: 'session', key: null };
                     applyScope(next);
-                    load(selectedRoot, next);
+                    load(selectedRoot, next, { forceForm: true });
                     return;
                   }
                   // "pick": stay on the current conversation when one is known,
@@ -9449,6 +9516,12 @@ window.__ModuleLoader__.load({
                     ? activeWorkspace
                     : (workspaceGroups[0]?.workspace ?? ''),
                   onChange: (event) => {
+                    if (!confirmDiscardSettings()) {
+                      event.target.value = workspaceGroups.some((group) => group.workspace === activeWorkspace)
+                        ? activeWorkspace
+                        : (workspaceGroups[0]?.workspace ?? '');
+                      return;
+                    }
                     const group = workspaceGroups.find((item) => item.workspace === event.target.value);
                     pickConversation(group?.rows.find((row) => row.current) ?? group?.rows[0] ?? null);
                   },
@@ -9466,6 +9539,10 @@ window.__ModuleLoader__.load({
                   style: styles.input,
                   value: currentKey ?? '',
                   onChange: (event) => {
+                    if (!confirmDiscardSettings()) {
+                      event.target.value = currentKey ?? '';
+                      return;
+                    }
                     pickConversation(conversationRows.find((row) => row.key === event.target.value) ?? null);
                   },
                 },
@@ -9482,7 +9559,13 @@ window.__ModuleLoader__.load({
                 value: selectedRoot ?? '',
                 // A conversation key belongs to one root; switching roots must
                 // fall back to "let the Host decide the current conversation".
-                onChange: (event) => load(event.target.value, { kind: 'session', key: null }),
+                onChange: (event) => {
+                  if (!confirmDiscardSettings()) {
+                    event.target.value = selectedRoot ?? '';
+                    return;
+                  }
+                  load(event.target.value, { kind: 'session', key: null }, { forceForm: true });
+                },
               },
               roots.length === 0 ? h('option', { value: '' }, t.noRootShort) : null,
               roots.map((row) => h('option', {
@@ -9542,7 +9625,10 @@ window.__ModuleLoader__.load({
         error !== null
           ? h('div', { style: styles.card },
             h('p', { style: styles.hint }, `${t.loadFailed}: ${error}`),
-            h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: () => load(selectedRoot) }, t.retry))
+            h('button', {
+              type: 'button', className: 'aim-btn', style: styles.button,
+              onClick: () => { if (confirmDiscardSettings()) load(selectedRoot, undefined, { forceForm: true }); },
+            }, t.retry))
           : null,
 
         !isSettings && !isOverview
