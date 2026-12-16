@@ -124,9 +124,17 @@ window.__ModuleLoader__.load({
 
 .aim-page { animation: none; }
 .aim-nav-item { transition: background-color .14s ease, color .14s ease, border-color .14s ease; }
-.aim-nav-item:focus { outline: none !important; box-shadow: none !important; }
-.aim-nav-item-on:focus { box-shadow: inset 3px 0 0 #4d6bfe !important; }
-.aim-nav-item:focus-visible { outline: 2px solid #4d6bfe !important; outline-offset: 1px; }
+.aim-nav-item:focus,
+.aim-nav-item:focus-visible,
+.aim-nav-item.focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.aim-nav-item-on:focus,
+.aim-nav-item-on:focus-visible,
+.aim-nav-item-on.focus-visible {
+  box-shadow: inset 3px 0 0 #4d6bfe !important;
+}
 .aim-nav-item:hover:not(.aim-nav-item-on) { background: rgba(127,127,127,.08); }
 .aim-stat-card { transition: border-color .14s ease, box-shadow .14s ease; }
 .aim-stat-card:hover { box-shadow: none; border-color: rgba(77,107,254,.35) !important; }
@@ -160,6 +168,31 @@ window.__ModuleLoader__.load({
 .aim-btn:hover:not(:disabled) { filter: brightness(1.05); }
 .aim-btn:active:not(:disabled) { transform: scale(.97); }
 .aim-btn:disabled { opacity: .6; cursor: default; }
+.aim-btn:focus,
+.aim-btn:focus-visible,
+.aim-btn.focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Settings sub-navigation rows already have a clear selected state. Host and
+   UA focus rings otherwise leave white rectangles behind after switching
+   sections; keep only the selected-row bar and suppress all focus outlines. */
+.aim-settings-nav .aim-btn,
+.aim-settings-nav .aim-btn:hover,
+.aim-settings-nav .aim-btn:focus,
+.aim-settings-nav .aim-btn:focus-visible,
+.aim-settings-nav .aim-btn.focus-visible,
+.aim-settings-nav .aim-btn:active {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.aim-settings-nav .aim-btn[aria-current="page"],
+.aim-settings-nav .aim-btn[aria-current="page"]:focus,
+.aim-settings-nav .aim-btn[aria-current="page"]:focus-visible,
+.aim-settings-nav .aim-btn[aria-current="page"].focus-visible {
+  box-shadow: inset 3px 0 0 #4d6bfe !important;
+}
 
 .aim-tab { transition: color .16s ease, opacity .16s ease, transform .09s ease; }
 .aim-tab:hover { opacity: .9; }
@@ -363,6 +396,7 @@ window.__ModuleLoader__.load({
         display: 'block', width: '100%', boxSizing: 'border-box', padding: '6px 9px',
         border: '1px solid transparent', borderRadius: '6px', background: 'transparent',
         color: colors.label, font: 'inherit', fontSize: '12.5px', textAlign: 'left', cursor: 'pointer',
+        outline: 'none',
       },
       settingsNavItemOn: {
         background: 'rgba(77,107,254,.10)', borderColor: 'transparent',
@@ -9499,7 +9533,20 @@ window.__ModuleLoader__.load({
         return () => globalThis.removeEventListener?.('beforeunload', beforeUnload);
       }, [settingsFormDirty]);
 
-      return h('div', { className: 'aim-shell', style: styles.shell },
+      return h('div', {
+        className: 'aim-shell',
+        style: styles.shell,
+        onMouseDown: (event) => {
+          const target = event.target;
+          if (!target || typeof target.closest !== 'function') return;
+          if (target.closest('button, [role="button"], a.aim-btn') === null) return;
+          const active = globalThis.document?.activeElement;
+          if (active && typeof active.blur === 'function') active.blur();
+          // Keep mouse clicks from leaving a persistent focus ring on buttons;
+          // keyboard navigation still reaches every control.
+          event.preventDefault();
+        },
+      },
         h('aside', { className: 'aim-sidebar', style: styles.sidebar },
           h('div', { className: 'aim-brand', style: styles.brand },
             h(PanelIcon, { size: 24 }),
