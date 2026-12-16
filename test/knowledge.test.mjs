@@ -13,7 +13,7 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { buildRagIndex, cosine, ragCandidates, rerankCandidates } from '../lib/rag.js';
 import { buildKnowledgeExport, exportArtifact, exportArtifactAsync, knowledgeExportPayload, knowledgeSqlitePayload, knowledgeSqlitePayloadAsync, normalizeExportFormat, normalizeExportTypeList, writeExportArtifacts, writeExportArtifactsAsync, writeKnowledgeExport } from '../lib/export.js';
 import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
-import { closeSqliteAsync } from '../lib/sqlite-async.js';
+import { closeSqliteAsync, ensureSqliteAsync } from '../lib/sqlite-async.js';
 import { shutdownRetrievalWorker } from '../lib/retrieval-async.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
@@ -2296,6 +2296,29 @@ test('searchAsync returns the same FTS5 hits through the SQLite worker', async (
   } finally {
     store?.close();
     await closeSqliteAsync(root);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('concurrent async SQLite worker closes all settle', async (t) => {
+  if (!sqliteAvailable()) {
+    t.skip('node:sqlite is unavailable on this Node build');
+    return;
+  }
+  const root = tempRoot();
+  let timer;
+  try {
+    await ensureSqliteAsync(root);
+    const closes = Promise.all([closeSqliteAsync(root), closeSqliteAsync(root)]);
+    await Promise.race([
+      closes,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('concurrent SQLite close hung')), 5000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    await closeSqliteAsync(root).catch(() => {});
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
