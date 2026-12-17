@@ -821,6 +821,8 @@ window.__ModuleLoader__.load({
       unverifyKnowledgeDoc,
       userLayer,
       userLayerBusy,
+      userLayerView,
+      setUserLayerView,
       verifyKnowledgeDoc,
       verifySelectedKnowledge,
       verifyingId,
@@ -1859,12 +1861,27 @@ window.__ModuleLoader__.load({
       const scopeOf = (row) => (row.scope === 'shared' ? 'shared' : row.scope === 'viewers' ? 'viewers' : 'session');
       content = h('div', null,
         h('p', { style: styles.hint }, t.userLayerHint),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', margin: '4px 0 8px' } },
+          h('label', { style: { ...styles.label, flexDirection: 'row', alignItems: 'center', gap: '8px', margin: 0 } },
+            t.userLayerDisplayRange,
+            h('select', {
+              style: { ...styles.input, width: 'auto', minWidth: '180px' },
+              value: userLayerView === 'all' ? 'all' : 'visible',
+              onChange: (event) => {
+                setUserShareDraft(null);
+                setUserLayerView(event.target.value === 'all' ? 'all' : 'visible');
+              },
+            },
+            h('option', { value: 'visible' }, t.userLayerDisplayVisible),
+            h('option', { value: 'all' }, t.userLayerDisplayAll)))),
         h('p', { style: styles.meta },
           `${stats?.count ?? entries.length} ${t.userLayerCount}`
           + ` · ${t.userLayerShared} ${stats?.shared?.count ?? userLayer?.counts?.shared ?? 0}`
           + ` · ${t.userLayerSession} ${stats?.session?.count ?? userLayer?.counts?.session ?? 0}`
           + ((stats?.viewers ?? userLayer?.counts?.viewers ?? 0) > 0
             ? ` · ${t.userLayerViewers} ${stats?.viewers ?? userLayer?.counts?.viewers ?? 0}` : '')
+          + ((stats?.other ?? 0) > 0
+            ? ` · ${t.userLayerOtherConversations ?? '其他对话'} ${stats.other}` : '')
           + ` · ${t.userLayerVerified} ${stats?.verified ?? 0}`),
         entries.length === 0
           ? h(Empty, { text: t.emptyUser })
@@ -1875,9 +1892,11 @@ window.__ModuleLoader__.load({
               const editingShare = userShareDraft?.id === row.id;
               const selectScope = editingShare ? 'viewers' : scope;
               const draftViewers = editingShare ? userShareDraft.viewers : (Array.isArray(row.viewers) ? row.viewers : []);
-              const badgeText = scope === 'session'
-                ? t.userLayerSession
-                : scope === 'viewers' ? t.userLayerViewers : t.userLayerShared;
+              const badgeText = row.foreign && scope === 'session'
+                ? t.userLayerPrivateOther
+                : scope === 'session'
+                  ? t.userLayerSession
+                  : scope === 'viewers' ? t.userLayerViewers : t.userLayerShared;
               const scopeOptions = [
                 ['session', t.userLayerScopeSession],
                 ['shared', t.userLayerScopeShared],
@@ -1886,7 +1905,7 @@ window.__ModuleLoader__.load({
               return h('div', { key: row.id, style: styles.row },
                 h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
                   h('span', { style: badgeStyle(scope === 'session' ? 'pass' : 'pending') }, badgeText),
-                  row.foreign ? h('span', { style: badgeStyle('low') }, t.userLayerForeign) : null,
+                  row.foreign && scope !== 'session' ? h('span', { style: badgeStyle('low') }, t.userLayerForeign) : null,
                   h('span', { style: badgeStyle('pending') }, labels[row.category] ?? row.category),
                   row.verified
                     ? null
@@ -6526,6 +6545,7 @@ window.__ModuleLoader__.load({
     const [skillCatalog, setSkillCatalog] = React.useState(/** @type {any} */ (null));
     const [userLayer, setUserLayer] = React.useState(/** @type {any} */ (null));
     const [userLayerBusy, setUserLayerBusy] = React.useState('');
+    const [userLayerView, setUserLayerView] = React.useState('visible');
     const [hitRateDetail, setHitRateDetail] = React.useState(/** @type {any} */ (null));
     const [hitRateBusy, setHitRateBusy] = React.useState(false);
     const [skillBusy, setSkillBusy] = React.useState(false);
@@ -6573,12 +6593,12 @@ window.__ModuleLoader__.load({
     const loadUserLayer = React.useCallback(async () => {
       if (selectedRoot === '') return;
       try {
-        const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}&session=${encodeURIComponent(panelSession)}`);
+        const payload = await callApi(`/user-profile?root=${encodeURIComponent(selectedRoot)}&session=${encodeURIComponent(panelSession)}${userLayerView === 'all' ? '&scope=all' : ''}`);
         setUserLayer(payload ?? null);
       } catch {
         setUserLayer(null);
       }
-    }, [selectedRoot, panelSession]);
+    }, [selectedRoot, panelSession, userLayerView]);
     React.useEffect(() => {
       if (view !== 'layer' || tab !== 'user') return;
       void loadUserLayer();
@@ -6732,6 +6752,8 @@ window.__ModuleLoader__.load({
       skillCatalog,
       userLayer,
       userLayerBusy,
+      userLayerView,
+      setUserLayerView,
       hitRateDetail,
       hitRateBusy,
       skillBusy,
@@ -9204,6 +9226,8 @@ window.__ModuleLoader__.load({
         skillCatalog,
         userLayer,
         userLayerBusy,
+        userLayerView,
+        setUserLayerView,
         hitRateDetail,
         hitRateBusy,
         skillBusy,
@@ -9313,6 +9337,8 @@ window.__ModuleLoader__.load({
         unverifyKnowledgeDoc,
         userLayer,
         userLayerBusy,
+        userLayerView,
+        setUserLayerView,
         verifyKnowledgeDoc,
         verifySelectedKnowledge,
         verifyingId,

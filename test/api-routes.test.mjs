@@ -1584,6 +1584,62 @@ test('user profile visibility switches between private, shared and specific conv
   }
 });
 
+test('user profile display defaults to the selected conversation and can show all conversations', async () => {
+  const harness = setup();
+  try {
+    const scopes = new MemoryScopes(harness.root);
+    const keyA = scopes.ensureSession('user-display-a', { public: false });
+    scopes.ensureSession('user-display-b', { public: false });
+    const keyC = scopes.ensureSession('user-display-c', { public: false });
+    const profileA = new UserProfile(scopes.sessionStore(keyA).root, { scope: 'session' });
+    const profileC = new UserProfile(scopes.sessionStore(keyC).root, { scope: 'session' });
+    profileA.remember([{ text: 'A 的私密偏好', category: 'style' }], { source: 'user' });
+    profileA.remember([{ text: 'A 只共享给 B', category: 'style' }], {
+      source: 'user', visibility: 'viewers', viewers: ['user-display-b'],
+    });
+    profileC.remember([{ text: 'C 的私密偏好', category: 'style' }], { source: 'user' });
+    new UserProfile(harness.root, { scope: 'shared' }).remember([
+      { text: '全部对话共享偏好', category: 'style' },
+    ], { source: 'user' });
+    const get = (session, all = false) => call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(harness.root)}&session=${encodeURIComponent(session)}${all ? '&scope=all' : ''}`,
+      session,
+    });
+
+    const visibleB = json(await get('user-display-b'));
+    let texts = visibleB.entries.map((row) => row.text);
+    assert.ok(texts.includes('A 只共享给 B'));
+    assert.ok(texts.includes('全部对话共享偏好'));
+    assert.equal(texts.includes('A 的私密偏好'), false);
+    assert.equal(texts.includes('C 的私密偏好'), false);
+    assert.equal(visibleB.displayScope, 'visible');
+    assert.equal(visibleB.entries.find((row) => row.text === 'A 只共享给 B')?.readOnly, true);
+
+    const visibleC = json(await get('user-display-c'));
+    texts = visibleC.entries.map((row) => row.text);
+    assert.ok(texts.includes('C 的私密偏好'));
+    assert.ok(texts.includes('全部对话共享偏好'));
+    assert.equal(texts.includes('A 只共享给 B'), false);
+
+    const allB = json(await get('user-display-b', true));
+    texts = allB.entries.map((row) => row.text);
+    assert.ok(texts.includes('A 的私密偏好'));
+    assert.ok(texts.includes('A 只共享给 B'));
+    assert.ok(texts.includes('C 的私密偏好'));
+    assert.ok(texts.includes('全部对话共享偏好'));
+    assert.equal(allB.displayScope, 'all');
+    const otherPrivate = allB.entries.find((row) => row.text === 'A 的私密偏好');
+    assert.equal(otherPrivate?.foreign, true);
+    assert.equal(otherPrivate?.readOnly, true);
+    assert.equal(otherPrivate?.scope, 'session');
+    assert.equal(allB.counts.effective, 4);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
 test('context prune deletion requires capabilityForget', async () => {
   const { root, deps, store } = setup();
   try {
