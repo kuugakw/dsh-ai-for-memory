@@ -34,7 +34,7 @@
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `show` | 可选 `scope`（`session` / `shared` / `viewers`） | 列出当前对话可见条目（含 id、类别、置信度、是否用户确认），并标出「本对话 / 共享 / 指定共享」；不传 `scope` 看全部，传 `session` 看本对话自己的条目（含指定共享），`viewers` 看所有指定共享条目（含其他对话共享给本对话的只读条目） |
-| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope`、`viewers[]` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；`scope=session`（默认）只写本对话，`shared` 写共享，`viewers` + `viewers[]` 只对本对话和指定对话开放（会话 id 或 key，最多 50 个） |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope`、`viewers[]` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；省略 `scope` 时用 `userProfileDefaultScope` 配置（默认 `session`）；`session` 只写本对话，`shared` 写共享，`viewers` + `viewers[]` 只对本对话和指定对话开放（会话 id 或 key，最多 50 个） |
 | `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态；按 id 自动定位自己的条目（共享或本对话；其他对话共享给本对话的只读条目不在此列） |
 | `forget` | `doc_id` | 删除条目（需要 `capabilityForget`）；按 id 自动定位自己的条目（其他对话共享给本对话的只读条目不可删除） |
 

@@ -514,12 +514,16 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.enginePreferredEmbedding, '');
   assert.equal(defaults.enginePreferredRerank, '');
   assert.equal(defaults.engineStartCount, 1);
+  assert.equal(defaults.userProfileDefaultScope, 'session');
   assert.equal(defaults.localModelsRoot, '');
   assert.equal(defaults.localLlamaServer, '');
   const validator = Config['~standard'].validate;
   assert.equal(validator({ autoEnabled: true, autoEveryRounds: 3 }).value.autoEnabled, true);
   assert.equal(validator({ engineLifecycle: 'turn' }).value.engineLifecycle, 'turn');
   assert.equal(validator({ engineLifecycle: 'always' }).value.engineLifecycle, 'always');
+  assert.equal(validator({ userProfileDefaultScope: 'shared' }).value.userProfileDefaultScope, 'shared');
+  assert.ok(validator({ userProfileDefaultScope: 'viewers' }).issues);
+  assert.equal(normalizeConfig({ userProfileDefaultScope: 'viewers' }).userProfileDefaultScope, 'session');
   assert.ok(validator({ engineLifecycle: 'auto' }).issues);
   assert.ok(validator({ engineLifecycle: true }).issues);
   assert.equal(normalizeConfig({ engineLifecycle: 'nope' }).engineLifecycle, 'manual');

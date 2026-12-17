@@ -986,6 +986,7 @@ test('panel config save reaches the editor only after validation', async () => {
         queryExpand: false,
         localRerank: true,
         llmRewrite: true,
+        userProfileDefaultScope: 'shared',
       },
     });
     assert.equal(capped.statusCode, 200, capped.body);
@@ -997,6 +998,7 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(edited.merge.queryExpand, false);
     assert.equal(edited.merge.localRerank, true);
     assert.equal(edited.merge.llmRewrite, true);
+    assert.equal(edited.merge.userProfileDefaultScope, 'shared');
     const knobs = await call(routes, '/ai-for-memory/api/config', {
       body: {
         root,
@@ -1033,6 +1035,8 @@ test('panel config save reaches the editor only after validation', async () => {
     assert.equal(badRerank.statusCode, 400, badRerank.body);
     const badRewrite = await call(routes, '/ai-for-memory/api/config', { body: { llmRewrite: 'yes' } });
     assert.equal(badRewrite.statusCode, 400, badRewrite.body);
+    const badProfileScope = await call(routes, '/ai-for-memory/api/config', { body: { userProfileDefaultScope: 'viewers' } });
+    assert.equal(badProfileScope.statusCode, 400, badProfileScope.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

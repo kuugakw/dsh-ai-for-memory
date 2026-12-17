@@ -2523,6 +2523,7 @@ window.__ModuleLoader__.load({
       formTtlDays,
       formUsage,
       formUserProfileChars,
+      formUserProfileDefaultScope,
       formUserProfileInject,
       formViewers,
       formWorkerMode,
@@ -2687,6 +2688,7 @@ window.__ModuleLoader__.load({
       setFormTtlDays,
       setFormUsage,
       setFormUserProfileChars,
+      setFormUserProfileDefaultScope,
       setFormUserProfileInject,
       setFormViewers,
       setFormWorkerMode,
@@ -4161,6 +4163,16 @@ window.__ModuleLoader__.load({
             onChange: (event) => setFormUserProfileChars(event.target.value),
           }))
         : null,
+      h('label', { style: styles.label },
+        t.userProfileDefaultScope,
+        h('select', {
+          style: { ...styles.input, width: 'auto', minWidth: '220px' },
+          value: formUserProfileDefaultScope === 'shared' ? 'shared' : 'session',
+          onChange: (event) => setFormUserProfileDefaultScope(event.target.value === 'shared' ? 'shared' : 'session'),
+        },
+        h('option', { value: 'session' }, t.userLayerScopeSession),
+        h('option', { value: 'shared' }, t.userLayerScopeShared))),
+      h('p', { style: { ...styles.hint, marginTop: '-4px' } }, t.userProfileDefaultScopeHint),
       h('h4', { style: { ...styles.cardTitle, marginTop: '14px' } }, t.retentionTitle),
       h('div', { style: styles.grid2 },
         h('label', { style: styles.label },
@@ -5066,6 +5078,7 @@ window.__ModuleLoader__.load({
     const [formRequestAnchor, setFormRequestAnchor] = React.useState(true);
     const [formUserProfileInject, setFormUserProfileInject] = React.useState(false);
     const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
+    const [formUserProfileDefaultScope, setFormUserProfileDefaultScope] = React.useState('session');
     const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
     const [formWorkerMode, setFormWorkerMode] = React.useState('auto');
     const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
@@ -5168,7 +5181,8 @@ window.__ModuleLoader__.load({
       setFormDecisionRetention, formAutoDecisionRetention, setFormAutoDecisionRetention,
       formBackupRetention, setFormBackupRetention, formRequestAnchor,
       setFormRequestAnchor, formUserProfileInject, setFormUserProfileInject,
-      formUserProfileChars, setFormUserProfileChars, formRetrievalMode,
+      formUserProfileChars, setFormUserProfileChars,
+      formUserProfileDefaultScope, setFormUserProfileDefaultScope, formRetrievalMode,
       setFormRetrievalMode, formWorkerMode, setFormWorkerMode,
       formRetrievalOverrides, setFormRetrievalOverrides, formMcpEnabled,
       setFormMcpEnabled, formCapabilityExport, setFormCapabilityExport,
@@ -5363,6 +5377,7 @@ window.__ModuleLoader__.load({
       formTtlDays,
       formUsage,
       formUserProfileChars,
+      formUserProfileDefaultScope,
       formUserProfileInject,
       formWorkerMode,
       setFormEmbedKey,
@@ -5501,6 +5516,7 @@ window.__ModuleLoader__.load({
         requestAnchor: formRequestAnchor,
         userProfileInject: formUserProfileInject,
         userProfileInjectChars: numberOrDefault(formUserProfileChars, 400),
+        userProfileDefaultScope: formUserProfileDefaultScope === 'shared' ? 'shared' : 'session',
         externalBaseUrl: formExternalBase.trim(),
         externalModel: formExternalModel.trim(),
         externalTimeoutMs: Number(formExternalTimeout) || 60000,
@@ -5607,6 +5623,7 @@ window.__ModuleLoader__.load({
         && payload.requestAnchor === body.requestAnchor
         && payload.userProfileInject === body.userProfileInject
         && payload.userProfileInjectChars === body.userProfileInjectChars
+        && payload.userProfileDefaultScope === body.userProfileDefaultScope
         && payload.externalBaseUrl === body.externalBaseUrl
         && payload.externalModel === body.externalModel
         && payload.externalTimeoutMs === body.externalTimeoutMs
@@ -7858,7 +7875,8 @@ window.__ModuleLoader__.load({
         setFormDecisionRetention, formAutoDecisionRetention, setFormAutoDecisionRetention,
         formBackupRetention, setFormBackupRetention, formRequestAnchor,
         setFormRequestAnchor, formUserProfileInject, setFormUserProfileInject,
-        formUserProfileChars, setFormUserProfileChars, formRetrievalMode,
+        formUserProfileChars, setFormUserProfileChars,
+        formUserProfileDefaultScope, setFormUserProfileDefaultScope, formRetrievalMode,
         setFormRetrievalMode, formWorkerMode, setFormWorkerMode,
         formRetrievalOverrides, setFormRetrievalOverrides, formMcpEnabled,
         setFormMcpEnabled, formCapabilityExport, setFormCapabilityExport,
@@ -8161,6 +8179,9 @@ window.__ModuleLoader__.load({
           if (typeof payload.requestAnchor === 'boolean') setFormRequestAnchor(payload.requestAnchor);
         if (typeof payload.userProfileInject === 'boolean') setFormUserProfileInject(payload.userProfileInject);
         if (Number.isInteger(payload.userProfileInjectChars)) setFormUserProfileChars(payload.userProfileInjectChars);
+        if (payload.userProfileDefaultScope === 'shared' || payload.userProfileDefaultScope === 'session') {
+          setFormUserProfileDefaultScope(payload.userProfileDefaultScope);
+        }
           if (typeof payload.externalBaseUrl === 'string') setFormExternalBase(payload.externalBaseUrl);
           if (typeof payload.externalModel === 'string') setFormExternalModel(payload.externalModel);
           if (Number.isInteger(payload.externalTimeoutMs)) setFormExternalTimeout(payload.externalTimeoutMs);
@@ -10225,6 +10246,7 @@ window.__ModuleLoader__.load({
           formTtlDays,
           formUsage,
           formUserProfileChars,
+          formUserProfileDefaultScope,
           formUserProfileInject,
           formViewers,
           formWorkerMode,
@@ -10390,6 +10412,7 @@ window.__ModuleLoader__.load({
           setFormTtlDays,
           setFormUsage,
           setFormUserProfileChars,
+          setFormUserProfileDefaultScope,
           setFormUserProfileInject,
           setFormViewers,
           setFormWorkerMode,

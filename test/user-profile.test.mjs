@@ -280,3 +280,30 @@ test('user layer can share a profile entry with specific conversations only', as
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('aim_user default visibility follows userProfileDefaultScope', async () => {
+  const root = tempRoot();
+  try {
+    const execA = { agent: { session: { id: 'session-default-scope', header: { cwd: root } } } };
+    const defaultTools = createTools(normalizeConfig({ root }), {});
+    const defaultTool = defaultTools.find((row) => row.name === 'aim_user');
+    await defaultTool.execute({
+      action: 'remember',
+      entries: [{ text: '默认只写本对话的偏好', category: 'style' }],
+    }, execA);
+    assert.equal(profileOf(root).list().length, 0, 'default must stay private to the conversation');
+    assert.match(await defaultTool.execute({ action: 'show' }, execA), /默认只写本对话的偏好/);
+
+    const sharedTools = createTools(normalizeConfig({ root, userProfileDefaultScope: 'shared' }), {});
+    const sharedTool = sharedTools.find((row) => row.name === 'aim_user');
+    await sharedTool.execute({
+      action: 'remember',
+      entries: [{ text: '配置为默认共享的偏好', category: 'style' }],
+    }, execA);
+    const sharedTexts = profileOf(root).list().map((row) => row.text).join('\n');
+    assert.match(sharedTexts, /配置为默认共享的偏好/);
+    assert.doesNotMatch(sharedTexts, /默认只写本对话的偏好/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -145,6 +145,7 @@
 | `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
 | `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 默认属于 core 工具集（可用 `enabledTools` 关闭）：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars` 字，同一对话只注入一次，画像更新或清理后再次注入） |
 | `userProfileInjectChars` | 400 | 开启后每次注入的字符上限（0–4000）；`0`=保留画像但不注入 |
+| `userProfileDefaultScope` | `session` | 新写入的用户画像条目未显式指定 `scope` 时的默认可见范围：`session`=仅本对话、`shared`=共享全部对话。只影响新写入/未指定范围的写入，不改动现有条目；面板「设置 → 高级与保留 → 新画像默认可见范围」可改 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
 | `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
