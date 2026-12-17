@@ -1501,6 +1501,89 @@ test('user profile verify and delete require ownership, not a read grant', async
   }
 });
 
+test('user profile visibility switches between private, shared and specific conversations', async () => {
+  const harness = setup();
+  try {
+    const scopes = new MemoryScopes(harness.root);
+    const keyA = scopes.ensureSession('user-visibility-a', { public: false });
+    const keyB = scopes.ensureSession('user-visibility-b', { public: false });
+    scopes.ensureSession('user-visibility-c', { public: false });
+    const profileA = new UserProfile(scopes.sessionStore(keyA).root, { scope: 'session' });
+    const { added } = profileA.remember([
+      { text: '只给 B 看的用户偏好', category: 'style' },
+    ], { source: 'user', visibility: 'viewers', viewers: ['user-visibility-b'] });
+    const id = added[0].id;
+    const getProfile = (session = '') => call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(harness.root)}${session === '' ? '' : `&session=${encodeURIComponent(session)}`}`,
+      session,
+    });
+    const setVisibility = (body, session = 'user-visibility-a') => call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'POST',
+      session,
+      body: { root: harness.root, session, scope: 'session', action: 'visibility', doc_id: id, ...body },
+    });
+
+    const readB = await getProfile('user-visibility-b');
+    assert.equal(readB.statusCode, 200, readB.body);
+    let row = json(readB).entries.find((item) => item.id === id);
+    assert.equal(row?.scope, 'viewers');
+    assert.equal(row?.foreign, true);
+    assert.equal(row?.readOnly, true);
+    assert.match(row?.text ?? '', /只给 B 看/);
+    const readC = await getProfile('user-visibility-c');
+    assert.equal(json(readC).entries.some((item) => item.id === id), false);
+
+    // Moving to shared makes it readable in every conversation.
+    const shared = await setVisibility({ visibility: 'shared', viewers: [] });
+    assert.equal(shared.statusCode, 200, shared.body);
+    assert.equal(json(shared).scope, 'shared');
+    const readShared = await getProfile();
+    row = json(readShared).entries.find((item) => item.id === id);
+    assert.equal(row?.scope, 'shared');
+    assert.equal(row?.storageScope, 'shared');
+    const readCShared = await getProfile('user-visibility-c');
+    assert.equal(json(readCShared).entries.some((item) => item.id === id), true);
+
+    // Shared -> only this conversation: B can no longer read it.
+    const privateAgain = await setVisibility({ visibility: 'session', viewers: [] });
+    assert.equal(privateAgain.statusCode, 200, privateAgain.body);
+    assert.equal(json(privateAgain).scope, 'session');
+    assert.equal(json(await getProfile('user-visibility-b')).entries.some((item) => item.id === id), false);
+    const readA = await getProfile('user-visibility-a');
+    row = json(readA).entries.find((item) => item.id === id);
+    assert.equal(row?.scope, 'session');
+    assert.equal(row?.foreign, false);
+
+    // Private -> viewers by conversation key; B sees it again.
+    const viewersAgain = await setVisibility({ visibility: 'viewers', viewers: [keyB] });
+    assert.equal(viewersAgain.statusCode, 200, viewersAgain.body);
+    assert.deepEqual(json(viewersAgain).viewers, [keyB]);
+    assert.equal(json(await getProfile('user-visibility-b')).entries.some((item) => item.id === id), true);
+
+    // A read grant is not a write grant: B cannot change A's entry.
+    const denied = await call(harness.routes, `${PREFIX}/user-profile`, {
+      method: 'POST',
+      session: 'user-visibility-b',
+      body: {
+        root: harness.root,
+        session: 'user-visibility-a',
+        scope: 'session',
+        action: 'visibility',
+        doc_id: id,
+        visibility: 'shared',
+      },
+    });
+    assert.equal(denied.statusCode, 400, denied.body);
+    assert.equal(new UserProfile(scopes.sessionStore(keyA).root, { scope: 'session' }).get(id)?.visibility, 'viewers');
+    const missingViewer = await setVisibility({ visibility: 'viewers', viewers: [] });
+    assert.equal(missingViewer.statusCode, 400, missingViewer.body);
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
 test('context prune deletion requires capabilityForget', async () => {
   const { root, deps, store } = setup();
   try {

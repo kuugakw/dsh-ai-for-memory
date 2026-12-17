@@ -6,7 +6,8 @@ import path from 'node:path';
 
 import { normalizeConfig } from '../lib/config.js';
 import { createTools } from '../lib/tools.js';
-import { UserProfile } from '../lib/user-profile.js';
+import { MemoryScopes, sessionKey } from '../lib/scopes.js';
+import { UserProfile, renderUserLayer, resolveUserProfiles } from '../lib/user-profile.js';
 import { fakeExec } from './helpers.mjs';
 
 function tempRoot() {
@@ -212,6 +213,69 @@ test('user layer separates conversation scope from the shared profile', async ()
     }, execA);
     const sharedInB = await tool.execute({ action: 'show' }, execB);
     assert.match(sharedInB, /中文回答/, 'shared entries are visible in every conversation');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('user layer can share a profile entry with specific conversations only', async () => {
+  const root = tempRoot();
+  try {
+    const config = normalizeConfig({ root, capabilityForget: true });
+    const tools = createTools(config, {});
+    const tool = tools.find((row) => row.name === 'aim_user');
+    const execA = { agent: { session: { id: 'session-share-a', header: { cwd: root } } } };
+    const execB = { agent: { session: { id: 'session-share-b', header: { cwd: root } } } };
+    const execC = { agent: { session: { id: 'session-share-c', header: { cwd: root } } } };
+    const execD = { agent: { session: { id: 'session-share-d', header: { cwd: root } } } };
+    const keyC = sessionKey('session-share-c');
+
+    const written = await tool.execute({
+      action: 'remember',
+      scope: 'viewers',
+      viewers: ['session-share-b', keyC],
+      entries: [
+        { text: '只给 B 和 C 看的偏好', category: 'style' },
+      ],
+    }, execA);
+    await tool.execute({
+      action: 'remember',
+      scope: 'session',
+      entries: [{ text: 'A 自己的私密设定', category: 'preferences' }],
+    }, execA);
+    assert.match(written, /指定共享/);
+    assert.match(written, /对 2 个对话共享/);
+    const id = written.match(/(u_[a-z0-9_]+)/)?.[1];
+    assert.ok(id, 'remember must return the entry id');
+
+    const shownB = await tool.execute({ action: 'show' }, execB);
+    assert.match(shownB, /只给 B 和 C 看的偏好/);
+    assert.match(shownB, /来自/);
+    assert.match(shownB, /指定共享/);
+    assert.doesNotMatch(shownB, /A 自己的私密设定/);
+    const shownC = await tool.execute({ action: 'show' }, execC);
+    assert.match(shownC, /只给 B 和 C 看的偏好/, 'a viewer key matches as well as a Session id');
+    const shownD = await tool.execute({ action: 'show' }, execD);
+    assert.doesNotMatch(shownD, /只给 B 和 C 看的偏好/);
+
+    // Recipients can read a granted row but cannot edit or delete its owner's copy.
+    await assert.rejects(
+      () => tool.execute({ action: 'update', doc_id: id, text: '越权改写' }, execB),
+      /用户层没有条目/,
+    );
+    await assert.rejects(
+      () => tool.execute({ action: 'forget', doc_id: id }, execB),
+      /用户层没有条目/,
+    );
+
+    const scopes = new MemoryScopes(root);
+    const profilesB = resolveUserProfiles(scopes, root, 'session-share-b');
+    const renderedB = renderUserLayer(profilesB.shared, profilesB.session, profilesB);
+    assert.match(renderedB, /指定共享\/表达风格/);
+    assert.match(renderedB, /只给 B 和 C 看的偏好/);
+    const profilesD = resolveUserProfiles(scopes, root, 'session-share-d');
+    const renderedD = renderUserLayer(profilesD.shared, profilesD.session, profilesD);
+    assert.doesNotMatch(renderedD, /只给 B 和 C 看的偏好/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

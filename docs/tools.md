@@ -29,14 +29,14 @@
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
-给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。和六层一样分两半：共享 `user/profile.json`（跨对话）与本对话 `sessions/s_*/user/profile.json`（只影响当前对话，例如“本对话玩一个 PR 角色”）。**默认属于 core 工具集**（可用 `enabledTools` 关闭）；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（共享 + 本对话合并；画像更新或清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
+给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。存储仍分两半：共享 `user/profile.json`（全部对话可见）与本对话 `sessions/s_*/user/profile.json`（默认只影响当前对话）；但每条可以设置可见范围：仅本对话（`session`）、共享全部对话（`shared`），或对本对话和 `viewers` 列出的特定对话开放（`viewers`）。**默认属于 core 工具集**（可用 `enabledTools` 关闭）；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（本对话 + 其他对话共享给本对话的条目 + 共享画像；画像或共享范围变化、清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
-| `show` | 可选 `scope` | 列出条目（含 id、类别、置信度、是否用户确认），并标出「共享 / 本对话」；不传 `scope` 两半都看 |
-| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；`scope=session`（默认）只写本对话，`shared` 写共享 |
-| `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态；按 id 自动定位所在的一半 |
-| `forget` | `doc_id` | 删除条目（需要 `capabilityForget`）；按 id 自动定位所在的一半 |
+| `show` | 可选 `scope`（`session` / `shared` / `viewers`） | 列出当前对话可见条目（含 id、类别、置信度、是否用户确认），并标出「本对话 / 共享 / 指定共享」；不传 `scope` 看全部，传 `session` 看本对话自己的条目（含指定共享），`viewers` 看所有指定共享条目（含其他对话共享给本对话的只读条目） |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope`、`viewers[]` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；`scope=session`（默认）只写本对话，`shared` 写共享，`viewers` + `viewers[]` 只对本对话和指定对话开放（会话 id 或 key，最多 50 个） |
+| `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态；按 id 自动定位自己的条目（共享或本对话；其他对话共享给本对话的只读条目不在此列） |
+| `forget` | `doc_id` | 删除条目（需要 `capabilityForget`）；按 id 自动定位自己的条目（其他对话共享给本对话的只读条目不可删除） |
 
 模型写入的条目标注为「模型推断（未确认）」，注入与 `show` 都会带上标记，不会被当成事实。**转正/修正入口在知识库**：黄标知识条目可「确认这条」；推断错但有用时先「改正」再「保存并确认」（`POST /knowledge/edit`，保留 `doc_id` 与证据链）。
 

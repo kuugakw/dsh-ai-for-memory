@@ -747,6 +747,8 @@ window.__ModuleLoader__.load({
     const {
       actOnUserLayer,
       cappedNote,
+      conversationName,
+      conversationRows,
       contextClearArmed,
       contextPruneArmed,
       counts,
@@ -823,6 +825,7 @@ window.__ModuleLoader__.load({
       verifySelectedKnowledge,
       verifyingId,
     } = props;
+    const [userShareDraft, setUserShareDraft] = React.useState(null);
     let content = null;
     if (tab === 'staging') {
       const rows = data?.staging ?? [];
@@ -1849,40 +1852,125 @@ window.__ModuleLoader__.load({
       const entries = userLayer?.entries ?? [];
       const stats = userLayer?.stats ?? data?.userProfile ?? null;
       const labels = t.userCategoryLabels ?? {};
+      const viewerRows = (Array.isArray(conversationRows) ? conversationRows : [])
+        .filter((row) => row.key !== panelSession && row.sessionId !== panelSession);
+      const viewerLabel = (row) => (typeof conversationName === 'function'
+        ? conversationName(row) : (row.label || row.name || row.title || row.key));
+      const scopeOf = (row) => (row.scope === 'shared' ? 'shared' : row.scope === 'viewers' ? 'viewers' : 'session');
       content = h('div', null,
         h('p', { style: styles.hint }, t.userLayerHint),
         h('p', { style: styles.meta },
           `${stats?.count ?? entries.length} ${t.userLayerCount}`
           + ` · ${t.userLayerShared} ${stats?.shared?.count ?? userLayer?.counts?.shared ?? 0}`
           + ` · ${t.userLayerSession} ${stats?.session?.count ?? userLayer?.counts?.session ?? 0}`
+          + ((stats?.viewers ?? userLayer?.counts?.viewers ?? 0) > 0
+            ? ` · ${t.userLayerViewers} ${stats?.viewers ?? userLayer?.counts?.viewers ?? 0}` : '')
           + ` · ${t.userLayerVerified} ${stats?.verified ?? 0}`),
         entries.length === 0
           ? h(Empty, { text: t.emptyUser })
           : h('div', { style: styles.list },
-            ...entries.map((row) => h('div', { key: row.id, style: styles.row },
-              h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-                h('span', { style: badgeStyle(row.scope === 'session' ? 'pass' : 'pending') },
-                  row.scope === 'session' ? t.userLayerSession : t.userLayerShared),
-                h('span', { style: badgeStyle('pending') }, labels[row.category] ?? row.category),
-                row.verified
+            ...entries.map((row) => {
+              const scope = scopeOf(row);
+              const readOnly = row.readOnly === true || row.foreign === true;
+              const editingShare = userShareDraft?.id === row.id;
+              const selectScope = editingShare ? 'viewers' : scope;
+              const draftViewers = editingShare ? userShareDraft.viewers : (Array.isArray(row.viewers) ? row.viewers : []);
+              const badgeText = scope === 'session'
+                ? t.userLayerSession
+                : scope === 'viewers' ? t.userLayerViewers : t.userLayerShared;
+              const scopeOptions = [
+                ['session', t.userLayerScopeSession],
+                ['shared', t.userLayerScopeShared],
+                ['viewers', t.userLayerScopeViewers],
+              ];
+              return h('div', { key: row.id, style: styles.row },
+                h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+                  h('span', { style: badgeStyle(scope === 'session' ? 'pass' : 'pending') }, badgeText),
+                  row.foreign ? h('span', { style: badgeStyle('low') }, t.userLayerForeign) : null,
+                  h('span', { style: badgeStyle('pending') }, labels[row.category] ?? row.category),
+                  row.verified
+                    ? null
+                    : h('span', { style: badgeStyle('low') }, t.userLayerUnverified),
+                  h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(row.updated_at))),
+                h('div', { style: { marginTop: '3px' } }, row.text),
+                row.foreign && row.ownerLabel
+                  ? h('p', { style: styles.hint }, t.userLayerFromOwner.replace('{name}', row.ownerLabel))
+                  : null,
+                readOnly
                   ? null
-                  : h('span', { style: badgeStyle('low') }, t.userLayerUnverified),
-                h('span', { style: { ...styles.meta, marginLeft: 'auto' } }, formatTime(row.updated_at))),
-              h('div', { style: { marginTop: '3px' } }, row.text),
-              h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
-                row.verified
+                  : h('div', { style: { marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' } },
+                    h('label', { style: { ...styles.label, maxWidth: '360px' } },
+                      t.userLayerScopeLabel,
+                      h('select', {
+                        style: { ...styles.input, width: 'auto', minWidth: '220px' },
+                        value: selectScope,
+                        disabled: userLayerBusy !== '',
+                        onChange: (event) => {
+                          const nextScope = event.target.value;
+                          if (nextScope === 'viewers') {
+                            setUserShareDraft({ id: row.id, viewers: [...(row.viewers ?? [])] });
+                            return;
+                          }
+                          setUserShareDraft((draft) => (draft?.id === row.id ? null : draft));
+                          void actOnUserLayer('visibility', row, { visibility: nextScope, viewers: [] });
+                        },
+                      }, ...scopeOptions.map(([value, label]) => h('option', { key: value, value }, label)))),
+                    selectScope === 'viewers'
+                      ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+                        h('span', { style: styles.label }, t.userLayerViewersPick),
+                        viewerRows.length === 0
+                          ? h('span', { style: styles.hint }, t.userLayerViewersEmpty)
+                          : viewerRows.map((candidate) => {
+                            const id = candidate.sessionId || candidate.key;
+                            const checked = draftViewers.includes(id) || draftViewers.includes(candidate.key);
+                            return h('label', {
+                              key: candidate.key,
+                              style: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' },
+                            }, h('input', {
+                              type: 'checkbox',
+                              checked,
+                              onChange: () => {
+                                setUserShareDraft((draft) => {
+                                  const base = draft?.id === row.id ? [...draft.viewers] : [...(row.viewers ?? [])];
+                                  if (base.includes(id) || base.includes(candidate.key)) {
+                                    return { id: row.id, viewers: base.filter((value) => value !== id && value !== candidate.key) };
+                                  }
+                                  return { id: row.id, viewers: [...base, id] };
+                                });
+                              },
+                            }), h('span', null, viewerLabel(candidate)));
+                          }),
+                        h('button', {
+                          type: 'button',
+                          className: 'aim-btn',
+                          style: { ...styles.primary, alignSelf: 'flex-start', marginTop: '4px' },
+                          disabled: userLayerBusy !== '' || draftViewers.length === 0,
+                          onClick: async () => {
+                            const ok = await actOnUserLayer('visibility', row, {
+                              visibility: 'viewers',
+                              viewers: draftViewers,
+                            });
+                            if (ok) setUserShareDraft((draft) => (draft?.id === row.id ? null : draft));
+                          },
+                        }, userLayerBusy === `visibility:${row.id}` ? '…' : t.userLayerViewersSave))
+                      : null),
+                readOnly
                   ? null
-                  : h('button', {
-                    type: 'button', className: 'aim-btn', style: styles.button,
-                    disabled: userLayerBusy !== '',
-                    onClick: () => void actOnUserLayer('verify', row),
-                  }, userLayerBusy === `verify:${row.id}` ? '…' : t.userLayerVerify),
-                h('button', {
-                  type: 'button', className: 'aim-btn',
-                  style: { ...styles.button, color: colors.error },
-                  disabled: userLayerBusy !== '',
-                  onClick: () => void actOnUserLayer('delete', row),
-                }, userLayerBusy === `delete:${row.id}` ? '…' : t.userLayerDelete))))));
+                  : h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
+                    row.verified
+                      ? null
+                      : h('button', {
+                        type: 'button', className: 'aim-btn', style: styles.button,
+                        disabled: userLayerBusy !== '',
+                        onClick: () => void actOnUserLayer('verify', row),
+                      }, userLayerBusy === `verify:${row.id}` ? '…' : t.userLayerVerify),
+                    h('button', {
+                      type: 'button', className: 'aim-btn',
+                      style: { ...styles.button, color: colors.error },
+                      disabled: userLayerBusy !== '',
+                      onClick: () => void actOnUserLayer('delete', row),
+                    }, userLayerBusy === `delete:${row.id}` ? '…' : t.userLayerDelete)));
+            })));
     }
     return content;
   }
@@ -6495,8 +6583,8 @@ window.__ModuleLoader__.load({
       if (view !== 'layer' || tab !== 'user') return;
       void loadUserLayer();
     }, [view, tab, loadUserLayer]);
-    const actOnUserLayer = async (action, row) => {
-      if (action === 'delete' && !(await requestPanelConfirm(t.userLayerDeleteConfirm))) return;
+    const actOnUserLayer = async (action, row, extra = {}) => {
+      if (action === 'delete' && !(await requestPanelConfirm(t.userLayerDeleteConfirm))) return false;
       setUserLayerBusy(`${action}:${row.id}`);
       try {
         await callApi('/user-profile', {
@@ -6504,15 +6592,23 @@ window.__ModuleLoader__.load({
           body: {
             root: selectedRoot,
             session: panelSession,
-            scope: row.scope,
+            scope: row.storageScope ?? row.scope,
             action,
             doc_id: row.id,
+            ...extra,
           },
         });
         await loadUserLayer();
-        setNotice({ kind: 'ok', text: action === 'delete' ? t.userLayerDeleted : t.userLayerVerifiedDone });
+        setNotice({
+          kind: 'ok',
+          text: action === 'delete'
+            ? t.userLayerDeleted
+            : action === 'visibility' ? t.userLayerScopeSaved : t.userLayerVerifiedDone,
+        });
+        return true;
       } catch (error) {
         setNotice({ kind: 'err', text: String(error?.message ?? error) });
+        return false;
       } finally {
         setUserLayerBusy('');
       }
@@ -9143,6 +9239,8 @@ window.__ModuleLoader__.load({
       const content = h(LayersView, {
         actOnUserLayer,
         cappedNote,
+        conversationName,
+        conversationRows,
         contextClearArmed,
         contextPruneArmed,
         counts,
