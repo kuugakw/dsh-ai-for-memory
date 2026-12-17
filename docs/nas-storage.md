@@ -28,6 +28,7 @@ networkLockTimeoutMs: 30000             # 等待锁的最长时间
 ```
 
 - `root` 是 UNC/网络路径时，必须同时设置 `storageBackend: network`；否则配置校验拒绝；
+- `storageBackend: network` 不能与 `knowledgeBackend: sqlite` 同时启用：SQLite 的 WAL 索引依赖同主机共享内存，不支持跨主机网络文件系统。网络根请保持 `knowledgeBackend: json`；需要 SQLite 派生镜像时把镜像留在本机或改用单主机本地根；
 - 本地路径也可以显式设置 `storageBackend: network`，但只有确实在共享盘上才需要；
 - 没有 `storageBackend: network` 时，UNC 根仍然拒绝，避免把普通记忆目录误放到
   网络共享上。

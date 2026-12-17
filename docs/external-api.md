@@ -71,12 +71,14 @@ Authorization: Bearer <token>
 | `GET` | `/v1/roots` | 列出已登记的记忆根目录 |
 | `POST` | `/v1/search` | 检索知识库；体 `{root, query, scope?, top_k?, mode?, detail?}`，`scope` 默认 `shared` |
 | `POST` | `/v1/related` | 知识联想；体 `{root, doc_id?, concept?, query?, depth?, limit?, include_auto?, category?}`，`limit` 受令牌 `max_top_k` 限制；分类范围令牌强制使用该分类，并在分类级图 ACL 子图上遍历 |
-| `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?}`，需要写开关 |
+| `POST` | `/v1/remember` | 写共享层；体 `{root, text, category?, tags?, url?, confidence?, request_id?}`，需要写开关 |
 | `GET` | `/v1/status?root=...` | 记忆状态摘要 |
 | `POST` | `/v1/contexts` | 上下文存档列表；体 `{root, scope?}` |
 | `POST` | `/v1/contexts/restore` | 恢复上下文；体 `{root, context_id}` |
 
 返回统一是 JSON；工具类结果放在 `text` 字段，保留原有的来源、引用编号和边界提示：
+
+`remember` 还返回结构化字段 `doc_id`、`revision`、`merged`、`needs_confirm`、`persisted` 和 `replayed`。可选 `request_id`（1–200 字符）用于幂等重试：同一个根下相同 `request_id` 与相同写入内容会重放首次响应且不再调用写入工具；相同 `request_id` 配不同内容返回 409。去重记录按根保存在 `$DSH_HOME` 的本地状态目录中，保留 24 小时；超时后的安全重试仍建议携带同一 `request_id`。
 
 ```json
 {"ok":true,"tool":"aim_search","root":"D:\\project\\.ai-for-memory","text":"..."}

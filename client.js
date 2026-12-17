@@ -16,9 +16,12 @@ window.__ModuleLoader__.load({
     }
     const h = React.createElement;
     const panelConfirmListeners = new Set();
+    let activePanelConfirmListener = null;
     function requestPanelConfirm(message, title, confirmLabel) {
       const text = String(message ?? '');
-      const listener = panelConfirmListeners.values().next().value;
+      const listener = activePanelConfirmListener && panelConfirmListeners.has(activePanelConfirmListener)
+        ? activePanelConfirmListener
+        : panelConfirmListeners.values().next().value;
       if (!listener) {
         if (typeof globalThis.confirm === 'function') {
           try {
@@ -30,7 +33,7 @@ window.__ModuleLoader__.load({
         return Promise.resolve(false);
       }
       return new Promise((resolve) => {
-        listener({
+        listener.enqueue({
           message: text,
           title: typeof title === 'string' ? title : '',
           confirmLabel: typeof confirmLabel === 'string' ? confirmLabel : '',
@@ -5112,6 +5115,7 @@ window.__ModuleLoader__.load({
     data,
     formState,
     load,
+    markSettingsSaved,
     localCtxDrafts,
     scope,
     selectedRoot,
@@ -5583,6 +5587,7 @@ window.__ModuleLoader__.load({
           },
         });
         setNotice({ kind: 'ok', text: t.localPathsSaved });
+        markSettingsSaved(['formLocalModelsRoot', 'formLocalLlamaServer']);
         await load('');
       } catch (pathError) {
         setNotice({ kind: 'err', text: `${t.localPathsFailed}: ${String(pathError?.message ?? pathError)}` });
@@ -5659,6 +5664,13 @@ window.__ModuleLoader__.load({
           },
         });
         setNetworkStatus(payload.status ?? null);
+        markSettingsSaved([
+          'formNetworkEnabled',
+          'formNetworkRole',
+          'formNetworkRemote',
+          'formNetworkGroup',
+          'formNetworkPaths',
+        ]);
         setNotice({ kind: 'ok', text: t.networkSaved });
       } catch (error) {
         setNotice({ kind: 'err', text: `${t.networkFailed}: ${String(error?.message ?? error)}` });
@@ -5786,11 +5798,10 @@ window.__ModuleLoader__.load({
           method: 'POST',
           body: { model: model.id, root: model.modelsRoot, ctxSize: value },
         });
-        setLocalCtxDrafts((prev) => {
-          const next = { ...prev };
-          delete next[model.id];
-          return next;
-        });
+        const nextDrafts = { ...localCtxDrafts };
+        delete nextDrafts[model.id];
+        setLocalCtxDrafts(nextDrafts);
+        markSettingsSaved(['localCtxDrafts'], { localCtxDrafts: nextDrafts });
         setNotice({ kind: 'ok', text: t.localModelCtxSaved });
         await load('');
       } catch (ctxError) {
@@ -5940,7 +5951,11 @@ window.__ModuleLoader__.load({
           },
         });
         setCloudNotice({ kind: 'ok', text: result?.has_key === false ? `${t.apiSaved}（${t.apiKeyMissing}）` : t.apiSaved });
-        setCloudDraft({ provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '' });
+        const emptyCloudDraft = {
+          provider: '', display_name: '', base_url: '', api: 'openai-completions', models: '', api_key: '',
+        };
+        setCloudDraft(emptyCloudDraft);
+        markSettingsSaved(['cloudDraft'], { cloudDraft: emptyCloudDraft });
         await loadCloudProviders();
       } catch (error) {
         setCloudNotice({ kind: 'err', text: `${t.apiSaveFailed}: ${String(error?.message ?? error)}` });
@@ -6078,6 +6093,16 @@ window.__ModuleLoader__.load({
           },
         });
         setNotice({ kind: 'ok', text: t.llamaSaved });
+        markSettingsSaved([
+          'llamaKind',
+          'llamaModelPath',
+          'llamaCtx',
+          'llamaPort',
+          'llamaPooling',
+          'llamaTimeout',
+          'llamaBinary',
+          'llamaExtra',
+        ]);
         await load('');
       } catch (llamaError) {
         setNotice({ kind: 'err', text: `${t.llamaSaveFailed}: ${String(llamaError?.message ?? llamaError)}` });
@@ -7608,18 +7633,64 @@ window.__ModuleLoader__.load({
       // after a DSH restart) should still say that the model is not running.
       const engineReminder = React.useRef({ checked: false, text: '' });
       const formState = useSettingsFormState();
-      const settingsFormSnapshot = JSON.stringify(
-        Object.entries(formState)
-          .filter(([key]) => key.startsWith('form'))
-          .sort(([left], [right]) => left.localeCompare(right)),
-      );
-      const [settingsFormBaselineTick, setSettingsFormBaselineTick] = React.useState(0);
-      const settingsFormBaseline = React.useRef({ tick: 0, snapshot: settingsFormSnapshot });
-      if (settingsFormBaseline.current.tick !== settingsFormBaselineTick) {
-        settingsFormBaseline.current = { tick: settingsFormBaselineTick, snapshot: settingsFormSnapshot };
+      const settingsDraftValues = {};
+      for (const [key, value] of Object.entries(formState)) {
+        if (key.startsWith('form')) settingsDraftValues[key] = value;
       }
-      const settingsFormSnapshotRef = React.useRef(settingsFormSnapshot);
-      settingsFormSnapshotRef.current = settingsFormSnapshot;
+      Object.assign(settingsDraftValues, {
+        llamaKind,
+        llamaModelPath,
+        llamaCtx,
+        llamaPort,
+        llamaPooling,
+        llamaTimeout,
+        llamaBinary,
+        llamaExtra,
+        cloudDraft,
+        localCtxDrafts,
+      });
+      const settingsDraftSnapshot = JSON.stringify(
+        Object.fromEntries(Object.entries(settingsDraftValues)
+          .sort(([left], [right]) => left.localeCompare(right))),
+      );
+      const [settingsDraftBaselineTick, setSettingsDraftBaselineTick] = React.useState(0);
+      const settingsDraftBaseline = React.useRef({ tick: 0, snapshot: settingsDraftSnapshot });
+      if (settingsDraftBaseline.current.tick !== settingsDraftBaselineTick) {
+        settingsDraftBaseline.current = { tick: settingsDraftBaselineTick, snapshot: settingsDraftSnapshot };
+      }
+      const settingsDraftSnapshotRef = React.useRef(settingsDraftSnapshot);
+      settingsDraftSnapshotRef.current = settingsDraftSnapshot;
+      const [, forceSettingsDraftRender] = React.useState(0);
+      const [llamaDraftSyncTick, setLlamaDraftSyncTick] = React.useState(0);
+      const discardSettingsDraft = React.useCallback(() => {
+        settingsDraftBaseline.current = {
+          ...settingsDraftBaseline.current,
+          snapshot: settingsDraftSnapshotRef.current,
+        };
+        forceSettingsDraftRender((value) => value + 1);
+        setLlamaDraftSyncTick((value) => value + 1);
+      }, []);
+      const markSettingsSaved = React.useCallback((keys, overrides = {}) => {
+        const current = JSON.parse(settingsDraftSnapshotRef.current);
+        const baseline = JSON.parse(settingsDraftBaseline.current.snapshot);
+        let changed = false;
+        for (const key of keys) {
+          const next = Object.prototype.hasOwnProperty.call(overrides, key)
+            ? overrides[key]
+            : current[key];
+          if (next === undefined) continue;
+          if (JSON.stringify(baseline[key]) !== JSON.stringify(next)) {
+            baseline[key] = next;
+            changed = true;
+          }
+        }
+        if (!changed) return;
+        settingsDraftBaseline.current = {
+          ...settingsDraftBaseline.current,
+          snapshot: JSON.stringify(baseline),
+        };
+        forceSettingsDraftRender((value) => value + 1);
+      }, []);
       const {        formRoot, setFormRoot, formDir,
         setFormDir, formMode, setFormMode,
         formEngineLifecycle, setFormEngineLifecycle, formEnginePreferredEmbedding,
@@ -7767,8 +7838,6 @@ window.__ModuleLoader__.load({
 
 
 
-      const lastLlamaConfigKey = React.useRef('');
-
 
 
 
@@ -7842,7 +7911,7 @@ window.__ModuleLoader__.load({
           if (stateRequestSeq.current !== requestId) return null;
           setData(payload);
           setError(null);
-          const dirtyNow = settingsFormBaseline.current.snapshot !== settingsFormSnapshotRef.current;
+          const dirtyNow = settingsDraftBaseline.current.snapshot !== settingsDraftSnapshotRef.current;
           const overwriteForm = options?.forceForm === true || !dirtyNow;
           if (overwriteForm) {
           if (typeof payload.fixedRoot === 'string') setFormRoot(payload.fixedRoot);
@@ -8004,7 +8073,7 @@ window.__ModuleLoader__.load({
             kind: typeof payload.scope === 'string' ? payload.scope : kind,
             key: payload?.selectedSession?.key ?? (kind === 'session' ? (active?.key ?? null) : null),
           });
-          if (overwriteForm) setSettingsFormBaselineTick((value) => value + 1);
+          if (overwriteForm) setSettingsDraftBaselineTick((value) => value + 1);
           return payload;
         } catch (fetchError) {
           if (stateRequestSeq.current !== requestId) return null;
@@ -8085,24 +8154,52 @@ window.__ModuleLoader__.load({
         llamaSelected.binary ?? '',
         Array.isArray(llamaSelected.extraArgs) ? llamaSelected.extraArgs.join('\n') : '',
       ].join('\u0000') : '';
+      const llamaDraftKeys = [
+        'llamaKind', 'llamaModelPath', 'llamaCtx', 'llamaPort', 'llamaPooling',
+        'llamaTimeout', 'llamaBinary', 'llamaExtra',
+      ];
+      const llamaBaselineValues = JSON.parse(settingsDraftBaseline.current.snapshot);
+      const llamaDraftDirty = llamaDraftKeys.some((key) => (
+        JSON.stringify(settingsDraftValues[key]) !== JSON.stringify(llamaBaselineValues[key])
+      ));
+      const lastLlamaSyncRef = React.useRef({ key: '', model: '', tick: 0 });
       React.useEffect(() => {
         if (!llamaSelected) {
-          lastLlamaConfigKey.current = '';
+          lastLlamaSyncRef.current = { key: '', model: llamaModelId, tick: llamaDraftSyncTick };
           return;
         }
-        if (lastLlamaConfigKey.current === llamaConfigKey) return;
-        lastLlamaConfigKey.current = llamaConfigKey;
-        setLlamaKind(llamaSelected.kind
-          ? `${String(llamaSelected.kind)[0].toUpperCase()}${String(llamaSelected.kind).slice(1).toLowerCase()}`
-          : '');
-        setLlamaModelPath(llamaSelected.configuredModelPath ?? '');
-        setLlamaCtx(llamaSelected.ctxSize > 0 ? llamaSelected.ctxSize : 2048);
-        setLlamaPort(llamaSelected.port > 0 ? llamaSelected.port : 0);
-        setLlamaPooling(llamaSelected.pooling ?? '');
-        setLlamaTimeout(llamaSelected.startupTimeoutMs > 0 ? llamaSelected.startupTimeoutMs : 120000);
-        setLlamaBinary(llamaSelected.binary ?? '');
-        setLlamaExtra(Array.isArray(llamaSelected.extraArgs) ? llamaSelected.extraArgs.join('\n') : '');
-      }, [llamaConfigKey]);
+        const last = lastLlamaSyncRef.current;
+        const keyChanged = last.key !== llamaConfigKey;
+        const modelChanged = last.model !== llamaModelId;
+        const forced = last.tick !== llamaDraftSyncTick;
+        if (!keyChanged && !modelChanged && !forced) return;
+        // A /state refresh that changes this model's stored config must not
+        // overwrite unsaved llama.cpp edits. A confirmed discard bumps the
+        // sync tick, and selecting another model is an explicit user switch.
+        if (keyChanged && !modelChanged && !forced && last.key !== '' && llamaDraftDirty) return;
+        lastLlamaSyncRef.current = { key: llamaConfigKey, model: llamaModelId, tick: llamaDraftSyncTick };
+        const next = {
+          llamaKind: llamaSelected.kind
+            ? `${String(llamaSelected.kind)[0].toUpperCase()}${String(llamaSelected.kind).slice(1).toLowerCase()}`
+            : '',
+          llamaModelPath: llamaSelected.configuredModelPath ?? '',
+          llamaCtx: llamaSelected.ctxSize > 0 ? llamaSelected.ctxSize : 2048,
+          llamaPort: llamaSelected.port > 0 ? llamaSelected.port : 0,
+          llamaPooling: llamaSelected.pooling ?? '',
+          llamaTimeout: llamaSelected.startupTimeoutMs > 0 ? llamaSelected.startupTimeoutMs : 120000,
+          llamaBinary: llamaSelected.binary ?? '',
+          llamaExtra: Array.isArray(llamaSelected.extraArgs) ? llamaSelected.extraArgs.join('\n') : '',
+        };
+        setLlamaKind(next.llamaKind);
+        setLlamaModelPath(next.llamaModelPath);
+        setLlamaCtx(next.llamaCtx);
+        setLlamaPort(next.llamaPort);
+        setLlamaPooling(next.llamaPooling);
+        setLlamaTimeout(next.llamaTimeout);
+        setLlamaBinary(next.llamaBinary);
+        setLlamaExtra(next.llamaExtra);
+        markSettingsSaved(llamaDraftKeys, next);
+      }, [llamaConfigKey, llamaModelId, llamaDraftSyncTick]);
       const roots = Array.isArray(data?.roots) ? data.roots : [];
       const gitignoreWarning = typeof data?.gitignore?.warning === 'string' ? data.gitignore.warning : '';
       const gitignoreState = data?.gitignore?.state ?? '';
@@ -8333,6 +8430,7 @@ window.__ModuleLoader__.load({
             },
           });
           setNotice({ kind: 'ok', text: t.conversationSaved });
+          markSettingsSaved(['formName', 'formPublic', 'formViewers']);
           await load(selectedRoot);
         } catch (saveError) {
           setNotice({ kind: 'err', text: `${t.conversationSaveFailed}: ${String(saveError?.message ?? saveError)}` });
@@ -8756,6 +8854,7 @@ window.__ModuleLoader__.load({
         data,
         formState,
         load,
+        markSettingsSaved,
         localCtxDrafts,
         scope,
         selectedRoot,
@@ -9470,20 +9569,49 @@ window.__ModuleLoader__.load({
         setSettingsSection(id);
         if (mainRef.current) mainRef.current.scrollTop = 0;
       };
-      const settingsFormDirty = settingsFormBaseline.current.snapshot !== settingsFormSnapshot;
+      const settingsFormDirty = settingsDraftBaseline.current.snapshot !== settingsDraftSnapshot;
       const [panelConfirmRequest, setPanelConfirmRequest] = React.useState(null);
+      const panelConfirmQueueRef = React.useRef([]);
+      const panelConfirmCurrentRef = React.useRef(null);
+      const panelConfirmListenerRef = React.useRef(null);
+      const panelConfirmDialogRef = React.useRef(null);
+      const showNextPanelConfirm = React.useCallback(() => {
+        const next = panelConfirmQueueRef.current.shift() ?? null;
+        panelConfirmCurrentRef.current = next;
+        setPanelConfirmRequest(next);
+      }, []);
+      const settlePanelConfirm = React.useCallback((confirmed) => {
+        const current = panelConfirmCurrentRef.current;
+        panelConfirmCurrentRef.current = null;
+        if (current && typeof current.resolve === 'function') current.resolve(confirmed === true);
+        showNextPanelConfirm();
+      }, [showNextPanelConfirm]);
       React.useEffect(() => {
-        const listener = (request) => setPanelConfirmRequest(request);
+        const listener = {
+          enqueue(request) {
+            panelConfirmQueueRef.current.push(request);
+            if (panelConfirmCurrentRef.current === null) showNextPanelConfirm();
+          },
+          dispose() {
+            const current = panelConfirmCurrentRef.current;
+            panelConfirmCurrentRef.current = null;
+            if (current && typeof current.resolve === 'function') current.resolve(false);
+            for (const queued of panelConfirmQueueRef.current.splice(0)) {
+              if (queued && typeof queued.resolve === 'function') queued.resolve(false);
+            }
+            setPanelConfirmRequest(null);
+            if (activePanelConfirmListener === listener) activePanelConfirmListener = null;
+          },
+        };
+        panelConfirmListenerRef.current = listener;
         panelConfirmListeners.add(listener);
+        if (activePanelConfirmListener === null) activePanelConfirmListener = listener;
         return () => {
           panelConfirmListeners.delete(listener);
+          listener.dispose();
+          if (panelConfirmListenerRef.current === listener) panelConfirmListenerRef.current = null;
         };
-      }, []);
-      const settlePanelConfirm = (confirmed) => {
-        const request = panelConfirmRequest;
-        setPanelConfirmRequest(null);
-        if (request && typeof request.resolve === 'function') request.resolve(confirmed === true);
-      };
+      }, [showNextPanelConfirm]);
       const requestSettingsAction = (run, revert) => {
         if (!settingsFormDirty) {
           run();
@@ -9495,17 +9623,55 @@ window.__ModuleLoader__.load({
           t.settingsDiscardTitle,
           t.settingsDiscardContinue,
         ).then((confirmed) => {
-          if (confirmed) run();
+          if (!confirmed) return;
+          discardSettingsDraft();
+          run();
         });
       };
       React.useEffect(() => {
         if (panelConfirmRequest === null) return undefined;
+        const doc = globalThis.document;
+        const dialog = panelConfirmDialogRef.current;
+        const previous = doc?.activeElement ?? null;
+        const focusables = () => (dialog && typeof dialog.querySelectorAll === 'function'
+          ? [...dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+            .filter((element) => element.disabled !== true && element.tabIndex !== -1)
+          : []);
+        const first = focusables()[0] ?? dialog;
+        if (first && typeof first.focus === 'function') first.focus();
         const onKeyDown = (event) => {
-          if (event.key === 'Escape') settlePanelConfirm(false);
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            settlePanelConfirm(false);
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const items = focusables();
+          if (items.length === 0) {
+            event.preventDefault();
+            if (dialog && typeof dialog.focus === 'function') dialog.focus();
+            return;
+          }
+          const index = items.indexOf(doc?.activeElement);
+          if (event.shiftKey) {
+            if (index <= 0) {
+              event.preventDefault();
+              items[items.length - 1].focus();
+            }
+          } else if (index === -1 || index === items.length - 1) {
+            event.preventDefault();
+            items[0].focus();
+          }
         };
-        globalThis.addEventListener?.('keydown', onKeyDown);
-        return () => globalThis.removeEventListener?.('keydown', onKeyDown);
-      }, [panelConfirmRequest]);
+        doc?.addEventListener?.('keydown', onKeyDown, true);
+        return () => {
+          doc?.removeEventListener?.('keydown', onKeyDown, true);
+          if (previous && previous.isConnected && typeof previous.focus === 'function') {
+            try { previous.focus(); } catch { /* focus restoration is best effort */ }
+          }
+        };
+      }, [panelConfirmRequest, settlePanelConfirm]);
       React.useEffect(() => {
         if (!exportOpen) return undefined;
         const doc = globalThis.document;
@@ -9541,7 +9707,20 @@ window.__ModuleLoader__.load({
       return h('div', {
         className: 'aim-shell',
         style: styles.shell,
+        onPointerDown: () => {
+          if (panelConfirmListenerRef.current !== null) {
+            activePanelConfirmListener = panelConfirmListenerRef.current;
+          }
+        },
+        onKeyDownCapture: () => {
+          if (panelConfirmListenerRef.current !== null) {
+            activePanelConfirmListener = panelConfirmListenerRef.current;
+          }
+        },
         onMouseDown: (event) => {
+          if (panelConfirmListenerRef.current !== null) {
+            activePanelConfirmListener = panelConfirmListenerRef.current;
+          }
           const target = event.target;
           if (!target || typeof target.closest !== 'function') return;
           if (target.closest('button, [role="button"], a.aim-btn') === null) return;
@@ -9552,7 +9731,12 @@ window.__ModuleLoader__.load({
           event.preventDefault();
         },
       },
-        h('aside', { className: 'aim-sidebar', style: styles.sidebar },
+        h('aside', {
+          className: 'aim-sidebar',
+          style: styles.sidebar,
+          inert: panelConfirmRequest !== null,
+          'aria-hidden': panelConfirmRequest !== null ? true : undefined,
+        },
           h('div', { className: 'aim-brand', style: styles.brand },
             h(PanelIcon, { size: 24 }),
             h('div', null,
@@ -9575,7 +9759,12 @@ window.__ModuleLoader__.load({
             navItem({ id: 'diagnostics', label: t.navDiagnostics }, isDiagnostics, () => goDiagnostics())),
           h('div', { className: 'aim-sidebar-footer', style: styles.sidebarFooter },
             h('p', { style: { ...styles.hint, fontSize: '10.5px' } }, t.sidebarFooter))),
-        h('div', { className: 'aim-app-main', style: styles.appMain },
+        h('div', {
+          className: 'aim-app-main',
+          style: styles.appMain,
+          inert: panelConfirmRequest !== null,
+          'aria-hidden': panelConfirmRequest !== null ? true : undefined,
+        },
           h('header', { className: 'aim-topbar', style: styles.topbar },
             h('div', { className: 'aim-topbar-title-row', style: styles.topbarTitleRow },
               h('div', { style: styles.topbarTitle },
@@ -10150,7 +10339,9 @@ window.__ModuleLoader__.load({
           h('div', {
             className: 'aim-confirm-dialog',
             style: styles.confirmDialog,
+            ref: panelConfirmDialogRef,
             role: 'dialog',
+            tabIndex: -1,
             'aria-modal': 'true',
             'aria-label': panelConfirmRequest.title || t.confirmTitle,
             onClick: (event) => event.stopPropagation(),

@@ -1945,6 +1945,9 @@ test('git sync commits only selected layers and stays local until enabled', asyn
     fs.mkdirSync(knowledgeDir, { recursive: true });
     fs.mkdirSync(contextsDir, { recursive: true });
     fs.writeFileSync(path.join(knowledgeDir, 'doc.json'), '{"doc_id":"k_a"}\n');
+    fs.writeFileSync(path.join(knowledgeDir, '.generation'), '{"token":"old"}\n');
+    fs.writeFileSync(path.join(knowledgeDir, '.index-log'), '');
+    fs.writeFileSync(path.join(knowledgeDir, '.index-snapshot'), '{"version":1}\n');
     fs.writeFileSync(path.join(contextsDir, 'secret.json'), '{"text":"must not sync"}\n');
     fs.writeFileSync(path.join(root, 'compaction_status.json'), '{"state":"done"}\n');
     const committed = await commitSync(root, 'test sync');
@@ -1954,14 +1957,14 @@ test('git sync commits only selected layers and stays local until enabled', asyn
     assert.ok(tracked.includes('knowledge/doc.json'));
     assert.equal(tracked.some((file) => file.startsWith('contexts/')), false);
     assert.equal(tracked.some((file) => file.includes('compaction_status')), false);
+    assert.equal(tracked.some((file) => /\.generation$|\.index-log$|\.index-snapshot$/.test(file)), false);
     const status = await syncStatus(root);
     assert.equal(status.initialized, true);
     assert.equal(status.dirty, 0);
     assert.equal(status.config.role, 'host');
 
-    // Deselecting a previously synced layer must remove its tracked files from
-    // the index, not leave them in the repository where exclude cannot hide
-    // them. Working copies stay on disk.
+    // Deselecting a previously synced layer stops uploading it but must not
+    // create a deletion commit that other devices would fast-forward.
     writeSyncConfig(root, { paths: ['archive'] });
     const archiveDir = path.join(root, 'archive');
     fs.mkdirSync(archiveDir, { recursive: true });
@@ -1969,9 +1972,19 @@ test('git sync commits only selected layers and stays local until enabled', asyn
     const narrowed = await commitSync(root, 'deselect contexts');
     assert.equal(narrowed.ok, true, narrowed.error);
     const trackedAfter = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split(/\r?\n/);
-    assert.equal(trackedAfter.includes('knowledge/doc.json'), false);
+    assert.equal(trackedAfter.includes('knowledge/doc.json'), true);
     assert.equal(trackedAfter.includes('archive/archived.json'), true);
     assert.equal(fs.existsSync(path.join(knowledgeDir, 'doc.json')), true);
+
+    // A sidecar tracked by an older version is removed from the index (and the
+    // next commit), while the working copy remains available locally.
+    execFileSync('git', ['add', '-f', 'knowledge/.generation'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'legacy tracked sidecar'], { cwd: root, stdio: 'ignore' });
+    const cleaned = await commitSync(root, 'clean legacy sidecar');
+    assert.equal(cleaned.ok, true, cleaned.error);
+    const trackedCleaned = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split(/\r?\n/);
+    assert.equal(trackedCleaned.includes('knowledge/.generation'), false);
+    assert.equal(fs.existsSync(path.join(knowledgeDir, '.generation')), true);
 
     // "Uncheck everything" is a real, persistent setting, not a reset to the
     // default four layers. It must stop before touching the repository.
@@ -1987,6 +2000,84 @@ test('git sync commits only selected layers and stays local until enabled', asyn
     const stoppedPull = await pullSync(root);
     assert.equal(stoppedPull.ok, true);
     assert.equal(stoppedPull.stopped, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('git sync scope narrowing does not delete the peer copy', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    const peer = path.join(root, 'peer');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    fs.mkdirSync(path.join(host, 'archive'), { recursive: true });
+    fs.writeFileSync(path.join(host, 'knowledge', 'doc.json'), '{"doc_id":"k_a","text":"alpha"}\n');
+    fs.writeFileSync(path.join(host, 'archive', 'keep.json'), '{"keep":true}\n');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge', 'archive'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await commitSync(host, 'initial')).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+
+    fs.mkdirSync(peer, { recursive: true });
+    writeSyncConfig(peer, { enabled: true, role: 'peer', remote, paths: ['knowledge', 'archive'] });
+    assert.equal((await initSync(peer)).ok, true);
+    const firstPull = await pullSync(peer);
+    assert.equal(firstPull.ok, true, firstPull.error);
+    assert.equal(fs.existsSync(path.join(peer, 'archive', 'keep.json')), true);
+
+    // This device now uploads only knowledge. Its commit must not remove the
+    // already-tracked archive layer from the shared remote.
+    writeSyncConfig(host, { paths: ['knowledge'] });
+    fs.writeFileSync(path.join(host, 'knowledge', 'new.json'), '{"doc_id":"k_new","text":"beta"}\n');
+    const narrowedPush = await pushSync(host, 'narrowed scope');
+    assert.equal(narrowedPush.ok, true, narrowedPush.error);
+    const secondPull = await pullSync(peer);
+    assert.equal(secondPull.ok, true, secondPull.error);
+    assert.equal(fs.existsSync(path.join(peer, 'archive', 'keep.json')), true);
+    assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'new.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('concurrent git pushes on one root serialize instead of racing on refs', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(host, 'knowledge', 'a.json'), '{"doc_id":"k_a","text":"alpha"}\n');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+
+    fs.writeFileSync(path.join(host, 'knowledge', 'b.json'), '{"doc_id":"k_b","text":"beta"}\n');
+    fs.writeFileSync(path.join(host, 'knowledge', 'c.json'), '{"doc_id":"k_c","text":"gamma"}\n');
+    const results = await Promise.all([
+      pushSync(host, 'concurrent one'),
+      pushSync(host, 'concurrent two'),
+    ]);
+    assert.equal(results.every((row) => row.ok === true), true, JSON.stringify(results));
+    const tracked = execFileSync('git', ['ls-files'], { cwd: host, encoding: 'utf8' }).split(/\r?\n/);
+    assert.ok(tracked.includes('knowledge/a.json'));
+    assert.ok(tracked.includes('knowledge/b.json'));
+    assert.ok(tracked.includes('knowledge/c.json'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

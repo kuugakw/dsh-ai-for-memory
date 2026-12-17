@@ -125,6 +125,63 @@ test('external API writes require the explicit write switch', async () => {
   }
 });
 
+test('external API remember supports idempotent replay and structured fields', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-idempotency-'));
+  const calls = [];
+  let handle;
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    handle = createExternalApiServer({
+      config: configFor({ externalApiAllowWrites: true }),
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          return '知识已写入（共享层）：k_fixed\n分类：project_facts｜来源：external-api\n修订：2';
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const base = `http://127.0.0.1:${address.port}`;
+    const post = (body) => fetch(`${base}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, ...body }),
+    });
+    const first = await post({ text: '幂等写入', request_id: 'req-1' });
+    assert.equal(first.status, 200);
+    const firstBody = await first.json();
+    assert.equal(firstBody.replayed, false);
+    assert.equal(firstBody.doc_id, 'k_fixed');
+    assert.equal(firstBody.revision, 2);
+    assert.equal(firstBody.persisted, true);
+    assert.equal(firstBody.needs_confirm, false);
+    assert.equal(calls.length, 1);
+
+    const replay = await post({ text: '幂等写入', request_id: 'req-1' });
+    assert.equal(replay.status, 200);
+    const replayBody = await replay.json();
+    assert.equal(replayBody.replayed, true);
+    assert.equal(replayBody.doc_id, 'k_fixed');
+    assert.equal(calls.length, 1, 'a replayed request must not reach the tool runner');
+
+    const conflict = await post({ text: '不同的内容', request_id: 'req-1' });
+    assert.equal(conflict.status, 409);
+    assert.equal(calls.length, 1);
+
+    const badId = await post({ text: '测试', request_id: 123 });
+    assert.equal(badId.status, 400);
+    assert.equal(calls.length, 1);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('external API rejects out-of-schema arguments before invoking a tool', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-external-api-schema-'));
   const calls = [];

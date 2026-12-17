@@ -21,6 +21,15 @@ test('network storage accepts a UNC root only with the network backend', () => {
   assert.ok(badBackend.issues.some((issue) => /storageBackend/.test(issue.message)));
 });
 
+test('network storage rejects the SQLite WAL mirror combination', () => {
+  const blocked = validate({ storageBackend: 'network', knowledgeBackend: 'sqlite' });
+  assert.ok(blocked.issues.some((issue) => /knowledgeBackend|SQLite WAL|跨主机/.test(issue.message)));
+  const allowed = validate({ storageBackend: 'network', knowledgeBackend: 'json' });
+  assert.equal((allowed.issues ?? []).length, 0, JSON.stringify(allowed.issues ?? []));
+  const localSqlite = validate({ storageBackend: 'local', knowledgeBackend: 'sqlite' });
+  assert.equal((localSqlite.issues ?? []).length, 0, JSON.stringify(localSqlite.issues ?? []));
+});
+
 test('network lock policy extends a caller’s timeout', () => {
   const previous = configureNetworkLockPolicy({ staleMs: 10000, timeoutMs: 200 });
   try {
@@ -45,6 +54,24 @@ test('network lock policy extends a caller’s timeout', () => {
     }
   } finally {
     configureNetworkLockPolicy(previous);
+  }
+});
+
+test('stale lock release never deletes a replacement lock before its owner record is visible', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-lock-replacement-'));
+  const file = path.join(root, 'state.json');
+  const lockDir = `${file}.lock`;
+  try {
+    withFileLockSync(file, () => {
+      // Simulate a stale holder returning after another writer stole the lock:
+      // the replacement directory exists, but its owner.json is not written yet.
+      fs.rmSync(lockDir, { recursive: true, force: true });
+      fs.mkdirSync(lockDir);
+    }, { timeoutMs: 1000, staleMs: 1000 });
+    assert.equal(fs.existsSync(lockDir), true, 'the replacement lock must be left for stale recovery');
+    assert.deepEqual(fs.readdirSync(lockDir), []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

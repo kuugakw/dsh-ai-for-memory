@@ -11,7 +11,7 @@
 - 同步内容由用户勾选：知识库、归档、决策、快照、过程记录、上下文、全部对话目录；
 - 默认只选知识库、归档、决策、快照；
 - `contexts/` 包含完整对话，勾选前请确认网络和权限可信；
-- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、导出目录和 `.sync/` 本地设置不会同步；
+- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
 - 同步仓库固定使用 `main` 分支，不继承本机 `init.defaultBranch`；已有仓库若停在 `master`，会明确提示先执行 `git branch -m main`，不会静默推出第二个分支；
@@ -25,7 +25,9 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 
 **记忆根本身已经是一个 Git 仓库时，插件不会直接接管它。** 新建同步仓库会写入 `.sync/owned` 标记；只有本地写入、且没有被 Git 跟踪的标记，或首个提交是 AI for Memory 旧版同步提交的仓库才允许继续。若 `.sync/owned` 来自远端提交，`initSync` / 推送会拒绝。否则请把记忆根移到独立目录——避免往用户项目的 `.git/info/exclude` 写整块规则、把记忆提交叠进项目历史、或把项目已跟踪文件推到同步远端。
 
-取消勾选某个同步层后，下次提交会用 `git rm -r --cached` 把该层已跟踪的文件移出索引（工作区文件不删除），只提交仍勾选的层；不会因为文件已经 tracked 就继续上传。
+取消勾选某个同步层只表示**本机停止上传该层**：提交仍只 stage 当前勾选的层，但不会用 `git rm --cached` 删除该层已跟踪文件，避免下一次其他设备拉取时把共同远端和历史里的文件删除。工作区文件同样保留；需要从远端彻底移除某一层时，请把它作为明确的破坏性操作在 Git 侧处理，并通知其他设备。
+
+上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识。
 
 **允许所有层都不勾选。** 空集合会原样保存，不会静默恢复默认四项；此时 `commitSync` / `pushSync` / `pullSync` 直接返回 `stopped: true` 和“已停止同步：没有勾选任何同步层”，不再操作仓库或网络。
 

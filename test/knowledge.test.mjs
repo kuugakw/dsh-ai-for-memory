@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { execFileSync } from 'node:child_process';
 
 import { MemoryStore } from '../lib/store.js';
 import { importanceOf, expiresAtFor, isExpired } from '../lib/importance.js';
@@ -15,6 +16,7 @@ import { buildKnowledgeExport, exportArtifact, exportArtifactAsync, knowledgeExp
 import { knowledgeDatabasePath, sqliteAvailable, fts5Available } from '../lib/knowledge-sqlite.js';
 import { closeSqliteAsync, ensureSqliteAsync } from '../lib/sqlite-async.js';
 import { shutdownRetrievalWorker } from '../lib/retrieval-async.js';
+import { commitSync, initSync, pullSync, pushSync, writeSyncConfig } from '../lib/git-sync.js';
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
@@ -2319,6 +2321,72 @@ test('concurrent async SQLite worker closes all settle', async (t) => {
   } finally {
     if (timer) clearTimeout(timer);
     await closeSqliteAsync(root).catch(() => {});
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('git pull rebuilds a live store SQLite FTS mirror', async (t) => {
+  if (!sqliteAvailable() || !fts5Available()) {
+    t.skip('node:sqlite with FTS5 unavailable');
+    return;
+  }
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  let peerStore = null;
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    const peer = path.join(root, 'peer');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    const hostStore = new MemoryStore(host).init();
+    hostStore.remember({
+      doc_id: 'k_initial',
+      text: 'initialtoken baseline fact',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    hostStore.close?.();
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await commitSync(host, 'initial')).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+
+    fs.mkdirSync(peer, { recursive: true });
+    writeSyncConfig(peer, { enabled: true, role: 'peer', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(peer)).ok, true);
+    const firstPull = await pullSync(peer);
+    assert.equal(firstPull.ok, true, firstPull.error);
+
+    peerStore = new MemoryStore(peer, { knowledgeBackend: 'sqlite' }).init();
+    await peerStore.prepareKnowledgeMirrorAsync();
+    const initialHits = await peerStore.searchAsync('initialtoken', { mode: 'fts5', topK: 3 });
+    assert.equal(initialHits.some((hit) => hit.doc_id === 'k_initial'), true);
+
+    const hostStore2 = new MemoryStore(host).init();
+    hostStore2.remember({
+      doc_id: 'k_remote',
+      text: 'remoteonlytoken new fact from host',
+      category: 'project_facts',
+      source: 'user-confirmed',
+    }, { confirm: true });
+    hostStore2.close?.();
+    const pushed = await pushSync(host, 'remote addition');
+    assert.equal(pushed.ok, true, pushed.error);
+    const pulled = await pullSync(peer);
+    assert.equal(pulled.ok, true, pulled.error);
+
+    assert.equal(peerStore.documents().some((doc) => doc.doc_id === 'k_remote'), true);
+    const remoteHits = await peerStore.searchAsync('remoteonlytoken', { mode: 'fts5', topK: 3 });
+    assert.equal(remoteHits.some((hit) => hit.doc_id === 'k_remote'), true);
+  } finally {
+    peerStore?.close?.();
+    await closeSqliteAsync(path.join(root, 'peer')).catch(() => {});
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
