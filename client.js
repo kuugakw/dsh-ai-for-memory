@@ -3553,6 +3553,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
           ...[
             ['knowledge', t.networkPathKnowledge],
+            ['user', t.networkPathUser],
             ['archive', t.networkPathArchive],
             ['decisions', t.networkPathDecisions],
             ['snapshots', t.networkPathSnapshots],

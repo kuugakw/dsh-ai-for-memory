@@ -8,9 +8,10 @@
 - 本机角色可设为「主机」或「非主机」；主机地址填 `ssh://user@host/path/memory.git`、HTTPS Git 地址，或从 `git remote -v` 复制的 `git@host:path/memory.git`；
 - 同一局域网设备填同一个「项目组」名称，便于识别；
 - 传输层使用已有 SSH/HTTP remote，插件**不启动**未认证的 Git daemon；认证、SSH key、端口由你的 Git 环境管理；
-- 同步内容由用户勾选：知识库、归档、决策、快照、过程记录、上下文、全部对话目录；
+- 同步内容由用户勾选：知识库、共享用户画像、归档、决策、快照、过程记录、上下文、全部对话目录；
 - 默认只选知识库、归档、决策、快照；
 - `contexts/` 包含完整对话，勾选前请确认网络和权限可信；
+- `user/` 只包含根目录的共享用户画像 `user/profile.json`；各对话写在 `sessions/<key>/user/profile.json` 的画像随「全部对话目录」同步；
 - `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
@@ -27,7 +28,7 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 
 取消勾选某个同步层只表示**本机停止上传该层**：提交仍只 stage 当前勾选的层，但不会用 `git rm --cached` 删除该层已跟踪文件，避免下一次其他设备拉取时把共同远端和历史里的文件删除。工作区文件同样保留；需要从远端彻底移除某一层时，请把它作为明确的破坏性操作在 Git 侧处理，并通知其他设备。
 
-上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识。
+上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识；如果某个 live store 的 SQLite/FTS 镜像刷新失败，拉取结果会返回 `ok: false`、`pulled: true` 并附带错误原因，不会把本地索引不一致报成成功。
 
 **允许所有层都不勾选。** 空集合会原样保存，不会静默恢复默认四项；此时 `commitSync` / `pushSync` / `pullSync` 直接返回 `stopped: true` 和“已停止同步：没有勾选任何同步层”，不再操作仓库或网络。
 

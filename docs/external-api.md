@@ -78,7 +78,7 @@ Authorization: Bearer <token>
 
 返回统一是 JSON；工具类结果放在 `text` 字段，保留原有的来源、引用编号和边界提示：
 
-`remember` 还返回结构化字段 `doc_id`、`revision`、`merged`、`needs_confirm`、`persisted` 和 `replayed`。可选 `request_id`（1–200 字符）用于幂等重试：同一个根下相同 `request_id` 与相同写入内容会重放首次响应且不再调用写入工具；相同 `request_id` 配不同内容返回 409。去重记录按根保存在 `$DSH_HOME` 的本地状态目录中，保留 24 小时；超时后的安全重试仍建议携带同一 `request_id`。
+`remember` 还返回结构化字段 `doc_id`、`revision`、`merged`、`needs_confirm`、`persisted` 和 `replayed`。可选 `request_id`（1–200 字符）用于幂等重试：同一个根下相同 `request_id` 与相同写入内容会重放首次响应且不再调用写入工具；相同 `request_id` 配不同内容返回 409。去重记录按根保存在 `$DSH_HOME` 的本地状态目录中，保留 24 小时；同根同请求号的检查和执行由跨实例/跨进程文件锁串行化，多个 server 实例或操作系统进程同时收到同一请求时也只会执行一次写入工具。超时后的安全重试仍建议携带同一 `request_id`。
 
 ```json
 {"ok":true,"tool":"aim_search","root":"D:\\project\\.ai-for-memory","text":"..."}
