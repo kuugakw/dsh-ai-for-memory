@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AI for Memory",
+    "description": "DeepSeek Harness용 계층형 프로젝트 기억: 프로세스 기록, 아카이브, 스냅샷, 복원 가능한 컨텍스트 정리, BM25/SQL/RAG 검색, 위험 검토가 포함된 의사결정, 웹 패널.",
+    "detail": "docs/plugin.ko.md"
+  }
+}

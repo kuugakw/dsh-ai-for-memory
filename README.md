@@ -11,7 +11,7 @@
 >
 > 适合把 AI 当长期协作者的项目：约定、错误修复、决策和上下文需要跨轮次保留，又不想把它们交给不可审查的云端记忆。安装见 [快速开始](#快速开始)；版本与更新见 [CHANGELOG](CHANGELOG.md)。
 
-**快速入口：** [English overview](docs/plugin.en.md) · [日本語概要](docs/plugin.ja.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [外部 HTTP API](docs/external-api.md) · [NAS 存储](docs/nas-storage.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
+**快速入口：** [English overview](docs/plugin.en.md) · [日本語概要](docs/plugin.ja.md) · [한국어 개요](docs/plugin.ko.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [外部 HTTP API](docs/external-api.md) · [NAS 存储](docs/nas-storage.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
 
 ---
 
