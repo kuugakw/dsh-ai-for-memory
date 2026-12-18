@@ -13,8 +13,6 @@
 
 **快速入口：** [English overview](docs/plugin.en.md) · [日本語概要](docs/plugin.ja.md) · [安装](docs/installation.md) · [功能全览](docs/features.md) · [特点与优点](docs/highlights.md) · [工具参考](docs/tools.md) · [面板](docs/panel.md) · [本地模型/推理引擎](docs/models.md) · [上下文与自动行为](docs/context.md) · [上下文清理机制](docs/context-clearing.md) · [检索与 RAG](docs/search.md) · [默认自动与高质量选项](docs/quality-modes.md) · [知识库](docs/knowledge.md) · [配置](docs/configuration.md) · [外部 HTTP API](docs/external-api.md) · [NAS 存储](docs/nas-storage.md) · [隐私](docs/security.md) · [安全架构](docs/security-architecture.md) · [剩余风险](docs/residual-risks.md) · [常见问题](docs/faq.md) · [开发](docs/development.md) · [事件复盘](docs/incident-2026-12-13.md) · [可选补丁](patches/README.md) · [更新记录](CHANGELOG.md)
 
-日本語の入口は [docs/plugin.ja.md](docs/plugin.ja.md) です。FindHarness の[日本語掲載ページ](https://findharness.com/ja/plugins/kuugakw-dsh-ai-for-memory#1)も参照してください。
-
 ---
 
 ## 定位
