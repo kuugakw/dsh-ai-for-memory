@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
 import { MemoryStore } from '../lib/store.js';
 import { UserProfile, setUserEntryVisibility } from '../lib/user-profile.js';
 import { listJsonlFiles, readJsonl, hourKey } from '../lib/util.js';
 import { SYNC_PATHS, commitSync, initSync, pullSync, pushSync, writeSyncConfig } from '../lib/git-sync.js';
 import { normalizeConfig } from '../lib/config.js';
-import { createExternalApiServer } from '../lib/external-api.js';
+import { EXTERNAL_API_IDEMPOTENCY_LIMITS, createExternalApiServer } from '../lib/external-api.js';
 import { tempRoot, REPO_ROOT } from './helpers.mjs';
 
 test('staging dedup ids stay distinct across roots after merge and retention', () => {
@@ -253,6 +254,263 @@ test('git pull reports a live-store refresh failure instead of returning success
     assert.match(String(pulled.error), /probe-reconcile-failure/);
   } finally {
     live?.close?.();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('push waits for a slow staging writer and publishes a complete JSONL file', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  let child = null;
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    const store = new MemoryStore(host).init();
+    store.stage({ content: 'initial staging record' });
+    const stagingFiles = listJsonlFiles(store.stagingDir);
+    assert.equal(stagingFiles.length, 1);
+    const stagingFile = stagingFiles[0];
+    const fullContent = `${fs.readFileSync(stagingFile, 'utf8')}${JSON.stringify({
+      dedup_id: 'slow-complete-marker',
+      kind: 'action',
+      content: 'slow complete marker',
+      source: 'test',
+      risk: 'low',
+      verify: 'pending',
+    })}\n`;
+    const fullFile = path.join(root, 'full-content.jsonl');
+    const markerFile = path.join(root, 'writer-ready');
+    fs.writeFileSync(fullFile, fullContent, 'utf8');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['staging'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await pushSync(host, 'initial staging')).ok, true);
+
+    const utilUrl = pathToFileURL(path.join(REPO_ROOT, 'lib', 'util.js')).href;
+    const script = [
+      "import fs from 'node:fs';",
+      "import path from 'node:path';",
+      `import { withFileLockSync } from ${JSON.stringify(utilUrl)};`,
+      'const root = process.env.AIM_SYNC_ROOT;',
+      'const file = process.env.AIM_STAGING_FILE;',
+      'const marker = process.env.AIM_READY_MARKER;',
+      'const content = fs.readFileSync(process.env.AIM_FULL_CONTENT, "utf8");',
+      "withFileLockSync(path.join(root, 'staging', '.write.lock'), () => {",
+      '  fs.writeFileSync(file, "");',
+      '  fs.writeFileSync(marker, "ready");',
+      '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);',
+      '  fs.writeFileSync(file, content);',
+      '}, { timeoutMs: 30000, staleMs: 30000 });',
+    ].join('\n');
+    child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      env: {
+        ...process.env,
+        AIM_SYNC_ROOT: host,
+        AIM_STAGING_FILE: stagingFile,
+        AIM_READY_MARKER: markerFile,
+        AIM_FULL_CONTENT: fullFile,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let childError = '';
+    child.stderr.on('data', (chunk) => { childError += chunk.toString(); });
+    const childDone = new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(childError))));
+    });
+    const waitStarted = Date.now();
+    while (!fs.existsSync(markerFile)) {
+      if (Date.now() - waitStarted > 5000) throw new Error('staging writer did not reach the pause point');
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+    const pushed = await pushSync(host, 'slow staging');
+    await childDone;
+    assert.equal(pushed.ok, true, pushed.error);
+    const relative = path.relative(host, stagingFile).split(path.sep).join('/');
+    const published = execFileSync('git', ['show', `HEAD:${relative}`], {
+      cwd: host,
+      encoding: 'utf8',
+    });
+    assert.match(published, /slow complete marker/);
+    const rows = published.trim().split(/\r?\n/).filter(Boolean);
+    assert.ok(rows.length >= 2);
+    for (const row of rows) JSON.parse(row);
+  } finally {
+    if (child && child.exitCode === null) child.kill();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('request_id record save failure does not report success or rerun the write', async () => {
+  const root = tempRoot();
+  const memoryRoot = path.join(root, 'memory');
+  const rootHash = createHash('sha256').update(path.resolve(memoryRoot)).digest('hex').slice(0, 32);
+  const recordFile = path.join(root, 'external-api-idempotency', `${rootHash}.json`);
+  const calls = [];
+  let handle;
+  try {
+    handle = createExternalApiServer({
+      config: {
+        ...normalizeConfig({
+          externalApiEnabled: true,
+          capabilityExternalApi: true,
+          externalApiHost: '127.0.0.1',
+          externalApiAllowRemote: false,
+          externalApiAllowWrites: true,
+          externalApiToken: 'test-token',
+        }),
+        externalApiPort: 0,
+      },
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async (tool, args) => {
+          calls.push({ tool, args });
+          if (calls.length === 1) {
+            fs.rmSync(recordFile, { force: true });
+            fs.mkdirSync(recordFile, { recursive: true });
+          }
+          return '知识已写入（共享层）：k_fixed\n分类：project_facts｜来源：external-api\n修订：1';
+        },
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const post = () => fetch(`http://127.0.0.1:${address.port}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '幂等写入', request_id: 'req-unwritable' }),
+    });
+    const first = await post();
+    assert.equal(first.status, 500);
+    const second = await post();
+    assert.equal(second.status, 500);
+    assert.equal(calls.length, 1, 'a failed request_id record must not lead to a second write tool call');
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('batch profile remember reports only entries retained by the 200 cap', () => {
+  const root = tempRoot();
+  try {
+    const profile = new UserProfile(root, { scope: 'shared' });
+    const result = profile.remember(
+      Array.from({ length: 250 }, (_, index) => ({ text: `batch-entry-${index}` })),
+      { source: 'model' },
+    );
+    const finalRows = profile.list({ limit: 300 });
+    const finalIds = new Set(finalRows.map((row) => row.id));
+    assert.equal(finalRows.length, 200);
+    assert.equal(result.added.length, 200);
+    assert.equal(result.added.every((row) => finalIds.has(row.id)), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('external API request_id log is bounded by entry count and bytes', async () => {
+  const root = tempRoot();
+  const memoryRoot = path.join(root, 'memory');
+  const rootHash = createHash('sha256').update(path.resolve(memoryRoot)).digest('hex').slice(0, 32);
+  const recordFile = path.join(root, 'external-api-idempotency', `${rootHash}.json`);
+  let handle;
+  try {
+    const entries = {};
+    const now = Date.now();
+    for (let index = 0; index < 250; index += 1) {
+      entries[`old-${index}`] = {
+        at: now - (index + 1) * 1000,
+        fingerprint: `old-${index}`,
+        body: { ok: true, text: 'x'.repeat(5000), replayed: false },
+      };
+    }
+    fs.mkdirSync(path.dirname(recordFile), { recursive: true });
+    fs.writeFileSync(recordFile, `${JSON.stringify({ version: 1, entries })}\n`, 'utf8');
+    handle = createExternalApiServer({
+      config: {
+        ...normalizeConfig({
+          externalApiEnabled: true,
+          capabilityExternalApi: true,
+          externalApiHost: '127.0.0.1',
+          externalApiAllowRemote: false,
+          externalApiAllowWrites: true,
+          externalApiToken: 'test-token',
+        }),
+        externalApiPort: 0,
+      },
+      token: 'test-token',
+      deps: {
+        registryDir: root,
+        version: 'test',
+        listRoots: () => [{ root: memoryRoot, label: '测试记忆', workspace: root, updatedAt: '' }],
+        runTool: async () => '知识已写入（共享层）：k_fixed\n分类：project_facts｜来源：external-api\n修订：1',
+      },
+      log: () => {},
+    });
+    const address = await handle.start();
+    const response = await fetch(`http://127.0.0.1:${address.port}/v1/remember`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ root: memoryRoot, text: '边界测试', request_id: 'bounded-new' }),
+    });
+    assert.equal(response.status, 200);
+    const raw = fs.readFileSync(recordFile, 'utf8');
+    const record = JSON.parse(raw);
+    assert.ok(Object.keys(record.entries).length <= EXTERNAL_API_IDEMPOTENCY_LIMITS.maxEntries);
+    assert.ok(Buffer.byteLength(raw, 'utf8') <= EXTERNAL_API_IDEMPOTENCY_LIMITS.maxBytes);
+    assert.equal(Boolean(record.entries['bounded-new']?.body), true);
+  } finally {
+    await handle?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('retrying a shared scope move removes a leftover session copy', () => {
+  const root = tempRoot();
+  try {
+    const shared = new UserProfile(root, { scope: 'shared' });
+    const sessionRoot = path.join(root, 'sessions', 's_retry_shared');
+    const session = new UserProfile(sessionRoot, { scope: 'session' });
+    const row = {
+      id: 'u_interrupted',
+      text: '中断后重试的共享画像',
+      category: 'preferences',
+      confidence: 0.9,
+      verified: true,
+      source: 'user',
+      tags: [],
+      status: 'active',
+      evidence: '',
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'shared',
+      viewers: [],
+    };
+    shared.save({ version: 1, entries: [row], updated_at: row.updated_at });
+    session.save({
+      version: 1,
+      entries: [{ ...row, visibility: 'viewers', viewers: ['s_other'] }],
+      updated_at: row.updated_at,
+    });
+    const result = setUserEntryVisibility({
+      shared,
+      session,
+      readerKey: 's_retry_shared',
+      readerSessionId: 's_retry_shared',
+    }, row.id, 'shared');
+    assert.equal(result.ok, true);
+    assert.equal(shared.get(row.id)?.visibility, 'shared');
+    assert.equal(session.get(row.id), null);
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

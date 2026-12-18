@@ -30,6 +30,8 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 
 上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识；如果某个 live store 的 SQLite/FTS 镜像刷新失败，拉取结果会返回 `ok: false`、`pulled: true` 并附带错误原因，不会把本地索引不一致报成成功。
 
+提交/推送在 `git add` 前会取得所选同步层的写入闸：根存储的 staging / archive / knowledge / contexts `.write.lock`、`sessions` 下各对话存储的同类锁，以及所选 user 画像的文件锁；这样慢速 JSONL 追加不会还没写完就被 Git 提交为空文件或不完整记录。Git 操作锁只串行化 Git，本身不替代这些内容写入锁。
+
 **允许所有层都不勾选。** 空集合会原样保存，不会静默恢复默认四项；此时 `commitSync` / `pushSync` / `pullSync` 直接返回 `stopped: true` 和“已停止同步：没有勾选任何同步层”，不再操作仓库或网络。
 
 ## 设置
