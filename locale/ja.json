@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "AI for Memory",
+    "description": "DeepSeek Harness 向けの階層型プロジェクト記憶：プロセス記録、アーカイブ、スナップショット、復元可能なコンテキスト整理、BM25/SQL/RAG 検索、リスク審査付き意思決定、Web パネル。",
+    "detail": "docs/plugin.ja.md"
+  }
+}

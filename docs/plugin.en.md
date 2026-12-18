@@ -2,7 +2,7 @@
 
 > Current release: see [CHANGELOG](../CHANGELOG.md). AI for Memory is a project-level memory plugin for **DeepSeek Harness (DSH)**: six accuracy layers plus one user-profile layer for the AI, eleven `aim_*` tools, a Web panel, per-conversation isolation, restorable context cleanup, BM25/SQL/RAG retrieval, conflict-checked knowledge (with edit-then-confirm), and risk-reviewed decisions — packaged as an installable DSH bundle.
 >
-> This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree.
+> This page is the English entry point. The in-depth documentation under [`docs/`](.) is written in Chinese and is authoritative when the two disagree. A Japanese entry point is available at [`plugin.ja.md`](plugin.ja.md); the FindHarness listing is at [kuugakw-dsh-ai-for-memory](https://findharness.com/ja/plugins/kuugakw-dsh-ai-for-memory#1).
 
 ---
 
@@ -204,6 +204,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | --- | --- | --- |
 | `aim_memory` | Write entry point: `stage`, `archive`, `remember`, `learn`, `incident`, `status`, `diagnose` | `core` |
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
+| `aim_related` | Knowledge association: concept/relation paths, evidence and optional automatic related docs | `core` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review | `core` |
 | `aim_user` | User layer (the seventh layer, AI-facing; part of core, can be removed via `enabledTools`): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
