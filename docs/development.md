@@ -273,6 +273,7 @@ test/conversation-access.test.mjs # 会话访问授权
 test/api-routes.test.mjs        # 面板路由
 test/audit-regressions.test.mjs # 审计回归
 test/audit-0803.test.mjs        # 0.8.3 桌面审查问题回归
+test/audit-0804.test.mjs        # 0.8.4 补充审查问题回归
 test/adversarial.test.mjs       # 对抗性输入
 test/schema.test.mjs            # 参数 schema
 test/long-doc.test.mjs          # 长文档分块/索引

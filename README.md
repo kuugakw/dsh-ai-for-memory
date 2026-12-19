@@ -3,8 +3,8 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.8.4-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.8.4-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.8.5-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.8.5-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十一个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
@@ -154,7 +154,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.4
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.5
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -260,10 +260,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.8.4**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.8.5**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.8.4](docs/release-notes-v0.8.4.md)
+- 本版发布说明：[0.8.5](docs/release-notes-v0.8.5.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 
