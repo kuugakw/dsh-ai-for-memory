@@ -30,7 +30,7 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 
 上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识；如果某个 live store 的 SQLite/FTS 镜像刷新失败，拉取结果会返回 `ok: false`、`pulled: true` 并附带错误原因，不会把本地索引不一致报成成功。
 
-拉取在 `git fetch` 后、`git merge --ff-only` 前会取得所选同步层的内容写入闸；提交/推送则在 `git add` 前取得同样的锁。锁集合包括根存储的 staging / archive / knowledge / contexts `.write.lock`、`sessions` 下各对话存储的同类锁与 `session.json` 文件锁，以及所选 user 画像的文件锁。尚不存在的层目录也会预先取锁；新对话目录的首次创建还要取得 `sessions/.write.lock` 创建闸，与同步的会话枚举互斥。这样慢速 JSONL 追加或基于旧快照的 `session.json` 改写在提交/拉取期间不会发布空文件、覆盖刚拉取的可见范围或被再次推送传播；Git 操作锁只串行化 Git，本身不替代这些内容写入锁。
+拉取在 `git fetch` 后、`git merge --ff-only` 前，按 `HEAD..origin/main` 实际会被合并替换的路径取得内容写入闸；取消勾选只是停止上传，已跟踪层仍会被拉取更新，因此不再只按当前勾选的层取锁。提交/推送则在 `git add` 前按所选层取得同样的锁。锁集合包括根存储与 `sessions` 下各对话存储的 staging / archive / knowledge / contexts / decisions / snapshots `.write.lock`、`session.json` 文件锁，以及 user 画像文件锁。尚不存在的层目录也会预先取锁；新对话目录的首次创建还要取得 `sessions/.write.lock` 创建闸，与同步的会话枚举互斥。这样慢速 JSONL 追加、决策记录写入或基于旧快照的 `session.json` 改写在提交/拉取期间不会发布空文件、覆盖刚拉取的远端内容或被再次推送传播；Git 操作锁只串行化 Git，本身不替代这些内容写入锁。
 
 **允许所有层都不勾选。** 空集合会原样保存，不会静默恢复默认四项；此时 `commitSync` / `pushSync` / `pullSync` 直接返回 `stopped: true` 和“已停止同步：没有勾选任何同步层”，不再操作仓库或网络。
 
