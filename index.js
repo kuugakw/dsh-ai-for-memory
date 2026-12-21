@@ -75,7 +75,14 @@ export function apply(ctx, config) {
   const runtimeConfig = featureRuntimeConfig(resolved);
   const reloading = activatedOnce;
   activatedOnce = true;
-  const runtime = createRuntimeState();
+  // An in-process HMR update re-runs apply() while other sessions may still be
+  // mid-turn. Keep the live per-session maps under a stable memory-scope key so
+  // pending clears, counters, trigger state and task anchors survive the swap.
+  // A process restart still starts cold and relies on the persisted files.
+  const runtimeScope = typeof resolved.root === 'string' && resolved.root.trim() !== ''
+    ? `root:${resolved.root.trim()}`
+    : `profile:${process.env.DSH_PROFILE_DIR ?? process.env.DSH_PROFILE ?? process.cwd()}|${resolved.directoryName}`;
+  const runtime = createRuntimeState(runtimeScope);
   /** @param {string} code @param {string} detail */
   const recordHealth = (code, detail) => {
     runtime.health.push({ code, detail: String(detail ?? ''), at: new Date().toISOString() });

@@ -275,6 +275,9 @@ test/audit-regressions.test.mjs # 审计回归
 test/audit-0803.test.mjs        # 0.8.3 桌面审查问题回归
 test/audit-0804.test.mjs        # 0.8.4 补充审查问题回归
 test/audit-0806.test.mjs        # 0.8.6 拉取锁复查问题回归
+test/longtask.test.mjs          # 长任务锚点持久化、续接包与轮末自动整理回归
+test/pollution.test.mjs         # 上下文污染：通知不参与话题打分、锚点/画像去重、记忆边界、同步排除
+test/upgrade.test.mjs           # 升级/热重载：运行态复用、旧异步清理取消、旧版锚点迁移
 test/adversarial.test.mjs       # 对抗性输入
 test/schema.test.mjs            # 参数 schema
 test/long-doc.test.mjs          # 长文档分块/索引

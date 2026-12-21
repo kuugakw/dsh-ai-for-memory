@@ -12,7 +12,7 @@
 - 默认只选知识库、归档、决策、快照；
 - `contexts/` 包含完整对话，勾选前请确认网络和权限可信；
 - `user/` 只包含根目录的共享用户画像 `user/profile.json`；各对话写在 `sessions/<key>/user/profile.json` 的画像随「全部对话目录」同步；
-- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
+- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、`task-state.json`、`prefix-note.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
 - 同步仓库固定使用 `main` 分支，不继承本机 `init.defaultBranch`；已有仓库若停在 `master`，会明确提示先执行 `git branch -m main`，不会静默推出第二个分支；

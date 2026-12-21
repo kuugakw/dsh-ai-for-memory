@@ -2901,11 +2901,12 @@ test('repeated pressure resets keep exactly one resume brief in the window', asy
     }
     await preStep({ agent: { session }, step: 19, turn: 1, messages: [message], signal }, () => {});
 
-    assert.equal(briefCount(), 1, 'the second reset does not restate the same brief');
+    assert.equal(briefCount(), 1, 'the refreshed brief replaces the old one instead of duplicating it');
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
-    assert.equal(store.readCompactionStatus().brief, 'reused');
+    assert.equal(store.readCompactionStatus().brief, 'new');
     const latest = String(log.filter((event) => event.surfaceOp?.op === 'replace').at(-1).data.content[0].text);
-    assert.doesNotMatch(latest, /【任务续接】/, 'the pointer note must not repeat the brief');
+    assert.match(latest, /【任务续接】/, 'the second reset refreshes progress instead of freezing it');
+    assert.match(latest, /步骤 18 的进展/, 'the refreshed brief carries the newest kept progress');
     assert.match(latest, /原文完整保存在/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
