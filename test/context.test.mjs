@@ -1411,6 +1411,203 @@ test('similarity clear removes unrelated turns and their archive stays restorabl
   }
 });
 
+test('similarity clear removes a turn whose tool result was pruned in place', async () => {
+  const root = tempRoot();
+  try {
+    const events = offTopicEvents();
+    events[2] = {
+      type: 'assistant/message',
+      data: {
+        turn: 1,
+        step: 1,
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: '按页大小和填充因子决定；先看执行计划。' },
+            { type: 'tool-call', id: 'call-db', name: 'read', arguments: '{}' },
+          ],
+        },
+      },
+    };
+    events.splice(3, 0, {
+      type: 'tool/result',
+      data: {
+        turn: 1,
+        step: 1,
+        message: { role: 'tool', toolCallId: 'call-db', content: [{ type: 'text', text: '原始执行计划输出' }] },
+      },
+    });
+    const { session, log, nodes } = fakeSession(events);
+    const originalResult = nodes.find((seq) => log[seq].type === 'tool/result');
+    // DSH's pruner replaces the old result in its own surface slot and stamps
+    // the replacement with the original turn/step.
+    const replacement = session.append('tool/result', {
+      turn: 1,
+      step: 1,
+      message: { role: 'tool', toolCallId: 'call-db', content: [{ type: 'text', text: '裁剪后的执行计划' }] },
+    }, {
+      surfaceOp: { op: 'replace', startSeq: originalResult, endSeq: originalResult },
+      sourceEventSeqs: [originalResult],
+    });
+    const first = collectTurns(session.ownEvents()).find((turn) => turn.turn === 1);
+    assert.ok(first.surfaceSeqs.includes(replacement.seq), 'pruned result must stay mapped to its requesting turn');
+    assert.equal(first.seqs.includes(replacement.seq), false, 'the replacement is not a new event of the current turn');
+
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'agents'
+        ? { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) }
+        : undefined),
+    };
+    const config = normalizeConfig({ root: path.join(root, 'memory'), keepRecentTurns: 2, minClearChars: 0 });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+
+    runtime.pending.set('session-clear', 'manual');
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(nodes.includes(replacement.seq), false, 'the pruned result is cleared with its turn');
+    const keptText = nodes.map((seq) => log[seq])
+      .flatMap((event) => event.data?.content ?? event.data?.message?.content ?? [])
+      .map((block) => block.text ?? '')
+      .join('\n');
+    assert.doesNotMatch(keptText, /数据库索引/);
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    assert.equal(store.readCompactionStatus().state, 'done');
+    const archived = store.loadContext(store.listContexts()[0].context_id);
+    const rawSeqs = new Set(archived.raw_events.map((event) => event.seq));
+    assert.ok(rawSeqs.has(originalResult), 'the archive must keep the original unpruned tool result');
+    assert.ok(rawSeqs.has(replacement.seq), 'the archive must keep the visible replacement too');
+    const rawTurns = new Set(archived.raw_events
+      .map((event) => event.data?.turn)
+      .filter((turn) => Number.isInteger(turn)));
+    assert.equal(rawTurns.has(3), false, 'a kept later turn must not leak into this archive');
+    assert.equal(rawTurns.has(4), false, 'a kept later turn must not leak into this archive');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('replacement events do not become text of the running turn', () => {
+  const events = offTopicEvents();
+  events.push(
+    { type: 'turn/start', data: { turn: 5 } },
+    { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '当前真实请求' }] } },
+    { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '当前回答' }] } } },
+  );
+  const { session } = fakeSession(events);
+  const surfaceEvents = session.surface.nodes.map((seq) => session.eventAt(seq));
+  const oldUser = surfaceEvents.find((event) => event?.type === 'user/message');
+  const oldAssistant = surfaceEvents.find((event) => event?.type === 'assistant/message');
+  session.append('user/message', {
+    role: 'user',
+    content: [{ type: 'text', text: 'NATIVE COMPACTION SUMMARY' }],
+  }, {
+    surfaceOp: { op: 'replace', startSeq: oldUser.seq, endSeq: oldUser.seq },
+    sourceEventSeqs: [oldUser.seq],
+  });
+  session.append('user/message', {
+    role: 'user',
+    source: { kind: 'ai-for-memory', form: 'notice' },
+    content: [{ type: 'text', text: 'PLUGIN REPLACEMENT NOTICE' }],
+  }, {
+    surfaceOp: { op: 'replace', startSeq: oldAssistant.seq, endSeq: oldAssistant.seq },
+    sourceEventSeqs: [oldAssistant.seq],
+  });
+  const running = collectTurns(session.ownEvents()).find((turn) => turn.turn === 5);
+  assert.ok(running);
+  assert.equal(running.user, '当前真实请求');
+  assert.equal(running.assistant, '当前回答');
+  assert.doesNotMatch(running.text, /NATIVE COMPACTION SUMMARY|PLUGIN REPLACEMENT NOTICE/);
+  assert.deepEqual(running.notices, []);
+});
+
+test('round-end fallback ignores turns already removed by an earlier clear', async () => {
+  const root = tempRoot();
+  try {
+    const events = offTopicEvents();
+    events.push(
+      { type: 'turn/start', data: { turn: 5 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续任务：上下文清理要按相似度保留，低相似度的才清出' }] } },
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '明白，继续按相似度清理上下文' }] } } },
+      { type: 'turn/end', data: { turn: 5 } },
+    );
+    const { session, log, nodes } = fakeSession(events);
+    const originalTurns = collectTurns(session.ownEvents());
+    const oldOne = originalTurns.find((turn) => turn.turn === 1);
+    const oldTwo = originalTurns.find((turn) => turn.turn === 2);
+    const oldThree = originalTurns.find((turn) => turn.turn === 3);
+    // Simulate a valid earlier clear of turns 1-2. Those raw turns stay in the
+    // log for transcripts/archives, but none of their slots remain on the
+    // model-visible surface.
+    session.append('user/message', {
+      role: 'user',
+      source: { kind: 'ai-for-memory', form: 'notice', summary: '上下文清理：第 1-2 轮' },
+      content: [{ type: 'text', text: '【上下文清理】第 1-2 轮已清出当前上下文，原文见旧存档。' }],
+    }, {
+      surfaceOp: { op: 'replace', startSeq: oldOne.seqs[0], endSeq: oldTwo.seqs.at(-1) },
+      sourceEventSeqs: [...oldOne.seqs, ...oldTwo.seqs],
+    });
+    // The fixture must exercise the fallback: the remaining old turn is still
+    // topically relevant and would be kept by similarity alone.
+    const visibleTurns = collectTurns(session.ownEvents()).filter((turn) => turn.turn >= 3);
+    const selection = selectTurnsByTopic(visibleTurns, {
+      threshold: normalizeConfig({}).similarityThreshold,
+      keepRecent: 2,
+      anchorTurns: 2,
+    });
+    assert.deepEqual(selection.clear.map((turn) => turn.turn), [],
+      'the remaining visible old turn must be topically kept so only the scheduled fallback can clear it');
+
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'agents'
+        ? { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) }
+        : undefined),
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: true,
+      autoEveryRounds: 1,
+      keepRecentTurns: 2,
+      minClearChars: 20,
+      autoSnapshot: false,
+      autoDecisionLog: false,
+      autoKnowledge: false,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 5 } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
+    const status = store.readCompactionStatus();
+    assert.equal(status.state, 'done', JSON.stringify(status));
+    assert.equal(status.turns, 1);
+    assert.equal(status.kept, 2, 'report the turns actually left, not the pre-fallback selection');
+    const cleared = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory' && event.surfaceOp
+      && event.data.content[0].text.includes('第 3 轮'));
+    assert.ok(cleared, 'the scheduled fallback clears the oldest still-visible turn');
+    assert.ok(nodes.includes(cleared.seq));
+    const keptText = nodes.map((seq) => log[seq])
+      .flatMap((event) => event.data?.content ?? event.data?.message?.content ?? [])
+      .map((block) => block.text ?? '')
+      .join('\n');
+    assert.equal(oldThree.seqs.some((seq) => nodes.includes(seq)), false,
+      'none of the original turn-3 nodes may survive its replacement');
+    assert.match(keptText, /继续按相似度清理上下文/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('raw context archives keep tool results and untruncated message tails', () => {
   const long = `${'长'.repeat(5000)}TAIL_MARKER`;
   const events = [
@@ -2503,6 +2700,71 @@ test('prefix reset leaves the whole running turn when every boundary is unsafe',
   const turns = collectTurns(session.ownEvents());
   // Giving up is correct here; clearing down to the request is not.
   assert.equal(planPrefixReset(session, turns, { keepRecentTurns: 1, keepRecentSteps: 1 }), null);
+});
+
+test('prefix reset keeps a pruned tool result together with its call', () => {
+  const events = [
+    { type: 'system/message', data: { turn: 0, step: 0, message: { role: 'system', content: [{ type: 'text', text: 'SYSTEM' }] } } },
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '旧的查询任务' }] } },
+    {
+      type: 'assistant/message',
+      data: {
+        turn: 1,
+        step: 1,
+        message: { role: 'assistant', content: [{ type: 'text', text: '先查一下' }, { type: 'tool-call', id: 'call-old', name: 'read', arguments: '{}' }] },
+      },
+    },
+    { type: 'tool/result', data: { turn: 1, step: 1, message: { role: 'tool', toolCallId: 'call-old', content: [{ type: 'text', text: '旧结果' }] } } },
+    { type: 'turn/end', data: { turn: 1 } },
+    { type: 'turn/start', data: { turn: 2 } },
+    { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '第二个任务' }] } },
+    { type: 'assistant/message', data: { turn: 2, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '第二个回答' }] } } },
+    { type: 'turn/end', data: { turn: 2 } },
+    { type: 'turn/start', data: { turn: 3 } },
+    { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '当前任务' }] } },
+    { type: 'assistant/message', data: { turn: 3, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '当前回答' }] } } },
+  ];
+  const { session, nodes } = fakeSession(events);
+  const oldCall = nodes.find((seq) => session.eventAt(seq).data?.message?.content?.some?.((block) => block.type === 'tool-call' && block.id === 'call-old'));
+  const oldResult = nodes.find((seq) => session.eventAt(seq).type === 'tool/result');
+  // DSH's tool-result pruner appends a replacement while turn 3 is running.
+  // Its seq belongs to the log position of turn 3 but to the surface slot of
+  // turn 1's tool result.
+  const replacement = session.append('tool/result', {
+    turn: 1,
+    step: 1,
+    message: { role: 'tool', toolCallId: 'call-old', content: [{ type: 'text', text: '旧结果（已裁剪）' }] },
+  }, {
+    surfaceOp: { op: 'replace', startSeq: oldResult, endSeq: oldResult },
+    sourceEventSeqs: [oldResult],
+  });
+  session.append('turn/end', { turn: 3 });
+
+  const turns = collectTurns(session.ownEvents());
+  const third = turns.find((turn) => turn.turn === 3);
+  assert.ok(third);
+  assert.equal(third.seqs.includes(replacement.seq), false,
+    'a replacement appended during turn 3 must not become part of turn 3');
+
+  const plan = planPrefixReset(session, turns, { keepRecentTurns: 1, keepRecentSteps: 0 });
+  assert.ok(plan, 'the old turns are a safe prefix once the replacement is not misattributed');
+  assert.equal(plan.run.startSeq, nodes[1]);
+  assert.ok(plan.run.seqs.includes(replacement.seq),
+    'the cleared prefix must include the pruned result along with its assistant tool call');
+  assert.ok(plan.run.seqs.includes(oldCall));
+  session.append('user/message', {
+    role: 'user',
+    source: { kind: 'ai-for-memory', form: 'notice' },
+    content: [{ type: 'text', text: '上下文清理' }],
+  }, {
+    surfaceOp: { op: 'replace', startSeq: plan.run.startSeq, endSeq: plan.run.endSeq },
+    sourceEventSeqs: plan.run.seqs,
+  });
+  const remainingOldResults = nodes
+    .map((seq) => session.eventAt(seq))
+    .filter((event) => event.type === 'tool/result' && event.data?.message?.toolCallId === 'call-old');
+  assert.equal(remainingOldResults.length, 0, 'no result for the old call may survive without its call');
 });
 
 test('pressure reset clears a fragmented window in one contiguous replacement', async () => {

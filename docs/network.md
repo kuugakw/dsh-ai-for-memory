@@ -15,6 +15,7 @@
 - `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、`task-state.json`、`prefix-note.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
+- 上传因远端 `main` 领先而被拒时，如果本次上传刚创建了本地提交，会撤销这一个新提交并保留工作区改动，避免留下只能手工 rebase/合并的分叉；如果本地原本就有未上传提交，则保留它并明确提示用 Git 的 `pull --rebase`/手动合并恢复；
 - 同步仓库固定使用 `main` 分支，不继承本机 `init.defaultBranch`；已有仓库若停在 `master`，会明确提示先执行 `git branch -m main`，不会静默推出第二个分支；
 - 拉取前先确认 `origin/main` 存在；不存在时列出远端现有分支，并说明是分支名不一致，而不是误报“本地已分叉”；
 - 推送失败或远端已有其他分支时，会列出远端分支；
@@ -28,7 +29,7 @@ Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/a
 
 取消勾选某个同步层只表示**本机停止上传该层**：提交仍只 stage 当前勾选的层，但不会用 `git rm --cached` 删除该层已跟踪文件，避免下一次其他设备拉取时把共同远端和历史里的文件删除。工作区文件同样保留；需要从远端彻底移除某一层时，请把它作为明确的破坏性操作在 Git 侧处理，并通知其他设备。
 
-上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识；如果某个 live store 的 SQLite/FTS 镜像刷新失败，拉取结果会返回 `ok: false`、`pulled: true` 并附带错误原因，不会把本地索引不一致报成成功。
+上传/初始化/提交/拉取会按记忆根排队串行执行（进程内 FIFO + `$DSH_HOME` 下跨进程锁，操作锁最多等待 120 秒），避免同一仓库的并发 Git 操作争抢 `index.lock` 或 `HEAD`。本机 Git 命令使用 30 秒超时，`fetch` / `push` / `ls-remote` 等网络命令使用 180 秒超时，避免大仓库或慢网络下把正常传输误杀。拉取成功后会让当前进程内同根（含会话子目录）的 live store 失效文档/搜索缓存并重建 SQLite/FTS 镜像，已打开的进程不需要重载插件即可查到远端新知识；如果某个 live store 的 SQLite/FTS 镜像刷新失败，拉取结果会返回 `ok: false`、`pulled: true` 并附带错误原因，不会把本地索引不一致报成成功。
 
 拉取在 `git fetch` 后、`git merge --ff-only` 前，按 `HEAD..origin/main` 实际会被合并替换的路径取得内容写入闸；取消勾选只是停止上传，已跟踪层仍会被拉取更新，因此不再只按当前勾选的层取锁。提交/推送则在 `git add` 前按所选层取得同样的锁。锁集合包括根存储与 `sessions` 下各对话存储的 staging / archive / knowledge / contexts / decisions / snapshots `.write.lock`、`session.json` 文件锁，以及 user 画像文件锁。尚不存在的层目录也会预先取锁；新对话目录的首次创建还要取得 `sessions/.write.lock` 创建闸，与同步的会话枚举互斥。这样慢速 JSONL 追加、决策记录写入或基于旧快照的 `session.json` 改写在提交/拉取期间不会发布空文件、覆盖刚拉取的远端内容或被再次推送传播；Git 操作锁只串行化 Git，本身不替代这些内容写入锁。
 

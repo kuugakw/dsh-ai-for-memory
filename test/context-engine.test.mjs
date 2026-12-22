@@ -28,12 +28,13 @@ function makeLifecycle(options = {}) {
   };
   const lifecycle = createEngineLifecycle(
     { engineLifecycle: 'turn', ...options.config },
-    {},
+    options.runtime ?? {},
     {
       engineApi,
       runnableModels: () => models,
       endpointGate: options.endpointGate ?? { configuredEndpointReachable: async () => false },
       retryStopMs: options.retryStopMs,
+      turnIdleStopMs: options.turnIdleStopMs,
     },
   );
   return { lifecycle, calls };
@@ -355,4 +356,24 @@ test('active turns are shared through the runtime and the returned set', () => {
   assert.equal(runtime.activeTurns, local.activeTurns);
   assert.equal(lifecycle.activeTurns.size, 0);
   local.dispose();
+});
+
+test('a runtime-carried active turn survives reload and blocks idle engine release', async () => {
+  const runtime = { activeTurns: new Set(['other-session']) };
+  const { lifecycle, calls } = makeLifecycle({ runtime, turnIdleStopMs: 20 });
+  assert.equal(lifecycle.activeTurns, runtime.activeTurns);
+  assert.equal(lifecycle.activeTurns.has('other-session'), true);
+  await lifecycle.ensure('turn');
+  await flush();
+  lifecycle.scheduleTurnIdleStop();
+  await new Promise((resolve) => { setTimeout(resolve, 55); });
+  assert.equal(calls.stopped.length, 0, 'an active other session must keep the engines warm');
+
+  runtime.activeTurns.clear();
+  const deadline = Date.now() + 1000;
+  while (calls.stopped.length === 0 && Date.now() < deadline) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  assert.equal(calls.stopped.length, 1, 'the idle release runs after the last active turn ends');
+  lifecycle.dispose();
 });

@@ -211,3 +211,72 @@ test('turn-end automatic clear keeps the task brief instead of only an archive p
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('task brief looks past unverified top hits for confirmed related memory', async () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const seed = new MemoryScopes(memoryRoot).sessionStoreFor('session-clear', {}).store;
+    fs.mkdirSync(seed.knowledgeDir, { recursive: true });
+    const now = new Date().toISOString();
+    const writeDoc = (docId, text, provenance, verified, source) => {
+      fs.writeFileSync(path.join(seed.knowledgeDir, `${docId}.json`), JSON.stringify({
+        doc_id: docId,
+        schema_version: 2,
+        text,
+        category: 'project_facts',
+        tags: [],
+        source,
+        url: '',
+        confidence: 0.8,
+        provenance,
+        verified,
+        confirmed: false,
+        evidence: [],
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      }));
+    };
+    for (let index = 1; index <= 3; index += 1) {
+      writeDoc(`k_brief_unverified_${index}`, `${LONG_TASK} 未确认网页摘录${index}`, 'authored', false, 'web');
+    }
+    writeDoc('k_brief_verified', '发布流程 QX_RELEASE_GATE', 'user', true, 'user-confirmed');
+
+    const { session, log } = fakeSession([
+      ...turnEvents(1, LONG_TASK, '第一阶段完成', { system: true }),
+      ...turnEvents(2, '继续把剩下的步骤做完，最后通知我结果', '第二阶段完成'),
+      ...turnEvents(3, '好的', '第三阶段完成'),
+    ]);
+    const state = {
+      pressure: { pressureTokens: 100, contextWindow: 100000 },
+      config: { autoEveryRounds: 1 },
+    };
+    const { preStep, onSessionEvent } = install(root, session, state);
+    const signal = new AbortController().signal;
+    await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+
+    const probe = new MemoryScopes(memoryRoot).sessionStoreFor('session-clear', {}).store.search(LONG_TASK, {
+      topK: 3,
+      detail: 'summary',
+      mode: 'hybrid',
+      recencyWeight: 0,
+      recencyGapFill: 0,
+    });
+    assert.equal(probe.some((hit) => hit.verified === true), false,
+      'the fixture must fill the top-3 page with unverified authored claims');
+
+    onSessionEvent(session, { type: 'turn/end', data: { turn: 3 } });
+    assert.equal(
+      await waitFor(() => log.some((event) => event.surfaceOp?.op === 'replace'
+        && String(event.data?.content?.[0]?.text ?? '').includes('【任务续接】'))),
+      true,
+      'turn-end clear produced no task brief',
+    );
+    const brief = latestReplacementText(log);
+    assert.match(brief, /QX_RELEASE_GATE/, 'confirmed fact behind the unverified page must reach the brief');
+    assert.doesNotMatch(brief, /未确认网页摘录/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -628,6 +628,9 @@ test('external API exposes a read-only WebDAV view of the fixed memory root', as
     const unauthorized = await fetch(`${base}/webdav/`, { method: 'PROPFIND' });
     assert.equal(unauthorized.status, 401);
     assert.match(unauthorized.headers.get('www-authenticate') ?? '', /Basic/);
+    const auditText = fs.readFileSync(path.join(workspace, 'audit.jsonl'), 'utf8');
+    assert.match(auditText, /"action":"external-api\.auth"/);
+    assert.match(auditText, /denied: \/webdav\//);
 
     const readBasic = `Basic ${Buffer.from('nas:read-token').toString('base64')}`;
     const readOnlyFile = await fetch(`${base}/webdav/hello.txt`, {

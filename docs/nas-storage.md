@@ -63,6 +63,10 @@ networkLockTimeoutMs: 30000             # 等待锁的最长时间
   临时探针取得服务端时钟偏移，避免两台主机各自的本地时钟漂移影响接管判断。心跳
   通过原子替换 `owner.json` 让 NAS 服务器刷新目录 mtime，不再用客户端本地的
   `utimes` 覆盖它。
+- 判断锁是否来自本机不再只看 hostname：网络模式下会在本机 `$DSH_HOME/ai-for-memory/host-id`
+  生成稳定的安装 ID，并写入 `owner.json`。克隆虚拟机/容器等 hostname 重复的环境里，
+  来自另一台主机的锁会按 foreign 处理，不会因为本地没有对应 pid 就立即接管；旧版本
+  留下的、没有 `hostId` 的锁仍按 hostname 兼容判断。
 - NFS/SMB 客户端自己的属性缓存仍可能延迟 mtime 的可见性；真机部署应确认挂载参数
   （例如 NFS 调小 `actimeo`、SMB 关闭激进缓存）并让心跳间隔小于缓存有效期。进程内
   代码无法强制所有客户端旁路内核缓存，因此这仍是环境相关风险，需要真机验收。

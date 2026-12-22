@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { Config } from '../lib/config.js';
 import { apply } from '../index.js';
-import { configureNetworkLockPolicy, withFileLock, withFileLockSync } from '../lib/util.js';
+import { configureNetworkLockPolicy, lockOwnerMatchesHost, withFileLock, withFileLockSync } from '../lib/util.js';
 
 const validate = (raw) => Config['~standard'].validate(raw);
 
@@ -138,6 +138,29 @@ test('network lock age uses the shared filesystem clock, not the contender clock
     Date.now = realNow;
     configureNetworkLockPolicy(previous);
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('network locks distinguish hosts that share a hostname by their install id', () => {
+  const previousPolicy = configureNetworkLockPolicy({ staleMs: 1000, timeoutMs: 100 });
+  const previousHome = process.env.DSH_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-network-host-id-'));
+  try {
+    process.env.DSH_HOME = home;
+    assert.equal(lockOwnerMatchesHost({
+      pid: 999999,
+      host: os.hostname(),
+      hostId: '11111111-1111-4111-8111-111111111111',
+    }), false, 'another install with the same hostname must not be treated as local');
+    const localId = fs.readFileSync(path.join(home, 'ai-for-memory', 'host-id'), 'utf8').trim();
+    assert.equal(lockOwnerMatchesHost({ pid: process.pid, host: os.hostname(), hostId: localId }), true);
+    assert.equal(lockOwnerMatchesHost({ pid: process.pid, host: os.hostname() }), true,
+      'legacy owner records without hostId keep the hostname fallback');
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+    configureNetworkLockPolicy(previousPolicy);
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
 

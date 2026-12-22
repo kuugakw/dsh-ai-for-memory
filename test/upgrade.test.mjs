@@ -117,8 +117,69 @@ test('a disposed plugin abandons an async turn-end clear that was waiting for th
     assert.equal(log.some((event) => event.surfaceOp?.op === 'replace'), false,
       'the disposed activation must not rewrite the new activation surface');
     assert.equal(store.listContexts().length, 0, 'no archive/replacement may be committed after disposal');
-    assert.notEqual(store.readCompactionStatus().state, 'done');
+    assert.equal(store.readCompactionStatus().state, 'skipped',
+      'a disposed clear must not leave the status stuck at started');
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cancellation during embedding selection does not rewrite the surface', async () => {
+  const root = tempRoot();
+  const originalFetch = globalThis.fetch;
+  let releaseFetch;
+  let startedFetch;
+  const fetchStarted = new Promise((resolve) => { startedFetch = resolve; });
+  try {
+    const { session, log } = fakeSession([
+      ...completedTurn(1, '数据库迁移和回滚已经完成', '主库现在可以切到只读校验阶段'),
+      ...completedTurn(2, '接着验证索引重建', '索引重建计划已经生成'),
+      { type: 'turn/start', data: { turn: 3 } },
+      { type: 'user/message', data: userMessage('现在清理旧上下文') },
+    ]);
+    globalThis.fetch = async (url, init) => {
+      if (!String(url).endsWith('/embeddings')) return originalFetch(url, init);
+      startedFetch();
+      await new Promise((resolve) => { releaseFetch = resolve; });
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      const count = Array.isArray(body.input) ? body.input.length : 1;
+      return new Response(JSON.stringify({
+        data: Array.from({ length: count }, () => ({ embedding: [1, 0] })),
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const lifecycle = installLifecycle(root, session, {
+      pressure: { pressureTokens: 100, contextWindow: 100000 },
+      config: {
+        retrievalMode: 'embedding',
+        externalEmbedBaseUrl: 'http://127.0.0.1:9/v1',
+        externalEmbedModel: 'embed-test',
+        externalEmbedApiKey: 'test-key',
+        keepRecentTurns: 1,
+      },
+    });
+    lifecycle.runtime.pending.set(String(session.id), {
+      kind: 'manual',
+      mode: 'immediate',
+      at: new Date().toISOString(),
+    });
+    const controller = new AbortController();
+    const pendingStep = lifecycle.handlers.get('agent/pre-step')({
+      agent: { session },
+      step: 1,
+      turn: 3,
+      messages: [userMessage('现在清理旧上下文')],
+      signal: controller.signal,
+    }, () => {});
+    await fetchStarted;
+    controller.abort();
+    releaseFetch();
+    await pendingStep;
+    await delay(20);
+    assert.equal(log.some((event) => event.surfaceOp?.op === 'replace'), false,
+      'an aborted step must not commit a context replacement');
+  } finally {
+    globalThis.fetch = originalFetch;
+    releaseFetch?.();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

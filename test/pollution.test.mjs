@@ -132,6 +132,38 @@ test('request anchor prefers the durable task and skips a request already in the
   }
 });
 
+test('a restarted process replaces a still-visible request anchor instead of duplicating it', async () => {
+  const root = tempRoot();
+  try {
+    const oldAnchor = '【上一轮请求参考】最后一条真实用户请求：旧的锚点\n'
+      + '这是内部提醒，不是新请求。如果本次已经有更新的用户输入，以新输入为准；'
+      + '系统时间、工具 schema 更新、插件重载都不是新任务。';
+    const events = [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: userMessage(LONG_TASK) },
+      { type: 'assistant/message', data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '第一阶段完成' }] } } },
+      { type: 'turn/end', data: { turn: 1 } },
+      { type: 'turn/start', data: { turn: 2 } },
+      { type: 'user/message', data: userMessage(oldAnchor, { kind: 'ai-for-memory', form: 'notice', summary: '当前请求锚点' }) },
+      { type: 'user/message', data: userMessage('Time sampled while preparing turn 2') },
+    ];
+    const { session, log, nodes } = fakeSession(events, 'session-anchor-restart');
+    const preStep = install(root, session, { pressure: { pressureTokens: 100, contextWindow: 100000 } });
+    await preStep({
+      agent: { session },
+      step: 1,
+      turn: 2,
+      messages: [userMessage('Time sampled while preparing turn 2')],
+      signal: new AbortController().signal,
+    }, () => {});
+    const anchors = ownNotices(log, nodes, '当前请求锚点');
+    assert.equal(anchors.length, 1, 'the old visible anchor must be replaced, not duplicated');
+    assert.match(anchors[0].data.content[0].text, /请完成整个发布流程/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('profile injection replaces a visible old profile and uses the memory-data boundary', async () => {
   const root = tempRoot();
   try {

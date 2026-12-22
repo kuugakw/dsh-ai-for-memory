@@ -214,6 +214,56 @@ test('git sync includes the shared user profile when all layers are selected', a
   }
 });
 
+test('push undoes its just-created commit when remote main is ahead', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    const peer = path.join(root, 'peer');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(host, 'knowledge', 'base.json'), '{"doc_id":"k_base"}\n');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await commitSync(host, 'initial')).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+
+    fs.mkdirSync(peer, { recursive: true });
+    writeSyncConfig(peer, { enabled: true, role: 'peer', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(peer)).ok, true);
+    const firstPull = await pullSync(peer);
+    assert.equal(firstPull.ok, true, firstPull.error);
+
+    fs.writeFileSync(path.join(host, 'knowledge', 'remote.json'), '{"doc_id":"k_remote"}\n');
+    const hostPush = await pushSync(host, 'host advance');
+    assert.equal(hostPush.ok, true, hostPush.error);
+
+    fs.writeFileSync(path.join(peer, 'knowledge', 'local.json'), '{"doc_id":"k_local"}\n');
+    const peerHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: peer, encoding: 'utf8' }).trim();
+    const stalePush = await pushSync(peer, 'peer local change');
+    assert.equal(stalePush.ok, false);
+    assert.match(String(stalePush.error), /远端 main 已有/);
+    assert.match(String(stalePush.error), /已撤销本次新建的本地提交/);
+    const stillHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: peer, encoding: 'utf8' }).trim();
+    assert.equal(stillHead, peerHead, 'preflight must not create a local commit before rejecting');
+    assert.match(execFileSync('git', ['status', '--porcelain'], { cwd: peer, encoding: 'utf8' }), /local\.json/);
+
+    // The point of refusing before commit: the normal ff-only pull remains usable.
+    const recovered = await pullSync(peer);
+    assert.equal(recovered.ok, true, recovered.error);
+    assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'remote.json')), true);
+    assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'local.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('git pull reports a live-store refresh failure instead of returning success', async (t) => {
   try {
     execFileSync('git', ['--version'], { stdio: 'ignore' });
