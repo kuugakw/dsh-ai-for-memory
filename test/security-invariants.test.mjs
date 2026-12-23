@@ -235,6 +235,7 @@ const EGRESS_CLASSIFICATION = {
   'aim_memory_admin:forget': 'other',
   'aim_memory_admin:index': 'other',
   'aim_memory_admin:export': 'other',
+  'aim_memory_admin:import': 'other',
   'aim_memory_admin:sweep': 'other',
   'aim_memory_admin:diagnose': 'other',
   'aim_memory:relate': 'memory',

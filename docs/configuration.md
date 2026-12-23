@@ -121,6 +121,7 @@
 | `contextResetCooldownSteps` | 20 | 同一个轮次（同一请求）内，两次压力重置之间至少间隔多少个步骤；`0` 关闭冷却。任务进行中窗口会持续超预算，没有冷却就会每个步骤都清一次、写一份存档 |
 | `contextResetsPerTurn` | 3 | 同一个轮次最多重置几次；`0` 不限。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
+| `knowledgeReviewQueue` | `false` | 自动整理发现的新知识先进入待确认队列；`false` 保持直接写入未确认知识的旧行为 |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 `contextExternalTimeoutMs` 秒，失败则退回规则摘要 |
 | `contextExternalTimeoutMs` | 20000 | `contextExternal` 的等待上限（毫秒，1000–120000）；端点自身超时更低时以端点为准 |

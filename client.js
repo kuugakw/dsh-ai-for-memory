@@ -828,6 +828,43 @@ window.__ModuleLoader__.load({
       verifyingId,
     } = props;
     const [userShareDraft, setUserShareDraft] = React.useState(null);
+    const [pendingEdit, setPendingEdit] = React.useState({ id: '', text: '' });
+    const [snapshotImportPath, setSnapshotImportPath] = React.useState('');
+    const [snapshotImportBusy, setSnapshotImportBusy] = React.useState('');
+    const [snapshotImportStrategy, setSnapshotImportStrategy] = React.useState('skip');
+    const importSnapshotFile = async (apply) => {
+      const file = snapshotImportPath.trim();
+      if (file === '') {
+        setNotice({ kind: 'err', text: t.importNeedPath });
+        return;
+      }
+      setSnapshotImportBusy(apply ? 'apply' : 'preview');
+      setNotice(null);
+      try {
+        const payload = await callApi('/memory/import', {
+          method: 'POST',
+          body: {
+            root: selectedRoot,
+            scope: scope?.kind === 'all' ? 'all' : scope?.kind === 'shared' ? 'shared' : 'session',
+            session: panelSession,
+            path: file,
+            strategy: snapshotImportStrategy,
+            apply,
+          },
+        });
+        const summary = payload?.result ?? payload;
+        setNotice({
+          kind: 'ok',
+          text: apply
+            ? t.importDone
+            : `${t.importPreviewDone}${summary?.would_import ? `：${JSON.stringify(summary.would_import)}` : ''}`,
+        });
+      } catch (importError) {
+        setNotice({ kind: 'err', text: `${t.importFailed}: ${String(importError?.message ?? importError)}` });
+      } finally {
+        setSnapshotImportBusy('');
+      }
+    };
     let content = null;
     if (tab === 'staging') {
       const rows = data?.staging ?? [];
@@ -1076,6 +1113,34 @@ window.__ModuleLoader__.load({
               }
             },
           }, t.exportSnapshot)),
+        h('input', {
+          style: { ...styles.input, maxWidth: '260px' },
+          placeholder: t.importSnapshotPlaceholder,
+          title: t.importSnapshotHint,
+          value: snapshotImportPath,
+          onChange: (event) => setSnapshotImportPath(event.target.value),
+        }),
+        h('select', {
+          style: { ...styles.input, width: 'auto' },
+          value: snapshotImportStrategy,
+          onChange: (event) => setSnapshotImportStrategy(event.target.value === 'overwrite' ? 'overwrite' : 'skip'),
+        },
+        h('option', { value: 'skip' }, t.importStrategySkip),
+        h('option', { value: 'overwrite' }, t.importStrategyOverwrite)),
+        h('button', {
+          type: 'button',
+          className: 'aim-btn',
+          style: styles.button,
+          disabled: snapshotImportBusy !== '' || data?.capabilityForget !== true,
+          onClick: () => void importSnapshotFile(false),
+        }, snapshotImportBusy === 'preview' ? '…' : t.importPreview),
+        h('button', {
+          type: 'button',
+          className: 'aim-btn',
+          style: { ...styles.button, color: colors.error },
+          disabled: snapshotImportBusy !== '' || data?.capabilityForget !== true || snapshotImportPath.trim() === '',
+          onClick: () => void importSnapshotFile(true),
+        }, snapshotImportBusy === 'apply' ? '…' : t.importApply),
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
           h('select', {
             style: { ...styles.input, width: 'auto', minWidth: '150px' }, value: knowledgeCategory,
@@ -1248,8 +1313,19 @@ window.__ModuleLoader__.load({
             style: { margin: '6px 0', paddingTop: '6px', borderTop: '1px dashed rgba(146,64,14,0.35)' },
           },
           h('div', { style: { fontWeight: 600 } },
-            `${t.pendingUpdateTarget}: ${row.update_of}`),
-          h('div', { style: { whiteSpace: 'pre-wrap' } }, clipPreview(row.text, 220)),
+            row.kind === 'candidate'
+              ? t.pendingCandidate
+              : `${t.pendingUpdateTarget}: ${row.update_of}`),
+          row.kind === 'candidate' && row.tags?.length > 0
+            ? h('div', { style: styles.meta }, row.tags.join(' · '))
+            : null,
+          pendingEdit.id === row.pending_id
+            ? h('textarea', {
+              style: { ...styles.input, width: '100%', minHeight: '64px', marginTop: '4px' },
+              value: pendingEdit.text,
+              onChange: (event) => setPendingEdit({ id: row.pending_id, text: event.target.value }),
+            })
+            : h('div', { style: { whiteSpace: 'pre-wrap' } }, clipPreview(row.text, 220)),
           h('div', { style: { opacity: 0.85, marginTop: '2px' } },
             `${row.reason || ''}${row.seen_count ? `｜见过 ${row.seen_count} 次` : ''}`
               + (row.first_seen_at ? `｜首次 ${formatTime(row.first_seen_at)}` : '')),
@@ -1258,7 +1334,30 @@ window.__ModuleLoader__.load({
               `⚠ 冲突：${(row.conflicts ?? []).map((item) => item.text ?? item).join(' / ')}`)
             : null,
           row.origin_label ? h('div', { style: { opacity: 0.8 } }, `对话：${row.origin_label}`) : null,
-          h('div', { style: { display: 'flex', gap: '6px', marginTop: '5px' } },
+          h('div', { style: { display: 'flex', gap: '6px', marginTop: '5px', flexWrap: 'wrap' } },
+            row.kind === 'candidate'
+              ? (pendingEdit.id === row.pending_id
+                ? h('button', {
+                  type: 'button',
+                  className: 'aim-btn',
+                  style: styles.primary,
+                  disabled: pendingBusy === row.pending_id || pendingEdit.text.trim() === '',
+                  onClick: (event) => {
+                    event.stopPropagation();
+                    resolvePendingUpdate(row, 'accept', pendingEdit.text);
+                  },
+                }, pendingBusy === row.pending_id ? '…' : t.pendingEditSave)
+                : h('button', {
+                  type: 'button',
+                  className: 'aim-btn',
+                  style: styles.button,
+                  disabled: pendingBusy === row.pending_id,
+                  onClick: (event) => {
+                    event.stopPropagation();
+                    setPendingEdit({ id: row.pending_id, text: row.text });
+                  },
+                }, t.pendingEdit))
+              : null,
             h('button', {
               type: 'button',
               className: 'aim-btn',
@@ -1266,9 +1365,25 @@ window.__ModuleLoader__.load({
               disabled: pendingBusy === row.pending_id,
               onClick: (event) => {
                 event.stopPropagation();
-                resolvePendingUpdate(row, 'accept');
+                if (pendingEdit.id === row.pending_id) {
+                  resolvePendingUpdate(row, 'accept', pendingEdit.text);
+                } else {
+                  resolvePendingUpdate(row, 'accept');
+                }
               },
             }, pendingBusy === row.pending_id ? '…' : t.pendingAccept),
+            pendingEdit.id === row.pending_id
+              ? h('button', {
+                type: 'button',
+                className: 'aim-btn',
+                style: styles.button,
+                disabled: pendingBusy === row.pending_id,
+                onClick: (event) => {
+                  event.stopPropagation();
+                  setPendingEdit({ id: '', text: '' });
+                },
+              }, t.pendingCancel)
+              : null,
             h('button', {
               type: 'button',
               className: 'aim-btn',
@@ -2417,6 +2532,7 @@ window.__ModuleLoader__.load({
       formAutoDecisionLog,
       formAutoDecisionRetention,
       formAutoKnowledge,
+      formKnowledgeReviewQueue,
       formAutoKnowledgeLimit,
       formAutoSnapshot,
       formBackupRetention,
@@ -2473,6 +2589,8 @@ window.__ModuleLoader__.load({
       formMode,
       formName,
       formNetworkEnabled,
+      formNetworkAuto,
+      formNetworkAutoInterval,
       formNetworkGroup,
       formNetworkPaths,
       formNetworkRemote,
@@ -2589,6 +2707,7 @@ window.__ModuleLoader__.load({
       setFormAutoDecisionLog,
       setFormAutoDecisionRetention,
       setFormAutoKnowledge,
+      setFormKnowledgeReviewQueue,
       setFormAutoKnowledgeLimit,
       setFormAutoSnapshot,
       setFormBackupRetention,
@@ -2643,6 +2762,8 @@ window.__ModuleLoader__.load({
       setFormMode,
       setFormName,
       setFormNetworkEnabled,
+      setFormNetworkAuto,
+      setFormNetworkAutoInterval,
       setFormNetworkGroup,
       setFormNetworkRemote,
       setFormNetworkRole,
@@ -3522,6 +3643,30 @@ window.__ModuleLoader__.load({
           style: { ...styles.switchOption, ...(formNetworkEnabled ? {} : styles.switchOptionOn) },
           onClick: () => setFormNetworkEnabled(false),
         }, t.switchOff)),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.networkAuto),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': formNetworkAuto,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formNetworkAuto ? styles.switchOptionOn : {}) },
+          onClick: () => setFormNetworkAuto(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': !formNetworkAuto,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formNetworkAuto ? styles.switchOptionOn : {}) },
+          onClick: () => setFormNetworkAuto(false),
+        }, t.switchOff)),
+      h('p', { style: { ...styles.hint, marginTop: '-4px' } }, t.networkAutoHint),
+      formNetworkAuto
+        ? h('label', { style: styles.label },
+          t.networkAutoInterval,
+          h('input', {
+            style: styles.input, type: 'number', min: 1, max: 1440,
+            value: formNetworkAutoInterval,
+            onChange: (event) => setFormNetworkAutoInterval(event.target.value),
+          }))
+        : null,
       h('div', { style: styles.grid2 },
         h('label', { style: styles.label },
           t.networkRole,
@@ -3620,7 +3765,14 @@ window.__ModuleLoader__.load({
               + (networkStatus.dirty > 0 ? `｜${t.networkDirty.replace('{n}', String(networkStatus.dirty))}` : `｜${t.networkClean}`)
               + (networkStatus.ahead > 0 ? `｜${t.networkAhead} ${networkStatus.ahead}` : '')
               + (networkStatus.behind > 0 ? `｜${t.networkBehind} ${networkStatus.behind}` : '')
-              + (networkStatus.lastCommit ? `｜${networkStatus.lastCommit.hash} ${networkStatus.lastCommit.subject}` : ''))
+              + (networkStatus.lastCommit ? `｜${networkStatus.lastCommit.hash} ${networkStatus.lastCommit.subject}` : '')
+              + `｜${t.networkAutoLast}：${networkStatus.config?.autoLastAt
+                ? `${formatTime(networkStatus.config.autoLastAt)} ${networkStatus.config.autoLastOk === true
+                  ? t.networkAutoOk
+                  : networkStatus.config.autoLastOk === false ? t.networkAutoFailed : ''}`
+                  + (networkStatus.config.autoLastOk === false && networkStatus.config.autoLastError
+                    ? `（${clipPreview(networkStatus.config.autoLastError, 100)}）` : '')
+                : t.networkAutoNever}`)
         : null) : null,
       isSettings && settingsSection === 'api'
       ? h('section', { style: styles.card },
@@ -4111,6 +4263,21 @@ window.__ModuleLoader__.load({
           style: { ...styles.switchOption, ...(!formAutoKnowledge ? styles.switchOptionOn : {}) },
           onClick: () => setFormAutoKnowledge(false),
         }, t.switchOff)),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.knowledgeReviewQueue),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': formKnowledgeReviewQueue,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formKnowledgeReviewQueue ? styles.switchOptionOn : {}) },
+          onClick: () => setFormKnowledgeReviewQueue(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': !formKnowledgeReviewQueue,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formKnowledgeReviewQueue ? styles.switchOptionOn : {}) },
+          onClick: () => setFormKnowledgeReviewQueue(false),
+        }, t.switchOff)),
+      h('p', { style: { ...styles.hint, marginTop: '-4px' } }, t.knowledgeReviewQueueHint),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.autoDecisionLog),
         h('button', {
@@ -5069,6 +5236,7 @@ window.__ModuleLoader__.load({
     const [formMinClearChars, setFormMinClearChars] = React.useState(200);
     const [formMaxClearChars, setFormMaxClearChars] = React.useState(120000);
     const [formAutoKnowledge, setFormAutoKnowledge] = React.useState(true);
+    const [formKnowledgeReviewQueue, setFormKnowledgeReviewQueue] = React.useState(false);
     const [formAutoKnowledgeLimit, setFormAutoKnowledgeLimit] = React.useState(10);
     const [formAutoDecisionLog, setFormAutoDecisionLog] = React.useState(true);
     const [formStagingRetention, setFormStagingRetention] = React.useState(30);
@@ -5111,6 +5279,8 @@ window.__ModuleLoader__.load({
     const [formCapabilityExternalApi, setFormCapabilityExternalApi] = React.useState(false);
     const [formStorage, setFormStorage] = React.useState('json');
     const [formNetworkEnabled, setFormNetworkEnabled] = React.useState(false);
+    const [formNetworkAuto, setFormNetworkAuto] = React.useState(false);
+    const [formNetworkAutoInterval, setFormNetworkAutoInterval] = React.useState(15);
     const [formNetworkRole, setFormNetworkRole] = React.useState('peer');
     const [formNetworkRemote, setFormNetworkRemote] = React.useState('');
     const [formNetworkGroup, setFormNetworkGroup] = React.useState('');
@@ -5176,6 +5346,7 @@ window.__ModuleLoader__.load({
       setFormMaxSnapshotBytes, formMaxClearTurns, setFormMaxClearTurns,
       formMinClearChars, setFormMinClearChars, formMaxClearChars,
       setFormMaxClearChars, formAutoKnowledge, setFormAutoKnowledge,
+      formKnowledgeReviewQueue, setFormKnowledgeReviewQueue,
       formAutoKnowledgeLimit, setFormAutoKnowledgeLimit, formAutoDecisionLog,
       setFormAutoDecisionLog, formStagingRetention, setFormStagingRetention,
       formContextRetention, setFormContextRetention, formDecisionRetention,
@@ -5207,6 +5378,8 @@ window.__ModuleLoader__.load({
       formExternalApiAllowWrites, setFormExternalApiAllowWrites,
       formCapabilityExternalApi, setFormCapabilityExternalApi, formStorage,
       setFormStorage, formNetworkEnabled, setFormNetworkEnabled,
+      formNetworkAuto, setFormNetworkAuto,
+      formNetworkAutoInterval, setFormNetworkAutoInterval,
       formNetworkRole, setFormNetworkRole, formNetworkRemote,
       setFormNetworkRemote, formNetworkGroup, setFormNetworkGroup,
       formNetworkPaths, setFormNetworkPaths, formExternalBase,
@@ -5279,6 +5452,7 @@ window.__ModuleLoader__.load({
       formAutoDecisionLog,
       formAutoDecisionRetention,
       formAutoKnowledge,
+      formKnowledgeReviewQueue,
       formAutoKnowledgeLimit,
       formAutoSnapshot,
       formBackupRetention,
@@ -5332,6 +5506,8 @@ window.__ModuleLoader__.load({
       formMinClearChars,
       formMode,
       formNetworkEnabled,
+      formNetworkAuto,
+      formNetworkAutoInterval,
       formNetworkGroup,
       formNetworkPaths,
       formNetworkRemote,
@@ -5507,6 +5683,7 @@ window.__ModuleLoader__.load({
         minClearChars: numberOrDefault(formMinClearChars, 200),
         maxClearChars: numberOrDefault(formMaxClearChars, 120000),
         autoKnowledge: formAutoKnowledge,
+        knowledgeReviewQueue: formKnowledgeReviewQueue,
         autoKnowledgeLimit: Number(formAutoKnowledgeLimit) || 10,
         autoDecisionLog: formAutoDecisionLog,
         stagingRetentionDays: numberOrDefault(formStagingRetention, 30),
@@ -5614,6 +5791,7 @@ window.__ModuleLoader__.load({
         && payload.minClearChars === body.minClearChars
         && payload.maxClearChars === body.maxClearChars
         && payload.autoKnowledge === body.autoKnowledge
+        && payload.knowledgeReviewQueue === body.knowledgeReviewQueue
         && payload.autoKnowledgeLimit === body.autoKnowledgeLimit
         && payload.autoDecisionLog === body.autoDecisionLog
         && payload.stagingRetentionDays === body.stagingRetentionDays
@@ -5782,6 +5960,8 @@ window.__ModuleLoader__.load({
           body: {
             root: selectedRoot,
             enabled: formNetworkEnabled,
+            auto: formNetworkAuto,
+            autoIntervalMinutes: Number(formNetworkAutoInterval) || 15,
             role: formNetworkRole,
             remote: formNetworkRemote.trim(),
             group: formNetworkGroup.trim(),
@@ -5791,6 +5971,8 @@ window.__ModuleLoader__.load({
         setNetworkStatus(payload.status ?? null);
         markSettingsSaved([
           'formNetworkEnabled',
+          'formNetworkAuto',
+          'formNetworkAutoInterval',
           'formNetworkRole',
           'formNetworkRemote',
           'formNetworkGroup',
@@ -6958,7 +7140,7 @@ window.__ModuleLoader__.load({
         setToolBusy('');
       }
     };
-    const resolvePendingUpdate = async (row, action) => {
+    const resolvePendingUpdate = async (row, action, text) => {
       setPendingBusy(row.pending_id);
       setNotice(null);
       try {
@@ -6970,9 +7152,15 @@ window.__ModuleLoader__.load({
             session: row.origin_key || panelSession,
             pending_id: row.pending_id,
             action,
+            ...(typeof text === 'string' && text.trim() !== '' ? { text } : {}),
           },
         });
-        setNotice({ kind: 'ok', text: action === 'accept' ? t.pendingAccepted : t.pendingRejected });
+        setNotice({
+          kind: 'ok',
+          text: row.kind === 'candidate'
+            ? (action === 'accept' ? t.pendingCandidateAccepted : t.pendingCandidateRejected)
+            : (action === 'accept' ? t.pendingAccepted : t.pendingRejected),
+        });
         await load(selectedRoot);
       } catch (resolveError) {
         setNotice({ kind: 'err', text: `${t.pendingResolveFailed}: ${String(resolveError?.message ?? resolveError)}` });
@@ -7870,6 +8058,7 @@ window.__ModuleLoader__.load({
         setFormMaxSnapshotBytes, formMaxClearTurns, setFormMaxClearTurns,
         formMinClearChars, setFormMinClearChars, formMaxClearChars,
         setFormMaxClearChars, formAutoKnowledge, setFormAutoKnowledge,
+        formKnowledgeReviewQueue, setFormKnowledgeReviewQueue,
         formAutoKnowledgeLimit, setFormAutoKnowledgeLimit, formAutoDecisionLog,
         setFormAutoDecisionLog, formStagingRetention, setFormStagingRetention,
         formContextRetention, setFormContextRetention, formDecisionRetention,
@@ -7887,6 +8076,8 @@ window.__ModuleLoader__.load({
         setFormCapabilityApi, formMcpTools, setFormMcpTools,
         formMcpToken, setFormMcpToken, formStorage,
         setFormStorage, formNetworkEnabled, setFormNetworkEnabled,
+        formNetworkAuto, setFormNetworkAuto,
+        formNetworkAutoInterval, setFormNetworkAutoInterval,
         formNetworkRole, setFormNetworkRole, formNetworkRemote,
         setFormNetworkRemote, formNetworkGroup, setFormNetworkGroup,
         formNetworkPaths, setFormNetworkPaths, formExternalBase,
@@ -8131,6 +8322,9 @@ window.__ModuleLoader__.load({
           }
           if (payload.network && typeof payload.network === 'object') {
             setFormNetworkEnabled(payload.network.enabled === true);
+            formState.setFormNetworkAuto(payload.network.auto === true);
+            formState.setFormNetworkAutoInterval(Number.isInteger(payload.network.autoIntervalMinutes)
+              ? payload.network.autoIntervalMinutes : 15);
             setFormNetworkRole(payload.network.role === 'host' ? 'host' : 'peer');
             setFormNetworkRemote(typeof payload.network.remote === 'string' ? payload.network.remote : '');
             setFormNetworkGroup(typeof payload.network.group === 'string' ? payload.network.group : '');
@@ -8170,6 +8364,7 @@ window.__ModuleLoader__.load({
           if (Number.isInteger(payload.minClearChars)) setFormMinClearChars(payload.minClearChars);
           if (Number.isInteger(payload.maxClearChars)) setFormMaxClearChars(payload.maxClearChars);
           if (typeof payload.autoKnowledge === 'boolean') setFormAutoKnowledge(payload.autoKnowledge);
+          if (typeof payload.knowledgeReviewQueue === 'boolean') setFormKnowledgeReviewQueue(payload.knowledgeReviewQueue);
           if (Number.isInteger(payload.autoKnowledgeLimit)) setFormAutoKnowledgeLimit(payload.autoKnowledgeLimit);
           if (typeof payload.autoDecisionLog === 'boolean') setFormAutoDecisionLog(payload.autoDecisionLog);
           if (Number.isInteger(payload.stagingRetentionDays)) setFormStagingRetention(payload.stagingRetentionDays);
@@ -10142,6 +10337,7 @@ window.__ModuleLoader__.load({
           formAutoDecisionLog,
           formAutoDecisionRetention,
           formAutoKnowledge,
+          formKnowledgeReviewQueue,
           formAutoKnowledgeLimit,
           formAutoSnapshot,
           formBackupRetention,
@@ -10197,6 +10393,8 @@ window.__ModuleLoader__.load({
           formMode,
           formName,
           formNetworkEnabled,
+          formNetworkAuto,
+          formNetworkAutoInterval,
           formNetworkGroup,
           formNetworkPaths,
           formNetworkRemote,
@@ -10314,6 +10512,7 @@ window.__ModuleLoader__.load({
           setFormAutoDecisionLog,
           setFormAutoDecisionRetention,
           setFormAutoKnowledge,
+          setFormKnowledgeReviewQueue,
           setFormAutoKnowledgeLimit,
           setFormAutoSnapshot,
           setFormBackupRetention,
@@ -10368,6 +10567,8 @@ window.__ModuleLoader__.load({
           setFormMode,
           setFormName,
           setFormNetworkEnabled,
+          setFormNetworkAuto,
+          setFormNetworkAutoInterval,
           setFormNetworkGroup,
           setFormNetworkRemote,
           setFormNetworkRole,

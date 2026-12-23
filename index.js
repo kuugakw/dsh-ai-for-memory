@@ -40,6 +40,9 @@ import { ensureExternalApiToken, ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
 import { createRuntimeState } from './lib/runtime-state.js';
 import { featureRuntimeConfig, isFeatureDisabled } from './lib/tool-names.js';
+import { createAutoSync } from './lib/auto-sync.js';
+import { writeSyncConfig } from './lib/git-sync.js';
+import { installSessionWriteRetry } from './lib/session-write-retry.js';
 
 export const name = 'dsh-ai-for-memory';
 
@@ -152,7 +155,48 @@ export function apply(ctx, config) {
       return undefined;
     }
   };
+  /** @type {any} */
   const deps = { workingDirectory, registryDir, getService };
+  // DSH flushes its JSONL log before model work. A short Windows sharing
+  // violation while a scanner holds that file must not fail the whole turn.
+  try {
+    const sessionWriteRetry = installSessionWriteRetry(getService('sessionPersistence'));
+    if (sessionWriteRetry.installed) {
+      if (typeof ctx?.effect === 'function') ctx.effect(() => sessionWriteRetry.undo);
+    } else if (sessionWriteRetry.reason) {
+      recordHealth('session-write-retry', sessionWriteRetry.reason);
+    }
+  } catch (error) {
+    recordHealth('session-write-retry', errorMessage(error));
+  }
+  const autoSync = createAutoSync({
+    listRoots: () => listRootRows(registryDir, resolved.root).map((row) => row.root).filter(Boolean),
+    canSync: () => resolved.capabilityExport === true,
+    onResult: (root, result) => {
+      if (result?.skipped !== true) {
+        try {
+          writeSyncConfig(root, {
+            autoLastAt: new Date().toISOString(),
+            autoLastOk: result?.ok === true,
+            autoLastStage: String(result?.stage ?? ''),
+            autoLastError: String(result?.error ?? result?.message ?? '').slice(0, 500),
+          });
+        } catch {
+          // Status recording must not turn a background sync into a crash.
+        }
+      }
+      if (result?.ok !== true && result?.skipped !== true) {
+        console.warn(`[ai-for-memory] 自动同步失败（${root}，${result?.stage ?? 'unknown'}）：${result?.error ?? '未知错误'}`);
+      }
+    },
+    intervalMs: 60000,
+  });
+  deps.requestAutoSync = (/** @type {string} */ root) => {
+    void autoSync.requestNow(root);
+  };
+  if (typeof ctx?.effect === 'function') {
+    ctx.effect(() => () => autoSync.stop());
+  }
   // Only intercept the host's model waterfall when some model actually has
   // throttling enabled: a plugin that never throttles must not sit on every
   // request. A panel save calls ensureCloudRateLimit again to install it.

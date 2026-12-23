@@ -42,4 +42,8 @@ SQL 通道和 SQLite 镜像需要运行时的 `node:sqlite`。插件要求 **Nod
 
 这是 DSH 自己的会话日志坏了，不是记忆目录的问题：一条事件不满足 v4 会话格式，DSH 就会拒绝整份 `session.v4.jsonl.zstd`。用 `aim_repair action=scan deep=true` 找到它，再 `aim_repair action=repair session=<id>` 预演、加 `apply=true` 写回；面板「诊断 → 会话日志体检与修复」也有同样的入口。修复前会自动备份，修完重新打开该对话即可。写回前会按内容指纹复核：如果该对话仍在生成（当前标签页或另一个标签页），或文件在规划期间被追加，就会放弃写回并提示冲突，不会覆盖新事件。旧版插件写入的 `developer/message` 请求锚点会被改写成 `user/message` 便条，历史一条不丢。若日志结构正常但物理体积异常，用 `action=compact` 重排 zstd 帧（事件不变）。
 
+**运行中提示 `EBUSY: resource busy or locked, open '…session.v4.jsonl.zstd'` 怎么办？**
+
+这是 Windows 上日志文件被短暂占用导致的共享冲突，通常来自杀毒扫描或搜索索引，不是日志内容损坏，也不需要 `aim_repair`。启用 ai-for-memory 后，插件会在 DSH 追加 JSONL 日志时只对 `EBUSY` 做有界退避重试（25 ms 起、总窗口约 9.5 秒，最长间隔 3 秒）；占用释放后同一轮继续写入且不会重复追加。若持续超过重试窗口，排除仍独占文件的扫描/备份进程后再发送消息即可，切勿删除会话日志。
+
 ---

@@ -68,6 +68,7 @@
 | `forget` | `doc_id` | 删除一条知识；接受精确 id 或唯一前缀 |
 | `index` | — | 为当前范围建立 / 更新 RAG 索引 |
 | `export` | `types`、`format`、`dest` | 导出知识库、SQL 镜像或 RAG 索引 |
+| `import` | `file`；可选 `strategy`（`skip` / `overwrite`）、`apply`、`dry_run` | 导入完整快照 JSON（本机路径）；默认预演，`apply=true` 才写入；需要删除权限，写入前备份，失败回滚目标存储 |
 | `sweep` | 可选 `apply`、`force`、`restore` | 列出已过期知识（默认预演，且只列超过宽限期的）；`apply=true` 移入 `archive/knowledge-expired/`（超过 `sweepMax` 需 `force=true`），`restore=true` 移回主库，正文不删除 |
 | `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项与 JSON 层解析；只读 |
 

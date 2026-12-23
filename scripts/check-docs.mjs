@@ -111,7 +111,7 @@ for (const name of fs.readdirSync(path.join(root, 'test')).filter((entry) => ent
 // out; prose that still tells a model to call them there fails schema
 // validation at runtime. Historical release notes keep their own wording.
 const adminActions = ['snapshot', 'restore', 'restorepoints', 'list', 'promote',
-  'forget', 'index', 'export', 'sweep'];
+  'forget', 'index', 'export', 'import', 'sweep'];
 for (const file of docFiles.filter((name) => !name.includes('release-notes'))) {
   const text = read(file);
   for (const action of adminActions) {
