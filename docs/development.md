@@ -59,7 +59,7 @@ npm run lint    # ESLint flat config：只查正确性（未定义名、未用�
 npm run typecheck # tsc --noEmit: index.js + lib/**/*.js（checkJs:true、strict:true，不是只查 @ts-check）
 npm run check   # 并行跑 lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 npm run check:serial  # 同上，串行执行，便于定位单个门禁
-npm run coverage # 覆盖率门禁：全局行 ≥80%、函数 ≥80%、分支 ≥65%，并按文件设地板（api/index/tools/store 等）
+npm run coverage # 覆盖率门禁：全局行 ≥93%、函数 ≥92%、分支 ≥82%，并按文件设地板（api/index/tools/store 等）
 npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端验收
 npm run bench:injection # 每轮实际注入量公开测量（固定语料，真实 pre-step 钩子）
 npm run bench:citation # 引用信号曝光/引用率受控探针
@@ -283,6 +283,15 @@ test/audit-0804.test.mjs        # 0.8.4 补充审查问题回归
 test/audit-0806.test.mjs        # 0.8.6 拉取锁复查问题回归
 test/import-autosync-queue.test.mjs # 完整快照导入、自动同步与知识候选队列
 test/review-fixes.test.mjs      # 用户口述来源、共享召回、工作集、待确认队列与稳定引用回归
+test/coverage-memory-extra.test.mjs # 记忆工具与管理动作分支
+test/coverage-api-extra.test.mjs    # 面板路由分支
+test/coverage-api-fuzz.test.mjs     # 面板路由畸形/空请求冒烟
+test/coverage-tools-extra.test.mjs  # 模型工具动作与错误分支
+test/coverage-core-extra.test.mjs   # 核心检索、外部 API、导入与关系发现分支
+test/coverage-misc-extra.test.mjs   # UI 状态、工作集、引用、同步与本地引擎配置分支
+test/coverage-context-extra.test.mjs # 上下文生命周期、续接与清理分支
+test/coverage-data-extra.test.mjs   # 外部服务、导出、画像、同步与 RAG 分支
+test/coverage-store-extra.test.mjs  # 存储层损坏、空集、回退与保留分支
 test/longtask.test.mjs          # 长任务锚点持久化、续接包与轮末自动整理回归
 test/pollution.test.mjs         # 上下文污染：通知不参与话题打分、锚点/画像去重、记忆边界、同步排除
 test/upgrade.test.mjs           # 升级/热重载：运行态复用、旧异步清理取消、旧版锚点迁移

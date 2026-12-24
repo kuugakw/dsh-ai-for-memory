@@ -351,7 +351,7 @@ API キーはローカル設定にだけ保存されます。パネルはキー�
 ```bash
 npm test          # node --test test/*.test.mjs
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
-npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
+npm run coverage  # global lines ≥93%, functions ≥92%, branches ≥82%, plus per-file floors
 ```
 
 CI は Linux、Windows、macOS で Node 22 と 24 の全テストスイートと `npm run check` を実行します。カバレッジは Ubuntu + Node 22 でのみ実行します。検索ベンチマーク（`npm run bench:scale` / `bench:recall`）は手動で、別途文書化されています。リリースタグは署名され、公開ワークフローは署名を検証し、npm provenance 付きで公開し、成功後にだけ GitHub Release を作成します。

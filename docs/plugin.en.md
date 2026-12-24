@@ -350,7 +350,7 @@ When `mcpEnabled` is on, the plugin exposes a fixed set of six MCP tools, indepe
 ```bash
 npm test          # node --test test/*.test.mjs
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
-npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
+npm run coverage  # global lines ≥93%, functions ≥92%, branches ≥82%, plus per-file floors
 ```
 
 CI runs the full test suite and `npm run check` on Linux, Windows and macOS with Node 22 and 24. Coverage runs on Ubuntu + Node 22 only. The retrieval benchmarks (`npm run bench:scale` / `bench:recall`) are manual and documented separately. Release tags are signed; the publish workflow verifies the signature, publishes with npm provenance and creates the GitHub Release only after a successful publish.

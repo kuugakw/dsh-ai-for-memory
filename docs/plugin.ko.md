@@ -351,7 +351,7 @@ API 키는 로컬 설정에만 저장됩니다. 패널은 키가 저장되었는
 ```bash
 npm test          # node --test test/*.test.mjs
 npm run check     # ESLint + tsc --noEmit (strict) + noImplicitAny ratchet + metadata/docs consistency
-npm run coverage  # global lines ≥80%, functions ≥80%, branches ≥65%, plus per-file floors
+npm run coverage  # global lines ≥93%, functions ≥92%, branches ≥82%, plus per-file floors
 ```
 
 CI는 Linux, Windows, macOS에서 Node 22와 24의 전체 테스트 스위트와 `npm run check`를 실행합니다. 커버리지는 Ubuntu + Node 22에서만 실행합니다. 검색 벤치마크(`npm run bench:scale` / `bench:recall`)는 수동이며 별도로 문서화되어 있습니다. 릴리스 태그는 서명되고 게시 워크플로는 서명을 검증하고 npm provenance와 함께 게시하며 성공 후에만 GitHub Release를 만듭니다.
