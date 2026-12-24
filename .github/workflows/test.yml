@@ -2,6 +2,8 @@ name: tests
 
 on:
   push:
+    branches:
+      - '**'
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-latest currently targets arm64 runners, whose hosted capacity
+        # often leaves jobs queued for the full 15-minute acquisition window.
+        # Pin the standard Intel image so macOS coverage still runs reliably.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
         node: [22, 24]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
