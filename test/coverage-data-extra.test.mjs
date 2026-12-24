@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { tempRoot, localExternal } from './helpers.mjs';
+import { tempRoot, localExternal, makeDirLink } from './helpers.mjs';
 import { hash40 } from '../lib/util.js';
 import { sessionKey } from '../lib/scopes.js';
 import {
@@ -2278,6 +2278,7 @@ test('git sync config parsing, legacy migration fields, remote parsing and host 
   const legacyRoot = tempRoot();
   const brokenRoot = tempRoot();
   const deviceRoot = tempRoot();
+  const deviceAlias = path.join(path.dirname(deviceRoot), `${path.basename(deviceRoot)}-alias`);
   try {
     for (const invalid of [
       null, undefined, '', ' ', '-oProxyCommand=calc', 'ext::sh -c whoami', 'file:///etc/passwd',
@@ -2381,20 +2382,24 @@ test('git sync config parsing, legacy migration fields, remote parsing and host 
     assert.equal(ignored.remote, '');
     assert.match(ignored.migrationHint, /被 Git 跟踪/);
 
-    const legacyDeviceFile = path.join(process.env.DSH_HOME, 'ai-for-memory', 'sync', `${hash40(path.resolve(deviceRoot))}.json`);
+    makeDirLink(deviceRoot, deviceAlias);
+    // The legacy path is keyed by the uncanonicalized path; use an alias so
+    // POSIX (where realpath and resolve are otherwise identical) still takes
+    // the migration branch instead of treating the legacy file as current.
+    const legacyDeviceFile = path.join(process.env.DSH_HOME, 'ai-for-memory', 'sync', `${hash40(path.resolve(deviceAlias))}.json`);
     const deviceFile = legacyDeviceFile;
     fs.mkdirSync(path.dirname(deviceFile), { recursive: true });
     fs.writeFileSync(deviceFile, JSON.stringify({
       enabled: true, remote: 'https://device.test/r.git', paths: ['archive'],
     }));
-    const device = readSyncConfig(deviceRoot);
+    const device = readSyncConfig(deviceAlias);
     assert.equal(device.enabled, true);
     assert.equal(device.remote, 'https://device.test/r.git');
     assert.deepEqual(device.paths, ['archive']);
     assert.match(device.migrationHint, /旧路径/);
-    writeSyncConfig(deviceRoot, {});
-    assert.equal(readSyncConfig(deviceRoot).migrationHint, '');
-    assert.equal(readSyncConfig(deviceRoot).remote, 'https://device.test/r.git');
+    writeSyncConfig(deviceAlias, {});
+    assert.equal(readSyncConfig(deviceAlias).migrationHint, '');
+    assert.equal(readSyncConfig(deviceAlias).remote, 'https://device.test/r.git');
 
     if (gitIsAvailable()) {
       const nonRepo = tempRoot();
@@ -2414,6 +2419,7 @@ test('git sync config parsing, legacy migration fields, remote parsing and host 
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(legacyRoot, { recursive: true, force: true });
     fs.rmSync(brokenRoot, { recursive: true, force: true });
+    try { fs.unlinkSync(deviceAlias); } catch { fs.rmSync(deviceAlias, { recursive: true, force: true }); }
     fs.rmSync(deviceRoot, { recursive: true, force: true });
   }
 });
