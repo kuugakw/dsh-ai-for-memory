@@ -1,3 +1,4 @@
+import './test-home.mjs';
 /**
  * Route-level smoke tests for the panel API. The security suite covers the
  * guards; this file walks the action routes so a handler regression cannot hide
@@ -11,7 +12,7 @@ import path from 'node:path';
 
 import { installApi } from '../lib/api.js';
 import { PREFIX } from '../lib/api-core.js';
-import { storageSummary } from '../lib/api-core.js';
+import { clearStorageSummaryCache, storageSummary, storageSummaryCached } from '../lib/api-core.js';
 import { MemoryStore } from '../lib/store.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { normalizeConfig } from '../lib/config.js';
@@ -145,6 +146,25 @@ test('storage summary counts session-scoped context layers', () => {
     assert.ok(summary.bytes.contexts > 0);
     assert.ok(summary.totalBytes >= summary.bytes.contexts);
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cached storage summary reuses the walk, forces a refresh, and can be invalidated', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-storage-cache-'));
+  try {
+    fs.mkdirSync(path.join(root, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'knowledge', 'a.json'), '12345');
+    const first = storageSummaryCached(root, { ttlMs: 10000 });
+    assert.equal(first.totalBytes, 5);
+    fs.writeFileSync(path.join(root, 'knowledge', 'b.json'), '12');
+    assert.equal(storageSummaryCached(root, { ttlMs: 10000 }).totalBytes, 5, 'a fresh cache must not re-walk');
+    const forced = storageSummaryCached(root, { force: true });
+    assert.equal(forced.totalBytes, 7, 'force must walk again');
+    clearStorageSummaryCache(root);
+    assert.equal(storageSummaryCached(root, { ttlMs: 10000 }).totalBytes, 7);
+  } finally {
+    clearStorageSummaryCache(root);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

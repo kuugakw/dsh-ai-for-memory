@@ -40,18 +40,18 @@
 - 相对路径：相对工作区解析。
 - `root` 是 UNC/网络路径时必须设置 `storageBackend: network`，见 [NAS 存储](nas-storage.md)。
 
-用过的根目录会登记到 `$DSH_HOME/ai-for-memory/roots.json`，面板的“记忆地址”下拉从这里读取。
+用过的根目录会登记到 `$DSH_HOME/ai-for-memory/roots.json`，面板的“记忆地址”下拉从这里读取。登记表最多保留最近 500 条；超过上限时会告警并移出最旧条目，重新在那个工作区写入记忆会重新登记。启动清理只移除操作系统临时目录下 `agm-test-*` / `aim-user-profile-*` 的测试根，真实工作区即使目录名碰巧相同也不会被删。
 
 ### 并发写入
 
 同一份记忆目录可能同时被 DSH 宿主、Web 面板的 API 进程和 MCP 客户端写。原子写（临时文件 + rename）只保证单个文件不会写坏，不保证两次读改写不互相覆盖；所以所有**读改写**的共享文件都加了跨进程锁：
 
 - 锁是数据文件旁的 `<file>.lock/` 目录（`mkdir` 原子创建，目录里的 `owner.json` 记录 pid/主机/时间），进程结束即删；
-- 写者发现锁超过 10 秒没更新，会认定持有者已崩溃并接管（`staleMs`）；如果锁的 owner 记录里是同一台机器上已经不存在的 pid，则立即接管；如果锁目录里根本没有 owner 记录（崩溃发生在「建目录」和「写 owner」之间）且已存在超过 1 秒，也会被接管；等待超过 5 秒仍未拿到锁会抛错，而不是静默写入（`timeoutMs`）；释放前会校验 owner 的 nonce/pid/host，锁被接管后旧持有者不会删掉新锁；
+- 写者发现锁超过 10 秒没更新，会认定持有者已崩溃并接管（`staleMs`）；如果锁的 owner 记录里是同一台机器上已经不存在的 pid，则立即接管；如果锁目录里根本没有 owner 记录（崩溃发生在「建目录」和「写 owner」之间）且已存在超过 1 秒，也会被接管；异步锁等待超过 5 秒仍未拿到锁会抛错，而不是静默写入（`timeoutMs`）；释放前会校验 owner 的 nonce/pid/host，锁被接管后旧持有者不会删掉新锁；
 - **跨机器共享需要显式网络模式**：默认本地模式下，锁的存活判断依赖同机 pid 和本机时钟，不能把记忆目录直接放到 NFS/SMB。设置 `storageBackend: network` 后允许 UNC/网络根，异步锁会刷新 owner 心跳并使用更长的 stale 窗口；这降低了误接管风险，但仍不是分布式数据库，见 [NAS 存储](nas-storage.md)。多台主机仍不要同时编辑同一份语料；
 - 覆盖范围：知识用量权重 `_usage.json`、待确认/待提炼队列、提炼账本、`roots.json`、`session.json`、上下文存档的每会话 `context-ranges.d/` / `context-index.d/` 分片读改写、过期知识 sweep/restore、以及带 fsync 的 JSONL 追加；根 `context-ranges.json` / `context-index.json` 只是兼容聚合，不参与存档锁；`staging` 这类高频日志仍走无锁追加（单行 O_APPEND，读侧容忍半行）。
 - **上下文存档按会话分锁并分片**：归档正文、`context-ranges.d/<session>.json` 和 `context-index.d/<session>.json` 都写在自己的 `.save-<hash>.lock` 下，不同会话可以并行；根 `context-ranges.json` / `context-index.json` 仅作为兼容聚合无锁尽力更新，不再让 A 会话的整段存档或 sidecar 写回阻塞 B 会话。
-- **同步锁与异步锁**：宿主钩子（`ensureSession`/`setTitle`）和迁移、登记表用同步锁；检索热路径（`recordKnowledgeUsage`）、知识写入（`rememberAsync` 等）和面板写（`session.json` 的 `touchAsync`/`setPublic`/`setViewers`）改用异步锁，等待时不再用 `Atomics.wait` 卡住事件循环。异步锁对同步回调会在释放后才返回，避免「同进程异步持有 + 同步等待」的互等。
+- **同步锁与异步锁**：宿主钩子（`ensureSession`/`setTitle`）和迁移、登记表用同步锁；检索热路径（`recordKnowledgeUsage`）、知识写入（`rememberAsync` 等）和面板写（`session.json` 的 `touchAsync`/`setPublic`/`setViewers`）改用异步锁，等待时不再用 `Atomics.wait` 卡住事件循环。同步锁的**默认**阻塞等待有上限（5 秒，即使网络模式允许异步等 30 秒也不会更长）；明确请求更长同步临界区的调用（例如存储层的 30 秒写入锁）仍按请求等待。如果同目标锁正被**本进程的异步操作**持有（可能挂在 `await` 上），同步路径立即抛 `EINPROCESSLOCK`，不再用阻塞睡眠造成「同进程异步持有 + 同步等待」的互等/卡住宿主事件循环。
 - **未加锁的部分**：RAG 索引重建不做整段锁——它要调外部 Embedding 服务，锁可能被持有几分钟；分片和 manifest 都是原子替换，并发重建以最后一次为准。SQLite 镜像由 SQLite 自己加锁。
 
 ### 格式版本与迁移
@@ -76,7 +76,7 @@
 | `root` | 空 | 记忆目录；空=跟随工作区 |
 | `storageBackend` | `local` | 记忆根存储：`local` 只接受本机路径；`network` 用于已挂载的 NAS SMB/NFS 目录，UNC 根必须配合它 |
 | `networkLockStaleMs` | `60000` | 网络存储模式下跨主机锁的 stale 窗口（5000–600000）；异步锁期间会刷新 owner 心跳 |
-| `networkLockTimeoutMs` | `30000` | 网络存储模式下等待文件锁的最长时间（1000–300000） |
+| `networkLockTimeoutMs` | `30000` | 网络存储模式下异步等待文件锁的最长时间（1000–300000）；同步默认等待另封顶 5000ms |
 | `directoryName` | `.ai-for-memory` | 跟随工作区时使用的目录名；必须是单个相对目录名，不能是 `.`、`..` 或含斜杠/盘符 |
 | `defaultTopK` | 5 | 默认返回条数，1–50 |
 | `bm25K1` | 1.2 | BM25 词频饱和参数（0.1–3）；越高越奖励重复词，短记忆库通常不需要调 |
@@ -96,7 +96,7 @@
 | `redactSecrets` | `true` | 写入前脱敏（`sk-…`/`ghp_…`/`password=…` 等）；确实要记录配置行时可关 |
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
-| `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
+| `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索与轮末维护都回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
 | `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user`；`full` 再加 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 4 个 / full 11 个 |
 | `enabledTools` | `null` | **只控制模型可见性**：`null`=使用 `toolsMode` 默认集合；工具名数组=只把这些工具 schema 注册给模型（`[]` 不发给模型任何工具）。列表可包含 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；关闭后功能本身仍可通过面板、MCP、自动流程运行。面板「设置 → 功能与工具」的「模型」开关写此字段 |
 | `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用，并停止该功能对应的自动行为（如自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |

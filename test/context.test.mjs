@@ -19,6 +19,7 @@ import { contentTokens, lexicalOverlap, selectTurnsByTopic, topicSimilarity } fr
 import { allowPressureReset, exceedsUsageThreshold, formatPressure, usagePercentOf } from '../lib/pressure.js';
 import { listRootRows, pruneTestRoots, readRoots, rememberRoot, resolveRegisteredRoot } from '../lib/registry.js';
 import { apply, compileParameterSchema, createTools, installContextManagement, memoryContext, normalizeConfig, planPrefixReset, selectTools } from '../index.js';
+import { drainContextMaintenance } from '../lib/context-management.js';
 import { buildChatSourcePrompt } from '../lib/tools.js';
 import { selectTurnsByEmbedding } from '../lib/context-management.js';
 import { UserProfile } from '../lib/user-profile.js';
@@ -128,6 +129,19 @@ test('registry default root skips leaked test roots and prune removes them', () 
     fs.rmSync(testRoot, { recursive: true, force: true });
     fs.rmSync(realRoot, { recursive: true, force: true });
     fs.rmSync(profileRoot, { recursive: true, force: true });
+  }
+});
+
+test('pruneTestRoots keeps a real workspace whose directory name looks like a test root', () => {
+  const testRoot = tempRoot();
+  try {
+    const registryDir = path.join(testRoot, 'registry');
+    const fakeRoot = path.join(os.homedir(), 'agm-test-real-project', '.ai-for-memory');
+    rememberRoot(fakeRoot, path.join(os.homedir(), 'agm-test-real-project'), registryDir);
+    assert.equal(pruneTestRoots(registryDir), 0, 'a non-temp workspace must never be pruned as a test root');
+    assert.ok(readRoots(registryDir).some((row) => row.root === fakeRoot));
+  } finally {
+    fs.rmSync(testRoot, { recursive: true, force: true });
   }
 });
 
@@ -296,10 +310,103 @@ test('automatic tidy schedules a local RAG refresh after it writes knowledge', a
     }, runtime);
 
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 1 } });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await drainContextMaintenance(runtime);
     assert.equal(refreshed.length, 1);
     assert.equal(refreshed[0], seed.root);
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('turn/end with no background work runs the idle scheduling path only', async () => {
+  const root = tempRoot();
+  try {
+    const { session } = fakeSession(offTopicEvents(), 'session-idle-turn');
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'agents'
+        ? { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) }
+        : undefined),
+    };
+    const synced = [];
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: false,
+      autoSnapshot: false,
+      autoDecisionLog: false,
+      stagingRetentionDays: 0,
+      contextRetentionDays: 0,
+      decisionRetentionDays: 0,
+      autoDecisionRetentionDays: 0,
+      backupRetentionDays: 0,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, {
+      registryDir: path.join(root, 'registry'),
+      getService: ctx.get,
+      requestAutoSync: (rootDir) => synced.push(rootDir),
+    }, runtime);
+
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
+    assert.equal(runtime.turnEndChains.size, 0, 'no worker batch should be queued');
+    await drainContextMaintenance(runtime);
+    assert.equal(synced.length, 1, 'the idle path still schedules optional Git sync');
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor(session.id, {}).store;
+    assert.equal(store.listSnapshots().length, 0);
+    assert.equal(store.listContexts().length, 0);
+    assert.equal(store.decisionRecords(10, { onlyAuto: true }).length, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('turn/end reports an automatic snapshot failure without blocking', async () => {
+  const root = tempRoot();
+  const originalError = console.error;
+  const errors = [];
+  try {
+    const { session } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '长'.repeat(2000) }] } },
+      { type: 'assistant/message', data: { message: { role: 'assistant', content: [{ type: 'text', text: '好' }] } } },
+      { type: 'turn/end', data: { turn: 1 } },
+    ], 'session-bad-snapshot');
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: (service) => (service === 'agents'
+        ? { get: () => ({ whenIdle: async () => {}, runMaintenance: async (task) => task() }) }
+        : undefined),
+    };
+    const config = normalizeConfig({
+      root: path.join(root, 'memory'),
+      autoEnabled: false,
+      autoSnapshot: true,
+      autoSnapshotEvery: 1,
+      autoSnapshotMax: 1,
+      maxSnapshotBytes: 1024,
+      autoDecisionLog: false,
+      stagingRetentionDays: 0,
+      contextRetentionDays: 0,
+      decisionRetentionDays: 0,
+      autoDecisionRetentionDays: 0,
+      backupRetentionDays: 0,
+    });
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
+    console.error = (...args) => { errors.push(args.join(' ')); };
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 1 } });
+    assert.equal(runtime.turnEndChains.size, 1, 'turn/end must schedule the I/O batch instead of blocking');
+    await drainContextMaintenance(runtime);
+    assert.ok(errors.some((line) => line.includes('自动快照失败') && line.includes('state 过大')),
+      errors.join('\n'));
+    const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor(session.id, {}).store;
+    assert.equal(store.listSnapshots().length, 0);
+  } finally {
+    console.error = originalError;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -1364,7 +1471,7 @@ test('similarity clear removes unrelated turns and their archive stays restorabl
     const before = nodes.length;
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await drainContextMaintenance(runtime);
 
     // One replaced node for the two adjacent off-topic turns; the on-topic
     // turns 3-4 stay verbatim on the surface.
@@ -1467,7 +1574,7 @@ test('similarity clear removes a turn whose tool result was pruned in place', as
 
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await drainContextMaintenance(runtime);
 
     assert.equal(nodes.includes(replacement.seq), false, 'the pruned result is cleared with its turn');
     const keptText = nodes.map((seq) => log[seq])
@@ -1584,7 +1691,7 @@ test('round-end fallback ignores turns already removed by an earlier clear', asy
     installContextManagement(ctx, config, { registryDir: path.join(root, 'registry'), getService: ctx.get }, runtime);
 
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 5 } });
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await drainContextMaintenance(runtime);
 
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
     const status = store.readCompactionStatus();
@@ -1884,7 +1991,7 @@ test('pressure trim drops protected recent turns when they alone exceed the budg
 
     const before = nodes.length;
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await drainContextMaintenance(runtime);
 
     assert.ok(nodes.length < before);
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
@@ -1938,7 +2045,7 @@ test('usage pressure resets the whole window instead of keeping topic-similar tu
 
     const before = nodes.length;
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await drainContextMaintenance(runtime);
 
     // Every completed turn that is not one of the newest `keepRecentTurns` is
     // replaced by the hard-reset note, even the on-topic ones a similarity
@@ -2189,7 +2296,7 @@ test('a busy agent is retried once before the clear gives up', async () => {
     const before = nodes.length;
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await drainContextMaintenance(runtime);
 
     assert.equal(maintenanceCalls, 2);
     assert.equal(nodes.length, before - 3);
@@ -2237,7 +2344,7 @@ test('prompt and tool refreshes inside a turn do not block clearing it', async (
 
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await drainContextMaintenance(runtime);
 
     // Turns 1-2 were replaced by a single note that also swallowed the
     // interleaved system/developer nodes (seqs 2 and 4).
@@ -2276,7 +2383,7 @@ test('similarity clear leaves an entirely on-topic window untouched', async () =
     const before = nodes.length;
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await drainContextMaintenance(runtime);
 
     assert.equal(nodes.length, before);
     assert.equal(log.filter((event) => event.surfaceOp).length, 0);
@@ -2317,7 +2424,7 @@ test('similarity clear respects the minimum size budget', async () => {
     const before = nodes.length;
     runtime.pending.set('session-clear', 'manual');
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 3 } });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await drainContextMaintenance(runtime);
 
     assert.equal(nodes.length, before);
     assert.equal(log.filter((event) => event.surfaceOp).length, 0);
@@ -2812,7 +2919,7 @@ test('pressure reset clears a fragmented window in one contiguous replacement', 
 
     const before = nodes.length;
     handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 5 } });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await drainContextMaintenance(runtime);
 
     const replacements = log.filter((event) => event.type === 'user/message'
       && event.data?.source?.kind === 'ai-for-memory'

@@ -17,7 +17,7 @@ import {
 import { planPrefixReset, selectTurnsByEmbedding } from '../lib/context-reset-plan.js';
 import { createTopicalClear, isContinuationRequest } from '../lib/context-topical-clear.js';
 import { createEngineLifecycle, selectEngineModels } from '../lib/context-engine.js';
-import { installContextManagement } from '../lib/context-management.js';
+import { drainContextMaintenance, installContextManagement } from '../lib/context-management.js';
 import { normalizeConfig } from '../lib/config.js';
 import { normalizeExternal } from '../lib/external.js';
 import { memoryContext, writeSource } from '../lib/tool-core.js';
@@ -972,6 +972,7 @@ test('legacy compaction mode reports an unavailable service and runs an availabl
       { agent: { session } }, unavailableHost.deps, unavailableHost.runtime), 'session').store;
     unavailableHost.runtime.pending.set(session.id, 'manual');
     unavailableHost.handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
+    await drainContextMaintenance(unavailableHost.runtime);
     assert.equal(store.readCompactionStatus().state, 'unavailable');
     assert.equal(unavailableHost.runtime.pending.has(session.id), false);
   } finally {
@@ -991,6 +992,7 @@ test('legacy compaction mode reports an unavailable service and runs an availabl
       { agent: { session } }, availableHost.deps, availableHost.runtime), 'session').store;
     availableHost.runtime.pending.set(session.id, 'manual');
     availableHost.handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 4 } });
+    await drainContextMaintenance(availableHost.runtime);
     assert.equal(await waitFor(() => store.readCompactionStatus()?.state === 'done'), true);
     const status = store.readCompactionStatus();
     assert.equal(status.compacted, 2);

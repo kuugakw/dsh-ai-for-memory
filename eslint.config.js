@@ -49,7 +49,7 @@ export default [
     },
   },
   {
-    files: ['client.js', 'client.locales.js'],
+    files: ['client*.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'script',

@@ -3,12 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 
 import { encodeZstdLog, readSessionLog, validateSessionEvents, zstdAvailable } from '../lib/session-repair.js';
+import { backupFile, conflictReport, publishArtifact, restoreAfterFailedPublish, snapshotMatches } from '../lib/session-log-publish.js';
 import { noteLiveSession } from '../lib/activity.js';
 import {
   DOCTOR_LOG_NAME, doctorSessions, formatDoctorReport, placeholderArtifact, readProjection, readWorkspaceIndex,
 } from '../lib/session-doctor.js';
+import { messageShapeError, validateMessageShapes, validateSessionArtifact } from '../lib/session-log-validation.js';
 
 const BUCKET = '--D-ai-~5DE5~4F5C~533A--';
 const WORKSPACE = 'D:\\ai\\工作区';
@@ -49,6 +52,148 @@ function writeLog(home, id, { header, events }) {
   ]));
   return file;
 }
+
+test('session log rollback only restores bytes it wrote and can use a backup', () => {
+  const home = tempHome();
+  try {
+    const file = path.join(home, 'session.v4.jsonl.zstd');
+    const original = Buffer.from('original-bytes', 'utf8');
+    const written = Buffer.from('written-bytes', 'utf8');
+    fs.writeFileSync(file, written, { mode: 0o600 });
+    assert.equal(restoreAfterFailedPublish(file, written, original, ''), true);
+    assert.equal(fs.readFileSync(file).equals(original), true);
+
+    fs.writeFileSync(file, written, { mode: 0o600 });
+    const bkPath = backupFile(file);
+    assert.ok(fs.existsSync(bkPath));
+    const backed = Buffer.from('backup-bytes', 'utf8');
+    fs.writeFileSync(bkPath, backed, 'utf8');
+    assert.equal(restoreAfterFailedPublish(file, written, original, bkPath), true);
+    assert.equal(fs.readFileSync(file).equals(backed), true);
+
+    // A concurrent append after our publish must win over rollback.
+    fs.writeFileSync(file, Buffer.from('newer-append', 'utf8'), 'utf8');
+    assert.equal(restoreAfterFailedPublish(file, written, original, bkPath), false);
+    assert.equal(fs.readFileSync(file).equals(Buffer.from('newer-append', 'utf8')), true);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('session log publish refuses a changed snapshot and reports conflict', async () => {
+  const home = tempHome();
+  try {
+    const file = path.join(home, 'session.v4.jsonl.zstd');
+    const buffer = Buffer.from('before-bytes', 'utf8');
+    fs.writeFileSync(file, buffer, { mode: 0o600 });
+    const expected = {
+      size: fs.statSync(file).size,
+      mtimeMs: fs.statSync(file).mtimeMs,
+      hash: createHash('sha256').update(buffer).digest('hex'),
+    };
+    assert.equal(snapshotMatches(file, expected), true);
+    assert.equal(snapshotMatches(file, null), false);
+    fs.writeFileSync(file, Buffer.from('changed-bytes', 'utf8'), 'utf8');
+    assert.equal(snapshotMatches(file, expected), false);
+    const res = await publishArtifact(file, Buffer.from('replacement', 'utf8'), async () => ({ ok: true }), expected);
+    assert.equal(res.conflict, true, 'a changed log must be refused');
+    assert.equal(fs.readFileSync(file).equals(Buffer.from('changed-bytes', 'utf8')), true,
+      'refused publish must leave the log untouched');
+    const report = conflictReport(file, { header: { id: 's-conflict' } }, 'fingerprint', '写回前');
+    assert.equal(report.conflict, true);
+    assert.match(report.error, /被追加、替换或删除/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('session lifecycle validation rejects malformed structure at each invariant', () => {
+  const v4 = { version: 4, isSeeded: false };
+  assert.match(validateSessionEvents({ version: 3 }, []).error, /不支持的会话格式版本/);
+  assert.match(validateSessionEvents(v4, [null]).error, /事件不是对象/);
+  assert.match(validateSessionEvents(v4, [{ type: 'x', seq: 1 }]).error, /事件序号不连续/);
+  assert.match(validateSessionEvents(v4, [{ type: 'user/message', seq: 0, surfaceOp: 'append' }]).error, /data 必须是对象/);
+  assert.match(validateSessionEvents(v4, [{ type: 'user/message', seq: 0, data: {} }]).error, /缺少合法的 surfaceOp/);
+  assert.match(validateSessionEvents(v4, [
+    { type: 'user/message', seq: 0, data: {}, surfaceOp: 'append' },
+    { type: 'user/message', seq: 1, data: {}, surfaceOp: { op: 'replace', startSeq: 0, endSeq: 1 } },
+  ]).error, /replace 区间非法/);
+  assert.match(validateSessionEvents(v4, [
+    { type: 'user/message', seq: 0, data: {}, surfaceOp: 'append' },
+    { type: 'user/message', seq: 1, data: {}, surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, sourceEventSeqs: [] },
+  ]).error, /未覆盖被遮蔽的节点/);
+  assert.equal(validateSessionEvents(v4, [
+    { type: 'user/message', seq: 0, data: {}, surfaceOp: 'append' },
+    { type: 'user/message', seq: 1, data: {}, surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, sourceEventSeqs: [0] },
+  ]).ok, true);
+  assert.match(validateSessionEvents(v4, [{ type: 'turn/start', seq: 0, data: { turn: 2 } }]).error, /未打开预期回合/);
+  assert.match(validateSessionEvents(v4, [{ type: 'turn/end', seq: 0, data: { turn: 1 } }]).error, /turn\/end 与当前/);
+  assert.equal(validateSessionEvents(v4, [
+    { type: 'turn/start', seq: 0, data: { turn: 1 } },
+    { type: 'turn/end', seq: 1, data: { turn: 1 } },
+  ]).ok, true);
+  assert.match(validateSessionEvents(v4, [
+    { type: 'turn/start', seq: 0, data: { turn: 1 } },
+    { type: 'step/start', seq: 1, data: { turn: 1, step: 2 } },
+  ]).error, /step\/start/);
+  assert.equal(validateSessionEvents(v4, [
+    { type: 'turn/start', seq: 0, data: { turn: 1 } },
+    { type: 'step/start', seq: 1, data: { turn: 1, step: 1 } },
+    { type: 'step/end', seq: 2, data: { turn: 1, step: 1 } },
+  ]).ok, true);
+  assert.match(validateSessionEvents(v4, [
+    { type: 'turn/start', seq: 0, data: { turn: 1 } },
+    { type: 'step/start', seq: 1, data: { turn: 1, step: 1 } },
+    { type: 'assistant/message', seq: 2, surfaceOp: 'append', data: { turn: 1, step: 1, message: { content: [{ type: 'tool-call', id: 't1', name: 'x' }] } } },
+    { type: 'step/end', seq: 3, data: { turn: 1, step: 1 } },
+  ]).error, /未完成的工具调用/);
+  assert.equal(validateSessionEvents(v4, [
+    { type: 'turn/start', seq: 0, data: { turn: 1 } },
+    { type: 'request/header', seq: 1, data: {} },
+    { type: 'request/context', seq: 2, data: {} },
+    { type: 'turn/end', seq: 3, data: { turn: 1 } },
+  ]).ok, true);
+  assert.match(validateSessionEvents(v4, [{ type: 'request/header', seq: 0, data: {} }]).error, /不在打开的回合内/);
+});
+
+test('message identity validation covers every rejection rule', () => {
+  assert.equal(messageShapeError({ type: 'unknown', seq: 0 }), null);
+  assert.match(messageShapeError({ type: 'user/message', data: null }), /消息不是对象/);
+  assert.match(messageShapeError({ type: 'user/message', data: {} }), /缺少消息 id/);
+  assert.match(messageShapeError({ type: 'user/message', data: { id: 'u1', role: 'other', source: { kind: 'user' }, content: [] } }), /role 应为/);
+  assert.match(messageShapeError({ type: 'user/message', data: { id: 'u1', role: 'user', content: [] } }), /source\.kind 缺失/);
+  assert.equal(messageShapeError({ type: 'user/message', data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [] } }), null);
+  assert.match(messageShapeError({ type: 'system/message', data: { message: { id: 's1', role: 'system', source: { kind: 'other' }, content: [] } } }), /system-prompt/);
+  assert.match(messageShapeError({ type: 'assistant/message', data: { message: { id: 'a1', role: 'assistant', source: { kind: 'other' }, content: [] } } }), /必须是 model/);
+  assert.match(messageShapeError({ type: 'assistant/message', data: { message: { id: 'a1', role: 'assistant', source: { kind: 'model' }, content: [] } } }), /缺 provider\/model/);
+  assert.equal(messageShapeError({ type: 'assistant/message', data: { message: { id: 'a1', role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [] } } }), null);
+  assert.match(messageShapeError({ type: 'tool/result', data: { message: { id: 'r1', role: 'tool', source: { kind: 'tool' }, content: [] } } }), /缺 callId/);
+  assert.match(messageShapeError({ type: 'tool/result', data: { message: { id: 'r1', role: 'tool', source: { kind: 'tool', callId: 'c1' }, content: [], toolCallId: 'c2' } } }), /不一致/);
+  assert.equal(messageShapeError({ type: 'tool/result', data: { message: { id: 'r1', role: 'tool', source: { kind: 'tool', callId: 'c1' }, content: [], toolCallId: 'c1' } } }), null);
+  assert.match(messageShapeError({ type: 'developer/message', data: { message: { id: 'd1', role: 'developer', source: { kind: 'x' }, content: 'bad' } } }), /content 不是数组/);
+  assert.equal(validateMessageShapes([
+    { type: 'user/message', data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [] } },
+  ]).ok, true);
+  const bad = validateMessageShapes([{ type: 'user/message', data: {} }]);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.index, 0);
+});
+
+test('session artifact validation uses the installed validator and falls back locally', async () => {
+  const header = { version: 4, isSeeded: false };
+  const dshOk = await validateSessionArtifact(header, [], { ok: true, known: {}, validate: () => {} });
+  assert.deepEqual(dshOk, { ok: true, source: 'dsh' });
+  const dshBad = await validateSessionArtifact(header, [], {
+    ok: true,
+    known: {},
+    validate: () => { throw new Error('dsh rejected'); },
+  });
+  assert.equal(dshBad.ok, false);
+  assert.match(dshBad.error, /dsh rejected/);
+  const local = await validateSessionArtifact(header, [], null);
+  assert.equal(local.ok, true);
+  assert.equal(local.source, 'local');
+});
 
 function writeIndex(home, sessionIds) {
   const file = path.join(home, 'storages', 'workspace.json');

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readPanelSources } from './panel-sources.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const libDir = path.join(root, 'lib');
@@ -116,11 +117,11 @@ test('the entry is the only place that wires hooks and the panel API', () => {
 });
 
 test('the panel bundle stays standalone', () => {
-  const client = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+  const client = readPanelSources();
   assert.equal(
     /require\(\s*['"]\.\/lib\//.test(client) || /from\s+['"]\.\/lib\//.test(client),
     false,
-    'client.js 是 DSH 面板的单文件 module-loader 脚本，不能 import lib 模块',
+    'client 分片是 DSH 面板的 module-loader 脚本，不能 import lib 模块',
   );
 });
 

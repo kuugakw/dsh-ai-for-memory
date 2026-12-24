@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { normalizeConfig } from '../lib/config.js';
-import { installContextManagement } from '../lib/context-management.js';
+import { drainContextMaintenance, installContextManagement } from '../lib/context-management.js';
 import { createRuntimeState } from '../lib/runtime-state.js';
 import { MemoryScopes } from '../lib/scopes.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
@@ -107,6 +107,7 @@ test('a disposed plugin abandons an async turn-end clear that was waiting for th
       },
     });
     lifecycle.handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 3 } });
+    await drainContextMaintenance(lifecycle.runtime);
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
     assert.equal(store.readCompactionStatus().state, 'started', 'the old activation reached the async wait');
 

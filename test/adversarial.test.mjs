@@ -22,6 +22,14 @@ import { writeExportArtifacts } from '../lib/export.js';
 import { resolveRelativeWithin } from '../lib/safe-path.js';
 
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-adv-home-'));
+const isolatedHome = process.env.DSH_HOME;
+process.once('exit', () => {
+  try {
+    fs.rmSync(isolatedHome, { recursive: true, force: true });
+  } catch {
+    // Best-effort temp cleanup must never change a test result.
+  }
+});
 
 function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-adv-'));

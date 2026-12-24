@@ -27,6 +27,7 @@ import { splitSentenceDetails } from '../lib/knowledge.js';
 import { readRoots } from '../lib/registry.js';
 import { decodeSeqRanges, decodeZstdLog, DEFAULT_MAX_DECODED_BYTES, dshValidatorStatus, encodeSeqRanges, encodeZstdLog, formatRepairReport, formatScanReport, repairSessionLog, resolveSessionLogTarget, scanSessionLogs, scanZstdFrames, validateMessageShapes, validateSessionEvents, zstdAvailable as zstdSupported } from '../lib/session-repair.js';
 import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, installContextManagement, normalizeConfig, selectTools, workspaceOf } from '../index.js';
+import { drainContextMaintenance } from '../lib/context-management.js';
 import { toRegistrableTool } from '../lib/tool-core.js';
 import { featureRuntimeConfig } from '../lib/tool-names.js';
 import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice } from './helpers.mjs';
@@ -475,6 +476,7 @@ test('auto mode triggers after the configured number of turns', async () => {
     onSessionEvent(session, { type: 'turn/end', data: { turn: 1 } });
     assert.equal(conversation.store.stagingRecords().length, 0);
     onSessionEvent(session, { type: 'turn/end', data: { turn: 2 } });
+    await drainContextMaintenance(runtime);
 
     const records = conversation.store.stagingRecords();
     assert.equal(records.length, 1);
@@ -2914,6 +2916,7 @@ test('turn/end records the tools the turn used in the decision layer', async () 
 
     const onEvent = handlers.get('session/event');
     onEvent(session, { type: 'turn/end', data: { turn: 1 } });
+    await drainContextMaintenance(runtime);
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor('session-clear', {}).store;
     // The activity log is typed, not mixed into the review view.
     assert.equal(store.decisionRecords(10).length, 0);

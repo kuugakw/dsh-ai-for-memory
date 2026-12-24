@@ -15,9 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readPanelSources } from './panel-sources.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const panel = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+const panel = readPanelSources({ includeLocales: false });
 const locales = fs.readFileSync(path.join(root, 'client.locales.js'), 'utf8');
 
 /** The translation tables inside the locale chunk, from `{` to the matching `}`. */

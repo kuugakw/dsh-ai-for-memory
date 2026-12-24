@@ -69,6 +69,29 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm run typecheck:strict
 
+  dsh-smoke:
+    # Not a model test: this installs the checkout as a bundle into a throwaway
+    # DSH_HOME/profile with the real CLI and checks that DSH composes the plugin
+    # row. It covers the manifest/patch/package-resolution boundary the fake-host
+    # tests cannot. Pin the CLI version and bump it after verifying a newer one.
+    # DSH 0.3.0-rc.5 requires Node ^24.22.3 (or >=26.13.1) and its plugin manager
+    # shells out to pnpm, so this job installs both explicitly instead of relying
+    # on the runner image.
+    name: DSH 0.3.0-rc.5 install smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.3'
+      - name: Install DSH CLI and pnpm
+        run: |
+          npm install --global @deepseek-ai/dsh@0.3.0-rc.5
+          npm install --global pnpm@12.18.0
+      - name: Install the bundle into an isolated DSH profile
+        run: npm run dsh:smoke
+
   test-2core:
     # Standard GitHub-hosted runners have four vCPUs. Restrict affinity to two
     # CPUs and pin the policy memory budget so the 2-core/4 GB NAS profile is

@@ -5,9 +5,11 @@
  * factory-scope components so only the visible view builds its tree. Each
  * component receives its Dashboard locals through one `props` bag; a name the
  * bag forgets is a `ReferenceError` that only appears when that tab opens.
- * This test recomputes each body's free identifiers and checks they are either
- * destructured from `props`, bound inside the body, or declared at factory
- * scope — and that the call site passes exactly the destructured names.
+ * The views now live in client.views.js and their only outer bindings are the
+ * names destructured from create(deps), plus chunk-local constants such as
+ * EXTERNAL_PRESETS. This test recomputes each body's free identifiers and
+ * checks they are covered, and that the Dashboard call site in
+ * client.dashboard.js passes exactly the names each view destructures.
  *
  * Run: node --test test/panel-views.test.mjs
  */
@@ -18,10 +20,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
-
-const dashStart = source.indexOf('  function Dashboard(props) {');
-assert.ok(dashStart >= 0, 'client.js 应该有 Dashboard');
+const source = fs.readFileSync(path.join(root, 'client.views.js'), 'utf8');
+const dashboardSource = fs.readFileSync(path.join(root, 'client.dashboard.js'), 'utf8');
+assert.ok(dashboardSource.includes('function Dashboard(props) {'), 'client.dashboard.js 应该有 Dashboard');
 
 /** Identifier tokens, skipping comments, strings, and member/key positions. */
 function tokenize(text) {
@@ -144,21 +145,25 @@ const KEYWORDS = new Set([
 ]);
 const GLOBALS = new Set([
   'React', 'h', 'String', 'Number', 'Boolean', 'Array', 'Object', 'Math', 'JSON', 'Date', 'Set', 'Map',
-  'Promise', 'URLSearchParams', 'console', 'window', 'navigator', 'document',
+  'Promise', 'URLSearchParams', 'console', 'window', 'navigator', 'document', 'globalThis',
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'fetch', 'localStorage',
+  'AbortController', 'Intl', 'RegExp', 'Error', 'TypeError',
 ]);
-/** Factory-scope names: declared at the factory's 4-space level (or the odd 2-space line) before Dashboard. */
-const factoryDecls = new Set([
-  ...topLevelDecls(source.slice(0, dashStart), 4),
-  ...topLevelDecls(source.slice(0, dashStart), 2),
-]);
+/** Chunk scope: create(deps) destructuring plus declarations at the views indent. */
+const factoryDecls = new Set([...topLevelDecls(source, 0), ...topLevelDecls(source, 2)]);
+const depsLine = /const \{ ([^}]+) \} = deps;/.exec(source);
+assert.ok(depsLine, 'client.views.js 的 create(deps) 应该解构依赖');
+for (const name of depsLine[1].split(',').map((part) => part.trim()).filter(Boolean)) {
+  factoryDecls.add(name);
+}
 
 /**
  * The component function body of `name`, from its `function` keyword to the
  * matching closing brace.
  */
 function functionText(name) {
-  const start = source.indexOf(`  function ${name}(props) {`);
-  assert.ok(start >= 0, `client.js 应该有 ${name}`);
+  const start = source.indexOf(`function ${name}(props) {`);
+  assert.ok(start >= 0, `client.views.js 应该有 ${name}`);
   let depth = 0;
   for (let index = source.indexOf('{', start); index < source.length; index += 1) {
     const char = source[index];
@@ -199,14 +204,14 @@ for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView', 'SettingsVi
   test(`${name} call site passes exactly the destructured bag`, () => {
     const { text } = functionText(name);
     const destructured = destructuredOf(text);
-    const call = source.indexOf(`h(${name}, {`);
+    const call = dashboardSource.indexOf(`h(${name}, {`);
     assert.ok(call >= 0, `Dashboard 应该渲染 ${name}`);
-    const open = source.indexOf('{', call);
+    const open = dashboardSource.indexOf('{', call);
     let depth = 0;
     let close = -1;
-    for (let index = open; index < source.length; index += 1) {
-      if (source[index] === '{') depth += 1;
-      else if (source[index] === '}') {
+    for (let index = open; index < dashboardSource.length; index += 1) {
+      if (dashboardSource[index] === '{') depth += 1;
+      else if (dashboardSource[index] === '}') {
         depth -= 1;
         if (depth === 0) {
           close = index;
@@ -216,7 +221,7 @@ for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView', 'SettingsVi
     }
     assert.ok(close > open, `${name} 调用点应该闭合`);
     const passed = new Set(
-      [...source.slice(open + 1, close).matchAll(/\b([A-Za-z_$][\w$]*)\b/g)].map((match) => match[1]),
+      [...dashboardSource.slice(open + 1, close).matchAll(/\b([A-Za-z_$][\w$]*)\b/g)].map((match) => match[1]),
     );
     assert.deepEqual([...passed].sort(), [...destructured].sort(),
       `${name} 调用点与 props 解构的名单不一致`);

@@ -3,12 +3,12 @@
  * the JSON the host returns, and the `/search/hits` rows must keep the keys the
  * panel maps over.
  *
- * The panel is a single 500 KB module-loader script that no unit test imports;
- * its only contract with the host is the HTTP JSON shape. Without this test a
+ * The panel is a set of package-local module-loader chunks that no unit test
+ * imports; its only contract with the host is the HTTP JSON shape. Without this test a
  * host-side rename (`counts` → `layers`) ships green: nothing in the server
  * suite would notice the panel silently rendering blanks.
  *
- * The field list is extracted from `client.js` itself instead of being copied,
+ * The field list is extracted from the panel chunks instead of being copied,
  * so adding a new read forces the matching server field in the same change.
  *
  * Run: node --test test/panel-contract.test.mjs
@@ -18,14 +18,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { readPanelSources } from './panel-sources.mjs';
 
 import { installApi } from '../lib/api.js';
 import { PREFIX } from '../lib/api-core.js';
 import { MemoryStore } from '../lib/store.js';
 import { normalizeConfig } from '../lib/config.js';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOST = '127.0.0.1:57579';
 
 /** The overview fields the panel reads from `data` (the /state response). */
@@ -43,11 +42,11 @@ const OVERVIEW_FIELDS = [
  * `callApi('/state…')` consumer; the block ends at its `return payload`.
  */
 function panelStatePayloadFields() {
-  const client = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+  const client = readPanelSources();
   const start = client.indexOf('/state?');
-  assert.ok(start >= 0, 'client.js 应该请求 /state');
+  assert.ok(start >= 0, 'client 分片应该请求 /state');
   const end = client.indexOf('return payload;', start);
-  assert.ok(end > start, 'client.js 的 /state 消费块应以 return payload 结束');
+  assert.ok(end > start, 'client 分片的 /state 消费块应以 return payload 结束');
   const block = client.slice(start, end);
   return [...new Set([...block.matchAll(/payload(?:\?)?\.([A-Za-z_]\w*)/g)].map((match) => match[1]))].sort();
 }

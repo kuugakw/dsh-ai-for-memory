@@ -35,6 +35,7 @@ import { workerBudgetSnapshot } from '../lib/worker-budget.js';
 import { WORKER_POLICY } from '../lib/worker-policy.js';
 import { installApi, isTrustedRequest, openInFileManager } from '../lib/api.js';
 import { apply, Config, installContextManagement, normalizeConfig } from '../index.js';
+import { drainContextMaintenance } from '../lib/context-management.js';
 import { tempRoot, makeDirLink, tryHardLink, restoreDshHome, freePort, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice, REPO_ROOT } from './helpers.mjs';
 
 test('a torn last line is repaired before the next append', () => {
@@ -1801,7 +1802,7 @@ test('automatic snapshot config defaults and store deletion', () => {
   }
 });
 
-test('automatic snapshots fire every N turns and hold the cap', () => {
+test('automatic snapshots fire every N turns and hold the cap', async () => {
   const root = tempRoot();
   const workspace = path.join(root, 'workspace');
   fs.mkdirSync(workspace, { recursive: true });
@@ -1844,14 +1845,17 @@ test('automatic snapshots fire every N turns and hold the cap', () => {
       .sessionStoreFor('session-snapshot', {}).store;
 
     onSessionEvent(session, { type: 'turn/end', data: { turn: 1 } });
+    await drainContextMaintenance(runtime);
     assert.equal(store.listSnapshots().length, 0);
     onSessionEvent(session, { type: 'turn/end', data: { turn: 2 } });
+    await drainContextMaintenance(runtime);
     assert.equal(store.listSnapshots().length, 1);
     assert.match(store.listSnapshots()[0].name, /^auto-snapshot-t/);
 
     // Another interval creates a snapshot, but the cap keeps exactly one.
     onSessionEvent(session, { type: 'turn/end', data: { turn: 3 } });
     onSessionEvent(session, { type: 'turn/end', data: { turn: 4 } });
+    await drainContextMaintenance(runtime);
     assert.equal(store.listSnapshots().length, 1);
     const saved = store.loadSnapshot(store.listSnapshots()[0].snapshot_id);
     assert.equal(saved.state.kind, 'auto-snapshot');
@@ -1868,6 +1872,7 @@ test('automatic snapshots fire every N turns and hold the cap', () => {
     const quiet = normalizeConfig({ root: path.join(root, 'quiet'), autoSnapshot: false, autoSnapshotEvery: 1 });
     installContextManagement(quietCtx, quiet, { registryDir, getService: quietCtx.get }, quietRuntime);
     quietHandlers.get('session/event')(session, { type: 'turn/end', data: { turn: 1 } });
+    await drainContextMaintenance(quietRuntime);
     assert.equal(new MemoryScopes(path.join(root, 'quiet'))
       .sessionStoreFor('session-snapshot', {}).store.listSnapshots().length, 0);
   } finally {
@@ -2052,6 +2057,31 @@ test('file lock steals a stale lock and times out on a live one', () => {
     } finally {
       fs.rmSync(lockDir, { recursive: true, force: true });
     }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a sync lock waiter fails fast when this process holds the lock asynchronously', async () => {
+  const root = tempRoot();
+  try {
+    const target = path.join(root, 'shared.json');
+    /** @type {(() => void) | null} */
+    let release = null;
+    const held = withFileLock(target, () => new Promise((resolve) => {
+      release = () => resolve(undefined);
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const started = Date.now();
+    assert.throws(
+      () => withFileLockSync(target, () => 'never', { timeoutMs: 5000, staleMs: 10000 }),
+      /本进程的异步操作持有/,
+    );
+    assert.ok(Date.now() - started < 300, 'sync wait must not block the event loop or deadlock the holder');
+    assert.equal(fs.existsSync(`${target}.lock`), true, 'the async holder keeps its lock');
+    release?.();
+    await held;
+    assert.equal(withFileLockSync(target, () => 'after'), 'after');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

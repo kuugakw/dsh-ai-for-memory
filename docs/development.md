@@ -32,7 +32,7 @@ Release 标题**只写版本号**（如 `0.1.1`），不写「第 N 个正式版
 1. 本地跑全部门禁：`npm ci && npm test && npm run check && npm run coverage`；
 2. 按重大/功能/修复位更新 `package.json`，并同步 README 的两个徽章、安装命令与“当前版本”行，`docs/features.md` 的对应版本，`docs/installation.md` 的安装命令，以及 `CHANGELOG.md` 的当前版本小节；再跑 `npm install --package-lock-only` 让 lockfile 根版本跟上（元数据检查会校验它）；
 3. 再跑一次 `npm run check`，提交发布改动，用 `git tag -s` 打签名 `v*` tag（0.6.0 起强制）；
-4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，再跑 `npm ci && npm run check && npm test`、发布到 npm（带 provenance），并在成功后自动创建 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 成功后基于 `main` 重建索引、部署 Pages，并由 bot 自动把 `market/index.json` 提交回 `main`；不需要本地再手工提交（失败不会部署旧索引）。
+4. 推送提交与 tag：`publish` 先校验 tag 与 `package.json` 版本一致、`git verify-tag` 通过，并确认 tag 提交已经在 `main` 上，再跑 `npm ci && npm run check && npm test`、覆盖率门禁、2 核模拟、e2e 与基准，发布到 npm（带 provenance），并在成功后自动创建或更新 GitHub Release；不需要手工建 Release，也不需要 PAT。`market` 在 `publish` 完成后基于 `main` 重建索引、部署 Pages，并由 bot 自动把 `market/index.json` 提交回 `main`；只有等 npm packument 确实列出该版本后才会创建/修复 GitHub Release，发布失败不会留下指向空版本的 Release；不需要本地再手工提交（失败不会部署旧索引）。
 
 ### npm 发布
 
@@ -40,7 +40,7 @@ npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，�
 
 首版 `0.5.1` 已手动发布。包现已配置 GitHub Actions Trusted Publisher：仓库 `kuugakw/dsh-ai-for-memory`，workflow 文件名 `publish.yml`，允许 `npm publish`。后续发布只需要推送 `v*` tag，`.github/workflows/publish.yml` 会跑测试并通过 OIDC 发布，自动生成 npm provenance；需要 npm CLI 11.5.1+、Node 22.14+、公开仓库和匹配的 `repository`。workflow 需要 `id-token: write`，不需要 `NODE_AUTH_TOKEN`。
 
-同一个 workflow 在 `npm publish` 成功后用 `GITHUB_TOKEN`（`contents: write`）自动创建 GitHub Release，标题与 tag 一致、正文由 GitHub 生成；Release 创建在发布之后，发布失败不会留下指向空版本的 Release。
+同一个 workflow 在 `npm publish` 成功后用 `GITHUB_TOKEN`（`contents: write`）自动创建或更新 GitHub Release，标题与 tag 一致；`docs/release-notes-<tag>.md` 存在时优先使用，GitHub 生成的正文只作兜底。已有 Release 会被人工说明更新，不会永远停留在自动生成正文；Release 创建在 npm 发布成功之后，发布失败不会留下指向空版本的 Release。
 
 发布后自动跑 `node scripts/verify-release.mjs <version> --require-tag-signature` 和 `gh attestation verify`：前者核对 npm provenance、OIDC trusted publisher、tarball integrity、`gitHead`/provenance commit 与 tag 提交，以及 tag 签名，后者核对实际发布的 tarball 的 GitHub artifact attestation。0.6.0 起未签名 tag 会让发布失败；公钥与本地/CI 配置见 [发布验证](release-verification.md)。
 
@@ -56,7 +56,8 @@ npm 上的包名是 `dsh-ai-for-memory`；`package.json` 已移除 `private`，�
 npm ci          # 安装 lint 依赖（CI 使用同一条命令）
 npm test        # 单元测试（含面板冒烟测试）
 npm run lint    # ESLint flat config：只查正确性（未定义名、未用变量、重复键、ASI 陷阱等）
-npm run typecheck # tsc --noEmit: index.js + lib/**/*.js（checkJs:true、strict:true，不是只查 @ts-check）
+npm run typecheck # tsc --noEmit: index.js + lib/**/*.js，以及 client.core.js / client.theme.js / client.motion.js（checkJs:true、strict:true）
+npm run typecheck:client # 只检查客户端分片（DOM lib，独立 tsconfig.client.json）
 npm run check   # 并行跑 lint + typecheck + noImplicitAny ratchet + 元数据/默认检索文档一致性
 npm run check:serial  # 同上，串行执行，便于定位单个门禁
 npm run coverage # 覆盖率门禁：全局行 ≥93%、函数 ≥92%、分支 ≥82%，并按文件设地板（api/index/tools/store 等）
@@ -64,15 +65,20 @@ npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端
 npm run bench:injection # 每轮实际注入量公开测量（固定语料，真实 pre-step 钩子）
 npm run bench:citation # 引用信号曝光/引用率受控探针
 npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针（需模型）
+npm run dsh:smoke   # 真实 DSH CLI：隔离 DSH_HOME/profile 安装本包并校验插件行（需已安装 dsh）
 ```
 
-类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；`client.js` 与 `client.locales.js` 不在范围里——它们是 DSH 面板的 module-loader 入口与同包分片，不是 Node 模块。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；另有 `test-2core` 任务在 Ubuntu 上用 `taskset -c 0,1` 限制到两个 CPU，并设置 `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试，覆盖最常见的 2 核/4 GB NAS 配置。覆盖率仍只在 ubuntu + Node 22 上跑，避免七个矩阵任务重复付费。
+类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；面板核心/主题/动效分片 `client.core.js`、`client.theme.js`、`client.motion.js` 由独立的 `tsconfig.client.json` 检查（DOM lib、`checkJs`、`strict`），`npm run typecheck` 和 `npm run check` 都会跑它。`client.js`、`client.locales.js` 以及承载旧 React 视图/ hook 的 `client.components.js` / `client.views.js` / `client.hooks.js` / `client.dashboard.js` 仍不在严格 tsc 范围里——它们依赖宿主 module-loader 和 React 闭包，不是 Node 模块；这些文件由 ESLint `no-undef`、依赖注入清单测试和 VM 冒烟覆盖。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；另有 `test-2core` 任务在 Ubuntu 上用 `taskset -c 0,1` 限制到两个 CPU，并设置 `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试，覆盖最常见的 2 核/4 GB NAS 配置。覆盖率在 `tests` 矩阵只在 ubuntu + Node 22 上跑，避免七个矩阵任务重复付费；tag 的 `publish` 工作流会再跑一次 `npm run coverage`，发布不会绕过覆盖门禁。
 
-`test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 与 `client.locales.js`，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等文案分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
+**真实 DSH 安装冒烟**：`test.yml` 的 `dsh-smoke` 任务在 ubuntu + Node 24.22.3 上安装固定版本 `@deepseek-ai/dsh@0.3.0-rc.5` 与 `pnpm@12.18.0`，运行 `npm run dsh:smoke`。脚本用系统临时目录下的独立 `DSH_HOME` 和 `smoke` profile 执行真实 `dsh plugin --profile smoke add <本仓库>`，核对安装后的版本与 `package.json` 一致，再用 `dsh --profile smoke --dump-config` 确认组合结果包含 `ai-for-memory` 插件行；它不调用模型，也不触碰当前用户的 `.dsh` 配置。本地可用 `DSH_BIN=/path/to/dsh npm run dsh:smoke` 指向别的 CLI 版本，`node scripts/dsh-smoke.mjs --keep` 可保留临时环境排查。
 
-**面板入口与文案分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；1871 行双语字典已拆到同包分片 `client.locales.js`（`files` 里必须包含它，否则 npm 包缺分片）。入口用 `require.async('./client.locales.js')` 在 `apply()` 里等待分片到达后再注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。**注册分片的 `chunk` 字段必须是裸文件名 `client.locales.js`**：带 `./` 会被宿主 `CLIENT_CHUNK_FILE` 校验拒绝（`client-modules: invalid package-local chunk "./client.locales.js"`），`require.async` 随之失败、`apply()` 抛错、整个面板不注册。这个坑只在真实浏览器暴露，VM 冒烟此前按名字存 chunk 不校验名字；`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在都按宿主正则校验注册名。`test/panel-contract.test.mjs` 钉住 `/state` 字段与 `/search/hits` 行形状；`test/panel-locale.test.mjs` 钉住双语键一致与 `t.<key>` 引用齐全。
+`test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 和 `client.*.js` 真实分片，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等所有分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错；初始视图/设置分区注入按 chunk 源文本替换，因此 hooks 搬进 `client.hooks.js` 后仍覆盖所有视图和设置分区矩阵。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
-**面板视图拆分**：总览 / 记忆数据（六个 tab）/ 诊断 / 设置四个视图都已从 `Dashboard` 提成工厂级组件 `OverviewView` / `LayersView` / `DiagnosticsView` / `SettingsView`，各自的 Dashboard 局部量通过一个 `props` 包传入；`Dashboard` 从 6442 行降到 2432 行，未显示的视图不再每轮构建整棵树。设置视图把原先散落在返回树里的 11 个 `isSettings` 分支收成一个 `React.Fragment`，props 包因此较大（323 个名字）——这是一张显式的依赖清单，不是最终形态。`test/panel-views.test.mjs` 重新计算每个视图体的自由标识符，断言它们都能在 `props` 解构、视图内部声明或工厂级声明里找到，并核对调用点与解构名单一致——漏传一个名字会在该 tab 打开时 ReferenceError，这个测试先拦住。`test/client-smoke.test.mjs` 还会用改写的初始视图把四个视图各渲染一次。
+**面板入口与分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；UI 已拆成八个同包分片：`client.locales.js`（双语字典）、`client.core.js`（纯格式化函数与同源 API 封装）、`client.theme.js`（`colors` / `styles` / `badgeStyle`）、`client.motion.js`（motion CSS 与 `installMotionStyles()`）、`client.components.js`（`PanelIcon` / `Empty` / `LogRow` / `EntryRow`）、`client.views.js`（`LayersView` / `OverviewView` / `DiagnosticsView` / `SettingsView` + `EXTERNAL_PRESETS`）、`client.hooks.js`（设置/诊断/技能/搜索/壳/知识 hooks + 两个 render helper）和 `client.dashboard.js`（`Dashboard` 组合）。`files` 必须包含全部八个分片，否则 npm 包缺分片。入口用 `require.async` 并行取八个分片，全部到达后才构建 `create(deps)` 并注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。**注册分片的 `chunk` 字段必须是裸文件名**（`client.locales.js` / `client.core.js` / `client.theme.js` / `client.motion.js` / `client.components.js` / `client.views.js` / `client.hooks.js` / `client.dashboard.js`）：带 `./` 会被宿主 `CLIENT_CHUNK_FILE` 校验拒绝（`client-modules: invalid package-local chunk "./client.locales.js"`），`require.async` 随之失败、`apply()` 抛错、整个面板不注册。这个坑只在真实浏览器暴露，VM 冒烟此前按名字存 chunk 不校验名字；`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在都按宿主正则校验注册名。UI 分片不读取入口闭包：每个 chunk 暴露 `create(deps)`，入口在所有值就绪后一次传入 `React` / `h` / `t` / `styles` / `colors` / `callApi` / `currentPanelSessionId` / `requestPanelConfirm` 等稳定引用，`components → views/hooks → dashboard` 依次组合；确认框的 `panelConfirmState` 用共享可变对象保留 Dashboard 与入口的写回语义。`test/client-core.test.mjs` 覆盖核心分片的纯函数与 API 请求/错误分支，`test/client-theme.test.mjs` 覆盖样式令牌与 `badgeStyle` 状态映射，`test/client-motion.test.mjs` 覆盖 motion 样式只注入一次与清理；`test/panel-chunks.test.mjs` 校验八个分片的注册、`files`、异步加载与依赖注入清单；`test/panel-contract.test.mjs` 和 `test/panel-locale.test.mjs` 通过 `test/panel-sources.mjs` 扫描全部分片，分别钉住 `/state` 字段、`/search/hits` 行形状和双语键一致；`test/panel-views.test.mjs` 校验视图自由变量与 Dashboard 调用点。
+
+**面板视图拆分**：总览 / 记忆数据（六个 tab）/ 诊断 / 设置四个视图位于 `client.views.js` 的 `create(deps)` 内，各自的 Dashboard 局部量通过一个 `props` 包传入；`Dashboard` 位于 `client.dashboard.js`，未显示的视图不再每轮构建整棵树。设置视图把原先散落在返回树里的 11 个 `isSettings` 分支收成一个 `React.Fragment`，props 包因此较大（323 个名字）——这是一张显式的依赖清单，不是最终形态。`test/panel-views.test.mjs` 重新计算每个视图体的自由标识符，断言它们都能在视图的 `props` 解构、chunk 内部声明或 `create(deps)` 解构的依赖里找到，并核对 Dashboard 调用点与解构名单一致——漏传一个名字会在该 tab 打开时 ReferenceError，这个测试先拦住。`test/client-smoke.test.mjs` 还会用改写的初始视图把四个视图各渲染一次。
+
+> 下面几段保留 hook 拆分过程中的历史行数记录；当前这些 hook 与 render helper 都位于 `client.hooks.js` 的 `create(deps)` 内，由 `client.dashboard.js` 的 `Dashboard` 组合，行数不再代表当前文件大小。
 
 **设置表单状态**：108 个 `form*` 的 `useState` 已收进工厂级 `useSettingsFormState()`；它必须由 `Dashboard` 调用而不是 `SettingsView`，因为未保存的编辑要在切换 tab 后保留。`Dashboard` 直接解构这些状态，渲染与 `load` 初始化保持原样；`Dashboard` 的 `useState` 从 206 降到 99。
 
@@ -103,7 +109,7 @@ npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针�
 
 **插件激活与卸载**：面板保存配置时宿主会在同一进程里重新 `apply` 一次。因此 `apply` 里的进程级设置（worker 模式、检索缓存预算、引擎槽位与超时默认值）都会先快照旧值，再通过 `ctx.effect` 注册撤回函数；卸载或重载时按相反顺序恢复，避免上一个 profile 的预算泄漏到下一次激活。启动期只做一次的工作（安全体检）由模块内的 `activatedOnce` 跳过第二次；工具、上下文钩子或面板路由注册失败不再只写 `console.error`，而是进入 `runtime.health`，由 `/state` 的 `pluginHealth` 返回最近 20 条，排障时能直接看到「少的是哪个工具」。
 
-**质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`，并额外在 `test-2core` 任务中用 2 CPU affinity + 4 GB 预算重跑完整测试；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致，再跑 `npm ci && npm run check && npm test` 和 2 核模拟测试，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
+**质量门禁**：CI 的 `tests` 工作流在 ubuntu/windows/macos × Node 22/24 上执行 `npm ci && npm test && npm run check`，并额外在 `test-2core` 任务中用 2 CPU affinity + 4 GB 预算重跑完整测试；`publish` 工作流在 tag 上先校验 `v<version>` 与 `package.json` 一致、签名通过且 tag 提交在 `main` 上，再跑 `npm ci && npm run check && npm test`、覆盖率门禁、2 核模拟测试、e2e 与基准，然后 `npm publish --provenance`。README 的两个徽章、安装命令、当前版本行、`docs/features.md` 的对应版本、`docs/installation.md` 的安装版本、`package-lock.json` 根版本与 `CHANGELOG.md` 的小节都必须与 `package.json` 一致，否则 `npm run check` 直接失败。Lint 规则只覆盖 correctness，不引入格式审查，避免大范围重排掩盖真实改动。
 
 主要代码（按领域分组；每个 lib 模块都可从这一层找到）：
 
@@ -207,6 +213,9 @@ lib/retrieval-async.js          # BM25/向量 worker 的主线程门面
 lib/retrieval-worker.js         # BM25/向量打分 worker
 lib/rag-async.js                # RAG 余弦 worker 的主线程门面
 lib/rag-worker.js               # RAG 余弦打分 worker
+lib/turn-task.js                # 轮末维护任务（保留清理/快照/决策/digest/知识提炼）
+lib/turn-async.js               # 轮末维护 worker 的主线程门面与 inline 回退
+lib/turn-worker.js              # 轮末维护 worker 线程入口
 lib/sqlite-async.js             # SQLite 镜像 worker 的异步门面
 lib/sqlite-worker.js            # 知识 SQLite 镜像的 worker 所有者
 
@@ -304,6 +313,9 @@ test/panel-contract.test.mjs    # 面板读取的 /state 字段与 /search/hits 
 test/panel-locale.test.mjs      # 面板 zh/en 字典键一致、t.<key> 引用齐全
 test/panel-chunks.test.mjs      # 面板分片的文件名、注册 id、files 与 require.async
 test/panel-views.test.mjs       # 面板视图的 props 覆盖与调用点一致
+test/client-core.test.mjs       # 面板核心分片：格式化纯函数、同源 API header/body/错误分支
+test/client-theme.test.mjs      # 面板主题分片：颜色/样式令牌与 badgeStyle 状态映射
+test/client-motion.test.mjs     # 面板动效分片：样式注入一次、清理与无 document 回退
 test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
@@ -332,5 +344,6 @@ test/tool-stats.test.mjs        # 工具调用计数
 test/user-profile.test.mjs      # 第七层用户画像
 test/worker-policy.test.mjs     # worker 预算策略
 test/worker-supervisor.test.mjs # worker 监管
+test/turn-async.test.mjs        # 轮末维护 worker：各层结果、失败、inline 回退与重启
 ```
 ---

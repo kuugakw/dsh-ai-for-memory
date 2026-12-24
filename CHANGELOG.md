@@ -2,9 +2,19 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
-## 未发布
+## 0.8.11（2026-12-24）
 
 - **分支覆盖率门禁上调**：新增一组面向分支的回归测试，覆盖工具错误路径、面板路由校验、上下文续接边界、存储损坏/回退、外部服务失败与导出/同步分支；全局分支覆盖率从约 74% 提升到 84%+，全局门禁上调到行 ≥93%、函数 ≥92%、分支 ≥82%，并同步抬高已改进模块的逐文件地板。
+- **发布流程顺序修正**：`publish` 在安装/发布前就校验 tag 提交已在 `main` 上，并补上 `npm run coverage` 覆盖门禁；GitHub Release 只在 npm 发布成功后创建，且优先并重复应用 `docs/release-notes-<tag>.md`（已有 Release 也会被人工说明更新）；`market` 改为等 npm packument 列出该版本后才创建/修复 Release，发布失败不会先留下空版本 Release。
+- **文件锁不再阻塞/自锁宿主机**：`withFileLockSync` 的默认等待限制在 5 秒内（网络模式也不会为等锁卡住事件循环 30 秒；明确请求更长同步临界区的存储写锁保留原超时），同目标锁被本进程异步操作持有时立即抛 `EINPROCESSLOCK` 快速失败，不再出现「同步等待卡住事件循环、异步持有者无法恢复」的自锁；新增回归测试复现并锁定该行为。
+- **面板存储统计缓存与根登记表加固**：`/state` 的存储统计增加 2 秒 TTL 缓存（另有强制刷新口），避免每次面板刷新都同步遍历根下全部文件；启动清理测试根只处理操作系统临时目录下的 `agm-test-*` / `aim-user-profile-*`，不会误删同名真实工作区，并记录真实工作区目录名碰巧相同的情况；根登记表上限从 100 提到 500，超限告警不再静默淘汰；测试文件创建的临时 `DSH_HOME` 在退出时清理。
+- **轮末整理复用同一会话存储与校验测试加固**：turn/end 的保留清理、自动快照、决策记录和自动整理改为复用同一个 `MemoryStore`，避免每轮结束重复创建 scopes/store 并进行多次 `.gitignore` / `roots.json` 同步读取，也保留各步之间的内存缓存；会话生命周期、消息身份、安装校验器回退和写回冲突/回滚补了测试，`session-log-publish.js`、`session-log-validation.js`、`api-core.js`、`mcp-token.js` 等逐文件覆盖率地板同步上调。
+- **轮末重 I/O 移出主事件循环**：turn/end 的保留策略清理、自动快照创建与清理、轮次活动决策记录、digest 入档与知识提炼改为通过 `lib/turn-async.js` 的专用 worker 线程执行（`workerMode=off` 时保留 inline 回退）；主线程只准备有界输入、更新计数并在后台结果返回后设置 clear、调度 RAG 刷新与热层预取。新增 `lib/turn-task.js` / `lib/turn-worker.js`、worker 结果与缓存刷新语义、`test/turn-async.test.mjs` 以及 `drainContextMaintenance()` 测试等待口；上下文测试改为等待后台任务而不是固定 sleep。
+- **真实 DSH 安装冒烟纳入 CI**：新增 `dsh-smoke` job 和 `npm run dsh:smoke`，用固定版本 `@deepseek-ai/dsh@0.3.0-rc.5` 在独立的临时 `DSH_HOME`/`smoke` profile 中安装本包，再通过 `dsh --dump-config` 校验 `ai-for-memory` 插件行；真实 Actions 首次运行发现 DSH 要求 Node 24.22.3/26.13.1 且插件管理器需要 `pnpm`，workflow 已显式安装 Node 24.22.3 与 `pnpm@12.18.0`。它覆盖真实 CLI 的包解析与 profile 组合边界（不调用模型），避免只靠假宿主测试漏掉 manifest/patch 问题。
+- **面板核心分片与客户端类型检查起步**：把纯格式化函数（时间/字节/预览/来源标签/引擎跳过）和同源 API 封装拆到 `client.core.js`，入口与 `client.locales.js` 并行 `require.async` 两个分片后再注册 slot；新增 `tsconfig.client.json`、`npm run typecheck:client` 并把核心分片纳入 `npm run typecheck` / `npm run check`，同时补 `test/client-core.test.mjs` 覆盖纯函数、请求头/请求体与错误响应解析；面板冒烟与分片测试改为按真实 chunk 文件加载。
+- **面板主题分片**：把 `colors`、`styles` 和 `badgeStyle` 从 `client.js` 拆到 `client.theme.js`，入口与文案/核心分片并行加载后才注册 slot；主题分片纳入 `tsconfig.client.json` 的严格类型检查与 npm `files` 必需项，并新增 `test/client-theme.test.mjs` 覆盖样式令牌和状态色映射。
+- **面板动效分片**：把 motion CSS 与 `installMotionStyles()` 拆到 `client.motion.js`，入口并行加载四个分片后才注册 slot；动效分片纳入客户端严格类型检查、npm `files` 必需项和 `test/client-motion.test.mjs`（注入一次、重复安装、清理与无 document 回退）。
+- **面板 UI 分层拆分**：把 `PanelIcon` / `Empty` / `LogRow` / `EntryRow`、四个视图、全部状态 hooks 与两个 render helper、`Dashboard` 分别拆到 `client.components.js` / `client.views.js` / `client.hooks.js` / `client.dashboard.js`；入口从约 1 万行降到约 190 行，只在八个分片全部到达后通过 `create(deps)` 注入稳定引用再注册 slot。确认框 listener 状态改为 `panelConfirmState` 共享对象以保留跨 chunk 写回语义；`test/panel-chunks.test.mjs` 增加八个分片的注册、`files`、异步加载和依赖注入清单断言，`test/panel-views.test.mjs`、`panel-contract`、`panel-locale`、`knowledge`、`architecture` 改为扫描真实分片或校验新位置，冒烟测试按 chunk 注入初始视图。
 
 ## 0.8.10（2026-12-24）
 

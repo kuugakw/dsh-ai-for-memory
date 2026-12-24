@@ -19,6 +19,7 @@ const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
 const tasks = [
   { name: 'lint', command: process.execPath, args: [eslint, '.'] },
   { name: 'typecheck', command: process.execPath, args: [tsc, '-p', 'tsconfig.json'] },
+  { name: 'typecheck:client', command: process.execPath, args: [tsc, '-p', 'tsconfig.client.json'] },
   { name: 'typecheck:strict', command: process.execPath, args: ['scripts/check-implicit-any.mjs'] },
   { name: 'metadata', command: process.execPath, args: ['scripts/check-metadata.mjs'] },
   { name: 'docs', command: process.execPath, args: ['scripts/check-docs.mjs'] },

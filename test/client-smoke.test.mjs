@@ -57,12 +57,15 @@ function loadClientModule(language = 'zh-CN', options = {}) {
   const source = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
   const viewMarker = "React.useState('overview')";
   const sectionMarker = "React.useState('general')";
-  assert.ok(source.includes(viewMarker), 'initial view marker must exist; update the smoke harness');
-  assert.ok(source.includes(sectionMarker), 'initial settings marker must exist; update the smoke harness');
-  const entrySource = source
+  const panelSource = [source, ...fs.readdirSync(ROOT)
+    .filter((name) => /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/.test(name))
+    .map((name) => fs.readFileSync(path.join(ROOT, name), 'utf8'))].join('\n');
+  assert.ok(panelSource.includes(viewMarker), 'initial view marker must exist; update the smoke harness');
+  assert.ok(panelSource.includes(sectionMarker), 'initial settings marker must exist; update the smoke harness');
+  const patchSource = (text) => text
     .replace(viewMarker, `React.useState('${options.initialView ?? 'overview'}')`)
     .replace(sectionMarker, `React.useState('${options.initialSettingsSection ?? 'general'}')`);
-  const chunkSource = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
+  const entrySource = patchSource(source);
   const entry = { module: null };
   const chunks = new Map();
   const sandbox = {
@@ -100,7 +103,11 @@ function loadClientModule(language = 'zh-CN', options = {}) {
     const name = specifier.startsWith('./') ? specifier.slice(2) : specifier;
     let chunk = chunks.get(name);
     if (chunk === undefined) {
-      vm.runInContext(chunkSource, sandbox, { filename: 'client.locales.js' });
+      assert.match(name, /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
+        `invalid package-local chunk ${JSON.stringify(name)}`);
+      const chunkPath = path.join(ROOT, name);
+      assert.ok(fs.existsSync(chunkPath), `missing chunk ${name}`);
+      vm.runInContext(patchSource(fs.readFileSync(chunkPath, 'utf8')), sandbox, { filename: name });
       chunk = chunks.get(name);
     }
     if (chunk === undefined) throw new Error(`missing chunk: ${specifier}`);

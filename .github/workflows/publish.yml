@@ -47,6 +47,18 @@ jobs:
           git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"
           git verify-tag "$GITHUB_REF_NAME"
 
+      # A tag on an unmerged branch must never reach npm. The market workflow
+      # verifies this too, but only after publish has finished; by then npm
+      # would already serve a version no main index points at. Fail here first,
+      # before installing or publishing anything.
+      - name: Verify tag commit is on main
+        run: |
+          set -euo pipefail
+          git fetch --force origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD \
+            || git merge-base --is-ancestor HEAD origin/main \
+            || { echo "tag commit ${GITHUB_REF_NAME} is not contained in origin/main" >&2; exit 1; }
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -66,6 +78,8 @@ jobs:
 
       - name: Test
         run: npm test
+      - name: Coverage gate
+        run: npm run coverage
       - name: Test on simulated 2-core NAS
         run: taskset -c 0,1 npm test
         env:
@@ -109,25 +123,32 @@ jobs:
         run: gh attestation verify dsh-ai-for-memory-*.tgz --repo "$GITHUB_REPOSITORY"
 
       # A tag push now produces both the npm release and the GitHub release, so a
-      # release never depends on someone remembering the second half. The workflow
-      # token is enough (`contents: write`); no personal access token is stored.
-      - name: Create GitHub release
+      # release never depends on someone remembering the second half. This runs
+      # only after npm publish succeeded. An existing release (for example one
+      # created by an older market run) is updated with the curated notes file
+      # instead of being left with generated notes forever.
+      - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          notes="docs/release-notes-${tag}.md"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [ -f "$notes" ]; then
+              gh release edit "$tag" --notes-file "$notes"
+            fi
             exit 0
           fi
           # A hand-written notes file (docs/release-notes-<tag>.md) takes
           # precedence; generate-notes stays the fallback so a tag never
           # produces an empty release page.
-          notes="docs/release-notes-${GITHUB_REF_NAME}.md"
           if [ -f "$notes" ]; then
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
+            gh release create "$tag" \
+              --title "$tag" \
               --notes-file "$notes"
           else
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "${GITHUB_REF_NAME}" \
+            gh release create "$tag" \
+              --title "$tag" \
               --generate-notes
           fi

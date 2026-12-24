@@ -20,6 +20,7 @@ import { commitSync, initSync, pullSync, pushSync, writeSyncConfig } from '../li
 import { formatSqlResult, routeKnowledgeQuery, runSqlQuery, tagFilterOf, translateToSql } from '../lib/knowledge-query.js';
 import { categoryOf, stripCategoryWords } from '../lib/knowledge-query-parse.js';
 import { search } from '../lib/retrieval.js';
+import { readPanelSources } from './panel-sources.mjs';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
@@ -1494,7 +1495,7 @@ test('ui state discloses the 200-row knowledge cap instead of hiding rows', () =
 });
 
 test('panel wiring keeps knowledge filters, batch confirm and cap disclosure', () => {
-  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const source = readPanelSources();
   for (const needle of [
     'knowledgeCategory', 'knowledgeSource', 'knowledgeStatus', 'knowledgeSort',
     'selectedKnowledge', 'verifySelectedKnowledge', 'knowledgeLimited',

@@ -164,6 +164,32 @@ test('network locks distinguish hosts that share a hostname by their install id'
   }
 });
 
+test('a sync lock wait is bounded even when network policy allows a long wait', () => {
+  const previous = configureNetworkLockPolicy({ staleMs: 60000, timeoutMs: 30000 });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-network-sync-bound-'));
+  const file = path.join(root, 'shared.json');
+  const lockDir = `${file}.lock`;
+  try {
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({
+      pid: 999999,
+      host: 'another-machine',
+      at: Date.now(),
+    }));
+    const started = Date.now();
+    assert.throws(
+      () => withFileLockSync(file, () => 'never', { staleMs: 60000 }),
+      /等待文件锁超时/,
+    );
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed >= 4500 && elapsed < 6500,
+      `sync wait must be capped near the 5s local default, elapsed=${elapsed}`);
+  } finally {
+    configureNetworkLockPolicy(previous);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('network mode gives a slow owner write longer than the local empty-lock grace', () => {
   const previous = configureNetworkLockPolicy({ staleMs: 60000, timeoutMs: 200 });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-network-owner-write-'));
