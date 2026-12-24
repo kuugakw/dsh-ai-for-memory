@@ -39,7 +39,7 @@ plugin_manager action=install_bundle target=<path to dsh-ai-for-memory>
 
 ### 도구 등록 모드
 
-`toolsMode`의 기본값은 `core`이며 일상적으로 쓰는 7개 도구(`aim_memory`, `aim_search`, `aim_related`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`)를 등록합니다. 패널 설정에는 각 도구에 두 개의 스위치가 있습니다. **모델**은 스키마 노출만 제어하고(`enabledTools`; `null` = `toolsMode`를 따름, 배열 = 지정한 도구만 등록, `[]` = 모델에는 보이지 않지만 패널/MCP/자동 처리에서는 계속 동작), **전체**는 기능 자체를 중지합니다(`disabledFeatures`; 모델 스키마 비공개, 패널/MCP/외부 API에서 거부, 주입·정리·미리 읽기·의사결정 로그·지식 프로모션·스냅샷 같은 자동 처리도 중지. 기존 데이터는 유지). `aim_user`는 core에 속하며 자동 주입만 옵트인입니다. `aim_skill`은 온디맨드 로컬 스킬 라이브러리로 `SKILL.md`의 이름과 설명만 색인하고 본문은 요청할 때만 읽습니다. `aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`는 `enabledTools`로 명시하지 않으면 `toolsMode: 'full'`이 필요합니다. 등록한 도구 스키마가 매 요청마다 토큰을 소비하기 때문입니다. MCP 엔드포인트는 이 스위치와 독립적입니다(§12).
+`toolsMode`의 기본값은 `core`이며 일상적으로 쓰는 4개 도구(`aim_memory`, `aim_search`, `aim_context`, `aim_user`)를 등록합니다. `aim_related`, `aim_skill`, `aim_decide`, `aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`는 `toolsMode: 'full'` 또는 `enabledTools`로 명시해야 합니다. 일반적인 도구 활동은 자동으로 기록되며 `aim_decide`는 선택적 서면 검토만 담당합니다. `aim_search related=true`로 관련 항목을 바로 덧붙일 수 있고, `aim_skill`은 선택적 로컬 스킬 라이브러리입니다(DSH 스킬은 DSH 자체 진입점 사용). 패널 설정에는 각 도구에 두 개의 스위치가 있습니다. **모델**은 스키마 노출만 제어하고(`enabledTools`; `null` = `toolsMode`를 따름, 배열 = 지정한 도구만 등록, `[]` = 모델에는 보이지 않지만 패널/MCP/자동 처리에서는 계속 동작), **전체**는 기능 자체를 중지합니다(`disabledFeatures`; 모델 스키마 비공개, 패널/MCP/외부 API에서 거부, 주입·정리·미리 읽기·의사결정 로그·지식 프로모션·스냅샷 같은 자동 처리도 중지. 기존 데이터는 유지). MCP 엔드포인트는 이 스위치와 독립적입니다(§12).
 
 ## 3. 일곱 개 레이어
 
@@ -74,7 +74,7 @@ sessions/s_<hash>/
 
 - **`session`**(쓰기 기본값): 그 대화만;
 - **`shared`**: 기억 루트 아래의 공통 레이어이며 모든 대화에서 읽을 수 있음;
-- **`all`**: 이 대화 + 명시적으로 공개된 대화. 공유 레이어는 `include_shared=true` 또는 `scope=shared`일 때만 참여함.
+- **`all`**: 이 대화 + 명시적으로 공개된 대화 + 공유 레이어. 공유 레이어는 기본으로 포함되며 `include_shared=false` 또는 `scope=session`으로 제외합니다. 비공개 대화는 이름과 내용을 노출하지 않고 개수만 알립니다.
 
 `all`은 "디스크의 모든 디렉터리"가 아닙니다. 대화가 다른 사람에게 읽히는 것은 사용자가 대화별로 허용한 뒤에만 가능합니다.
 
@@ -205,14 +205,14 @@ RAG가 활성화되면.
 | `aim_memory` | 쓰기 진입점: `stage`, `archive`, `remember`, `learn`, `incident`, `status`, `diagnose` | `core` |
 | `aim_search` | 대화를 가로지르는 지식 검색(`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | 대화 컨텍스트: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
-| `aim_decide` | 고위험 / 비가역 의사결정 검토 | `core` |
+| `aim_decide` | 고위험 / 비가역 의사결정 검토(참고용. 일반 활동은 자동 기록) | `full` |
 | `aim_user` | 사용자 레이어(일곱 번째 레이어, AI용. core에 포함되며 `enabledTools`로 제외 가능): `user/profile.json`의 선호, 스타일, 습관, 경계, 환경, 목표. 행은 모델 추론으로 취급하며 주입은 옵트인 | `core` |
-| `aim_skill` | 온디맨드 로컬 스킬 라이브러리: `SKILL.md` 폴더에 대한 `search` / `read` / `list` / `import` / `remove`. 본문을 명시적으로 읽을 때까지 카탈로그 행만 반환하고 자동 주입하지 않음 | `core` |
+| `aim_skill` | 온디맨드 로컬 스킬 라이브러리: `SKILL.md` 폴더에 대한 `search` / `read` / `list` / `import` / `remove`. 본문을 명시적으로 읽을 때까지 카탈로그 행만 반환하고 자동 주입하지 않음 | `full` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | 설정된 외부 채팅 모델에 대한 단발 호출 | `full` |
 | `aim_api` | DSH 클라우드 모델 제공자와 제한의 검사·저장·테스트 | `full` |
 | `aim_repair` | 세션 로그 검사 및 복구 | `full` |
-| `aim_related` | 지식 관련 검색(개념·관계·증거 경로) | `core` |
+| `aim_related` | 지식 관련 검색(개념·관계·증거 경로) | `full` |
 
 모든 파라미터 스키마는 실행 전에 검증됩니다. DSH 등록이 타입·열거·범위·필수 항목을 검사하고 잘못된 호출은 핸들러에 들어가지 않고 필드별 설명을 반환합니다. MCP `tools/call`도 같은 오류에 `-32602`를 반환합니다.
 
@@ -288,7 +288,7 @@ API 키는 로컬 설정에만 저장됩니다. 패널은 키가 저장되었는
 | 키 | 기본값 | 의미 |
 | --- | --- | --- |
 | `workerMode` | `auto` | `auto`는 CPU와 메모리에 따름(소규모 호스트에서는 worker 비활성화), `off`는 메인 스레드에서 검색, `max`는 메모리 예산 내에서 상한을 4로 올림 |
-| `toolsMode` | `core` | `core`(7개 도구) 또는 `full`(11개 도구). `enabledTools`로 도구별 덮어쓰기 가능(`null` = 기본, `[]` = 없음) |
+| `toolsMode` | `core` | `core`(4개 도구) 또는 `full`(11개 도구). `enabledTools`로 도구별 덮어쓰기 가능(`null` = 기본, `[]` = 없음) |
 | `enabledTools` | `null` | 모델 노출만 제어. 모델에 보여줄 도구의 전체 목록. `null`은 `toolsMode`, `[]`는 모든 도구 스키마를 숨김. 기능 자체는 패널/MCP/자동 처리에서 계속 동작 |
 | `disabledFeatures` | `[]` | 기능 전체 게이트. 모델 스키마 없음, 패널/MCP/외부에서 실행 거부, 관련 자동 처리도 중지. 기존 데이터는 유지 |
 | `engineLifecycle` | `manual` | 로컬 llama.cpp 엔진 라이프사이클 |

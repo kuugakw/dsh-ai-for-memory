@@ -1155,7 +1155,7 @@ test('remember merges the same fact and keeps provenance', () => {
   }
 });
 
-test('promote reports material updates without queueing them', () => {
+test('promote reports material updates and queues them for review', () => {
   const root = tempRoot();
   try {
     const store = new MemoryStore(root);
@@ -1194,15 +1194,16 @@ test('promote reports material updates without queueing them', () => {
     assert.equal(mined.pending.length, 1);
     assert.equal(mined.added.length, 0);
     assert.equal(store.documents()[0].text, originalText);
-    // Nothing is queued: the caller gets the proposal and the user decides.
-    assert.equal(store.pendingPromotions().length, 0);
+    // The proposal is queued so a later user decision does not depend on the
+    // turn that discovered it still being in context.
+    assert.equal(store.pendingPromotions().length, 1);
     const ui = buildUiState(store);
-    assert.equal(ui.knowledgePendingUpdates.length, 0);
+    assert.equal(ui.knowledgePendingUpdates.length, 1);
 
-    // Re-running reports the same proposal; still nothing is queued.
+    // Re-running reports the same proposal; idempotent queue entry.
     const again = store.promoteKnowledge();
     assert.equal(again.pending.length, 1);
-    assert.equal(store.pendingPromotions().length, 0);
+    assert.equal(store.pendingPromotions().length, 1);
 
     // Only an explicit confirmation applies it, and it overwrites the body.
     const confirmed = store.remember({

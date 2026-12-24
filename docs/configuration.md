@@ -31,6 +31,8 @@
 
 根目录是共享层，`sessions/s_*/` 是每个对话自己的六层准确性数据；第七层 `user/` 在根目录是跨对话共享画像，在每个会话目录里是仅该对话生效的画像。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
 
+会话的 `contexts/` 下还可能有本机运行态文件：`task-state.json`（任务锚点/最近进展）、`prefix-note.json` 和 `work-state.json`（结构化工作集与 pin）。它们不参与 Git 同步，也不属于可跨设备恢复的记忆层；`work-state.json` 可由 `aim_context action=workstate/pin` 更新，清理前自动刷新（包括最新 `todo_write` 的未完成清单）并写入续接包。
+
 记忆目录可以改：
 
 - `root` 留空：跟随工作区，放在 `.ai-for-memory/`；
@@ -95,8 +97,8 @@
 | `defaultPublic` | `false` | 新对话是否默认对其他对话开放 |
 | `reviewHighRiskOnly` | `true` | `true`=只审查 high，medium 直接放行；设为 `false` 才审查 medium |
 | `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
-| `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill`；`full` 再加 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 7 个 / full 11 个 |
-| `enabledTools` | `null` | **只控制模型可见性**：`null`=使用 `toolsMode` 默认集合；工具名数组=只把这些工具 schema 注册给模型（`[]` 不发给模型任何工具）。列表可包含 `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；关闭后功能本身仍可通过面板、MCP、自动流程运行。面板「设置 → 功能与工具」的「模型」开关写此字段 |
+| `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user`；`full` 再加 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 4 个 / full 11 个 |
+| `enabledTools` | `null` | **只控制模型可见性**：`null`=使用 `toolsMode` 默认集合；工具名数组=只把这些工具 schema 注册给模型（`[]` 不发给模型任何工具）。列表可包含 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；关闭后功能本身仍可通过面板、MCP、自动流程运行。面板「设置 → 功能与工具」的「模型」开关写此字段 |
 | `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用，并停止该功能对应的自动行为（如自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
@@ -121,7 +123,7 @@
 | `contextResetCooldownSteps` | 20 | 同一个轮次（同一请求）内，两次压力重置之间至少间隔多少个步骤；`0` 关闭冷却。任务进行中窗口会持续超预算，没有冷却就会每个步骤都清一次、写一份存档 |
 | `contextResetsPerTurn` | 3 | 同一个轮次最多重置几次；`0` 不限。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
-| `knowledgeReviewQueue` | `false` | 自动整理发现的新知识先进入待确认队列；`false` 保持直接写入未确认知识的旧行为 |
+| `knowledgeReviewQueue` | `false` | 自动整理发现的新知识先进入待确认队列；`false` 保持直接写入未确认知识的旧行为。被冲突/更新闸门拦下的写入无论此开关如何都会进入同一待确认队列（只审计的 `conflicts.jsonl` 仍保留） |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
 | `contextExternal` | `false` | 清出时让本地/外部 embedding 模型给被清内容写摘要（写入续接包）；开启后每次清出会多一次 embedding 请求，pre-step 最多等 `contextExternalTimeoutMs` 秒，失败则退回规则摘要 |
 | `contextExternalTimeoutMs` | 20000 | `contextExternal` 的等待上限（毫秒，1000–120000）；端点自身超时更低时以端点为准 |
@@ -175,7 +177,7 @@
 | `decisionRetentionDays` | 0 | 决策记录保留天数；0=不自动删 |
 | `autoDecisionRetentionDays` | 30 | 每轮自动活动记录（`decision_auto_*`）保留天数；只删这类记录，0=只看数量上限；`aim_decide` 审查记录不受它影响 |
 | `backupRetentionDays` | 0 | 迁移备份（`backups/schema-v*`）保留天数；0=永不自动清理，>0 时保留清理会删掉更旧的备份。备份含迁移前明文，确认迁移成功后建议清理 |
-| `autoDecisionLog` | `true` | 每轮把工具调用和本地文件改动自动记入决策层（outcome=observed，不进知识库） |
+| `autoDecisionLog` | `true` | 每轮把工具调用和本地文件改动自动记入决策层（outcome=observed，不进知识库）；不依赖模型调用 `aim_decide`，后者默认只在 full 注册 |
 | `prefetchEnabled` | `true` | 轮次结束后按本对话的使用记录预热内存热层（延迟约 1.5 秒、无其他轮次运行时）；只加快速度，JSON 仍是权威数据。详见[数据热层](features.md#631-数据热层) |
 | `prefetchMaxBytes` | 8388608 | 单次预热的内存预算（0–256 MiB）；`0` 关闭预热 |
 | `prefetchMaxDocs` | 24 | 单次最多预热多少篇本对话读过的知识文档（0–500） |

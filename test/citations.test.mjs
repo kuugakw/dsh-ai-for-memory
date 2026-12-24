@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
-  CITATION_TTL_MS, citedDocIds, clearCitationHits, registerCitationHits,
+  CITATION_TTL_MS, citationRef, citedDocIds, clearCitationHits, registerCitationHits,
 } from '../lib/citations.js';
 import { formatHits } from '../lib/tool-core.js';
 import { formatTriggerNote } from '../lib/trigger.js';
@@ -27,20 +27,21 @@ test('search and trigger output carry numbered citations', () => {
   };
   const hits = /** @type {any} */ (formatHits('引用', [hit], 'bm25')).text;
   assert.match(hits, /\[1\] \[project_facts\] k_cite_a/);
-  assert.match(hits, /引用某条时写 \[n\]/);
+  assert.match(hits, /引用某条时写 \[c_xxxxxx\]/);
 
   const note = formatTriggerNote({ kind: 'cue', cue: '引用', hits: [hit] });
   assert.match(note, /- \[1\] \[k_cite_a\]/);
-  assert.match(note, /引用时写 \[n\]/);
+  assert.match(note, /引用时写 \[c_xxxxxx\]/);
 });
 
-test('numbered and doc_id citations resolve against the last result', () => {
+test('stable doc_id citations resolve; numeric [n] labels are not attributed', () => {
   const runtime = {};
   assert.equal(registerCitationHits(runtime, 's1', [
     { doc_id: 'k_a' }, { doc_id: 'k_b' }, { doc_id: 'k_a' },
   ]), 3);
-  assert.deepEqual(citedDocIds(runtime, 's1', '结论甲 [1]，结论乙【2】'), ['k_a', 'k_b']);
+  assert.deepEqual(citedDocIds(runtime, 's1', '结论甲 [1]，结论乙【2】'), []);
   assert.deepEqual(citedDocIds(runtime, 's1', '直接引用 k_b 也可以'), ['k_b']);
+  assert.deepEqual(citedDocIds(runtime, 's1', `短句柄也可以 [${citationRef('k_b')}]`), ['k_b']);
   assert.deepEqual(citedDocIds(runtime, 's1', '[9] 越界编号不算'), []);
   clearCitationHits(runtime, 's1');
   assert.deepEqual(citedDocIds(runtime, 's1', '[1]'), []);
@@ -50,9 +51,9 @@ test('citation mappings expire and are isolated by session', () => {
   const runtime = {};
   registerCitationHits(runtime, 's1', [{ doc_id: 'k_a' }]);
   registerCitationHits(runtime, 's2', [{ doc_id: 'k_b' }]);
-  assert.deepEqual(citedDocIds(runtime, 's2', '[1]'), ['k_b']);
-  assert.deepEqual(citedDocIds(runtime, 's1', '[1]', Date.now() + CITATION_TTL_MS + 1), []);
-  assert.deepEqual(citedDocIds(runtime, 's2', '[1]'), ['k_b']);
+  assert.deepEqual(citedDocIds(runtime, 's2', '[k_b]'), ['k_b']);
+  assert.deepEqual(citedDocIds(runtime, 's1', '[k_a]', Date.now() + CITATION_TTL_MS + 1), []);
+  assert.deepEqual(citedDocIds(runtime, 's2', '[k_b]'), ['k_b']);
 });
 
 test('an assistant citation records actual knowledge usage', async () => {
@@ -87,7 +88,7 @@ test('an assistant citation records actual knowledge usage', async () => {
     registerCitationHits(runtime, sessionId, [{ doc_id: 'k_cited' }]);
     handlers.get('session/event')(session, {
       type: 'assistant/message',
-      data: { message: { role: 'assistant', content: [{ type: 'text', text: '结论是 X [1]' }] } },
+      data: { message: { role: 'assistant', content: [{ type: 'text', text: '结论是 X [k_cited]' }] } },
     });
     await new Promise((resolve) => setTimeout(resolve, 40));
     const usage = store.knowledgeUsage();

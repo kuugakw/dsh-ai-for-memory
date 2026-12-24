@@ -13,7 +13,7 @@
 - 默认只选知识库、归档、决策、快照；
 - `contexts/` 包含完整对话，勾选前请确认网络和权限可信；
 - `user/` 只包含根目录的共享用户画像 `user/profile.json`；各对话写在 `sessions/<key>/user/profile.json` 的画像随「全部对话目录」同步；
-- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、`task-state.json`、`prefix-note.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
+- `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、`task-state.json`、`prefix-note.json`、`work-state.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
 - 上传因远端 `main` 领先而被拒时，如果本次上传刚创建了本地提交，会撤销这一个新提交并保留工作区改动，避免留下只能手工 rebase/合并的分叉；如果本地原本就有未上传提交，则保留它并明确提示用 Git 的 `pull --rebase`/手动合并恢复；

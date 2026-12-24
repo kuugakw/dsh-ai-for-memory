@@ -43,7 +43,7 @@ test('a 241-char body is marked truncated even when preview length matches', () 
 });
 
 test('decision review gates on reversibility, not on reason length', () => {
-  const low = evaluateDecision({ decision: '关闭设置页', risk: 'low' });
+  const low = evaluateDecision({ decision: '关闭设置页', risk: 'low', irreversible: false });
   assert.equal(low.outcome, 'approved');
   assert.equal(low.reviewed, false);
 
@@ -94,7 +94,7 @@ test('decision review gates on reversibility, not on reason length', () => {
   });
   assert.equal(noRecovery.outcome, 'needs_more_info');
 
-  const mediumAuto = evaluateDecision({ decision: '调整重试', risk: 'medium' }, { reviewHighRiskOnly: true });
+  const mediumAuto = evaluateDecision({ decision: '调整重试', risk: 'medium', irreversible: false }, { reviewHighRiskOnly: true });
   assert.equal(mediumAuto.reviewed, false);
   assert.equal(mediumAuto.outcome, 'approved');
 
@@ -416,7 +416,8 @@ test('an explicit doc_id needs confirmation and confirm=true overwrites the body
     }, { confirm: true });
 
     // Naming an existing document with a different sentence is a rewrite
-    // proposal: no silent overwrite, no second document, no queue.
+    // proposal: no silent overwrite, no second document; it is queued for the
+    // user rather than applied now.
     const blocked = store.remember({
       doc_id: base.doc_id,
       text: rewriteText,
@@ -428,7 +429,7 @@ test('an explicit doc_id needs confirmation and confirm=true overwrites the body
     assert.equal(blocked.conflicts[0].doc_id, base.doc_id);
     assert.equal(store.documents().length, 1);
     assert.equal(store.documents()[0].text, baseText);
-    assert.equal(store.pendingPromotions().length, 0);
+    assert.equal(store.pendingPromotions().length, 1);
 
     // confirm=true replaces the body, keeps the id and audits the old sentence.
     const rewritten = store.remember({

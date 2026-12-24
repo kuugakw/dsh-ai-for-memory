@@ -595,7 +595,7 @@ test('cross conversation search labels every hit', async () => {
       effect: (fn) => fn(),
       on: () => () => {},
       get: () => undefined,
-    }, { root: memoryRoot });
+    }, { root: memoryRoot, toolsMode: 'full' });
     const memory = registered.find((tool) => tool.name === 'aim_memory');
     const searchTool = registered.find((tool) => tool.name === 'aim_search');
     const contextTool = registered.find((tool) => tool.name === 'aim_context');
@@ -654,17 +654,17 @@ test('cross conversation search labels every hit', async () => {
     assert.match(sharedSearch, /对话：共享/);
 
     // A brand-new conversation has no own documents and no open peers. Its
-    // default `all` search must still find the shared fact, but only through
-    // the explicit empty-result fallback; `scope=session` stays isolated.
+    // default `all` search includes the shared layer in the same pass;
+    // `scope=session` stays isolated and explicit false excludes shared.
     const execC = { agent: { session: { id: 'conv-gamma', header: { cwd: root }, ownEvents: () => [] } } };
     const freshDefault = await searchTool.execute({ query: '共用' }, execC);
-    assert.match(freshDefault, /自动回退共享层/);
     assert.match(freshDefault, /shared_fact|对话：共享/);
     const freshSession = await searchTool.execute({ query: '共用', scope: 'session' }, execC);
     assert.doesNotMatch(freshSession, /shared_fact/);
     const freshExplicitShared = await searchTool.execute({ query: '共用', include_shared: true }, execC);
     assert.match(freshExplicitShared, /shared_fact/);
-    assert.doesNotMatch(freshExplicitShared, /自动回退共享层/);
+    const freshExplicitNoShared = await searchTool.execute({ query: '共用', include_shared: false }, execC);
+    assert.doesNotMatch(freshExplicitNoShared, /shared_fact/);
 
     // Decisions follow the same scope rule as the other writes.
     const decideTool = registered.find((tool) => tool.name === 'aim_decide');

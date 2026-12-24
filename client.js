@@ -8104,7 +8104,7 @@ window.__ModuleLoader__.load({
       // so a 1M-token model cannot turn "70% of the window" into 700k tokens.
       // 0 disables the cap.
       // Which tool schemas are registered for the model: 'core' (4 tools) or
-      // 'full' (8). Schemas ride on every request, so this is a real cost knob.
+      // 'full' (11). Schemas ride on every request, so this is a real cost knob.
       // Hot-layer prefetch: parse what this conversation is likely to read again
       // before the next read. The byte budget is edited in MiB in the panel and
       // stored in bytes, matching the config key.

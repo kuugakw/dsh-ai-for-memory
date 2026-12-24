@@ -1,4 +1,4 @@
-﻿import './test-home.mjs';
+import './test-home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -177,7 +177,7 @@ test('import copies a local skill, refuses overwrite and never escapes the manag
   }
 });
 
-test('aim_skill is a core tool and serves search/read/import/remove on demand', async () => {
+test('aim_skill is an opt-in tool and serves search/read/import/remove on demand', async () => {
   const root = tempRoot();
   try {
     const memoryRoot = path.join(root, 'memory');
@@ -185,8 +185,9 @@ test('aim_skill is a core tool and serves search/read/import/remove on demand', 
     writeSkill(source, 'demo', '端口排查演示', '# 端口\n\nlsof -i', { tags: ['ports'] });
     const config = normalizeConfig({ root: memoryRoot });
     const tools = createTools(config, {});
-    assert.ok(CORE_TOOL_NAMES.includes('aim_skill'));
-    assert.ok(selectTools(tools, 'core').some((tool) => tool.name === 'aim_skill'));
+    assert.equal(CORE_TOOL_NAMES.includes('aim_skill'), false);
+    assert.equal(selectTools(tools, 'core').some((tool) => tool.name === 'aim_skill'), false);
+    assert.ok(selectTools(tools, 'full').some((tool) => tool.name === 'aim_skill'));
     const tool = tools.find((item) => item.name === 'aim_skill');
 
     const imported = await tool.execute({ action: 'import', source });

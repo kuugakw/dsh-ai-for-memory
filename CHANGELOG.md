@@ -2,6 +2,19 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 0.8.10（2026-12-24）
+
+- **用户口述来源自动识别**：`aim_memory remember/learn` 和 `aim_user remember` 默认自动核对当前真实用户消息；原文命中直接确认，带“记住/约定/必须”等意图的改写需要更高 token 重合；`user_stated=true/false` 只作显式覆盖。通过后写入 `user-confirmed` 来源、已确认状态和消息引用，模型不能自证。
+- **共享层默认召回**：`aim_search` / `aim_related` 的 `scope=all` 默认同时包含共享层，只有显式 `include_shared=false` 或 `scope=session` 才排除；检索结果会提示未开放对话数量，不泄露名称和内容。
+- **结构化工作集与 pin**：新增 `contexts/work-state.json` 和 `aim_context action=workstate|pin|unpin`；清理前自动从最近事件刷新已改文件、命令、失败项、用户约束，并保留显式 pin，续接包会带上工作集（有界）。
+- **待办清单跨清理保留**：工作集新增 `todos`，自动取最近一次 `todo_write` 的未完成/进行中条目；续接包显示「待办清单」，已完成项不保留，AI 清完上下文仍知道下一步做什么。
+- **默认工具集精简**：`toolsMode: 'core'` 只注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user` 四个；`aim_related`、`aim_skill`、`aim_decide` 改为 full/按需启用。常规工具活动仍由自动决策记录写入，`aim_search related=true` 仍可直接附加关联。
+- **统一待确认队列**：被冲突/更新闸门拦下的 `remember`/`learn`/`promote` 提议进入面板「待确认知识」队列（`conflicts.jsonl` 继续作为只读审计）；面板接受后记录为用户确认，重复整理保持幂等。
+- **稳定引用归因**：每条结果同时给出短稳定句柄 `c_xxxxxx` 与完整 `doc_id`，回答引用任一稳定标识才计入使用；`[n]` 只作本次结果临时序号，不再跨检索参与统计，避免多次检索后引用错归。
+- **待确认数量自动提示**：`aim_search`、`aim_memory` 的写入/提炼结果和续接包会自动带上可见待确认知识数量，不需要模型主动再查一次队列。
+- **核心 schema 文案校正**：修正 `aim_user` “写入默认模型推断”的过时描述，并压缩 `aim_memory` 的动作说明；明确 `aim_memory_admin` 仅在启用时可用。
+- **风险审查明确为咨询**：`aim_decide` 输出明确标记 `advisory-only`，不再暗示可执行授权；即使 low/medium 也必须显式声明 `irreversible`，缺省返回 `needs_more_info`。
+
 ## 0.8.9（2026-12-23）
 
 - **完整快照导入/恢复**：面板知识库页可按本机路径导入 `ai-for-memory-snapshot` JSON，先预演再应用；默认跳过已有条目，也可覆盖；写入前备份目标记忆层的 JSON/JSONL，失败时回滚，全量快照中途失败会回滚前面已导入的存储。支持单对话、共享层和全量快照；还新增了 `aim_memory_admin action=import`（默认预演，`apply=true` 才写入，需要删除权限）。导入后会刷新上下文索引和 SQLite 镜像。

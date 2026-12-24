@@ -1663,7 +1663,7 @@ test('context prune deletion requires capabilityForget', async () => {
   }
 });
 
-test('panel search scope=all keeps shared out unless include_shared is explicit', async () => {
+test('panel search scope=all includes shared by default and supports explicit exclusion', async () => {
   const { root, routes } = setup();
   try {
     const scopes = new MemoryScopes(root);
@@ -1681,14 +1681,15 @@ test('panel search scope=all keeps shared out unless include_shared is explicit'
     assert.equal(res.statusCode, 200, res.body);
     let hits = json(res).hits;
     assert.ok(hits.some((hit) => hit.doc_id === 'k_panel_session'));
-    assert.equal(hits.some((hit) => hit.doc_id === 'k_fact'), false,
-      'shared docs must not leak into the default all scope');
+    assert.ok(hits.some((hit) => hit.session_scope === 'shared'),
+      'shared project rules must be included in the default all scope');
 
     res = await call(routes, '/ai-for-memory/api/search/hits', {
-      body: { root, session: 'session-panel', scope: 'all', include_shared: true, query: '面板', mode: 'bm25' },
+      body: { root, session: 'session-panel', scope: 'all', include_shared: false, query: '面板', mode: 'bm25' },
     });
     hits = json(res).hits;
-    assert.ok(hits.some((hit) => hit.session_scope === 'shared'));
+    assert.equal(hits.some((hit) => hit.session_scope === 'shared'), false,
+      'explicit include_shared=false must exclude shared');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

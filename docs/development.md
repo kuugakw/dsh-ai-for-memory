@@ -230,6 +230,8 @@ lib/session-log-validation.js   # DSH 校验器桥接、消息形状、抢救与
 lib/session-log-publish.js      # 备份、原子替换、冲突报告与回滚
 lib/session-doctor.js           # 会话日志诊断
 lib/session-write-retry.js      # 会话日志追加遇到 Windows EBUSY 时的有界重试
+lib/user-statement.js           # 核对当前用户消息，防止模型自证用户陈述
+lib/work-state.js               # 长任务结构化工作集（含 todo_write 待办）、关键内容 pin 与续接包渲染
 lib/storage-doctor.js           # 记忆根/权限/空间/JSON 层存储自诊断
 
 lib/egress.js                   # 记忆数据边界与信任标记（唯一定义）
@@ -280,6 +282,7 @@ test/audit-0803.test.mjs        # 0.8.3 桌面审查问题回归
 test/audit-0804.test.mjs        # 0.8.4 补充审查问题回归
 test/audit-0806.test.mjs        # 0.8.6 拉取锁复查问题回归
 test/import-autosync-queue.test.mjs # 完整快照导入、自动同步与知识候选队列
+test/review-fixes.test.mjs      # 用户口述来源、共享召回、工作集、待确认队列与稳定引用回归
 test/longtask.test.mjs          # 长任务锚点持久化、续接包与轮末自动整理回归
 test/pollution.test.mjs         # 上下文污染：通知不参与话题打分、锚点/画像去重、记忆边界、同步排除
 test/upgrade.test.mjs           # 升级/热重载：运行态复用、旧异步清理取消、旧版锚点迁移
@@ -296,7 +299,7 @@ test/client-smoke.test.mjs      # 面板冒烟
 test/helpers.mjs                # 共享夹具（临时目录、fake session、事件构造）
 test/test-home.mjs              # 每个测试文件独占的 DSH_HOME
 test/answer-eval.test.mjs       # 检索答案评测夹具与打分
-test/citations.test.mjs         # 引用编号与后续引用信号
+test/citations.test.mjs         # 短稳定句柄/稳定 doc_id 引用与后续引用信号
 test/citation-metrics.test.mjs  # 引用曝光/引用率账本
 test/corpus-key.test.mjs        # worker 语料键随非最新文档变化
 test/delete-guard.test.mjs      # contrib delete-guard 的主目录别名/镜像目标

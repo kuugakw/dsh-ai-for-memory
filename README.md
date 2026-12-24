@@ -3,8 +3,8 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.8.9-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.8.9-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.8.10-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.8.10-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十一个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
@@ -37,7 +37,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 - **对话上下文**：太长的对话可以清掉，但清掉前先完整存档，之后能恢复；
 - **项目记忆**：过程记录、归档、快照、知识库、决策和上下文构成六层准确性记忆，用户画像是第七层（面向 AI，不保证项目事实）；触发注入率只是辅助统计；
-- **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；共享层默认不混入，但 `all` 无命中时会自动回退共享层一次，要始终混入用 `include_shared=true` 或 `scope=shared`。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；
+- **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；`scope=all` 默认同时包含共享层，`include_shared=false` 或 `scope=session` 可排除。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；未授权的对话会在结果中提示数量，避免把“不可见”误判为“没有”；
 - **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.35`，只对追问句生效，普通查询不付时间税；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型 → 模型与引擎」填额外模型目录和 llama-server 路径；
@@ -51,12 +51,12 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 能力 | 一句话 |
 |---|---|
 | 七层记忆 | 过程记录、归档、快照、知识库、决策、上下文六层准确性记忆，加一层面向 AI 的用户画像；每层都有检索、列表和恢复入口（见下节） |
-| 对话隔离 | 每个对话默认只读写自己的记忆；`all` 无命中时自动回退共享层，始终混入用 `include_shared` / `scope=shared`；跨对话读取要在面板按对话授权 |
-| 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
+| 对话隔离 | 每个对话默认只读写自己的记忆；`scope=all` 默认含共享层，可用 `include_shared=false` 排除；跨对话读取要在面板按对话授权，结果会明确提示仍未开放的对话数量 |
+| 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 已改文件/命令/待办清单/失败项/约束 + 已钉住内容 + 待确认数量 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
 | 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；`related=true` 可附带知识联想（[检索](docs/search.md)） |
 | 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
-| 十一个工具 | `aim_memory` / `aim_search` / `aim_related` / `aim_context` / `aim_decide` / `aim_user` / `aim_skill` 默认注册；`aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'`；每个工具有「模型可见」和「整体停用」两个开关（[工具参考](docs/tools.md)） |
-| 技能库 | `aim_skill` 按需搜索/读取本地 `SKILL.md`，可导入技能目录；不自动注入正文（[工具参考](docs/tools.md)） |
+| 十一个工具 | 默认 core 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user` 四个；`aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'` 或 `enabledTools`；常规决策由自动活动记录承担，每个工具有「模型可见」和「整体停用」两个开关（[工具参考](docs/tools.md)） |
+| 技能库 | `aim_skill` 是可选的本地 `SKILL.md` 技能库，按需搜索/读取，不自动注入正文；DSH 原生技能仍用 DSH 自己的技能入口（[工具参考](docs/tools.md)） |
 | 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
 | 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
 | 云模型与外部服务 | `aim_api` 管理 DSH 的云端模型 provider；`aim_ask` 调插件自己的外部 chat/embed/rerank；外部 Embedding/Rerank 也可接（[模型](docs/models.md)） |
@@ -106,7 +106,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **本对话**：当前对话自己的记忆；
 - **共享层**：根目录下的一份公共记忆，所有对话都能读；
 - **其他对话**：默认不可见；在面板里可以把它开放给**指定的几个对话**（可多选），或者开放给全部对话；
-- **全部对话**：本对话 + 本对话被允许读取的其他对话；共享层默认不混入，但无命中时自动回退共享层一次，需要始终混入时用 `include_shared=true` 或 `scope=shared`。
+- **全部对话**：本对话 + 本对话被允许读取的其他对话 + 共享层；不想包含共享层时显式传 `include_shared=false`。
 
 `aim_search` 默认范围是 `all`，但“所有”只包含**本对话有权读取**的对话：没开放、或没有授权给本对话的，在检索、恢复和面板合并视图里都不可见。授权是单向的——A 开放给 B，只让 B 能读 A，B 不需要反过来开放给 A。
 
@@ -147,14 +147,14 @@ provenance: model
 verified: false
 ```
 
-检索时会被降权，面板上会带黄色「模型自述（未确认）」标记。`source` 缺失或拼错时归一为 `unknown`，同样按模型自述处理，不会因为少传一个参数变成已确认事实。显式写 `provenance: user` 也只信任 `context`（用户原话）和 `user-confirmed`（面板确认）两种来源，模型无法自行声明“这是用户事实”。用户确认后才会转成已确认事实。
+检索时会被降权，面板上会带黄色「模型自述（未确认）」标记。`source` 缺失或拼错时归一为 `unknown`，同样按模型自述处理，不会因为少传一个参数变成已确认事实。显式写 `provenance: user` 也只信任 `context`（用户原话）和 `user-confirmed`（面板确认/当前用户消息核对通过）两种来源，模型无法自行声明“这是用户事实”。`remember` / `learn` / `aim_user remember` 默认会自动核对当前用户消息：原文命中，或带“记住/约定/必须”等明确意图的改写达到更高重合度，才记为已确认；`user_stated=false` 可显式强制为模型自述。用户确认后才会转成已确认事实。
 
 ---
 
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.9
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.10
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -171,17 +171,17 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 十一个工具
 
-> 默认 `toolsMode: 'core'` 注册前七个（含 `aim_related`；`aim_user` 默认在 core，用户层的自动注入默认关闭）；`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 才注册。面板「设置 → 功能与工具」每个工具有两个开关：**「模型」**只决定它的 schema 是否发给模型（关闭后功能仍可通过面板/MCP/自动流程运行），**「整体」**则是整个功能停用（不发给模型、不能通过面板/MCP 调用，并停止对应的自动行为，已有数据保留）。配置分别是 `enabledTools` 和 `disabledFeatures`。
+> 默认 `toolsMode: 'core'` 只注册四个常用工具（`aim_memory`、`aim_search`、`aim_context`、`aim_user`；用户层的自动注入默认关闭）；`aim_related`、`aim_skill`、`aim_decide`、`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` 改成 `toolsMode: 'full'` 或 `enabledTools` 显式包含才注册。常规工具活动仍由自动决策记录写入，`aim_decide` 只保留为按需的书面审查。面板「设置 → 功能与工具」每个工具有两个开关：**「模型」**只决定它的 schema 是否发给模型（关闭后功能仍可通过面板/MCP/自动流程运行），**「整体」**则是整个功能停用（不发给模型、不能通过面板/MCP 调用，并停止对应的自动行为，已有数据保留）。配置分别是 `enabledTools` 和 `disabledFeatures`。
 
 | 工具 | 一句话用途 | 详情 |
 |---|---|---|
 | `aim_memory` | 写过程记录、归档、知识库、事故和状态，或做存储自诊断 | [工具参考](docs/tools.md) |
 | `aim_context` | 保存、清理、恢复对话上下文 | [工具参考](docs/tools.md) |
 | `aim_search` | 跨对话检索知识、过程记录、决策和上下文 | [工具参考](docs/tools.md) |
-| `aim_related` | 知识联想：沿概念/关系与标签线索返回相关知识、路径和证据 | [工具参考](docs/tools.md) |
-| `aim_decide` | 高风险/不可逆操作的正反合审查 | [工具参考](docs/tools.md) |
+| `aim_related` | 知识联想：沿概念/关系与标签线索返回相关知识、路径和证据；默认在 `full`，或直接用 `aim_search related=true` | [工具参考](docs/tools.md) |
+| `aim_decide` | 记录型高风险审查（仅咨询，不构成执行授权；按需在 full/`enabledTools` 启用，常规活动自动记录） | [工具参考](docs/tools.md) |
 | `aim_user` | 用户层（第七层，面向 AI）：记录偏好/风格/习惯/禁忌等画像，用于按用户调整回答（默认属于 core，可用 `enabledTools` 关闭；自动注入默认关闭，确认后才注入；不参与六层准确性统计） | [工具参考](docs/tools.md) |
-| `aim_skill` | 按需技能库：搜/读本地 `SKILL.md`，可导入本地技能目录（不自动注入正文） | [工具参考](docs/tools.md) |
+| `aim_skill` | 可选技能库：搜/读本地 `SKILL.md`，可导入本地技能目录；默认在 `full`，不自动注入正文 | [工具参考](docs/tools.md) |
 | `aim_memory_admin` | 快照、恢复、列表、提炼、删除、导出、索引和清理（`full`） | [工具参考](docs/tools.md) |
 | `aim_ask` | 连接插件自己的外部模型，做 chat / embed / rerank / probe（`full`） | [工具参考](docs/tools.md) |
 | `aim_api` | 管理接入 DSH 本体的云端模型 API（`llm-pi-ai` provider，`full`） | [工具参考](docs/tools.md) |
@@ -225,7 +225,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 ## 自动行为与上下文
 
 - **每 N 轮**：自动生成轮次摘要、归档，并按相似度清理；
-- **上下文占用超过阈值**：任务进行中就在下一次模型请求前硬重置——按**步骤**清出旧的工具步骤（保留当前请求、当前轮最近 `keepRecentSteps` 步（默认 3）和最近 `keepRecentTurns` 轮），注入续接包（当前请求 + 最近进展 + 相关记忆）后继续同一个任务，不用等到轮末；如果这一轮已经结束，则在轮末走同一条路径；
+- **上下文占用超过阈值**：任务进行中就在下一次模型请求前硬重置——按**步骤**清出旧的工具步骤（保留当前请求、当前轮最近 `keepRecentSteps` 步（默认 3）和最近 `keepRecentTurns` 轮），注入续接包（当前请求 + 最近进展 + 结构化工作集（已改文件/命令/待办清单/失败项/约束）+ 已钉住内容 + 待确认数量 + 相关记忆）后继续同一个任务，不用等到轮末；如果这一轮已经结束，则在轮末走同一条路径；
 - **自动快照**：每 N 轮保存最近上下文窗口，超限时优先删除相似的旧自动快照；
 - **请求锚点**：只在每轮第一步、系统检查点到达、且本步没有新的真实用户请求时，提醒模型上一轮真实请求；后续工具步骤不注入，已被清出的请求也不会被重新写回；一旦有新请求，锚点不注入。
 - **便条与真实输入分开**：插件写入的便条仍是模型可见的 `user/message`，但 `source.kind = ai-for-memory`、`source.form = notice`，并用 `source.summary` 标注；真实用户输入的 `source.kind = user`。
@@ -260,10 +260,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.8.9**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.8.10**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.8.9](docs/release-notes-v0.8.9.md)
+- 本版发布说明：[0.8.10](docs/release-notes-v0.8.10.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 

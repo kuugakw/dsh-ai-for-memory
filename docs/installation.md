@@ -29,7 +29,7 @@ git check-ignore -v .ai-for-memory/
 推荐从 npm 安装：
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.9
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.10
 ```
 
 `<profile>` 换成你的 DSH profile（例如 `desktop`）。安装后重启 DSH；工具、侧栏入口和面板由 bundle 自动加载。
@@ -147,7 +147,7 @@ dsh plugin --profile <profile> remove dsh-ai-for-memory
 
 ## 第一次使用
 
-开始前先知道：插件默认开启自动整理（`autoEnabled: true`），每 5 轮、上下文占用达到 50% 或单次请求超过 60000 tokens 时会自动清理旧上下文。清理前会先存档；任务进行中会留下“当前请求 + 最近进展 + 相关记忆”的续接包，但旧消息仍会从当前对话窗口消失。不需要自动整理时，到面板 **设置 → 常规与存储 → 自动整理** 切到手动（或配置 `autoEnabled: false`）。自动快照也默认开启，与自动整理分别控制。
+开始前先知道：插件默认开启自动整理（`autoEnabled: true`），每 5 轮、上下文占用达到 50% 或单次请求超过 60000 tokens 时会自动清理旧上下文。清理前会先存档；任务进行中会留下“当前请求 + 最近进展 + 已改文件/命令/待办清单/失败项/约束 + 已钉住内容 + 相关记忆”的续接包，但旧消息仍会从当前对话窗口消失。关键步骤可在模型内用 `aim_context action=pin` 钉住，或 `workstate` 保存结构化工作集；不需要自动整理时，到面板 **设置 → 常规与存储 → 自动整理** 切到手动（或配置 `autoEnabled: false`）。自动快照也默认开启，与自动整理分别控制。
 
 下面是一组最小示例。
 

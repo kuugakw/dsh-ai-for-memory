@@ -104,7 +104,7 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
   assert.equal(all.length, 11);
   const core = selectTools(all, 'core');
   assert.deepEqual([...core.map((tool) => tool.name)].sort(), [...CORE_TOOL_NAMES].sort());
-  assert.equal(core.length, 7);
+  assert.equal(core.length, 4);
   assert.equal(selectTools(all, 'full').length, 11);
   // The administrative schemas cost ~2.5k chars (~0.9k tokens) on every
   // request; dropping them in core mode is the cheap default.
@@ -116,7 +116,7 @@ test('toolsMode core registers only the tools a normal turn uses', () => {
     'an explicit list can enable a full-only tool and omit core tools',
   );
   assert.deepEqual(selectTools(all, 'full', []), [], 'an explicit empty list disables every model-facing tool');
-  assert.equal(selectTools(all, 'core', null).length, 7, 'null keeps the toolsMode default');
+  assert.equal(selectTools(all, 'core', null).length, 4, 'null keeps the toolsMode default');
   assert.deepEqual(
     selectTools(all, 'full', null, ['aim_search', 'aim_ask']).map((tool) => tool.name).sort(),
     ['aim_api', 'aim_context', 'aim_decide', 'aim_memory', 'aim_memory_admin', 'aim_related', 'aim_repair', 'aim_skill', 'aim_user'],

@@ -39,7 +39,7 @@ plugin_manager action=install_bundle target=<path to dsh-ai-for-memory>
 
 ### ツール登録モード
 
-`toolsMode` の既定は `core` で、日常的に使う 7 ツール（`aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill`）を登録します。パネルの設定では各ツールに二つのスイッチがあります。**モデル**はスキーマ公開だけを制御し（`enabledTools`。`null` = `toolsMode` に従う、配列 = 指定ツールだけ登録、`[]` = モデルには見せないがパネル/MCP/自動処理では引き続き動作）、**全体**は機能そのものを停止します（`disabledFeatures`。モデルスキーマ非公開、パネル/MCP/外部 API から拒否、注入・整理・先読み・意思決定ログ・知識プロモーション・スナップショットなどの自動処理も停止。既存データは保持）。`aim_user` は core に属し、自動注入だけがオプトインです。`aim_skill` はオンデマンドのローカル技能ライブラリで、`SKILL.md` の名前と説明だけを索引化し、本文は求められたときだけ読みます。`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` は、`enabledTools` で明示しない限り `toolsMode: 'full'` が必要です。登録するツールスキーマは毎リクエストのトークンを消費するためです。MCP エンドポイントはこのスイッチから独立しています（§12）。
+`toolsMode` の既定は `core` で、日常的に使う 4 ツール（`aim_memory`、`aim_search`、`aim_context`、`aim_user`）を登録します。`aim_related`、`aim_skill`、`aim_decide`、`aim_memory_admin`、`aim_ask`、`aim_api`、`aim_repair` は `toolsMode: 'full'` または `enabledTools` での明示が必要です。通常のツール活動は自動記録され、`aim_decide` は任意の書面審査だけに残ります。`aim_search related=true` で関連を直接添付でき、`aim_skill` は任意のローカル技能ライブラリです（DSH の技能は DSH 本来の入口を使用）。パネルの設定では各ツールに二つのスイッチがあります。**モデル**はスキーマ公開だけを制御し（`enabledTools`。`null` = `toolsMode` に従う、配列 = 指定ツールだけ登録、`[]` = モデルには見せないがパネル/MCP/自動処理では引き続き動作）、**全体**は機能そのものを停止します（`disabledFeatures`。モデルスキーマ非公開、パネル/MCP/外部 API から拒否、注入・整理・先読み・意思決定ログ・知識プロモーション・スナップショットなどの自動処理も停止。既存データは保持）。MCP エンドポイントはこのスイッチから独立しています（§12）。
 
 ## 3. 七つのレイヤー
 
@@ -74,7 +74,7 @@ sessions/s_<hash>/
 
 - **`session`**（書き込みの既定）: その会話だけ；
 - **`shared`**: 記憶ルート配下の共通レイヤーで、すべての会話から読める；
-- **`all`**: この会話 + 明示的に公開された会話。共有レイヤーは `include_shared=true` または `scope=shared` のときだけ参加する。
+- **`all`**: この会話 + 明示的に公開された会話 + 共有レイヤー。共有レイヤーは既定で含まれ、`include_shared=false` または `scope=session` で除外できます。非公開の会話は名前や内容を漏らさず件数だけ提示します。
 
 `all` は「ディスク上のすべてのディレクトリ」ではありません。会話が他者から読めるのは、ユーザーが会話ごとに許可した後だけです。
 
@@ -205,14 +205,14 @@ RAG が有効なとき。
 | `aim_memory` | 書き込みの入口: `stage`、`archive`、`remember`、`learn`、`incident`、`status`、`diagnose` | `core` |
 | `aim_search` | 会話をまたぐ知識検索（`scope`、`category`、`route`、`mode`、`top_k`、`detail`） | `core` |
 | `aim_context` | 会話コンテキスト: `save`、`clear`、`restore`、`list`、`status`、`sessions` | `core` |
-| `aim_decide` | 高リスク / 不可逆な意思決定の審査 | `core` |
+| `aim_decide` | 高リスク / 不可逆な意思決定の審査（参考情報。通常活動は自動記録） | `full` |
 | `aim_user` | ユーザー層（第七レイヤー、AI 向け。core に含まれ `enabledTools` で外せる）: `user/profile.json` の好み、スタイル、習慣、境界、環境、目標。行はモデル推論として扱い、注入はオプトイン | `core` |
-| `aim_skill` | オンデマンドのローカル技能ライブラリ: `SKILL.md` フォルダに対する `search` / `read` / `list` / `import` / `remove`。本文を明示的に読むまでカタログ行だけを返し、自動注入しない | `core` |
+| `aim_skill` | オンデマンドのローカル技能ライブラリ: `SKILL.md` フォルダに対する `search` / `read` / `list` / `import` / `remove`。本文を明示的に読むまでカタログ行だけを返し、自動注入しない | `full` |
 | `aim_memory_admin` | `snapshot`、`restore`、`restorepoints`、`list`、`promote`、`forget`、`index`、`export`、`sweep` | `full` |
 | `aim_ask` | 設定済み外部チャットモデルへの単発呼び出し | `full` |
 | `aim_api` | DSH クラウドモデルプロバイダと制限の検査・保存・テスト | `full` |
 | `aim_repair` | セッションログの検査と修復 | `full` |
-| `aim_related` | 知識の関連検索（概念・関係・証拠の経路） | `core` |
+| `aim_related` | 知識の関連検索（概念・関係・証拠の経路） | `full` |
 
 すべてのパラメータスキーマは実行前に検証されます。DSH 登録が型・列挙・範囲・必須項目を検査し、不正な呼び出しはハンドラに入らずフィールドごとの説明を返します。MCP の `tools/call` も同じエラーに `-32602` を返します。
 
@@ -288,7 +288,7 @@ API キーはローカル設定にだけ保存されます。パネルはキー�
 | キー | 既定値 | 意味 |
 | --- | --- | --- |
 | `workerMode` | `auto` | `auto` は CPU とメモリに従う（小規模ホストでは worker を無効化）、`off` はメインスレッドで検索、`max` はメモリ予算内で上限を 4 に上げる |
-| `toolsMode` | `core` | `core`（7 ツール）または `full`（11 ツール）。`enabledTools` でツールごとに上書き可能（`null` = 既定、`[]` = なし） |
+| `toolsMode` | `core` | `core`（4 ツール）または `full`（11 ツール）。`enabledTools` でツールごとに上書き可能（`null` = 既定、`[]` = なし） |
 | `enabledTools` | `null` | モデル公開だけを制御。モデルに見せるツールの完全なリスト。`null` は `toolsMode`、`[]` は全ツールスキーマを隠す。機能自体はパネル/MCP/自動処理で動き続ける |
 | `disabledFeatures` | `[]` | 機能全体のゲート。モデルスキーマなし、パネル/MCP/外部からの実行拒否、関連する自動処理も停止。既存データは保持 |
 | `engineLifecycle` | `manual` | ローカル llama.cpp エンジンのライフサイクル |

@@ -39,7 +39,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 
 ### Tool registration modes
 
-`toolsMode` defaults to `core`, which registers the seven everyday tools: `aim_memory`, `aim_search`, `aim_related`, `aim_context`, `aim_decide`, `aim_user`, `aim_skill`. The panel settings page gives every tool two switches: **Model** controls only schema exposure (`enabledTools`, with `null` = use `toolsMode`, an array = register exactly those, `[]` = hide all from the model; the feature keeps running via panel/MCP/automatic flows), while **Overall** stops the whole feature (`disabledFeatures`: no model schema, panel/MCP/external calls refused, and its automatic work — injection, cleanup, prefetch, decision logging, knowledge promotion, snapshots — is disabled; existing data is retained). `aim_user` belongs to core (only its automatic injection is opt-in). `aim_skill` is an on-demand local skill library: it indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The other four (`aim_memory_admin`, `aim_ask`, `aim_api`, `aim_repair`) require `toolsMode: 'full'` unless listed explicitly in `enabledTools`, because every registered tool schema costs tokens on every request. The MCP endpoint is independent of this switch (see §12).
+`toolsMode` defaults to `core`, which registers four everyday tools: `aim_memory`, `aim_search`, `aim_context`, `aim_user`. `aim_related`, `aim_skill`, `aim_decide`, `aim_memory_admin`, `aim_ask`, `aim_api`, and `aim_repair` require `toolsMode: 'full'` or an explicit `enabledTools` entry. Routine tool activity is recorded automatically, so `aim_decide` is only an optional written review. `aim_search related=true` returns the associative section directly, and `aim_skill` is an optional local skill library (use DSH's own skill entry point for DSH skills). The panel settings page gives every tool two switches: **Model** controls only schema exposure (`enabledTools`, with `null` = use `toolsMode`, an array = register exactly those, `[]` = hide all from the model; the feature keeps running via panel/MCP/automatic flows), while **Overall** stops the whole feature (`disabledFeatures`: no model schema, panel/MCP/external calls refused, and its automatic work — injection, cleanup, prefetch, decision logging, knowledge promotion, snapshots — is disabled; existing data is retained). `aim_user` belongs to core (only its automatic injection is opt-in). `aim_skill` indexes `SKILL.md` names/descriptions and reads a body only when asked, so no skill text is injected automatically. The MCP endpoint is independent of this switch (see §12).
 
 ## 3. The seven layers
 
@@ -74,7 +74,7 @@ The directory name is a stable hash of the Session id, never the raw id. There a
 
 - **`session`** (default for writes): only this conversation;
 - **`shared`**: a common layer under the memory root, readable by every conversation;
-- **`all`**: this conversation + conversations that explicitly opened themselves; the shared layer joins only with `include_shared=true` or `scope=shared`.
+- **`all`**: this conversation + conversations that explicitly opened themselves + the shared layer. The shared layer is included by default; pass `include_shared=false` or `scope=session` to exclude it. Hidden conversations are reported as a count, without leaking their names or contents.
 
 `all` is not "every directory on disk". A conversation is readable by others only after the user grants access, per conversation:
 
@@ -204,11 +204,11 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | --- | --- | --- |
 | `aim_memory` | Write entry point: `stage`, `archive`, `remember`, `learn`, `incident`, `status`, `diagnose` | `core` |
 | `aim_search` | Cross-conversation knowledge search (`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
-| `aim_related` | Knowledge association: concept/relation paths, evidence and optional automatic related docs | `core` |
+| `aim_related` | Knowledge association: concept/relation paths, evidence and optional automatic related docs | `full` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
-| `aim_decide` | High-risk / irreversible decision review | `core` |
+| `aim_decide` | High-risk / irreversible decision review (advisory; routine activity is recorded automatically) | `full` |
 | `aim_user` | User layer (the seventh layer, AI-facing; part of core, can be removed via `enabledTools`): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
-| `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `core` |
+| `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `full` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
 | `aim_api` | Inspect/save/test DSH cloud model providers and limits | `full` |
@@ -287,7 +287,7 @@ API keys are stored only in the local config. The panel shows whether a key is s
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `workerMode` | `auto` | `auto` follows CPU and memory (tiny hosts disable workers); `off` runs retrieval on the main thread; `max` raises caps to 4 within the memory budget |
-| `toolsMode` | `core` | `core` (7 tools) or `full` (11 tools); `enabledTools` can override per tool (`null` = default, `[]` = none) |
+| `toolsMode` | `core` | `core` (4 tools) or `full` (11 tools); `enabledTools` can override per tool (`null` = default, `[]` = none) |
 | `enabledTools` | `null` | Model visibility only: exact model-facing tool list; `null` uses `toolsMode`, `[]` hides all tool schemas; the features still run via panel/MCP/automatic flows |
 | `disabledFeatures` | `[]` | Whole-feature gate: no model schema, panel/MCP/external execution refused, and associated automatic work is disabled; existing data is kept |
 | `engineLifecycle` | `manual` | Local llama.cpp engine lifecycle |

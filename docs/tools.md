@@ -4,7 +4,7 @@
 
 ## 十一个工具
 
-> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_related`、`aim_context`、`aim_decide`、`aim_user`、`aim_skill` 七个；`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于管理/出网/修复工具，改成 `toolsMode: 'full'` 才注册。`enabledTools` 只控制**模型可见性**（`null`=默认；`[]`=不发给模型；也可在 core 下单独开启 full 工具）；`disabledFeatures` 控制**整体停用**（不发给模型、拒绝面板/MCP/外部调用、停止对应的自动行为，已有数据保留）。面板「设置 → 功能与工具」每个工具都有「模型」和「整体」两个开关。schema 每个请求都随附；core 预算在知识关联层加入后为 9.5k 字符（原 7.0k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
+> 默认（`toolsMode: 'core'`）注册 `aim_memory`、`aim_search`、`aim_context`、`aim_user` 四个；`aim_related`、`aim_skill`、`aim_decide`、`aim_memory_admin`（快照/恢复/列表/导出/索引/清理/诊断）、`aim_api`、`aim_ask`、`aim_repair` 属于进阶/管理/出网/修复工具，改成 `toolsMode: 'full'` 或 `enabledTools` 显式包含才注册。常规工具活动由自动决策记录写入，不需要模型手动调用 `aim_decide`；它只保留为按需的书面审查。`aim_search related=true` 可直接附带关联，不需要单独的 `aim_related`；`aim_skill` 是可选的本地技能库，DSH 原生技能仍走 DSH 自己的技能入口。`enabledTools` 只控制**模型可见性**（`null`=默认；`[]`=不发给模型；也可在 core 下单独开启 full 工具）；`disabledFeatures` 控制**整体停用**（不发给模型、拒绝面板/MCP/外部调用、停止对应的自动行为，已有数据保留）。面板「设置 → 功能与工具」每个工具都有「模型」和「整体」两个开关。schema 每个请求都随附；core 约 7.6k 字符（加入工具关联层前约 5k）。`aim_memory` 与 `aim_memory_admin` 共用一个执行器；面板和脚本按 action 选择对应工具（`snapshot/restore/promote/...` 管理动作走 `aim_memory_admin`，schema 会拒绝走错工具的调用）。
 
 > 工具的 `description`/参数说明只保留触发条件和关键约束；完整操作手册在本页。它们会随每轮请求进入上下文，所以不要把本页内容复制回 schema。`test/tools.test.mjs` 用一个总字符预算和单工具预算锁住体积。
 
@@ -16,8 +16,8 @@
 |---|---|---|
 | `stage` | `content`；可选 `kind`、`source`、`risk`、`verify` | 追加一条过程记录，并同步写入归档分类（status 显示「已同步归档」） |
 | `archive` | 可选 `category` | 幂等回填 / 重新分类；已归档的记录只会补缺失的标签 |
-| `remember` | `text`；可选分类、标签、URL、置信度 | 写入一条知识 |
-| `learn` | `items` | 批量写入知识，最多 100 条 |
+| `remember` | `text`；可选分类、标签、URL、置信度、`user_stated` | 写入一条知识；`user_stated=true` 时必须匹配当前用户消息，才记为已确认 |
+| `learn` | `items`（可逐条带 `user_stated`） | 批量写入知识，最多 100 条 |
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
 | `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项和 JSON 层解析；只读 |
@@ -27,6 +27,8 @@
 | `concept_delete` | `concept_id` 或 `name` | 删除概念节点及所有与它相连的关系边；知识正文保留 |
 | `relate_discover` | 可选 `method`（`lexical` 默认 / `embedding` / `llm`）、`category`；面板/HTTP 路由还可传 `limit`、`min_score` | 只返回候选关系，不写入图谱；`embedding`/`llm` 显式调用已配置外部模型并发送本次范围内的知识文本 |
 
+`remember` / `learn` 默认自动核对当前真实用户消息：原文命中直接确认；带“记住/约定/必须”等意图的改写需要更高 token 重合。通过后写入 `user-confirmed` 来源、`verified=true` 和用户消息引用。`user_stated=true` 可强制走核对，`user_stated=false` 可强制按模型自述写入。自动或显式核对失败时仍按模型自述降权写入，并在显式要求核对时说明原因。模型不能只靠填写布尔值把自己的推断变成用户事实。
+
 ### `aim_user`：用户层（第七层，面向 AI）
 
 给模型看的用户画像：偏好、表达风格、习惯、禁忌、环境、目标、背景。它是第七层、面向 AI，不参与知识检索和六层准确性统计，只用于调整回答方式。存储仍分两半：共享 `user/profile.json`（全部对话可见）与本对话 `sessions/s_*/user/profile.json`（默认只影响当前对话）；但每条可以设置可见范围：仅本对话（`session`）、共享全部对话（`shared`），或对本对话和 `viewers` 列出的特定对话开放（`viewers`）。**默认属于 core 工具集**（可用 `enabledTools` 关闭）；`userProfileInject: true` 只控制自动注入：每个对话在新用户消息的第一步注入一次「用户画像 · 仅作参考」（本对话 + 其他对话共享给本对话的条目 + 共享画像；画像或共享范围变化、清理后会再注入；受 `userProfileInjectChars` 控制），用户当前的要求始终优先。
@@ -34,17 +36,17 @@
 | action | 主要参数 | 作用 |
 |---|---|---|
 | `show` | 可选 `scope`（`session` / `shared` / `viewers`） | 列出当前对话可见条目（含 id、类别、置信度、是否用户确认），并标出「本对话 / 共享 / 指定共享」；不传 `scope` 看全部，传 `session` 看本对话自己的条目（含指定共享），`viewers` 看所有指定共享条目（含其他对话共享给本对话的只读条目） |
-| `remember` | `entries[]`：每条 `{text, category?, confidence?}`；可选 `scope`、`viewers[]` | 写入或合并（同一句话按规范化文本去重；一律记为待确认，模型不能自证）；省略 `scope` 时用 `userProfileDefaultScope` 配置（默认 `session`）；`session` 只写本对话，`shared` 写共享，`viewers` + `viewers[]` 只对本对话和指定对话开放（会话 id 或 key，最多 50 个） |
+| `remember` | `entries[]`：每条 `{text, category?, confidence?, user_stated?}`；可选 `scope`、`viewers[]` | 写入或合并（同一句话按规范化文本去重；`user_stated=true` 需匹配当前用户消息才记为已确认，否则仍是模型推断）；省略 `scope` 时用 `userProfileDefaultScope` 配置（默认 `session`）；`session` 只写本对话，`shared` 写共享，`viewers` + `viewers[]` 只对本对话和指定对话开放（会话 id 或 key，最多 50 个） |
 | `update` | `doc_id`；可选 `text`、`category`、`confidence` | 纠正措辞；不改变确认状态；按 id 自动定位自己的条目（共享或本对话；其他对话共享给本对话的只读条目不在此列） |
 | `forget` | `doc_id` | 删除条目（需要 `capabilityForget`）；按 id 自动定位自己的条目（其他对话共享给本对话的只读条目不可删除） |
 
-模型写入的条目标注为「模型推断（未确认）」，注入与 `show` 都会带上标记，不会被当成事实。**转正/修正入口在知识库**：黄标知识条目可「确认这条」；推断错但有用时先「改正」再「保存并确认」（`POST /knowledge/edit`，保留 `doc_id` 与证据链）。
+未通过来源核对的条目标注为「模型推断（未确认）」，注入与 `show` 都会带上标记，不会被当成事实。**转正/修正入口在知识库**：黄标知识条目可「确认这条」；推断错但有用时先「改正」再「保存并确认」（`POST /knowledge/edit`，保留 `doc_id` 与证据链）。
 
-写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）。
+写入原则：一句一条、≤300 字；只记稳定偏好，不推断性格，不写密钥（写入时统一脱敏）。来源默认自动核对当前用户消息；`user_stated=true/false` 可显式覆盖。通过后该条记为已确认，否则仍标记为模型推断。`userProfileInject` 默认关闭：即使写入成功，条目也不会自动进入上下文，工具结果会提示这一点。
 
-### `aim_skill`：按需技能库
+### `aim_skill`：可选的按需技能库（默认 full）
 
-技能是带 `SKILL.md` 的目录（frontmatter 里至少 `name`、`description`，正文是步骤/参考）。**默认不把任何技能正文注入上下文**，且面板关闭的技能不会出现在 `search`/`list`/`read`：`search` 只返回「名字 — 一句话描述」（超过 200 字截断），需要时才 `read` 指定技能。内容和记忆数据分开存：托管目录是 `<记忆根>/skills/<name>/`；`config.skillDirs`（数组，绝对路径或相对工作区）可以挂额外的只读技能根——例如把已装插件的 `skills/` 目录挂进来检索，而不必复制。同名技能以托管目录优先。
+技能是带 `SKILL.md` 的目录（frontmatter 里至少 `name`、`description`，正文是步骤/参考）。它是可选工具：默认不进 core；DSH 原生技能仍走 DSH 自己的技能入口，需要本插件的外部技能根/导入功能时再设 `toolsMode: 'full'` 或 `enabledTools: ['aim_skill']`。**默认不把任何技能正文注入上下文**，且面板关闭的技能不会出现在 `search`/`list`/`read`：`search` 只返回「名字 — 一句话描述」（超过 200 字截断），需要时才 `read` 指定技能。内容和记忆数据分开存：托管目录是 `<记忆根>/skills/<name>/`；`config.skillDirs`（数组，绝对路径或相对工作区）可以挂额外的只读技能根——例如把已装插件的 `skills/` 目录挂进来检索，而不必复制。同名技能以托管目录优先。
 
 | action | 主要参数 | 作用 |
 |---|---|---|
@@ -98,7 +100,7 @@
 - 只自动提炼 `verify=pass` 的过程记录和归档；
 - 上下文只提炼用户原话：规则（`必须/不要/统一` 等）和明确的自述/项目事实（“我的…叫…”“我们使用…”“The project is…”）；问题、命令、代码块不收；
 - 决策提炼“决策 + 理由”；
-- 提炼不会覆盖已有正文；发现值变化时只在结果里列出，不写入、不入队；确认后用 `remember` + `confirm=true`（传旧条目 `doc_id`）覆盖；
+- 提炼不会覆盖已有正文；发现值变化时只在结果里列出并进入待确认队列，不自动改写；确认后用 `remember` + `confirm=true`（传旧条目 `doc_id`）覆盖；
 - 提炼台账会记住处理过的条目，不重复挖；旧台账版本失效时整体重扫；
 - `dry_run=true` 只预览，不写盘。
 
@@ -134,6 +136,9 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `status` | 查看清理策略、上下文占用和最近状态 |
 | `sessions` | 列出所有对话及其记忆规模 |
 | `prune` | 清理空壳存档：无轮次、无正文、且只有插件清理提示的存档；默认只预览，`confirm=true` 才删除，并需要 `capabilityForget=true`。含步骤事件的存档会保留 |
+| `workstate` | 写入当前任务的结构化工作集 `{files?, commands?, todos?, pending?, constraints?}`；数组替换对应字段，省略的字段和 pin 保留。清理时会自动用最近事件刷新（`todos` 取最新 `todo_write` 的未完成项），并写入续接包 |
+| `pin` | 钉住一段关键内容（`text`，可选 `turn`），之后每次续接包都会带上，直到 `unpin` 或新任务清空 |
+| `unpin` | 按 `pin_id` 或 `text` 取消 pin |
 
 `prune` 只处理没有可恢复内容的空壳；步骤级清理留下的 `0 轮` 存档如果含工具调用，`list` 会显示
 “0 轮（含 N 个步骤）”，不会被误删。
@@ -162,8 +167,8 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | 参数 | 说明 |
 |---|---|
 | `query` | 检索词或自然语言问题，必填 |
-| `scope` | `all`（默认）/ `session` / `shared`；`all` 默认不附带共享层 |
-| `include_shared` | `scope=all` 时是否始终附带共享层，默认 `false`；为 `false` 时仅在无命中后回退共享层一次 |
+| `scope` | `all`（默认）/ `session` / `shared`；`all` 默认包含共享层 |
+| `include_shared` | `scope=all` 时是否包含共享层，默认 `true`；显式 `false` 才排除 |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
 | `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |
@@ -180,7 +185,9 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - 向量没有命中 → 用 SQL 兜底；
 - 知识库没有命中 → 自动检索一次 `contexts/` 和 `staging/` 原文，返回 `context_id` / 轮次 / 片段；需要完整轮次再走 `aim_context restore`。这条兜底只在知识为空时触发，不会把原文混进知识排序；带 `category` 过滤时不触发，因为原文没有知识分类。
 
-检索结果和触发便条里的每条记忆都有 `[n]` 引用编号（同时保留 `doc_id`）。回答引用某条时写 `[n]`；模型下一条 assistant 消息里出现的编号或完整 `doc_id` 会作为**真实引用信号**写入本对话的 `_usage.json`。这和“检索返回/注入到上下文”不同：只有回答真的引用到，才额外记一次使用；未引用的返回仍按原有检索使用记账，不会因为注入本身再次加权。`aim_ask action=chat` 的 `[n]` 来源引用使用独立命名空间，不会误记成记忆引用。
+检索结果和触发便条里的每条记忆都显示本次序号和两个稳定引用：短句柄 `c_xxxxxx` 与完整 `doc_id`。**回答引用时写 `[c_xxxxxx]` 或 `[doc_id]`**，两者都跨检索稳定；短句柄由 `doc_id` 确定性生成，重载后也不变。`[n]` 只是本次结果从 1 开始的临时序号，下一次检索会重新编号，不能用作跨结果引用。模型下一条 assistant 消息里出现的稳定句柄或完整 `doc_id` 才会作为**真实引用信号**写入本对话的 `_usage.json`。这和“检索返回/注入到上下文”不同：只有回答真的引用到，才额外记一次使用；未引用的返回仍按原有检索使用记账，不会因为注入本身再次加权。`aim_ask action=chat` 的 `[n]` 来源引用使用独立命名空间，不会误记成记忆引用。
+
+如果本次可见范围里存在待确认知识，结果末尾会自动附带“待确认知识：N 条”，并提示在面板处理；模型不需要额外调用一次队列查询。写入、提炼和上下文续接包也带同样的数量提示。
 
 引用信号单独的曝光/引用计数、公开读数和边界见 [引用率](citation-rate.md)。
 
@@ -230,7 +237,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 | `concept` | 起点概念 id、名称或别名 |
 | `query` | 起点主题或问题；用本地 BM25 取前几条作为起点 |
 | `scope` | `all`（默认）/ `session` / `shared` |
-| `include_shared` | `scope=all` 时是否始终包含共享层，语义同 `aim_search` |
+| `include_shared` | `scope=all` 时是否包含共享层，默认 `true`；显式 `false` 才排除，语义同 `aim_search` |
 | `category` | 只返回该分类的关联知识；同时在读取前过滤图节点和关系，跨分类文档/概念不参与遍历 |
 | `depth` | 关系跳数，默认 3（知识→概念→知识或知识→概念→概念→知识），最大 4；穿过共同父概念时用 4 |
 | `limit` | 返回条数，默认 10，最大 50 |
@@ -238,9 +245,9 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 
 `aim_related` 的输出是**联想数据**，不是事实裁决：模型/MCP 写入的关系默认 `verified=false`，面板手动添加或确认候选后转为已确认；自动关联每次读取临时计算，不落盘、不改变知识确认状态。`depth=1` 只看直接邻居（例如知识→概念），要看到“机械→机电系统→电气”需要 `depth=3`；如果只有两条 `part_of` 指向共同父概念，可以给 `depth=4`。关系写入用 `aim_memory action=relate/concept/concept_delete/unrelate`；候选发现可用 `aim_memory action=relate_discover` 或面板「知识库」页审核，语义/LLM 候选同样不会自动写入。
 
-### `aim_decide`：高风险操作审查
+### `aim_decide`：高风险审查（记录型，仅咨询，默认 full）
 
-用于不可逆或高风险操作的正反合审查。
+用于给不可逆或高风险操作做正反合记录和可逆性检查。它**不是执行闸门，也不会授权实际操作**；`approved` 只表示本次书面审查通过，实际是否执行仍由用户和真实工具权限决定。
 
 参数：
 
@@ -248,7 +255,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 - `risk`：`low` / `medium` / `high`；
 - `thesis`：支持理由；
 - `antithesis`：反对理由；
-- `irreversible`：是否不可逆；
+- `irreversible`：是否不可逆；必须显式提供，缺省会返回 `needs_more_info`；
 - `recoverable_via`：如果可逆，如何恢复；
 - `scope`：写本对话或共享层。
 
@@ -260,7 +267,7 @@ SQL 通道的边界（都是确定性规则，不是模型猜的）：
 
 审查看的是**可逆性**，不是理由字数。高风险且不可逆会直接拒绝；可逆但没有恢复路径也不会放行。
 
-`reviewHighRiskOnly` 默认 `true`：这个默认值表示 medium 风险直接放行，只有 high 走审查。想让 medium 也审查，把它设为 `false`。这个开关会改变流程，不是只影响显示。
+`reviewHighRiskOnly` 默认 `true`：这个默认值表示 medium 风险在显式声明 `irreversible=false` 后只需记录，只有 high 走完整正反合审查。想让 medium 也审查，把它设为 `false`。这个开关会改变流程，不是只影响显示。即使 low/medium 也至少要显式声明可逆性，不能让模型用默认值绕过。
 
 ### `aim_ask`：连接外部模型
 
