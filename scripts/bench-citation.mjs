@@ -3,7 +3,7 @@
  * Controlled measurement of the online citation signal.
  *
  * A real `aim_search` result exposes three knowledge documents. The assistant
- * then cites one of them by number. This exercises the same
+ * then cites one of them by its short stable handle. This exercises the same
  * registerCitationHits()/citedDocIds()/citation-metrics path used in a live
  * session, without requiring a model: the assistant message is fixed.
  *
@@ -18,6 +18,7 @@ import path from 'node:path';
 
 import { createTools, installContextManagement, memoryContext, normalizeConfig } from '../index.js';
 import { writeSource } from '../lib/tools.js';
+import { citationRef } from '../lib/citations.js';
 import { citationStats } from '../lib/citation-metrics.js';
 
 const jsonMode = process.argv.includes('--json');
@@ -92,7 +93,7 @@ try {
     data: {
       message: {
         role: 'assistant',
-        content: [{ type: 'text', text: '结论依据 [1]。' }],
+        content: [{ type: 'text', text: `结论依据 [${citationRef('bench_cite_a')}]。` }],
       },
     },
   });
@@ -109,7 +110,7 @@ try {
     node: process.version,
     platform: process.platform,
     kind: 'controlled-online-path-reading',
-    scenario: 'one aim_search exposing 3 docs, assistant cites [1]',
+    scenario: 'one aim_search exposing 3 docs, assistant cites the short stable handle',
     searchHits: 3,
     cited: 1,
     stats,

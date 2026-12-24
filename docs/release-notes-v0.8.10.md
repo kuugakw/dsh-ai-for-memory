@@ -59,6 +59,7 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.10
 - `npm run check`：lint、类型检查、严格隐式 any 检查、元数据和文档检查通过。
 - `npm test`：849 项测试，843 通过、6 跳过、0 失败。
 - `npm run coverage`：全局行覆盖率 92.25%、函数覆盖率 91.65%、分支覆盖率 73.78%，逐文件下限通过。
+- `npm run bench:citation`：引用率探针使用短稳定句柄，通过。
 - `npm run e2e:network`：真实工具/HTTP/WebDAV/双进程网络验收通过。
 - 新增并扩展 `test/review-fixes.test.mjs`：用户口述自动识别、共享层默认召回、统一待确认队列、结构化工作集/待办清单与续接包。
 
