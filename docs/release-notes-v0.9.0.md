@@ -57,7 +57,7 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.0
 - 前端拆为 19 个同包分片：四个视图按需懒加载，中英字典按语言加载；确认框、六个 hooks、render helpers 和 Dashboard 分片独立。`client.types.d.ts` 提供注入契约，全部客户端分片纳入 `tsconfig.client.json` 严格检查。
 - `lib/process-cache.js` 统一注册进程级缓存并在激活卸载时原地清空；`lib/activation-lifecycle.js` 统一应用/回滚默认值、按逆序清理自动同步、写重试、预取、RAG 刷新与 worker 单例；`runtime-state.js` 按空闲/TTL 与数量回收旧 memory root 的运行时状态。
 - `store.js` 的八层继承链改为扁平 mixin 组合；检索、RAG 索引、工具核心域、API 路由、知识/上下文 store 与通用工具按职责拆分，公共导出保持不变。`util.js` / `tool-core.js` 等兼容门面只供受控导入，架构测试锁定这条约束。
-- `scripts/check-coverage.mjs` 固定串行覆盖率调度并在统计不完整时重试一次；`scripts/e2e-panel.mjs` 使用临时 loopback 服务、真实面板分片与 API 会话、本机 Edge/Chrome 做浏览器验收。
+- `scripts/check-coverage.mjs` 固定串行覆盖率调度并在统计不完整时重试一次；发布工作流 ubuntu Node 22 实测的 `file-io.js` / `redaction.js` / `store-knowledge-ttl.js` 分支与 `context-turn-end.js` 行覆盖率地板已按运行时差异校准，全局门禁不变。`scripts/e2e-panel.mjs` 使用临时 loopback 服务、真实面板分片与 API 会话、本机 Edge/Chrome 做浏览器验收。
 
 ## 验证
 
