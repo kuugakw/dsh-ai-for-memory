@@ -42,3 +42,45 @@ test('withToolStats wraps execute, records the action, and rethrows failures', a
   // double count one call.
   assert.equal(withToolStats(ok, runtime), ok);
 });
+
+test('tool stats tolerate malformed runtimes, names, actions, clocks and a full action table', async () => {
+  assert.equal(recordToolInvocation(null, 'aim_search'), null);
+  assert.equal(recordToolInvocation(42, 'aim_search'), null);
+
+  const runtime = {
+    toolStats: {
+      total: undefined,
+      failed: undefined,
+      byTool: null,
+      byAction: null,
+    },
+  };
+  const stats = recordToolInvocation(runtime, '', 42, false, Number.NaN);
+  assert.equal(stats.byTool.unknown, 1);
+  assert.equal(stats.failed, 1);
+  assert.equal(stats.lastAction, '');
+  assert.equal(stats.lastOk, false);
+  recordToolInvocation(runtime, 7, null, true, Number.NaN);
+  assert.equal(stats.byTool.unknown, 2);
+
+  // The action table stops growing after 200 keys, but existing keys keep counting.
+  const capped = {
+    toolStats: { total: 0, failed: 0, byTool: {}, byAction: {}, lastAt: '', lastTool: '', lastAction: '', lastOk: true },
+  };
+  for (let index = 0; index < 200; index += 1) capped.toolStats.byAction[`t:a${index}`] = 1;
+  recordToolInvocation(capped, 't', 'new');
+  assert.equal(capped.toolStats.byAction['t:new'], undefined);
+  recordToolInvocation(capped, 't', 'a0');
+  assert.equal(capped.toolStats.byAction['t:a0'], 2);
+
+  assert.equal(withToolStats(null, {}), null);
+  const noExecute = { name: 'noexecute' };
+  assert.equal(withToolStats(noExecute, {}), noExecute);
+  const unnamed = withToolStats({ execute: async () => 'ok' }, {});
+  assert.equal(await unnamed.execute(undefined, {}), 'ok');
+
+  // A broken stats sink is swallowed by the wrapper's finally block.
+  const brokenRuntime = { get toolStats() { throw new Error('stats unavailable'); } };
+  const wrapped = withToolStats({ name: 'aim_x', execute: async () => 'fine' }, brokenRuntime);
+  assert.equal(await wrapped.execute({ action: 'read' }, {}), 'fine');
+});

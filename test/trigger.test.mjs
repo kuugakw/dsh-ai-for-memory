@@ -30,7 +30,7 @@ import {
   writeTargetOf,
 } from '../lib/trigger.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
-import { recordTriggerAttempt, recordTriggerOutcome, skipTrigger } from '../lib/hit-rate.js';
+import { readHitRate, recordTriggerAttempt, recordTriggerOutcome, skipTrigger } from '../lib/hit-rate.js';
 
 test('cueOf recognises recall cues and ignores a fresh request', () => {
   assert.equal(cueOf('上次上下文清理想法是怎么定的'), '时间指代');
@@ -496,7 +496,7 @@ test('an explicit cue is not parked by a stale zero-yield hit rate', async () =>
       recordTriggerAttempt(store.root, { kind: 'cue', key });
       recordTriggerOutcome(store.root, { kind: 'cue', key, retrieved: 0, injected: 0 });
     }
-    assert.equal(skipTrigger(store.root, { kind: 'cue', key }).skip, true, 'the ledger would park it');
+    assert.equal(skipTrigger(store.root, { kind: 'cue', key }).skip, false, 'a cue is never parked');
     await handlers.get('agent/pre-step')({
       agent: { session },
       messages: [{ role: 'user', content: [{ type: 'text', text: question }] }],
@@ -507,6 +507,35 @@ test('an explicit cue is not parked by a stale zero-yield hit rate', async () =>
     const notices = log.filter((event) => event.type === 'user/message'
       && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
     assert.equal(notices.length, 1, 'a cue must still search after a zero-yield streak');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a failed trigger search records an empty outcome for its attempt', async () => {
+  const root = tempRoot();
+  try {
+    const question = '上次上下文清理是怎么做的？';
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: question }] } },
+    ], 'session-hit-rate-search-failure');
+    const { handlers, store } = await installTriggers(session, root);
+    store.search = () => { throw new Error('search failed'); };
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: question }] }],
+      turn: 1,
+      step: 1,
+      signal: { aborted: false },
+    }, async () => 'entered');
+
+    const ledger = readHitRate(store.root);
+    assert.equal(ledger.triggers.cue.attempts, 1);
+    assert.equal(ledger.triggers.cue.injected, 0);
+    assert.equal(ledger.triggers.cue.empty, 1);
+    assert.equal(log.filter((event) => event.type === 'user/message'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发')).length, 0);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

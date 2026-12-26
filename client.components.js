@@ -5,15 +5,15 @@
  * through create(deps) so this file never reads the entry factory scope
  * directly; the entry builds it only after every sibling chunk has arrived.
  */
-window.__ModuleLoader__.load({
+/** @type {any} */ (window).__ModuleLoader__.load({
   id: 'dsh-ai-for-memory',
   chunk: 'client.components.js',
   factory() {
     return {
-      create(deps) {
+      create(/** @type {import('./client.types').PanelComponentDeps} */ deps) {
         const { h, styles, t, colors, badgeStyle, formatTime, clipPreview } = deps;
 
-function PanelIcon(props) {
+function PanelIcon(/** @type {any} */ props) {
       const size = typeof props?.size === 'number' ? props.size : 18;
       return h('svg', {
         viewBox: '0 0 24 24',
@@ -33,11 +33,11 @@ function PanelIcon(props) {
       h('path', { d: 'M3 17.5 12 22l9-4.5' }));
     }
 
-function Empty(props) {
+function Empty(/** @type {any} */ props) {
       return h('p', { style: styles.empty }, props.text);
     }
 
-function LogRow(props) {
+function LogRow(/** @type {any} */ props) {
       const open = props.open === true;
       return h('div', { className: 'aim-log', style: { ...styles.row, gap: '6px' } },
         props.leading
@@ -61,7 +61,7 @@ function LogRow(props) {
           : (props.preview ? h('p', { style: styles.logPreview }, clipPreview(props.preview)) : null));
     }
 
-function EntryRow(props) {
+function EntryRow(/** @type {any} */ props) {
       const row = props.row;
       return h(LogRow, {
         rowKey: props.rowKey,

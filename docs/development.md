@@ -62,23 +62,25 @@ npm run check   # 并行跑 lint + typecheck + noImplicitAny ratchet + 元数据
 npm run check:serial  # 同上，串行执行，便于定位单个门禁
 npm run coverage # 覆盖率门禁：全局行 ≥93%、函数 ≥92%、分支 ≥82%，并按文件设地板（api/index/tools/store 等）
 npm run e2e:network # 真实工具层/HTTP/WebDAV/双进程共享根的端到端验收
+npm run e2e:panel   # 真实浏览器：总览检索→知识确认/撤销→上下文 tab（需本机 Edge/Chrome）
+AIM_DOCKER_E2E=1 node --test test/local-engine-docker-real.test.mjs # 真实 Docker daemon 端到端（需本机 daemon 与 node:26-slim，或设置 AIM_DOCKER_E2E_BASE_IMAGE）
 npm run bench:injection # 每轮实际注入量公开测量（固定语料，真实 pre-step 钩子）
 npm run bench:citation # 引用信号曝光/引用率受控探针
 npm run bench:answer:paths # 追问时间序门控与 SQL 路由的答案探针（需模型）
 npm run dsh:smoke   # 真实 DSH CLI：隔离 DSH_HOME/profile 安装本包并校验插件行（需已安装 dsh）
 ```
 
-类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；面板核心/主题/动效分片 `client.core.js`、`client.theme.js`、`client.motion.js` 由独立的 `tsconfig.client.json` 检查（DOM lib、`checkJs`、`strict`），`npm run typecheck` 和 `npm run check` 都会跑它。`client.js`、`client.locales.js` 以及承载旧 React 视图/ hook 的 `client.components.js` / `client.views.js` / `client.hooks.js` / `client.dashboard.js` 仍不在严格 tsc 范围里——它们依赖宿主 module-loader 和 React 闭包，不是 Node 模块；这些文件由 ESLint `no-undef`、依赖注入清单测试和 VM 冒烟覆盖。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；另有 `test-2core` 任务在 Ubuntu 上用 `taskset -c 0,1` 限制到两个 CPU，并设置 `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试，覆盖最常见的 2 核/4 GB NAS 配置。覆盖率在 `tests` 矩阵只在 ubuntu + Node 22 上跑，避免七个矩阵任务重复付费；tag 的 `publish` 工作流会再跑一次 `npm run coverage`，发布不会绕过覆盖门禁。
+类型检查覆盖 `index.js` + `lib/**/*.js` 全部模块（`checkJs: true`，`npm run typecheck` 应为 0 错误）；面板核心/主题/动效分片 `client.core.js`、`client.theme.js`、`client.motion.js`，以及 `client.components.js`、`client.view-overview.js`、`client.view-diagnostics.js`、`client.view-layers.js`、`client.view-settings.js`、`client.render-cards.js`、`client.dashboard-confirm.js`、`client.hooks-panel.js`、`client.hooks-knowledge.js`、`client.hooks-diagnostics.js`、`client.hooks-skills.js`、`client.hooks-memory.js`、`client.hooks-settings.js`、`client.dashboard.js`、`client.js`、`client.locales.zh.js`、`client.locales.en.js` 由独立的 `tsconfig.client.json` 检查（DOM lib、`checkJs`、`strict`），`npm run typecheck` 和 `npm run check` 都会跑它。入口对 `window.__ModuleLoader__` 和宿主 `require('react')` 做了显式类型断言，所有客户端分片现在都在严格 tsc 范围里。分片间的 `create(deps)` 注入契约集中在 `client.types.d.ts`，入口的各 `loaded*` 分片变量按 `PanelBase` / `PanelComponents` / `PanelViews` / `PanelHooks` / `PanelDashboardDeps` 标注，因此 tsc 会核对装配时传入的依赖和每个分片的解构名单。CI 在全部矩阵任务里跑 `npm test` 和 `npm run check`；另有 `test-2core` 任务在 Ubuntu 上用 `taskset -c 0,1` 限制到两个 CPU，并设置 `AI_FOR_MEMORY_CPUS=2` / `AI_FOR_MEMORY_MEMORY_GB=4` 跑完整测试，覆盖最常见的 2 核/4 GB NAS 配置。覆盖率在 `tests` 矩阵只在 ubuntu + Node 22 上跑，避免七个矩阵任务重复付费；tag 的 `publish` 工作流会再跑一次 `npm run coverage`，发布不会绕过覆盖门禁。
 
 **真实 DSH 安装冒烟**：`test.yml` 的 `dsh-smoke` 任务在 ubuntu + Node 24.22.3 上安装固定版本 `@deepseek-ai/dsh@0.3.0-rc.5` 与 `pnpm@12.18.0`，运行 `npm run dsh:smoke`。脚本用系统临时目录下的独立 `DSH_HOME` 和 `smoke` profile 执行真实 `dsh plugin --profile smoke add <本仓库>`，核对安装后的版本与 `package.json` 一致，再用 `dsh --profile smoke --dump-config` 确认组合结果包含 `ai-for-memory` 插件行；它不调用模型，也不触碰当前用户的 `.dsh` 配置。本地可用 `DSH_BIN=/path/to/dsh npm run dsh:smoke` 指向别的 CLI 版本，`node scripts/dsh-smoke.mjs --keep` 可保留临时环境排查。
 
-`test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 和 `client.*.js` 真实分片，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等所有分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错；初始视图/设置分区注入按 chunk 源文本替换，因此 hooks 搬进 `client.hooks.js` 后仍覆盖所有视图和设置分区矩阵。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互仍主要靠 API 路由测试和人工检查，是本仓库明确的测试边界。React 是 DSH 客户端模块加载器在运行时提供的，不是本包的 npm 运行时依赖；测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
+`test/client-smoke.test.mjs` 在 VM 里加载 `client.js` 和 `client.*.js` 真实分片，用假的 `window.__ModuleLoader__` 和**自包含的 React 桩**跑 `factory()` + `apply()`（`apply` 是 async：先等所有分片到达再注册 slot），并执行一次初始组件渲染，断言面板注册了侧栏入口与主面板、双语标题正确、初始树不抛错；初始视图/设置分区注入按 chunk 源文本替换，因此 hooks 拆成独立分片后仍覆盖所有视图和设置分区矩阵。它不运行 effects，也没有 jsdom/React DOM：SQL 搜索、批量确认/撤销、引擎启停这类交互主要靠 API 路由测试和人工检查。真实浏览器主线由 `npm run e2e:panel` 补足：脚本用临时 loopback 服务托管真实客户端分片和真实 `/ai-for-memory/api/*` 路由（后端是真实 `MemoryStore` 会话存储），通过 `playwright-core` 驱动本机 Edge/Chrome，验证总览懒加载、总览检索跳转知识库、展开模型自述并确认/撤销、上下文 tab 读取；需要本机安装浏览器，可用 `AIM_E2E_BROWSER` 指定路径。React 是 DSH 客户端模块加载器在运行时提供的，浏览器 E2E 用 dev 依赖里的 React UMD 充当宿主运行时；单元测试不能 `import 'react'`，否则 `node_modules` 没装齐时会把“面板冒烟”误报成失败。如果宿主没有提供 React，`client.js` 会抛出一条明确的诊断错误，而不是后续随机的 `undefined.createElement`。
 
-**面板入口与分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；UI 已拆成八个同包分片：`client.locales.js`（双语字典）、`client.core.js`（纯格式化函数与同源 API 封装）、`client.theme.js`（`colors` / `styles` / `badgeStyle`）、`client.motion.js`（motion CSS 与 `installMotionStyles()`）、`client.components.js`（`PanelIcon` / `Empty` / `LogRow` / `EntryRow`）、`client.views.js`（`LayersView` / `OverviewView` / `DiagnosticsView` / `SettingsView` + `EXTERNAL_PRESETS`）、`client.hooks.js`（设置/诊断/技能/搜索/壳/知识 hooks + 两个 render helper）和 `client.dashboard.js`（`Dashboard` 组合）。`files` 必须包含全部八个分片，否则 npm 包缺分片。入口用 `require.async` 并行取八个分片，全部到达后才构建 `create(deps)` 并注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。**注册分片的 `chunk` 字段必须是裸文件名**（`client.locales.js` / `client.core.js` / `client.theme.js` / `client.motion.js` / `client.components.js` / `client.views.js` / `client.hooks.js` / `client.dashboard.js`）：带 `./` 会被宿主 `CLIENT_CHUNK_FILE` 校验拒绝（`client-modules: invalid package-local chunk "./client.locales.js"`），`require.async` 随之失败、`apply()` 抛错、整个面板不注册。这个坑只在真实浏览器暴露，VM 冒烟此前按名字存 chunk 不校验名字；`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在都按宿主正则校验注册名。UI 分片不读取入口闭包：每个 chunk 暴露 `create(deps)`，入口在所有值就绪后一次传入 `React` / `h` / `t` / `styles` / `colors` / `callApi` / `currentPanelSessionId` / `requestPanelConfirm` 等稳定引用，`components → views/hooks → dashboard` 依次组合；确认框的 `panelConfirmState` 用共享可变对象保留 Dashboard 与入口的写回语义。`test/client-core.test.mjs` 覆盖核心分片的纯函数与 API 请求/错误分支，`test/client-theme.test.mjs` 覆盖样式令牌与 `badgeStyle` 状态映射，`test/client-motion.test.mjs` 覆盖 motion 样式只注入一次与清理；`test/panel-chunks.test.mjs` 校验八个分片的注册、`files`、异步加载与依赖注入清单；`test/panel-contract.test.mjs` 和 `test/panel-locale.test.mjs` 通过 `test/panel-sources.mjs` 扫描全部分片，分别钉住 `/state` 字段、`/search/hits` 行形状和双语键一致；`test/panel-views.test.mjs` 校验视图自由变量与 Dashboard 调用点。
+**面板入口与分片**：`client.js` 由宿主的 `window.__ModuleLoader__.load({ id, factory })` 注册，一个包只有一个入口；UI 已拆成十九个同包分片：`client.locales.zh.js` / `client.locales.en.js`（按语言拆分的字典，入口只取当前语言）、`client.core.js`（纯格式化函数与同源 API 封装）、`client.theme.js`（`colors` / `styles` / `badgeStyle`）、`client.motion.js`（motion CSS 与 `installMotionStyles()`）、`client.components.js`（`PanelIcon` / `Empty` / `LogRow` / `EntryRow`）、`client.view-layers.js`（`LayersView`）、`client.view-overview.js`（`OverviewView`）、`client.view-diagnostics.js`（`DiagnosticsView`）、`client.view-settings.js`（`SettingsView` + `EXTERNAL_PRESETS`）、`client.render-cards.js`（`renderSessionLogCard` / `renderHitRateCard`）、`client.hooks-settings.js`、`client.hooks-diagnostics.js`、`client.hooks-skills.js`、`client.hooks-memory.js`、`client.hooks-panel.js`、`client.hooks-knowledge.js`（按功能拆分的六组 hooks）、`client.dashboard-confirm.js`（确认队列、监听、焦点陷阱与弹窗）和 `client.dashboard.js`（`Dashboard` 组合）。`files` 必须包含全部十九个分片，否则 npm 包缺分片。入口按当前语言用 `require.async` 取对应字典分片，并与其余分片并行取全部；全部到达后才构建 `create(deps)` 并注册 slot，因此**同时兼容 0.2.x 与 0.3.x**：0.2.0-rc.1 的模块系统只支持异步分片（其 README 明确“entry and chunk outputs cannot synchronously require another relative `client*.js` output”，且该版本实现里没有 `deps` 字段），0.3.x 额外支持 `deps` 同步分片，但这里不需要。分片由宿主按 `/plugins/<包>/client.<name>.js?rev=<rev>` 提供，文件名必须匹配 `client.<name>.js`。**注册分片的 `chunk` 字段必须是裸文件名**（`client.locales.zh.js` / `client.locales.en.js` / `client.core.js` / `client.theme.js` / `client.motion.js` / `client.components.js` / `client.view-layers.js` / `client.view-overview.js` / `client.view-diagnostics.js` / `client.view-settings.js` / `client.render-cards.js` / `client.hooks-settings.js` / `client.hooks-diagnostics.js` / `client.hooks-skills.js` / `client.hooks-memory.js` / `client.hooks-panel.js` / `client.hooks-knowledge.js` / `client.dashboard-confirm.js` / `client.dashboard.js`）：带 `./` 会被宿主 `CLIENT_CHUNK_FILE` 校验拒绝（`client-modules: invalid package-local chunk "./client.locales.zh.js"`），`require.async` 随之失败、`apply()` 抛错、整个面板不注册。这个坑只在真实浏览器暴露，VM 冒烟此前按名字存 chunk 不校验名字；`test/client-smoke.test.mjs` 与 `test/panel-chunks.test.mjs` 现在都按宿主正则校验注册名。UI 分片不读取入口闭包：每个 chunk 暴露 `create(deps)`，入口在所有值就绪后一次传入 `React` / `h` / `t` / `styles` / `colors` / `callApi` / `currentPanelSessionId` / `requestPanelConfirm` 等稳定引用，四个 view chunk 先合并为 `views`，render-cards 与六个 hook chunk 合并为 `hooks`，confirm-dialog hook 注入 Dashboard 后由它渲染确认弹窗；确认框的 `panelConfirmState` 用共享可变对象保留 Dashboard 与入口的写回语义。`test/client-core.test.mjs` 覆盖核心分片的纯函数与 API 请求/错误分支，`test/client-theme.test.mjs` 覆盖样式令牌与 `badgeStyle` 状态映射，`test/client-motion.test.mjs` 覆盖 motion 样式只注入一次与清理；`test/panel-chunks.test.mjs` 校验全部分片的注册、`files`、异步加载与依赖注入清单；`test/panel-contract.test.mjs` 和 `test/panel-locale.test.mjs` 通过 `test/panel-sources.mjs` 扫描全部分片，分别钉住 `/state` 字段、`/search/hits` 行形状和双语键一致；`test/panel-views.test.mjs` 校验视图自由变量与 Dashboard 调用点。
 
-**面板视图拆分**：总览 / 记忆数据（六个 tab）/ 诊断 / 设置四个视图位于 `client.views.js` 的 `create(deps)` 内，各自的 Dashboard 局部量通过一个 `props` 包传入；`Dashboard` 位于 `client.dashboard.js`，未显示的视图不再每轮构建整棵树。设置视图把原先散落在返回树里的 11 个 `isSettings` 分支收成一个 `React.Fragment`，props 包因此较大（323 个名字）——这是一张显式的依赖清单，不是最终形态。`test/panel-views.test.mjs` 重新计算每个视图体的自由标识符，断言它们都能在视图的 `props` 解构、chunk 内部声明或 `create(deps)` 解构的依赖里找到，并核对 Dashboard 调用点与解构名单一致——漏传一个名字会在该 tab 打开时 ReferenceError，这个测试先拦住。`test/client-smoke.test.mjs` 还会用改写的初始视图把四个视图各渲染一次。
+**面板视图拆分**：总览 / 记忆数据（六个 tab）/ 诊断 / 设置四个视图已各自位于 `client.view-layers.js` / `client.view-overview.js` / `client.view-diagnostics.js` / `client.view-settings.js` 的 `create(deps)` 内，各自的 Dashboard 局部量通过一个 `props` 包传入；`Dashboard` 位于 `client.dashboard.js`，未显示的视图不再每轮构建整棵树。设置视图把原先散落在返回树里的 11 个 `isSettings` 分支收成一个 `React.Fragment`，props 包因此较大（323 个名字）——这是一张显式的依赖清单，不是最终形态。`test/panel-views.test.mjs` 重新计算每个视图体的自由标识符，断言它们都能在视图的 `props` 解构、chunk 内部声明或 `create(deps)` 解构的依赖里找到，并核对 Dashboard 调用点与解构名单一致——漏传一个名字会在该 tab 打开时 ReferenceError，这个测试先拦住。`test/client-smoke.test.mjs` 还会用改写的初始视图把四个视图各渲染一次。
 
-> 下面几段保留 hook 拆分过程中的历史行数记录；当前这些 hook 与 render helper 都位于 `client.hooks.js` 的 `create(deps)` 内，由 `client.dashboard.js` 的 `Dashboard` 组合，行数不再代表当前文件大小。
+> 下面几段保留 hook 拆分过程中的历史行数记录；当前这些 hook 已按功能拆到 `client.hooks-*.js`，render helper 位于 `client.render-cards.js`，再由 `client.dashboard.js` 的 `Dashboard` 组合，行数不再代表当前文件大小。
 
 **设置表单状态**：108 个 `form*` 的 `useState` 已收进工厂级 `useSettingsFormState()`；它必须由 `Dashboard` 调用而不是 `SettingsView`，因为未保存的编辑要在切换 tab 后保留。`Dashboard` 直接解构这些状态，渲染与 `load` 初始化保持原样；`Dashboard` 的 `useState` 从 206 降到 99。
 
@@ -92,7 +94,7 @@ npm run dsh:smoke   # 真实 DSH CLI：隔离 DSH_HOME/profile 安装本包并�
 
 **面板壳状态**：最后 61 个状态按语义拆成三个 hook——`usePanelShellState()`（`data`/`error`/`busy`/`view`/`tab`/`scope`/`notice`/`openRows`/`listLimit`、导出、工具抽屉）、`useSettingsPanelState()`（MCP、RAG/网络、外部 provider、本地模型与 llama、云模型）和 `useKnowledgeState()`（知识选择、校验与行内编辑）。至此 `Dashboard` 的 `useState` **61 → 0**，组件里只剩派生值、动作与渲染。调用点仍要解构 122 个值/setter，三个 hook 比单个大容器更贴近用途，`Dashboard` 行数从 2553 变为 **2401**。
 
-**两块渲染壳**：`sessionLogCard` 与 `hitRateCard` 的构造搬进工厂级 `renderSessionLogCard()` / `renderHitRateCard()`，只接收自己用到的状态与动作；`Dashboard` 保留同名的一行包装，视图 bag 不变。与上面的 hook 拆分合计，`Dashboard` 由 2553 降到 **2401 行**。四个视图的 SSR 与 jsdom 真挂载（宿主真实 `/state` 载荷）继续通过。
+**两块渲染壳**：`sessionLogCard` 与 `hitRateCard` 的构造搬进工厂级 `renderSessionLogCard()` / `renderHitRateCard()`，只接收自己用到的状态与动作；`Dashboard` 保留同名的一行包装，视图 bag 不变。与上面的 hook 拆分合计，`Dashboard` 由 2553 降到 **2401 行**。真实浏览器主线由 `npm run e2e:panel` 覆盖（宿主真实 `/state`、检索与知识确认 API 载荷）。
 
 当前测试覆盖七层读写、对话隔离、上下文清理/恢复、知识冲突、模型自述确认、事故记录、SQL 路由、RAG 构建、导出、面板数据组装、安全不变量，以及本地引擎的 GGUF 发现和 llama.cpp 启动参数等。规模、召回与最终答案数据见 [规模压测](benchmarks.md)、[记忆召回基准](recall-benchmark.md) 和 [端到端答案基准](answer-benchmark.md)（`npm run bench:scale` / `npm run bench:recall` / `npm run bench:answer`，发布前手动跑）。
 
@@ -102,6 +104,8 @@ npm run dsh:smoke   # 真实 DSH CLI：隔离 DSH_HOME/profile 安装本包并�
 每轮注入量的公开测量见 [注入量测量](injection-measurement.md)（`npm run bench:injection`）。
 
 全套测试数以 `npm test` 输出为准；测试文件由 `node --test test/*.test.mjs` 自动发现，新增测试文件无需再改 `package.json`；`node --test` 默认按文件并行调度，同一文件内的用例保持顺序。`npm run check` 现在是并行门禁（`check:parallel` 的别名），排障时可用 `npm run check:serial`。依赖 `node:sqlite`、zstd 或平台符号链接/权限能力的用例按运行时能力 `skip()`，CI 同时跑 Node 22 与 24。
+
+`npm run coverage` 以 `--test-concurrency=1` 串行运行测试，并在逐文件覆盖率不完整时重试一次：V8 覆盖率在异步测试结束时偶尔会漏记部分分支，单次串行也可能波动；只有两次都低于门禁才失败。该调度只影响检查耗时，不改变测试断言与产品行为。
 
 `strict` 已全局开启：803 个隐式 any 与 85 个 strictNullChecks 错误全部清零，`npm run typecheck` 直接强制。`npm run typecheck:strict` **不是**再开一次 strict；它是 `noImplicitAny` 的零预算 ratchet（名字是历史遗留），只用来阻止隐式 any 增长。`npm run check` 同时跑 `typecheck`（完整 tsc）和这个 ratchet，所以不会只靠 ratchet 代替类型检查。新增代码必须带参数类型与 null/undefined 收窄；不要为了过门禁加 `@ts-ignore` 或上调预算。新用例若依赖运行时能力，用 `t.skip()` 标注原因，保持这条边界可核对。对抗场景单独列在 [对抗评测](adversarial.md)（`test/adversarial.test.mjs`）。
 
@@ -116,8 +120,12 @@ npm run dsh:smoke   # 真实 DSH CLI：隔离 DSH_HOME/profile 安装本包并�
 ```text
 index.js                        # 插件入口：apply() 与工具注册
 
-lib/tools.js                    # 九个 aim_* 工具定义（createTools/selectTools）
-lib/tool-core.js                # 工具层辅助：schema、工作区/范围、格式化、检索、聊天来源
+lib/tools.js                    # 十一个 aim_* 工具定义（createTools/selectTools）
+lib/tool-core.js                # 兼容导出层：重导出 tool-adapter / memory-context / retrieval-orchestrator / tool-format
+lib/tool-adapter.js             # 工具注册适配：schema 编译、参数校验、scope 清理与读取账本包装
+lib/memory-context.js           # 调用上下文：工作区/根目录、scope、可读对话来源与当前会话
+lib/retrieval-orchestrator.js   # 检索编排：本地通道、RAG、RRF、查询改写、rerank 与冲突标注
+lib/tool-format.js              # 模型可见输出格式化、外部端点与聊天来源辅助
 lib/tools-memory.js             # aim_memory：六层记忆写入
 lib/tools-search.js             # aim_search：跨对话检索与 SQL 聚合
 lib/tools-related.js            # aim_related：知识联想、关系路径与概念展开
@@ -133,6 +141,33 @@ lib/schema.js                   # 工具/MCP 参数的 JSON Schema 校验
 lib/config.js                   # 默认值、配置校验、能力令牌与审计
 
 lib/context-management.js       # 上下文清理、恢复、自动整理与锚点
+lib/context-turn-helpers.js     # 轮次文本解析、任务锚点与可见通知 helper
+lib/context-task-state.js       # 每会话任务锚点/进展/上次任务的恢复与持久化
+lib/context-turn-metrics.js     # 逐轮注入与延迟统计、影子节点 token 估价
+lib/context-surface.js          # 表面节点索引、turn 范围校验、连续清理段分组与替换
+lib/context-session-access.js   # 会话 store/model/压力/标题访问与相关记忆 brief 行
+lib/context-trigger.js          # 报错/记忆线索/写文件触发的确定性召回
+lib/context-clear-flow.js       # 压力重置判定、清理策略选择与旧压缩回退
+lib/context-notices.js          # 用户画像/请求锚点/长步骤提醒与通知载体
+lib/context-turn-end.js         # 轮末后台维护：保留/快照/决策/自动整理/清理调度
+lib/context-pre-step.js         # pre-step：模型切换 handoff、压力重置、清理与通知编排
+lib/context-session-hooks.js    # session/event：turn 生命周期、引用/模型/触发记录与轮末分发
+lib/tool-memory-write.js        # aim_memory 核心写入动作（stage/archive/remember/learn/incident）
+lib/tool-memory-graph.js        # aim_memory 关系图动作（relate/unrelate/concept/concept_delete/relate_discover）
+lib/tool-memory-schema.js       # aim_memory 静态 name/description/parameters/output schema
+lib/tool-memory-admin.js        # aim_memory 管理/维护动作（诊断、快照、导入导出、状态等）
+lib/store-knowledge-usage.js    # 会话级知识使用日志与 recency 权重（store mixin）
+lib/store-context-state.js      # 会话前缀提示/任务状态/工作集持久化（store mixin）
+lib/store-context-episodes.js   # 上下文归档/过程记录展开为 episode 语料并检索（store mixin）
+lib/store-context-ranges.js     # 上下文归档去重范围索引与侧车 shard 的读写（store mixin）
+lib/store-context-index.js      # 上下文归档元数据索引、分片重写与缺失清理（store mixin）
+lib/context-record.js           # 上下文归档行预览长度与空壳判定（store 层共用 helper）
+lib/store-knowledge-index.js    # 知识派生索引快照/变更日志、generation 与文档路径解析（store mixin）
+lib/store-knowledge-review.js   # 知识提炼台账、待审核队列与冲突审计（store mixin）
+lib/store-knowledge-catalog.js  # 知识文档目录扫描、派生索引读取与 doc-id 映射（store mixin）
+lib/store-knowledge-lifecycle.js # 知识文档定位、持久化、确认/编辑/撤销/删除（store mixin）
+lib/store-knowledge-ttl.js      # 知识 TTL 过期判定、归档清扫与恢复（store mixin）
+lib/store-knowledge-search.js   # 知识 token 缓存、FTS/语义检索入口与命中评分（store mixin）
 lib/context-topical-clear.js    # 按话题相似度选择、存档并替换被清出的轮次
 lib/context-engine.js           # 本地引擎启停与空闲释放
 lib/context-reset-plan.js       # 前缀重置规划与按主题选择轮次
@@ -150,8 +185,8 @@ lib/citations.js                # 引用信号：编号结果与助手后续引�
 lib/citation-metrics.js         # 引用信号的曝光/引用计数与引用率
 lib/corpus-key.js               # worker 语料的逐文档版本键
 lib/claims.js                   # 断言级确定性冲突检测
-lib/counterfactual.js           # 触发命中率控制器的反事实探针日志
-lib/hit-rate.js                 # 触发漏斗命中率（metrics/hit-rate.json）
+lib/counterfactual.js           # 触发注入率控制器的反事实探针日志
+lib/hit-rate.js                 # 触发注入率统计（metrics/hit-rate.json）
 lib/injection-metrics.js        # 每轮注入记账
 lib/latency.js                  # pre-step 耗时与 token 开销 SLO
 lib/tool-stats.js               # 工具调用计数
@@ -162,12 +197,13 @@ lib/retrieval-defaults.js       # 检索默认值的唯一来源
 lib/route-journal.js            # 路由误投日志
 lib/episode-hits.js             # 上下文（情节）检索辅助：aim_search / aim_context 共用
 
-lib/store.js                    # MemoryStore 最终类（按层继承组合）
+lib/store.js                    # MemoryStore 最终类（扁平 mixin 组合，原型链直达 Core，含层字段种子初始化）
 lib/store-core.js               # 构造器、缓存、初始化与共享辅助
 lib/store-archive.js            # staging/archive 写入与分类
 lib/store-retention.js          # 保留策略清理
 lib/store-snapshot.js           # 快照读写
 lib/store-context.js            # 上下文存档与恢复点
+lib/store-context-read.js       # 上下文归档读取、空壳清理、恢复点与诊断状态（store mixin）
 lib/store-decisions.js          # 决策记录
 lib/store-knowledge.js          # 知识库读写、检索、提炼、TTL
 lib/store-relations.js          # 概念/关系图谱存储、联想查询与自动候选
@@ -177,6 +213,7 @@ lib/migrate.js                  # store 布局迁移
 
 lib/knowledge.js                # 知识规范化、冲突、提炼候选
 lib/retrieval.js                # 本地 BM25 / 向量 / RRF
+lib/retrieval-core.js           # BM25 向量空间、倒排索引、token/向量缓存与库缓存
 lib/hot-swap-cache.js           # 库级索引/向量的内存热交换层（LRU + 常驻下限）
 lib/prefetch.js                 # 按对话使用行为预热数据热层（轮次结束、去抖、预算）
 lib/trigger.js                  # 确定性记忆触发：线索/失败/改动的判定、去抖与注入便条
@@ -187,6 +224,7 @@ lib/knowledge-query-sql.js      # SQL 翻译与只读安全校验
 lib/knowledge-query-runtime.js  # 临时库、行数/字节限制、执行与格式化
 lib/knowledge-sqlite.js         # SQLite 只读镜像
 lib/rag.js                      # RAG 分片索引
+lib/rag-index.js                # RAG 分片 manifest、索引读取/缓存与哈希 helper
 lib/rag-auto.js                 # RAG 自动刷新调度与重试
 lib/external-ops.js             # 外部模型归档/知识/摘要管线
 lib/vector.js                   # 通用向量余弦
@@ -195,8 +233,16 @@ lib/chunking.js                 # 长文本分块
 lib/local-engine.js             # 本地引擎对外入口（重导出）
 lib/local-engine-base.js        # 共享状态、进程工具与状态投影
 lib/local-engine-config.js      # 模型解析、额外参数校验与启动指纹
-lib/local-engine-lock.js        # 引擎锁、进程发现/收养与恢复
-lib/local-engine-runtime.js     # 启动、健康检查、日志与停止
+lib/local-engine-lock.js        # 引擎锁、宿主进程/容器身份发现收养与恢复
+lib/local-engine-runtime.js     # 统一运行方式下的启动、健康检查、启动指纹、日志与停止
+lib/local-engine-docker.js      # 可选的 Docker 运行适配（模型只读挂载、端口发布、容器身份与控制）
+lib/local-engine-policy.js      # 引擎运行模式、Docker 参数校验与启动指纹（纯函数）
+lib/local-engine-backend.js     # 引擎后端边界：启动计划、存活判断、停止与应急清理
+lib/local-engine-identity.js    # 负载身份：宿主 PID/命令行与 Docker 容器标签/运行态
+lib/local-engine-probe.js       # /health、/props、/v1/models 与模型身份探测
+lib/gguf-guard.js               # GGUF 权重结构预检：头/元数据/张量边界与资源上限
+lib/gguf-trust.js               # GGUF SHA-256 信任清单（TOFU、替换拒绝、显式重新批准）
+lib/local-engine-safety.js      # 引擎子进程外壳：最小环境变量与隔离 CWD
 lib/engine-gate.js              # 外部端点探测缓存（引擎自动启动门）
 lib/model-catalog.js            # 本地模型目录扫描/缓存
 lib/model-kind.js               # 模型类别推断
@@ -206,6 +252,7 @@ lib/model-routing.js            # 模型路由与插件配置合并
 lib/worker-policy.js            # worker 预算中心（模式/并发默认值）
 lib/worker-budget.js            # 插件所有有界资源的账本
 lib/worker-limiter.js           # 进程级重型任务槽限制
+lib/worker-client.js            # 重型 worker 的通用懒启动/超时/关闭门面
 lib/worker-supervisor.js        # worker 线程的唯一所有者
 lib/cpu-pool.js                 # CPU 任务 worker 池（哈希/分词）
 lib/cpu-worker.js               # SHA-256 文本哈希 worker
@@ -222,12 +269,16 @@ lib/sqlite-worker.js            # 知识 SQLite 镜像的 worker 所有者
 lib/api.js                      # 面板 API 安装器：路由组合与回环信任
 lib/api-core.js                 # API 公共件：响应、存储/使用摘要、导出路径、信任检查
 lib/api-routes-settings.js      # 设置/云模型/MCP/网络/本地引擎/配置路由
-lib/api-routes-memory.js        # 记忆/知识/会话/诊断路由
+lib/api-routes-memory.js        # 记忆/知识/会话路由
+lib/api-routes-diagnostics.js   # 诊断、会话日志修复与批量可见性路由
+lib/api-routes-export.js        # 快照对比、知识/记忆导出与导入路由
+lib/api-routes-knowledge.js     # 知识确认/修正与关联图路由
+lib/api-routes-shared.js        # 路由共享 helper（writeScope/runOnStore/权限）
 lib/api-routes-state.js         # 面板总览状态路由
 lib/ui-state.js                 # 面板快照构建
 lib/usage.js                    # 会话级知识使用权重
 lib/audit.js                    # 面板审计日志
-lib/api-routes-hit-rate.js      # 命中率/触发指标路由
+lib/api-routes-hit-rate.js      # 注入率/触发指标路由
 lib/api-routes-skills.js        # 技能库路由
 lib/api-routes-user.js          # 用户层路由
 lib/external-api.js             # 面向 NAS 的独立 HTTP API（token、网络绑定、读写开关）
@@ -263,12 +314,26 @@ lib/scopes.js                   # 对话隔离、共享层、工作区分组
 lib/decision.js                 # 决策审查
 lib/user-profile.js             # 第七层：面向 AI 的用户画像
 lib/skill.js                    # 技能库：发现、搜索、读取、导入 SKILL.md
-lib/runtime-state.js            # 一次激活共享的可变运行时状态（含 RuntimeState 类型）
-lib/util.js                     # 通用工具（锁、JSON、脱敏、权限）
+lib/runtime-state.js            # 一次激活共享的可变运行时状态（含 RuntimeState 类型与 scope 回收）
+lib/activation-lifecycle.js     # 一次激活的进程级默认值回滚、后台定时器与 worker 清理
+lib/process-cache.js            # 进程级缓存注册表：Map 原地清空 + 单槽缓存清理回调
+lib/util.js                     # 兼容导出层：重导出下面这组通用基础模块
+lib/memory-constants.js         # 记忆域常量：kind、risk、verify、分类与 schema 版本
+lib/ids.js                      # 时间、哈希与安全文件名 stem
+lib/errors.js                   # 未知异常的值读取辅助（message / code）
+lib/fs-primitives.js            # 目录、DSH home、Windows rename 重试与同步等待
+lib/file-locks.js               # 跨进程目录锁、网络锁策略、过期接管与同步/异步临界区
+lib/file-io.js                  # JSON/JSONL 原子读写、权限加固与文件列表
+lib/http-utils.js               # HTTP handler 方法守卫
+lib/redaction.js                # 凭据识别与字符串/对象脱敏
+lib/text.js                     # 摘要文本截断
+lib/async-utils.js              # 异步 sleep 辅助
 lib/version.js                  # 插件版本唯一来源
 
 test/knowledge.test.mjs         # 知识、冲突、提炼、TTL
 test/knowledge-graph.test.mjs   # 概念/关系图、自动关联、多跳联想与工具
+test/tool-memory-graph.test.mjs # aim_memory 关系发现候选格式化（确定性假存储）
+test/tool-memory-admin.test.mjs # aim_memory sweep 批量保护/预演/归档/恢复（确定性假存储）
 test/relation-discovery.test.mjs # embedding/LLM 关系候选发现与端点校验
 test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
 test/context.test.mjs           # 上下文清理/恢复、锚点、预算
@@ -301,6 +366,17 @@ test/coverage-misc-extra.test.mjs   # UI 状态、工作集、引用、同步与
 test/coverage-context-extra.test.mjs # 上下文生命周期、续接与清理分支
 test/coverage-data-extra.test.mjs   # 外部服务、导出、画像、同步与 RAG 分支
 test/coverage-store-extra.test.mjs  # 存储层损坏、空集、回退与保留分支
+test/api-core-branches.test.mjs     # 面板 API 公共层：根解析、会话身份、存储摘要、访问与信任分支
+test/cloud-rate-limit-extra.test.mjs # 云限流文件清洗、部分更新与 token 估算分支
+test/episode-hits.test.mjs          # 情景检索合并、排序、格式化与重排降级分支
+test/mcp-token.test.mjs             # MCP/外部 API token 文件、空文件与显式配置分支
+test/model-kind.test.mjs            # 模型文件名分类边界
+test/rag-auto-edge.test.mjs         # 自动 RAG 刷新：非法输入与重试计划边界
+test/tools-api-extra.test.mjs       # aim_api 不可用服务、非法探测目标与未知动作分支
+test/worker-budget.test.mjs         # 工作线程预算的 off/max/非法模式分支
+test/gguf-guard.test.mjs            # GGUF 结构预检：合法容器、坏头、越界与资源上限
+test/gguf-trust.test.mjs            # GGUF 信任清单：首次记录、替换拒绝、损坏与重新批准
+test/local-engine-safety.test.mjs   # 引擎外壳：环境白名单、隔离目录与预检拦截
 test/longtask.test.mjs          # 长任务锚点持久化、续接包与轮末自动整理回归
 test/pollution.test.mjs         # 上下文污染：通知不参与话题打分、锚点/画像去重、记忆边界、同步排除
 test/upgrade.test.mjs           # 升级/热重载：运行态复用、旧异步清理取消、旧版锚点迁移
@@ -309,6 +385,9 @@ test/schema.test.mjs            # 参数 schema
 test/long-doc.test.mjs          # 长文档分块/索引
 test/layer-boundaries.test.mjs  # 分层边界
 test/architecture.test.mjs      # 依赖方向、无环、入口独一与面板独立
+test/util-split.test.mjs        # util 兼容门面与拆分后域模块的导出一致性
+test/activation-lifecycle.test.mjs # 激活生命周期默认值回滚与清理顺序
+test/process-cache.test.mjs     # 进程缓存注册表与卸载原地清空
 test/panel-contract.test.mjs    # 面板读取的 /state 字段与 /search/hits 行形状
 test/panel-locale.test.mjs      # 面板 zh/en 字典键一致、t.<key> 引用齐全
 test/panel-chunks.test.mjs      # 面板分片的文件名、注册 id、files 与 require.async
@@ -327,12 +406,14 @@ test/delete-guard.test.mjs      # contrib delete-guard 的主目录别名/镜像
 test/claims.test.mjs            # 断言级冲突检测
 test/counterfactual.test.mjs    # 反事实探针日志
 test/cpu-pool.test.mjs          # CPU worker 池与回退
-test/hit-rate.test.mjs          # 命中率统计与持久化
+test/hit-rate.test.mjs          # 注入率统计与持久化
 test/injection-metrics.test.mjs # 注入记账
 test/knowledge-sqlite.test.mjs  # SQLite 镜像与查询
 test/latency-integration.test.mjs # 延迟采样接入 pre-step
 test/latency.test.mjs           # 延迟 SLO 计算
 test/local-engine-lock.test.mjs # 引擎锁/收养/恢复
+test/local-engine-docker.test.mjs # Docker 启动参数、路径映射、参数边界与容器停止
+test/local-engine-docker-real.test.mjs # 可选真实 Docker daemon 端到端（AIM_DOCKER_E2E=1）
 test/own-events.test.mjs        # ownEvents 缓存
 test/parallel.test.mjs          # 有界并发
 test/perf-bounds.test.mjs       # 性能边界

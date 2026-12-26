@@ -7,9 +7,10 @@
  * `/ai-for-memory/api/*`; the panel never reads files directly.
  */
 
-window.__ModuleLoader__.load({
+/** @type {any} */ (window).__ModuleLoader__.load({
   id: 'dsh-ai-for-memory',
-  factory(require) {
+  factory(/** @type {any} */ require) {
+    // @ts-expect-error -- React is provided by the DSH host module loader at runtime.
     const React = require('react');
     if (React === null || typeof React !== 'object' || typeof React.createElement !== 'function') {
       throw new Error('[ai-for-memory] 面板需要 DSH 宿主提供的 React 运行时（React 19）；当前 require(\'react\') 没有返回可用的模块。');
@@ -19,21 +20,29 @@ window.__ModuleLoader__.load({
     // during apply(). Components capture these factory-scope bindings, so the
     // host must finish apply() before the panel renders.
     let engineSkipFor;
+    let settingsPayload;
+    let hydrateSettings;
+    let settingsMatch;
     let apiBase;
     let callApi;
     let formatTime;
     let provenanceLabel;
     let formatBytes;
     let clipPreview;
+    /** @type {any} */
     let colors;
+    /** @type {any} */
     let styles;
+    /** @type {any} */
     let badgeStyle;
+    /** @type {any} */
     let installMotionStyles;
     // A shared mutable holder: requestPanelConfirm() lives in this entry while
     // Dashboard lives in client.dashboard.js. Passing a plain value would copy
     // the active listener and break the write-back on pointer/keyboard focus.
+    /** @type {{ listeners: Set<any>, active: any }} */
     const panelConfirmState = { listeners: new Set(), active: null };
-    function requestPanelConfirm(message, title, confirmLabel) {
+    function requestPanelConfirm(/** @type {any} */ message, /** @type {any} */ title, /** @type {any} */ confirmLabel) {
       const text = String(message ?? '');
       const listener = panelConfirmState.active && panelConfirmState.listeners.has(panelConfirmState.active)
         ? panelConfirmState.active
@@ -61,6 +70,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'ai-for-memory';
     // The DSH page knows which conversation this tab is showing. The Host must
     // not infer it from process-wide activity: another tab may be newer.
+    /** @type {any} */
     let panelSessionSource = null;
     let lastPanelSessionId = '';
     function currentPanelSessionId() {
@@ -72,7 +82,7 @@ window.__ModuleLoader__.load({
       }
       return lastPanelSessionId;
     }
-    function bindPanelSessionSource(clientCtx) {
+    function bindPanelSessionSource(/** @type {any} */ clientCtx) {
       let source = null;
       try {
         const sessionScope = typeof clientCtx?.get === 'function'
@@ -95,7 +105,7 @@ window.__ModuleLoader__.load({
                   .find(([, row]) => (row?.retainedBy?.mainView ?? 0) > 0);
                 return { key: current?.[0] };
               },
-              subscribe(listener) { return list.subscribe(listener); },
+              subscribe(/** @type {any} */ listener) { return list.subscribe(listener); },
             };
           }
         }
@@ -119,27 +129,53 @@ window.__ModuleLoader__.load({
     // require.async() so the split also works on hosts whose module system only
     // supports asynchronous chunks (0.2.x). apply() awaits it before registering
     // the slots, so no component renders before t is set.
+    /** @type {any} */
     let t = null;
 
     return {
       inject: ['slots', 'sessions'],
-      async apply(clientCtx) {
+      async apply(/** @type {any} */ clientCtx) {
         let core;
         let theme;
         let motion;
+        /** @type {import('./client.types').ComponentsChunk} */
         let loadedComponents;
-        let loadedViews;
-        let loadedHooks;
+        /** @type {import('./client.types').RenderCardsChunk} */
+        let loadedRenderCards;
+        /** @type {import('./client.types').HookSettingsChunk} */
+        let loadedHookSettings;
+        /** @type {import('./client.types').HookDiagnosticsChunk} */
+        let loadedHookDiagnostics;
+        /** @type {import('./client.types').HookSkillsChunk} */
+        let loadedHookSkills;
+        /** @type {import('./client.types').HookMemoryChunk} */
+        let loadedHookMemory;
+        /** @type {import('./client.types').HookPanelChunk} */
+        let loadedHookPanel;
+        /** @type {import('./client.types').HookKnowledgeChunk} */
+        let loadedHookKnowledge;
+        /** @type {import('./client.types').DashboardConfirmChunk} */
+        let loadedDashboardConfirm;
+        /** @type {import('./client.types').DashboardChunk} */
         let loadedDashboard;
         try {
-          const [locales, coreChunk, themeChunk, motionChunk, componentsChunk, viewsChunk, hooksChunk, dashboardChunk] = await Promise.all([
-            require.async('./client.locales.js'),
+          const localeFile = lang === 'zh' ? './client.locales.zh.js' : './client.locales.en.js';
+          // Four view chunks are fetched on first view render by lazyView();
+          // everything needed to register the panel and its shell is here.
+          const [locales, coreChunk, themeChunk, motionChunk, componentsChunk, renderCardsChunk, hookSettingsChunk, hookDiagnosticsChunk, hookSkillsChunk, hookMemoryChunk, hookPanelChunk, hookKnowledgeChunk, dashboardConfirmChunk, dashboardChunk] = await Promise.all([
+            require.async(localeFile),
             require.async('./client.core.js'),
             require.async('./client.theme.js'),
             require.async('./client.motion.js'),
             require.async('./client.components.js'),
-            require.async('./client.views.js'),
-            require.async('./client.hooks.js'),
+            require.async('./client.render-cards.js'),
+            require.async('./client.hooks-settings.js'),
+            require.async('./client.hooks-diagnostics.js'),
+            require.async('./client.hooks-skills.js'),
+            require.async('./client.hooks-memory.js'),
+            require.async('./client.hooks-panel.js'),
+            require.async('./client.hooks-knowledge.js'),
+            require.async('./client.dashboard-confirm.js'),
             require.async('./client.dashboard.js'),
           ]);
           t = locales.STRINGS[lang];
@@ -147,13 +183,19 @@ window.__ModuleLoader__.load({
           theme = themeChunk;
           motion = motionChunk;
           loadedComponents = componentsChunk;
-          loadedViews = viewsChunk;
-          loadedHooks = hooksChunk;
+          loadedRenderCards = renderCardsChunk;
+          loadedHookSettings = hookSettingsChunk;
+          loadedHookDiagnostics = hookDiagnosticsChunk;
+          loadedHookSkills = hookSkillsChunk;
+          loadedHookMemory = hookMemoryChunk;
+          loadedHookPanel = hookPanelChunk;
+          loadedHookKnowledge = hookKnowledgeChunk;
+          loadedDashboardConfirm = dashboardConfirmChunk;
           loadedDashboard = dashboardChunk;
         } catch (error) {
-          throw new Error(`[ai-for-memory] 面板分片加载失败：${error?.message ?? error}`, { cause: error });
+          throw new Error(`[ai-for-memory] 面板分片加载失败：${String(/** @type {any} */ (error)?.message ?? error)}`, { cause: error });
         }
-        ({ engineSkipFor, formatTime, provenanceLabel, formatBytes, clipPreview } = core);
+        ({ engineSkipFor, settingsPayload, hydrateSettings, settingsMatch, formatTime, provenanceLabel, formatBytes, clipPreview } = core);
         ({ colors, styles, badgeStyle } = theme);
         installMotionStyles = motion.installMotionStyles;
         const api = core.createClientApi({ getSessionId: currentPanelSessionId });
@@ -169,18 +211,81 @@ window.__ModuleLoader__.load({
         const base = {
           React, h, t, styles, colors, badgeStyle, apiBase, callApi,
           formatTime, provenanceLabel, formatBytes, clipPreview, engineSkipFor,
+          settingsPayload, hydrateSettings, settingsMatch,
           currentPanelSessionId, requestPanelConfirm, panelConfirmState,
         };
         const components = loadedComponents.create({ ...base });
-        const views = loadedViews.create({ ...base, ...components });
-        const hooks = loadedHooks.create({ ...base, ...components });
-        const Dashboard = loadedDashboard.create({ ...base, ...components, ...views, ...hooks }).Dashboard;
+        /**
+         * Load one view chunk on first render and cache its component. The
+         * entry keeps require.async, so the host's async-only chunk protocol is
+         * unchanged; only the four views are deferred until their tab opens.
+         * @param {string} name
+         * @param {() => Promise<any>} loadChunk
+         */
+        const lazyView = (name, loadChunk) => {
+          /** @type {any} */
+          let Loaded = null;
+          /** @type {Promise<any> | null} */
+          let loading = null;
+          let failure = '';
+          const start = () => {
+            if (Loaded || loading || failure !== '') return loading;
+            loading = loadChunk().then((chunk) => {
+              const created = chunk?.create?.({ ...base, ...components });
+              const component = created?.[name];
+              if (typeof component !== 'function') {
+                failure = `${name} missing`;
+                return null;
+              }
+              Loaded = component;
+              return component;
+            }).catch((error) => {
+              failure = String(error?.message ?? error);
+              return null;
+            });
+            return loading;
+          };
+          /** @param {any} props */
+          const LazyView = (props) => {
+            const [, rerender] = React.useState(0);
+            start();
+            React.useEffect(() => {
+              let active = true;
+              if (!Loaded && loading) {
+                loading.then(() => { if (active) rerender((/** @type {number} */ value) => value + 1); });
+              }
+              return () => { active = false; };
+            }, []);
+            if (Loaded) return h(Loaded, props);
+            return h('div', { className: 'aim-view-loading', style: { padding: '32px 24px', color: colors.secondary, fontSize: '12px' } },
+              failure === '' ? (t.loading ?? '加载中…') : `${t.loadFailed ?? '加载失败'}：${failure}`);
+          };
+          return LazyView;
+        };
+        const views = {
+          LayersView: lazyView('LayersView', () => require.async('./client.view-layers.js')),
+          OverviewView: lazyView('OverviewView', () => require.async('./client.view-overview.js')),
+          DiagnosticsView: lazyView('DiagnosticsView', () => require.async('./client.view-diagnostics.js')),
+          SettingsView: lazyView('SettingsView', () => require.async('./client.view-settings.js')),
+        };
+        const renderCards = loadedRenderCards.create({ ...base, ...components });
+        const hooks = {
+          ...renderCards,
+          ...loadedHookSettings.create({ ...base, ...components }),
+          ...loadedHookDiagnostics.create({ ...base, ...components }),
+          ...loadedHookSkills.create({ ...base, ...components }),
+          ...loadedHookMemory.create({ ...base, ...components }),
+          ...loadedHookPanel.create({ ...base, ...components }),
+          ...loadedHookKnowledge.create({ ...base, ...components }),
+        };
+        const dashboardConfirm = loadedDashboardConfirm.create({ ...base, ...components });
+        const Dashboard = loadedDashboard.create({ ...base, ...components, ...views, ...hooks, ...dashboardConfirm }).Dashboard;
         clientCtx.slots.inject('sidebar.panellist', () => clientCtx.slots.register({
           name: 'sidebar.panellist',
           id: PANEL_ID,
           order: 45,
           label: () => t.nav,
-        }, (props) => h(components.PanelIcon, props)));
+        }, (/** @type {any} */ props) => h(components.PanelIcon, props)));
 
         clientCtx.slots.inject('main', () => clientCtx.slots.register({
           name: 'main',

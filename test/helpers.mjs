@@ -13,6 +13,16 @@ export function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'agm-test-'));
 }
 
+/** Minimal well-formed GGUF v3 container (zero metadata/tensors), padded to alignment. */
+export function minimalGguf() {
+  const buffer = Buffer.alloc(32);
+  buffer.write('GGUF', 0, 'ascii');
+  buffer.writeUInt32LE(3, 4);
+  buffer.writeBigUInt64LE(0n, 8);
+  buffer.writeBigUInt64LE(0n, 16);
+  return buffer;
+}
+
 /** Directory link that needs no admin rights: junction on Windows, symlink elsewhere. */
 
 export function makeDirLink(target, link) {

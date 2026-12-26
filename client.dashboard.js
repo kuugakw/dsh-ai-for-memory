@@ -5,15 +5,15 @@
  * through create(deps) so this file never reads the entry factory scope
  * directly; the entry builds it only after every sibling chunk has arrived.
  */
-window.__ModuleLoader__.load({
+/** @type {any} */ (window).__ModuleLoader__.load({
   id: 'dsh-ai-for-memory',
   chunk: 'client.dashboard.js',
   factory() {
     return {
-      create(deps) {
-        const { DiagnosticsView, LayersView, OverviewView, PanelIcon, React, SettingsView, apiBase, callApi, clipPreview, colors, currentPanelSessionId, formatBytes, formatTime, h, panelConfirmState, renderHitRateCard, renderSessionLogCard, requestPanelConfirm, styles, t, useDiagnosticsState, useKnowledgeState, useMemoryActions, usePanelShellState, useSettingsActions, useSettingsFormState, useSettingsPanelState, useSkillLibrary } = deps;
+      create(/** @type {import('./client.types').PanelDashboardDeps} */ deps) {
+        const { DiagnosticsView, LayersView, OverviewView, PanelIcon, React, SettingsView, apiBase, callApi, clipPreview, colors, currentPanelSessionId, formatBytes, formatTime, h, hydrateSettings, renderHitRateCard, renderSessionLogCard, requestPanelConfirm, styles, t, useDiagnosticsState, useKnowledgeState, useMemoryActions, usePanelShellState, useSettingsActions, useSettingsFormState, useSettingsPanelState, useSkillLibrary, usePanelConfirm } = deps;
 
-function Dashboard(props) {
+function Dashboard(/** @type {import('./client.types').DashboardProps} */ props) {
     const {
       data,
       setData,
@@ -64,6 +64,8 @@ function Dashboard(props) {
     const {
       localPathsBusy,
       setLocalPathsBusy,
+      engineModeBusy,
+      setEngineModeBusy,
       mcpHasToken,
       setMcpHasToken,
       mcpTokenFile,
@@ -230,7 +232,7 @@ function Dashboard(props) {
       // doc_id is only unique inside one conversation: the same knowledge id can
       // appear in several sessions. Include the scope/session in the selection
       // key so checking one row never checks its namesake elsewhere.
-      const knowledgeSelectionKey = (doc) => `${doc?.session_scope ?? ''}:${doc?.session_key ?? ''}:${doc?.doc_id ?? ''}`;
+      const knowledgeSelectionKey = (/** @type {any} */ doc) => `${doc?.session_scope ?? ''}:${doc?.session_key ?? ''}:${doc?.doc_id ?? ''}`;
 
       // Log lists collapse: `openRows` holds the row keys the user opened and
       // `listLimit` how many rows each list shows before "show more".
@@ -242,7 +244,8 @@ function Dashboard(props) {
       // after a DSH restart) should still say that the model is not running.
       const engineReminder = React.useRef({ checked: false, text: '' });
       const formState = useSettingsFormState();
-      const settingsDraftValues = {};
+/** @type {Record<string, any>} */
+const settingsDraftValues = {};
       for (const [key, value] of Object.entries(formState)) {
         if (key.startsWith('form')) settingsDraftValues[key] = value;
       }
@@ -276,10 +279,10 @@ function Dashboard(props) {
           ...settingsDraftBaseline.current,
           snapshot: settingsDraftSnapshotRef.current,
         };
-        forceSettingsDraftRender((value) => value + 1);
-        setLlamaDraftSyncTick((value) => value + 1);
+        forceSettingsDraftRender((/** @type {any} */ value) => value + 1);
+        setLlamaDraftSyncTick((/** @type {any} */ value) => value + 1);
       }, []);
-      const markSettingsSaved = React.useCallback((keys, overrides = {}) => {
+const markSettingsSaved = React.useCallback((/** @type {any} */ keys, /** @type {any} */ overrides = {}) => {
         const current = JSON.parse(settingsDraftSnapshotRef.current);
         const baseline = JSON.parse(settingsDraftBaseline.current.snapshot);
         let changed = false;
@@ -298,7 +301,7 @@ function Dashboard(props) {
           ...settingsDraftBaseline.current,
           snapshot: JSON.stringify(baseline),
         };
-        forceSettingsDraftRender((value) => value + 1);
+        forceSettingsDraftRender((/** @type {any} */ value) => value + 1);
       }, []);
       const {        formRoot, setFormRoot, formDir,
         setFormDir, formMode, setFormMode,
@@ -306,6 +309,10 @@ function Dashboard(props) {
         setFormEnginePreferredEmbedding, formEnginePreferredRerank, setFormEnginePreferredRerank,
         formEnginePreferredChat, setFormEnginePreferredChat, formEngineStartCount,
         setFormEngineStartCount, formEngineStartupTimeout, setFormEngineStartupTimeout,
+      formEngineRuntime,
+        formEngineDockerImage, setFormEngineDockerImage,
+        formEngineDockerBinary, setFormEngineDockerBinary,
+        formEngineDockerRunArgs, setFormEngineDockerRunArgs,
         formLocalModelsRoot, setFormLocalModelsRoot, formLocalLlamaServer,
         setFormLocalLlamaServer, formRounds, setFormRounds,
         formAutoSnapshot, setFormAutoSnapshot, formSnapshotEvery,
@@ -473,11 +480,12 @@ function Dashboard(props) {
       // the page lifetime; when a future shell omits it, labels fall back to ids.
       const useSessions = props?.useSessions;
       const catalog = typeof useSessions === 'function'
-        ? useSessions((state) => (state && state.byId ? state.byId : null))
+        ? useSessions((/** @type {any} */ state) => (state && state.byId ? state.byId : null))
         : null;
 
       const titles = React.useMemo(() => {
-        const map = {};
+/** @type {Record<string, any>} */
+const map = {};
         for (const [id, row] of Object.entries(catalog ?? {})) {
           if (row && typeof row.title === 'string' && row.title !== '') map[id] = row.title;
         }
@@ -504,12 +512,12 @@ function Dashboard(props) {
       // scope must not overwrite the newer scope's data when it lands.
       const stateRequestSeq = React.useRef(0);
 
-      const applyScope = React.useCallback((next) => {
+      const applyScope = React.useCallback((/** @type {any} */ next) => {
         scopeRef.current = next;
         setScopeState(next);
       }, []);
 
-      const load = React.useCallback(async (root, nextScope, options = {}) => {
+const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} */ nextScope, /** @type {any} */ options = {}) => {
         const requestId = stateRequestSeq.current + 1;
         stateRequestSeq.current = requestId;
         setBusy(true);
@@ -527,155 +535,23 @@ function Dashboard(props) {
           const dirtyNow = settingsDraftBaseline.current.snapshot !== settingsDraftSnapshotRef.current;
           const overwriteForm = options?.forceForm === true || !dirtyNow;
           if (overwriteForm) {
-          if (typeof payload.fixedRoot === 'string') setFormRoot(payload.fixedRoot);
-          if (typeof payload.directoryName === 'string') setFormDir(payload.directoryName);
-          if (typeof payload.autoEnabled === 'boolean') setFormMode(payload.autoEnabled ? 'auto' : 'manual');
-          else if (payload.mode === 'manual' || payload.mode === 'auto') setFormMode(payload.mode);
-          if (['manual', 'always', 'turn'].includes(payload.engineLifecycle)) setFormEngineLifecycle(payload.engineLifecycle);
-          if (typeof payload.enginePreferredEmbedding === 'string') setFormEnginePreferredEmbedding(payload.enginePreferredEmbedding);
-          if (typeof payload.enginePreferredRerank === 'string') setFormEnginePreferredRerank(payload.enginePreferredRerank);
-          if (typeof payload.enginePreferredChat === 'string') setFormEnginePreferredChat(payload.enginePreferredChat);
-          if (Number.isInteger(payload.engineStartCount)) setFormEngineStartCount(payload.engineStartCount);
-          if (Number.isInteger(payload.engineStartupTimeoutMs)) setFormEngineStartupTimeout(payload.engineStartupTimeoutMs);
-          if (typeof payload.localModelsRoot === 'string') setFormLocalModelsRoot(payload.localModelsRoot);
-          if (typeof payload.localLlamaServer === 'string') setFormLocalLlamaServer(payload.localLlamaServer);
-          if (Number.isInteger(payload.autoEveryRounds)) setFormRounds(payload.autoEveryRounds);
-          if (typeof payload.autoSnapshot === 'boolean') setFormAutoSnapshot(payload.autoSnapshot);
-          if (Number.isInteger(payload.autoSnapshotEvery)) setFormSnapshotEvery(payload.autoSnapshotEvery);
-          if (Number.isInteger(payload.autoSnapshotMax)) setFormSnapshotMax(payload.autoSnapshotMax);
-          if (Number.isInteger(payload.contextUsagePercent)) setFormUsage(payload.contextUsagePercent);
-        if (Number.isInteger(payload.contextMaxTokens)) setFormMaxTokens(payload.contextMaxTokens);
-        if (payload.toolsMode === 'core' || payload.toolsMode === 'full') setFormToolsMode(payload.toolsMode);
-          if (Array.isArray(payload.enabledTools)) setFormEnabledTools(payload.enabledTools);
-          else setFormEnabledTools(null);
-          if (Array.isArray(payload.disabledFeatures)) setFormDisabledFeatures(payload.disabledFeatures);
-          else setFormDisabledFeatures([]);
-          if (typeof payload.prefetchEnabled === 'boolean') setFormPrefetchEnabled(payload.prefetchEnabled);
-          if (Number.isInteger(payload.prefetchMaxDocs)) setFormPrefetchDocs(payload.prefetchMaxDocs);
-          if (Number.isInteger(payload.prefetchMaxContexts)) setFormPrefetchContexts(payload.prefetchMaxContexts);
-          if (Number.isInteger(payload.prefetchMaxBytes)) {
-            setFormPrefetchMiB(Math.max(0, Math.round(payload.prefetchMaxBytes / 1048576)));
-          }
-          if (typeof payload.triggerOnCue === 'boolean') setFormTriggerCue(payload.triggerOnCue);
-          if (typeof payload.triggerOnError === 'boolean') setFormTriggerError(payload.triggerOnError);
-          if (typeof payload.triggerOnWrite === 'boolean') setFormTriggerWrite(payload.triggerOnWrite);
-          if (Number.isInteger(payload.triggerMaxHits)) setFormTriggerMaxHits(payload.triggerMaxHits);
-          if (Number.isInteger(payload.triggerBudgetChars)) setFormTriggerBudget(payload.triggerBudgetChars);
-          if (typeof payload.defaultPublic === 'boolean') setFormDefaultPublic(payload.defaultPublic);
-          if (typeof payload.topicalClear === 'boolean') setFormTopical(payload.topicalClear);
-          if (payload.workerMode === 'off' || payload.workerMode === 'max') setFormWorkerMode(payload.workerMode);
-          else setFormWorkerMode('auto');
-          if (typeof payload.retrievalModeConfigured === 'string') setFormRetrievalMode(payload.retrievalModeConfigured);
-          else if (typeof payload.ragModeConfigured === 'string') setFormRetrievalMode(payload.ragModeConfigured);
-          if (payload.retrievalOverrides && typeof payload.retrievalOverrides === 'object'
-            && !Array.isArray(payload.retrievalOverrides)) setFormRetrievalOverrides(payload.retrievalOverrides);
-          if (typeof payload.mcpEnabled === 'boolean') setFormMcpEnabled(payload.mcpEnabled);
-          if (typeof payload.capabilityExport === 'boolean') setFormCapabilityExport(payload.capabilityExport);
-          if (typeof payload.capabilityForget === 'boolean') setFormCapabilityForget(payload.capabilityForget);
-      if (typeof payload.capabilityRepair === 'boolean') setFormCapabilityRepair(payload.capabilityRepair);
-      if (typeof payload.allowLocalValidatorWrite === 'boolean') setFormAllowLocalValidatorWrite(payload.allowLocalValidatorWrite);
-      if (typeof payload.capabilityMcp === 'boolean') setFormCapabilityMcp(payload.capabilityMcp);
-      if (typeof payload.capabilityApi === 'boolean') setFormCapabilityApi(payload.capabilityApi);
-      if (typeof payload.storageBackend === 'string') formState.setFormStorageBackend(payload.storageBackend);
-      if (payload.networkLockStaleMs !== undefined) formState.setFormNetworkLockStale(payload.networkLockStaleMs);
-      if (payload.networkLockTimeoutMs !== undefined) formState.setFormNetworkLockTimeout(payload.networkLockTimeoutMs);
-      if (typeof payload.externalApiEnabled === 'boolean') formState.setFormExternalApiEnabled(payload.externalApiEnabled);
-      if (typeof payload.externalApiHost === 'string') formState.setFormExternalApiHost(payload.externalApiHost);
-      if (payload.externalApiPort !== undefined) formState.setFormExternalApiPort(payload.externalApiPort);
-      if (typeof payload.externalApiAllowRemote === 'boolean') formState.setFormExternalApiAllowRemote(payload.externalApiAllowRemote);
-      if (typeof payload.externalApiAllowWrites === 'boolean') formState.setFormExternalApiAllowWrites(payload.externalApiAllowWrites);
-      if (typeof payload.capabilityExternalApi === 'boolean') formState.setFormCapabilityExternalApi(payload.capabilityExternalApi);
-      if (Array.isArray(payload.externalApiAllowedRoots)) {
-        formState.setFormExternalApiAllowedRoots(payload.externalApiAllowedRoots.join('\n'));
-      }
-      if (Array.isArray(payload.externalApiReadRoots)) {
-        formState.setFormExternalApiReadRoots(payload.externalApiReadRoots.join('\n'));
-      }
-      if (typeof payload.externalApiCategory === 'string') formState.setFormExternalApiCategory(payload.externalApiCategory);
-      if (typeof payload.externalApiReadCategory === 'string') formState.setFormExternalApiReadCategory(payload.externalApiReadCategory);
-      if (payload.externalApiMaxTopK !== undefined) formState.setFormExternalApiMaxTopK(payload.externalApiMaxTopK);
-      if (payload.externalApiReadMaxTopK !== undefined) formState.setFormExternalApiReadMaxTopK(payload.externalApiReadMaxTopK);
-          setFormMcpTools(Array.isArray(payload.mcpTools) ? payload.mcpTools : []);
-          setMcpHasToken(payload.mcpHasToken === true);
-          setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
-          // Do not wipe a token/key the user typed but has not saved yet; the
-          // periodic /state refresh must not destroy in-progress input. Clear
-          // them explicitly after a successful save instead.
-          if (payload.ragIndex && typeof payload.ragIndex === 'object') setRagIndex(payload.ragIndex);
-          if (payload.knowledgeBackend === 'sqlite' || payload.knowledgeBackend === 'json') {
-            setFormStorage(payload.knowledgeBackend);
-          }
-          if (payload.network && typeof payload.network === 'object') {
-            setFormNetworkEnabled(payload.network.enabled === true);
-            formState.setFormNetworkAuto(payload.network.auto === true);
-            formState.setFormNetworkAutoInterval(Number.isInteger(payload.network.autoIntervalMinutes)
-              ? payload.network.autoIntervalMinutes : 15);
-            setFormNetworkRole(payload.network.role === 'host' ? 'host' : 'peer');
-            setFormNetworkRemote(typeof payload.network.remote === 'string' ? payload.network.remote : '');
-            setFormNetworkGroup(typeof payload.network.group === 'string' ? payload.network.group : '');
-            if (Array.isArray(payload.network.paths)) setFormNetworkPaths(payload.network.paths);
-          }
-          if (typeof payload.similarityThreshold === 'number') setFormThreshold(payload.similarityThreshold);
-          if (Number.isInteger(payload.keepRecentTurns)) setFormKeepRecent(payload.keepRecentTurns);
-          if (Number.isInteger(payload.keepRecentSteps)) setFormKeepSteps(payload.keepRecentSteps);
-          if (Number.isInteger(payload.restoreMaxChars)) setFormRestoreMax(payload.restoreMaxChars);
-          if (Number.isInteger(payload.restoreReasoningChars)) setFormRestoreReasoning(payload.restoreReasoningChars);
-          if (typeof payload.memoryTrigger === 'boolean') setFormMemoryTrigger(payload.memoryTrigger);
-          if (Number.isInteger(payload.contextResetCooldownSteps)) setFormResetCooldown(payload.contextResetCooldownSteps);
-          if (Number.isInteger(payload.contextResetsPerTurn)) setFormResetsPerTurn(payload.contextResetsPerTurn);
-          if (Number.isInteger(payload.contextExternalTimeoutMs)) setFormContextExternalTimeout(payload.contextExternalTimeoutMs);
-          if (Number.isInteger(payload.contextRawBudgetBytes)) setFormRawBudgetBytes(payload.contextRawBudgetBytes);
-          if (typeof payload.recencyWeight === 'number') setFormRecencyWeight(payload.recencyWeight);
-          if (Number.isInteger(payload.recencyGapFill)) setFormRecencyGapFill(payload.recencyGapFill);
-          if (typeof payload.bm25K1 === 'number') setFormBm25K1(payload.bm25K1);
-          if (typeof payload.bm25B === 'number') setFormBm25B(payload.bm25B);
-          if (Number.isInteger(payload.libraryCacheBytes)) setFormLibraryCacheBytes(payload.libraryCacheBytes);
-          if (Number.isInteger(payload.libraryCacheMinEntries)) setFormLibraryCacheMinEntries(payload.libraryCacheMinEntries);
-          if (Number.isInteger(payload.libraryCacheMinBytes)) setFormLibraryCacheMinBytes(payload.libraryCacheMinBytes);
-          if (Number.isInteger(payload.ttlDays)) setFormTtlDays(payload.ttlDays);
-          if (Number.isInteger(payload.sweepGraceDays)) setFormSweepGrace(payload.sweepGraceDays);
-          if (Number.isInteger(payload.sweepMax)) setFormSweepMax(payload.sweepMax);
-          if (typeof payload.redactSecrets === 'boolean') setFormRedactSecrets(payload.redactSecrets);
-          if (Number.isInteger(payload.maxMemoryExportBytes)) setFormMaxExportBytes(payload.maxMemoryExportBytes);
-          if (Number.isInteger(payload.maxContextChars)) setFormMaxContext(payload.maxContextChars);
-          if (Number.isInteger(payload.defaultTopK)) setFormTopK(payload.defaultTopK);
-        if (typeof payload.queryExpand === 'boolean') setFormQueryExpand(payload.queryExpand);
-        if (typeof payload.localRerank === 'boolean') setFormLocalRerank(payload.localRerank);
-        if (typeof payload.llmRewrite === 'boolean') setFormLlmRewrite(payload.llmRewrite);
-          if (typeof payload.reviewHighRiskOnly === 'boolean') setFormReviewHighRiskOnly(payload.reviewHighRiskOnly);
-          if (Number.isInteger(payload.maxContentChars)) setFormMaxContent(payload.maxContentChars);
-          if (Number.isInteger(payload.maxSnapshotBytes)) setFormMaxSnapshotBytes(payload.maxSnapshotBytes);
-          if (Number.isInteger(payload.maxClearTurns)) setFormMaxClearTurns(payload.maxClearTurns);
-          if (Number.isInteger(payload.minClearChars)) setFormMinClearChars(payload.minClearChars);
-          if (Number.isInteger(payload.maxClearChars)) setFormMaxClearChars(payload.maxClearChars);
-          if (typeof payload.autoKnowledge === 'boolean') setFormAutoKnowledge(payload.autoKnowledge);
-          if (typeof payload.knowledgeReviewQueue === 'boolean') setFormKnowledgeReviewQueue(payload.knowledgeReviewQueue);
-          if (Number.isInteger(payload.autoKnowledgeLimit)) setFormAutoKnowledgeLimit(payload.autoKnowledgeLimit);
-          if (typeof payload.autoDecisionLog === 'boolean') setFormAutoDecisionLog(payload.autoDecisionLog);
-          if (Number.isInteger(payload.stagingRetentionDays)) setFormStagingRetention(payload.stagingRetentionDays);
-          if (Number.isInteger(payload.contextRetentionDays)) setFormContextRetention(payload.contextRetentionDays);
-          if (Number.isInteger(payload.decisionRetentionDays)) setFormDecisionRetention(payload.decisionRetentionDays);
-          if (Number.isInteger(payload.autoDecisionRetentionDays)) setFormAutoDecisionRetention(payload.autoDecisionRetentionDays);
-          if (Number.isInteger(payload.backupRetentionDays)) setFormBackupRetention(payload.backupRetentionDays);
-          if (typeof payload.requestAnchor === 'boolean') setFormRequestAnchor(payload.requestAnchor);
-        if (typeof payload.userProfileInject === 'boolean') setFormUserProfileInject(payload.userProfileInject);
-        if (Number.isInteger(payload.userProfileInjectChars)) setFormUserProfileChars(payload.userProfileInjectChars);
-        if (payload.userProfileDefaultScope === 'shared' || payload.userProfileDefaultScope === 'session') {
-          setFormUserProfileDefaultScope(payload.userProfileDefaultScope);
-        }
-          if (typeof payload.externalBaseUrl === 'string') setFormExternalBase(payload.externalBaseUrl);
-          if (typeof payload.externalModel === 'string') setFormExternalModel(payload.externalModel);
-          if (Number.isInteger(payload.externalTimeoutMs)) setFormExternalTimeout(payload.externalTimeoutMs);
-          if (typeof payload.externalEmbedBaseUrl === 'string') setFormEmbedBase(payload.externalEmbedBaseUrl);
-          if (typeof payload.externalEmbedModel === 'string') setFormEmbedModel(payload.externalEmbedModel);
-          if (typeof payload.externalRerankBaseUrl === 'string') setFormRerankBase(payload.externalRerankBaseUrl);
-          if (typeof payload.externalRerankModel === 'string') setFormRerankModel(payload.externalRerankModel);
-          setHasExternalKey(payload.externalHasApiKey === true);
-          setHasEmbedKey(payload.externalEmbedHasApiKey === true);
-          setHasRerankKey(payload.externalRerankHasApiKey === true);
-          if (typeof payload.archiveExternal === 'boolean') setFormArchiveExternal(payload.archiveExternal);
-          if (typeof payload.knowledgeExternal === 'boolean') setFormKnowledgeExternal(payload.knowledgeExternal);
-          if (typeof payload.contextExternal === 'boolean') setFormContextExternal(payload.contextExternal);
+            hydrateSettings(payload, formState);
+            setMcpHasToken(payload.mcpHasToken === true);
+            setMcpTokenFile(typeof payload.mcpTokenFile === 'string' ? payload.mcpTokenFile : '');
+            if (payload.ragIndex && typeof payload.ragIndex === 'object') setRagIndex(payload.ragIndex);
+            if (payload.network && typeof payload.network === 'object') {
+              setFormNetworkEnabled(payload.network.enabled === true);
+              formState.setFormNetworkAuto(payload.network.auto === true);
+              formState.setFormNetworkAutoInterval(Number.isInteger(payload.network.autoIntervalMinutes)
+                ? payload.network.autoIntervalMinutes : 15);
+              setFormNetworkRole(payload.network.role === 'host' ? 'host' : 'peer');
+              setFormNetworkRemote(typeof payload.network.remote === 'string' ? payload.network.remote : '');
+              setFormNetworkGroup(typeof payload.network.group === 'string' ? payload.network.group : '');
+              if (Array.isArray(payload.network.paths)) setFormNetworkPaths(payload.network.paths);
+            }
+            setHasExternalKey(payload.externalHasApiKey === true);
+            setHasEmbedKey(payload.externalEmbedHasApiKey === true);
+            setHasRerankKey(payload.externalRerankHasApiKey === true);
           const selected = payload?.selectedSession ?? null;
           setFormName(selected?.label ?? '');
           setFormPublic(selected?.public === true);
@@ -693,11 +569,11 @@ function Dashboard(props) {
             kind: typeof payload.scope === 'string' ? payload.scope : kind,
             key: payload?.selectedSession?.key ?? (kind === 'session' ? (active?.key ?? null) : null),
           });
-          if (overwriteForm) setSettingsDraftBaselineTick((value) => value + 1);
+          if (overwriteForm) setSettingsDraftBaselineTick((/** @type {any} */ value) => value + 1);
           return payload;
         } catch (fetchError) {
           if (stateRequestSeq.current !== requestId) return null;
-          setError(String(fetchError?.message ?? fetchError));
+          setError(String(/** @type {any} */ (fetchError)?.message ?? fetchError));
           return null;
         } finally {
           if (stateRequestSeq.current === requestId) setBusy(false);
@@ -734,20 +610,20 @@ function Dashboard(props) {
       }, [scope?.kind, scope?.key, selectedRoot]);
 
       const localModelRows = (data?.localModels?.categories ?? [])
-        .flatMap((category) => (category.models ?? []).map((model) => ({ ...model, category: category.name })));
-      const llamaModelKind = (model) => String(model?.kind ?? '').toLowerCase();
-      const llamaModels = localModelRows.filter((model) => {
+        .flatMap((/** @type {any} */ category) => (category.models ?? []).map((/** @type {any} */ model) => ({ ...model, category: category.name })));
+      const llamaModelKind = (/** @type {any} */ model) => String(model?.kind ?? '').toLowerCase();
+      const llamaModels = localModelRows.filter((/** @type {any} */ model) => {
         if (model.engine !== '' && model.engine !== 'llama.cpp') return false;
         if (['Embedding', 'Rerank', 'Chat'].includes(model.category)) return String(model.modelPath ?? '') !== '';
         return model.category === 'Loose' && String(model.modelPath ?? '').toLowerCase().endsWith('.gguf');
       });
-      const engineModelOptions = (kind, current) => {
+      const engineModelOptions = (/** @type {any} */ kind, /** @type {any} */ current) => {
         const value = String(current ?? '').trim();
-        const rows = llamaModels.filter((model) => llamaModelKind(model) === kind);
-        const hasCurrent = value !== '' && rows.some((model) => model.id === value);
+        const rows = llamaModels.filter((/** @type {any} */ model) => llamaModelKind(model) === kind);
+        const hasCurrent = value !== '' && rows.some((/** @type {any} */ model) => model.id === value);
         return [
           h('option', { key: 'auto', value: '' }, t.enginePreferredAuto),
-          ...rows.map((model) => h('option', { key: model.id, value: model.id },
+          ...rows.map((/** @type {any} */ model) => h('option', { key: model.id, value: model.id },
             `${model.label}（${model.kind || t.localModelKindUnknown}）`)),
           // Keep a saved id visible when the model directory is not mounted right
           // now. Saving it again must not silently erase the preference.
@@ -756,7 +632,7 @@ function Dashboard(props) {
             : []),
         ];
       };
-      const llamaSelected = llamaModels.find((model) => model.id === llamaModelId) ?? null;
+      const llamaSelected = llamaModels.find((/** @type {any} */ model) => model.id === llamaModelId) ?? null;
       React.useEffect(() => {
         if (llamaModelId === '' && llamaModels.length > 0) setLlamaModelId(llamaModels[0].id);
       }, [llamaModelId, localModelRows.length]);
@@ -825,7 +701,7 @@ function Dashboard(props) {
       const gitignoreState = data?.gitignore?.state ?? '';
       const gitignoreText = data?.gitignore === null || data?.gitignore === undefined
         ? t.gitignoreNotApplicable
-        : ({
+: (/** @type {Record<string, string>} */ ({
           ignored: t.gitignoreIgnored,
           'no-gitignore': t.gitignoreNoFile,
           'not-ignored': t.gitignoreNotIgnored,
@@ -833,7 +709,7 @@ function Dashboard(props) {
           'custom-root': t.gitignoreCustom,
           'invalid-directory': t.gitignoreInvalid,
           error: t.gitignoreError,
-        }[gitignoreState] ?? gitignoreState)
+})[gitignoreState] ?? gitignoreState)
       const counts = data?.counts ?? {};
       const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
       const showSession = data?.scope === 'all';
@@ -889,8 +765,8 @@ function Dashboard(props) {
           });
       }, [optionRows, t]);
 
-      const titleOf = (row) => titles[row?.sessionId] ?? '';
-      const conversationName = (row) => {
+      const titleOf = (/** @type {any} */ row) => titles[row?.sessionId] ?? '';
+      const conversationName = (/** @type {any} */ row) => {
         if (!row) return '';
         // An explicit panel name wins, then the live DSH title, then the title
         // snapshotted by the Host, then a short id.
@@ -931,12 +807,12 @@ function Dashboard(props) {
       const scopeIsSession = scope == null || scope.kind === 'session';
       const currentKey = scope?.kind === 'session' ? (scope.key ?? null) : null;
       const activeRow = (currentKey !== null
-        ? optionRows.find((row) => row.key === currentKey)
-        : optionRows.find((row) => row.current))
+        ? optionRows.find((/** @type {any} */ row) => row.key === currentKey)
+        : optionRows.find((/** @type {any} */ row) => row.current))
         ?? null;
       const activeWorkspace = typeof activeRow?.workspace === 'string' ? activeRow.workspace : '';
-      const conversationRows = workspaceGroups.find((group) => group.workspace === activeWorkspace)?.rows ?? [];
-      const pickConversation = (row) => {
+      const conversationRows = workspaceGroups.find((/** @type {any} */ group) => group.workspace === activeWorkspace)?.rows ?? [];
+      const pickConversation = (/** @type {any} */ row) => {
         if (!row || !row.key) return;
         const next = { kind: 'session', key: row.key };
         applyScope(next);
@@ -967,7 +843,7 @@ function Dashboard(props) {
           await callApi('/reveal', { method: 'POST', body: { root: selectedRoot } });
           setNotice({ kind: 'ok', text: t.revealed });
         } catch (revealError) {
-          setNotice({ kind: 'err', text: String(revealError?.message ?? revealError) });
+          setNotice({ kind: 'err', text: String(/** @type {any} */ (revealError)?.message ?? revealError) });
         } finally {
           setBusy(false);
         }
@@ -981,9 +857,9 @@ function Dashboard(props) {
 
 
 
-      const toggleExportType = (type) => {
-        setExportTypes((current) => (current.includes(type)
-          ? current.filter((item) => item !== type)
+      const toggleExportType = (/** @type {any} */ type) => {
+        setExportTypes((/** @type {any} */ current) => (current.includes(type)
+          ? current.filter((/** @type {any} */ item) => item !== type)
           : [...current, type]));
       };
       const snapshotHref = () => {
@@ -1007,7 +883,7 @@ function Dashboard(props) {
           setNotice({ kind: 'err', text: t.exportPick });
           return;
         }
-        if (scope?.kind === 'all' && exportTypes.some((type) => type !== 'knowledge')) {
+        if (scope?.kind === 'all' && exportTypes.some((/** @type {any} */ type) => type !== 'knowledge')) {
           setNotice({ kind: 'err', text: t.exportAllKnowledgeOnly });
           return;
         }
@@ -1022,7 +898,7 @@ function Dashboard(props) {
         if (currentPanelSessionId() !== '') params.set('identity', currentPanelSessionId());
         params.set('format', exportFormat);
         const base = apiBase();
-        exportTypes.forEach((type, index) => {
+        exportTypes.forEach((/** @type {any} */ type, /** @type {any} */ index) => {
           setTimeout(() => {
             const anchor = document.createElement('a');
             anchor.href = `${base}/ai-for-memory/api/knowledge/export?${params.toString()}&type=${type}`;
@@ -1053,14 +929,14 @@ function Dashboard(props) {
           markSettingsSaved(['formName', 'formPublic', 'formViewers']);
           await load(selectedRoot);
         } catch (saveError) {
-          setNotice({ kind: 'err', text: `${t.conversationSaveFailed}: ${String(saveError?.message ?? saveError)}` });
+          setNotice({ kind: 'err', text: `${t.conversationSaveFailed}: ${String(/** @type {any} */ (saveError)?.message ?? saveError)}` });
         } finally {
           setSessionSaving(false);
         }
       };
 
       /** User confirmation for a model-authored claim: clear the yellow badge without changing its text/id. */
-      const verifyKnowledgeDoc = async (doc) => {
+      const verifyKnowledgeDoc = async (/** @type {any} */ doc) => {
         setVerifyingId(doc.doc_id);
         setNotice(null);
         const docScope = doc.session_scope === 'shared' ? 'shared' : 'session';
@@ -1079,14 +955,14 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: t.verified });
           await load(selectedRoot);
         } catch (verifyError) {
-          setNotice({ kind: 'err', text: `${t.verifyFailed}: ${String(verifyError?.message ?? verifyError)}` });
+          setNotice({ kind: 'err', text: `${t.verifyFailed}: ${String(/** @type {any} */ (verifyError)?.message ?? verifyError)}` });
         } finally {
           setVerifyingId('');
         }
       };
 
       /** Correct a model claim and confirm the corrected sentence in one step. */
-      const editKnowledgeDoc = async (doc) => {
+      const editKnowledgeDoc = async (/** @type {any} */ doc) => {
         const text = knowledgeDraft.trim();
         if (text === '') return;
         setVerifyingId(doc.doc_id);
@@ -1110,14 +986,14 @@ function Dashboard(props) {
           setKnowledgeDraft('');
           await load(selectedRoot);
         } catch (editError) {
-          setNotice({ kind: 'err', text: `${t.knowledgeEditFailed}: ${String(editError?.message ?? editError)}` });
+          setNotice({ kind: 'err', text: `${t.knowledgeEditFailed}: ${String(/** @type {any} */ (editError)?.message ?? editError)}` });
         } finally {
           setVerifyingId('');
         }
       };
 
       const verifySelectedKnowledge = async () => {
-        const chosen = (data?.knowledge ?? []).filter((doc) => selectedKnowledge.has(knowledgeSelectionKey(doc)));
+        const chosen = (data?.knowledge ?? []).filter((/** @type {any} */ doc) => selectedKnowledge.has(knowledgeSelectionKey(doc)));
         if (chosen.length === 0) return;
         setKnowledgeBusy('verify');
         setNotice(null);
@@ -1143,13 +1019,13 @@ function Dashboard(props) {
           setSelectedKnowledge(new Set());
           await load(selectedRoot);
         } catch (batchError) {
-          setNotice({ kind: 'err', text: `${t.verifyFailed}: ${String(batchError?.message ?? batchError)}` });
+          setNotice({ kind: 'err', text: `${t.verifyFailed}: ${String(/** @type {any} */ (batchError)?.message ?? batchError)}` });
         } finally {
           setKnowledgeBusy('');
         }
       };
 
-      const unverifyKnowledgeDoc = async (doc) => {
+      const unverifyKnowledgeDoc = async (/** @type {any} */ doc) => {
         setVerifyingId(doc.doc_id);
         setNotice(null);
         try {
@@ -1165,7 +1041,7 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: t.verifyUndone });
           await load(selectedRoot);
         } catch (undoError) {
-          setNotice({ kind: 'err', text: `${t.verifyUndoFailed}: ${String(undoError?.message ?? undoError)}` });
+          setNotice({ kind: 'err', text: `${t.verifyUndoFailed}: ${String(/** @type {any} */ (undoError)?.message ?? undoError)}` });
         } finally {
           setVerifyingId('');
         }
@@ -1187,7 +1063,7 @@ function Dashboard(props) {
         session: panelSession,
         ...extra,
       });
-      const relationRowBody = (row, extra = {}) => ({
+      const relationRowBody = (/** @type {any} */ row, extra = {}) => ({
         root: selectedRoot,
         scope: row?.session_scope === 'shared' ? 'shared' : 'session',
         session: row?.session_scope === 'shared' ? '' : (row?.session_key || panelSession),
@@ -1210,12 +1086,12 @@ function Dashboard(props) {
               : t.relationNoCandidates,
           });
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
       };
-      const acceptRelationCandidate = async (candidate) => {
+      const acceptRelationCandidate = async (/** @type {any} */ candidate) => {
         setRelationBusy('accept');
         setNotice(null);
         try {
@@ -1231,16 +1107,16 @@ function Dashboard(props) {
               verified: true,
             }),
           });
-          setRelationCandidates((prev) => prev.filter((row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type)));
+          setRelationCandidates((/** @type {any} */ prev) => prev.filter((/** @type {any} */ row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type)));
           setNotice({ kind: 'ok', text: t.relationAdded });
           await load(selectedRoot);
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
       };
-      const verifyRelationRow = async (row) => {
+      const verifyRelationRow = async (/** @type {any} */ row) => {
         const relationId = row?.relation_id || row?.id;
         if (!relationId) return;
         setRelationBusy(`verify:${relationId}`);
@@ -1253,12 +1129,12 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: row.verified === true ? t.relationUnverified : t.relationVerified });
           await load(selectedRoot);
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationVerifyFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationVerifyFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
       };
-      const forgetRelationRow = async (row) => {
+      const forgetRelationRow = async (/** @type {any} */ row) => {
         const relationId = row?.relation_id || row?.id;
         if (!relationId) return;
         if (!(await requestPanelConfirm(t.relationDeleteConfirm))) return;
@@ -1272,12 +1148,12 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: t.relationForgetDone });
           await load(selectedRoot);
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
       };
-      const forgetConceptRow = async (concept) => {
+      const forgetConceptRow = async (/** @type {any} */ concept) => {
         const conceptId = concept?.id;
         if (!conceptId) return;
         if (!(await requestPanelConfirm(t.conceptDeleteConfirm))) return;
@@ -1291,7 +1167,7 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: t.conceptDeleted });
           await load(selectedRoot);
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
@@ -1312,7 +1188,7 @@ function Dashboard(props) {
               to: relationTo.trim(),
               relation: relationType,
               weight: Number.isFinite(weight) ? weight : 0.5,
-              evidence: relationEvidence.split(/[\n;；]+/).map((item) => item.trim()).filter(Boolean),
+              evidence: relationEvidence.split(/[\n;；]+/).map((/** @type {any} */ item) => item.trim()).filter(Boolean),
               source: 'manual',
               // A person typing the edge in the panel is the confirmation;
               // model/MCP/auto-candidate writes stay unverified until review.
@@ -1325,7 +1201,7 @@ function Dashboard(props) {
           setNotice({ kind: 'ok', text: t.relationAdded });
           await load(selectedRoot);
         } catch (relationError) {
-          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(relationError?.message ?? relationError)}` });
+          setNotice({ kind: 'err', text: `${t.relationRunFailed}: ${String(/** @type {any} */ (relationError)?.message ?? relationError)}` });
         } finally {
           setRelationBusy('');
         }
@@ -1335,7 +1211,8 @@ function Dashboard(props) {
         if (value === '') return;
         setRelationBusy('related');
         setNotice(null);
-        const body = relationBody({ depth: 3, limit: 10, include_auto: true });
+/** @type {any} */
+const body = relationBody({ depth: 3, limit: 10, include_auto: true });
         if (value.startsWith('concept:')) body.concept = value.slice('concept:'.length).trim();
         else if (value.startsWith('doc:')) body.doc_id = value.slice('doc:'.length).trim();
         else body.doc_id = value;
@@ -1343,7 +1220,7 @@ function Dashboard(props) {
           const result = await callApi('/knowledge/related', { method: 'POST', body });
           setRelatedRows(Array.isArray(result?.hits) ? result.hits : []);
         } catch (relatedError) {
-          setNotice({ kind: 'err', text: `${t.relatedFailed}: ${String(relatedError?.message ?? relatedError)}` });
+          setNotice({ kind: 'err', text: `${t.relatedFailed}: ${String(/** @type {any} */ (relatedError)?.message ?? relatedError)}` });
         } finally {
           setRelationBusy('');
         }
@@ -1368,7 +1245,7 @@ function Dashboard(props) {
         setEvidence: setRelationEvidence,
         discover: discoverKnowledgeRelations,
         acceptCandidate: acceptRelationCandidate,
-        ignoreCandidate: (candidate) => setRelationCandidates((prev) => prev.filter((row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type))),
+        ignoreCandidate: (/** @type {any} */ candidate) => setRelationCandidates((/** @type {any} */ prev) => prev.filter((/** @type {any} */ row) => !(row.from === candidate.from && row.to === candidate.to && row.type === candidate.type))),
         verify: verifyRelationRow,
         forget: forgetRelationRow,
         forgetConcept: forgetConceptRow,
@@ -1377,7 +1254,7 @@ function Dashboard(props) {
         concepts: Array.isArray(data?.knowledgeConcepts) ? data.knowledgeConcepts : [],
         relations: Array.isArray(data?.knowledgeRelations) ? data.knowledgeRelations : [],
       };
-      const showTool = (title, text) => {
+      const showTool = (/** @type {any} */ title, /** @type {any} */ text) => {
         setToolTitle(title);
         setToolText(String(text ?? ''));
       };
@@ -1451,6 +1328,7 @@ function Dashboard(props) {
       const {
         saveConfig,
         saveLocalPaths,
+        saveEngineQuickMode,
         testExternal,
         rotateMcpToken,
         saveNetwork,
@@ -1483,6 +1361,7 @@ function Dashboard(props) {
         setLocalCtxDrafts,
         setLocalModelBusy,
         setLocalPathsBusy,
+        setEngineModeBusy,
         setNetworkBusy,
         setNetworkStatus,
         setNotice,
@@ -1571,20 +1450,20 @@ function Dashboard(props) {
         if (!isSettings || settingsSection !== 'network' || selectedRoot === '') return undefined;
         let cancelled = false;
         void callApi(`/network/status?root=${encodeURIComponent(selectedRoot)}`)
-          .then((payload) => {
+          .then((/** @type {any} */ payload) => {
             if (!cancelled) setNetworkStatus(payload?.status ?? null);
           })
           .catch(() => {});
         return () => { cancelled = true; };
       }, [isSettings, settingsSection, selectedRoot]);
       const goOverview = () => setView('overview');
-      const goLayer = (id) => {
+      const goLayer = (/** @type {any} */ id) => {
         setTab(id);
         setView('layer');
         setOpenRows(new Set());
         setListLimit(8);
       };
-      const goSettings = (section) => {
+      const goSettings = (/** @type {any} */ section = undefined) => {
         setSettingsSection(section || settingsSection);
         setView('settings');
       };
@@ -1597,8 +1476,9 @@ function Dashboard(props) {
         goLayer('knowledge');
         if (next !== '') void runSearch(next);
       };
-      const navIcon = (id) => {
-        const glyphs = {
+      const navIcon = (/** @type {any} */ id) => {
+/** @type {Record<string, string>} */
+const glyphs = {
           overview: '▦', staging: '≡', archive: '▤', snapshots: '◫',
           knowledge: '◇', decisions: '⌘', contexts: '▧', user: '◉', settings: '⚙', diagnostics: '▣',
         };
@@ -1608,7 +1488,7 @@ function Dashboard(props) {
           style: { width: '16px', textAlign: 'center', color: 'inherit', opacity: 0.9, fontSize: '13px' },
         }, glyphs[id] ?? '•');
       };
-      const navItem = (item, active, onClick) => h('button', {
+      const navItem = (/** @type {any} */ item, /** @type {any} */ active, /** @type {any} */ onClick) => h('button', {
         key: item.id,
         type: 'button',
         'aria-current': active ? 'page' : undefined,
@@ -1618,7 +1498,7 @@ function Dashboard(props) {
           borderColor: active ? 'rgba(77,107,254,.55)' : 'transparent',
           ...(active ? styles.navItemOn : {}),
         },
-        onClick: (event) => {
+        onClick: (/** @type {any} */ event) => {
           event.currentTarget.blur();
           onClick();
         },
@@ -1630,15 +1510,15 @@ function Dashboard(props) {
       const knowledgeRows = data?.knowledge ?? [];
       const knowledgeConflicts = Array.isArray(data?.knowledgeConflicts) ? data.knowledgeConflicts : [];
       const knowledgeConflictOpen = Number(data?.knowledgeConflictOpen ?? 0);
-      const knowledgeCategories = [...new Set(knowledgeRows.map((doc) => String(doc.category ?? '')).filter(Boolean))].sort();
-      const knowledgeSources = [...new Set(knowledgeRows.flatMap((doc) => [
+      const knowledgeCategories = [...new Set(knowledgeRows.map((/** @type {any} */ doc) => String(doc.category ?? '')).filter(Boolean))].sort();
+      const knowledgeSources = [...new Set(knowledgeRows.flatMap((/** @type {any} */ doc) => [
         String(doc.source ?? 'unknown'),
         String(doc.provenance ?? ''),
       ]).filter(Boolean))].sort();
       const useStructuredHits = query.trim() !== '' && searchHitQuery === query.trim() && searchHitKeys !== null;
       const structuredHitSet = new Set(useStructuredHits ? searchHitKeys : []);
       const knowledge = knowledgeRows
-        .filter((doc) => {
+        .filter((/** @type {any} */ doc) => {
           if (knowledgeCategory !== 'all' && String(doc.category ?? '') !== knowledgeCategory) return false;
           if (knowledgeSource !== 'all' && String(doc.source ?? 'unknown') !== knowledgeSource
             && String(doc.provenance ?? '') !== knowledgeSource) return false;
@@ -1656,48 +1536,48 @@ function Dashboard(props) {
             || String(doc.url ?? '').toLowerCase().includes(needle)
             || String(doc.text ?? '').toLowerCase().includes(needle);
         })
-        .sort((left, right) => {
+        .sort((/** @type {any} */ left, /** @type {any} */ right) => {
           if (knowledgeSort === 'confidence') return Number(right.confidence ?? 0) - Number(left.confidence ?? 0);
           if (knowledgeSort === 'hits') return Number(right.hits ?? 0) - Number(left.hits ?? 0);
           if (knowledgeSort === 'weight') return Number(right.weight ?? 0) - Number(left.weight ?? 0);
           return String(right.updated_at ?? '').localeCompare(String(left.updated_at ?? ''));
         });
-      const keyOf = (sessionKey, id) => `${sessionKey ?? ''}:${id}`;
-      const rowOpen = (key) => openRows.has(key);
-      const toggleRow = (key) => setOpenRows((prev) => {
+      const keyOf = (/** @type {any} */ sessionKey, /** @type {any} */ id) => `${sessionKey ?? ''}:${id}`;
+      const rowOpen = (/** @type {any} */ key) => openRows.has(key);
+      const toggleRow = (/** @type {any} */ key) => setOpenRows((/** @type {any} */ prev) => {
         const next = new Set(prev);
         if (next.has(key)) next.delete(key);
         else next.add(key);
         return next;
       });
-      const openAll = (keys) => setOpenRows(new Set(keys));
+      const openAll = (/** @type {any} */ keys) => setOpenRows(new Set(keys));
       const collapseAll = () => setOpenRows(new Set());
-      const moreRow = (key, total) => h('button', {
+      const moreRow = (/** @type {any} */ key, /** @type {any} */ total) => h('button', {
         key,
         type: 'button',
         className: 'aim-btn',
         style: styles.button,
-        onClick: () => setListLimit((value) => value + 8),
+        onClick: () => setListLimit((/** @type {any} */ value) => value + 8),
       }, `${t.showMore}（${Math.min(listLimit, total)}/${total}）`);
       // `/state` caps some layers before the client's listLimit is reached. Tell
       // the user instead of letting a capped feed look like the whole history.
-      const cappedNote = (shown, total) => (total > shown
+      const cappedNote = (/** @type {any} */ shown, /** @type {any} */ total) => (total > shown
         ? h('p', { style: { ...styles.hint, margin: '0 0 6px' } },
           `${t.loadedOf}: ${shown}/${total}｜${t.cappedNotice.replace('{n}', String(shown))}`)
         : null);
 
       // Every row key of the current tab, for "expand all".
       const tabKeys = tab === 'staging'
-        ? (data?.staging ?? []).map((row) => keyOf(row.session_key, row.dedup_id))
+        ? (data?.staging ?? []).map((/** @type {any} */ row) => keyOf(row.session_key, row.dedup_id))
         : tab === 'archive'
-          ? (data?.archive ?? []).flatMap((group) => group.entries.map((row) => keyOf(row.session_key, row.dedup_id)))
+          ? (data?.archive ?? []).flatMap((/** @type {any} */ group) => group.entries.map((/** @type {any} */ row) => keyOf(row.session_key, row.dedup_id)))
           : tab === 'snapshots'
-            ? (data?.snapshots ?? []).map((row) => keyOf(row.session_key, row.snapshot_id))
+            ? (data?.snapshots ?? []).map((/** @type {any} */ row) => keyOf(row.session_key, row.snapshot_id))
             : tab === 'knowledge'
-              ? knowledge.map((doc) => keyOf(doc.session_key, doc.doc_id))
+              ? knowledge.map((/** @type {any} */ doc) => keyOf(doc.session_key, doc.doc_id))
               : tab === 'decisions'
-                ? (data?.decisions ?? []).map((row) => keyOf(row.session_key, row.decision_id))
-                : (data?.contexts ?? []).map((row) => keyOf(row.session_key, row.context_id));
+                ? (data?.decisions ?? []).map((/** @type {any} */ row) => keyOf(row.session_key, row.decision_id))
+                : (data?.contexts ?? []).map((/** @type {any} */ row) => keyOf(row.session_key, row.context_id));
 
       const {
         diagnostics,
@@ -1848,7 +1728,7 @@ function Dashboard(props) {
 
 
 
-      const sessionLogCard = (compact) => renderSessionLogCard({
+      const sessionLogCard = (/** @type {any} */ compact) => renderSessionLogCard({
         compact,
         sessionLogScan,
         sessionLogBusy,
@@ -1861,16 +1741,16 @@ function Dashboard(props) {
       const recentStaging = (data?.staging ?? []).slice(0, 5);
       const mcpUrl = `${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:PORT'}`
         + `${data?.mcpPath ?? '/ai-for-memory/mcp'}`;
-      const llamaColumnCard = (kind, title, hint = '') => {
-        const models = llamaModels.filter((model) => llamaModelKind(model) === kind);
+      const llamaColumnCard = (/** @type {any} */ kind, /** @type {any} */ title, hint = '') => {
+        const models = llamaModels.filter((/** @type {any} */ model) => llamaModelKind(model) === kind);
         return h('section', { key: kind, style: styles.card },
           h('h3', { style: styles.cardTitle }, title),
           hint === '' ? null : h('p', { style: styles.hint }, hint),
           models.length === 0
             ? h('p', { style: styles.hint }, t.llamaNoModels)
             : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '7px' } },
-              models.map((model) => {
-                const engine = (data?.localEngines ?? []).find((row) => row.id === model.id);
+              models.map((/** @type {any} */ model) => {
+                const engine = (data?.localEngines ?? []).find((/** @type {any} */ row) => row.id === model.id);
                 const running = engine?.ready === true;
                 return h('div', {
                   key: model.id,
@@ -1889,7 +1769,7 @@ function Dashboard(props) {
                     max: 131072,
                     step: 256,
                     value: localCtxDrafts[model.id] ?? (model.ctxSize > 0 ? model.ctxSize : 2048),
-                    onChange: (event) => setLocalCtxDrafts((prev) => ({ ...prev, [model.id]: event.target.value })),
+                    onChange: (/** @type {any} */ event) => setLocalCtxDrafts((/** @type {any} */ prev) => ({ ...prev, [model.id]: event.target.value })),
                   }),
                   h('button', {
                     type: 'button', className: 'aim-btn', style: { ...styles.button, padding: '1px 7px', fontSize: '11px' },
@@ -1953,7 +1833,7 @@ function Dashboard(props) {
       const lastClear = live?.lastClear ?? null;
       const prefetchRun = live?.prefetch ?? null;
       const triggerRun = live?.trigger ?? null;
-      const liveItem = (label, value, style) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', ...(style ?? {}) } },
+      const liveItem = (/** @type {any} */ label, /** @type {any} */ value, /** @type {any} */ style) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', ...(style ?? {}) } },
         h('span', { style: styles.hint }, label),
         h('span', { style: { fontSize: '12.5px' } }, value));
       const livePendingText = live?.pending
@@ -1990,7 +1870,7 @@ function Dashboard(props) {
         ? `${Math.round((hitInjected / hitAttempts) * 100)}%（${hitInjected}/${hitAttempts}）`
           + ((hitRun?.coldDocs ?? 0) > 0 ? ` · ${t.hitRateColdDocs} ${hitRun.coldDocs}` : '')
           + ((hitRun?.coldSignatures ?? 0) > 0 ? ` · ${t.hitRatePaused} ${hitRun.coldSignatures}` : '')
-        : (hitRun ? '0 / 0' : '—');
+        : '—';
       const cacheRun = live?.cache ?? null;
       const cacheTotal = cacheRun ? (Number(cacheRun.hits) || 0) + (Number(cacheRun.misses) || 0) : 0;
       const liveCacheText = cacheRun && cacheTotal > 0
@@ -2155,6 +2035,7 @@ function Dashboard(props) {
         scope,
         panelSession,
         loadHitRate,
+        refreshState: () => load(selectedRoot),
       });
 
       const pluginHealthRows = Array.isArray(data?.pluginHealth) ? data.pluginHealth : [];
@@ -2191,54 +2072,13 @@ function Dashboard(props) {
         gitignoreWarning === '' ? '' : `⚠ ${gitignoreWarning}`,
       ].filter((text) => text !== '');
       const mainRef = React.useRef(null);
-      const selectSettingsSection = (id) => {
+      const selectSettingsSection = (/** @type {any} */ id) => {
         setSettingsSection(id);
         if (mainRef.current) mainRef.current.scrollTop = 0;
       };
       const settingsFormDirty = settingsDraftBaseline.current.snapshot !== settingsDraftSnapshot;
-      const [panelConfirmRequest, setPanelConfirmRequest] = React.useState(null);
-      const panelConfirmQueueRef = React.useRef([]);
-      const panelConfirmCurrentRef = React.useRef(null);
-      const panelConfirmListenerRef = React.useRef(null);
-      const panelConfirmDialogRef = React.useRef(null);
-      const showNextPanelConfirm = React.useCallback(() => {
-        const next = panelConfirmQueueRef.current.shift() ?? null;
-        panelConfirmCurrentRef.current = next;
-        setPanelConfirmRequest(next);
-      }, []);
-      const settlePanelConfirm = React.useCallback((confirmed) => {
-        const current = panelConfirmCurrentRef.current;
-        panelConfirmCurrentRef.current = null;
-        if (current && typeof current.resolve === 'function') current.resolve(confirmed === true);
-        showNextPanelConfirm();
-      }, [showNextPanelConfirm]);
-      React.useEffect(() => {
-        const listener = {
-          enqueue(request) {
-            panelConfirmQueueRef.current.push(request);
-            if (panelConfirmCurrentRef.current === null) showNextPanelConfirm();
-          },
-          dispose() {
-            const current = panelConfirmCurrentRef.current;
-            panelConfirmCurrentRef.current = null;
-            if (current && typeof current.resolve === 'function') current.resolve(false);
-            for (const queued of panelConfirmQueueRef.current.splice(0)) {
-              if (queued && typeof queued.resolve === 'function') queued.resolve(false);
-            }
-            setPanelConfirmRequest(null);
-            if (panelConfirmState.active === listener) panelConfirmState.active = null;
-          },
-        };
-        panelConfirmListenerRef.current = listener;
-        panelConfirmState.listeners.add(listener);
-        if (panelConfirmState.active === null) panelConfirmState.active = listener;
-        return () => {
-          panelConfirmState.listeners.delete(listener);
-          listener.dispose();
-          if (panelConfirmListenerRef.current === listener) panelConfirmListenerRef.current = null;
-        };
-      }, [showNextPanelConfirm]);
-      const requestSettingsAction = (run, revert) => {
+      const { request: panelConfirmRequest, dialog: panelConfirmDialog, activate: activatePanelConfirm } = usePanelConfirm();
+      const requestSettingsAction = (/** @type {any} */ run, /** @type {any} */ revert = undefined) => {
         if (!settingsFormDirty) {
           run();
           return;
@@ -2248,61 +2088,17 @@ function Dashboard(props) {
           t.settingsDiscardConfirm,
           t.settingsDiscardTitle,
           t.settingsDiscardContinue,
-        ).then((confirmed) => {
+        ).then((/** @type {any} */ confirmed) => {
           if (!confirmed) return;
           discardSettingsDraft();
           run();
         });
       };
       React.useEffect(() => {
-        if (panelConfirmRequest === null) return undefined;
-        const doc = globalThis.document;
-        const dialog = panelConfirmDialogRef.current;
-        const previous = doc?.activeElement ?? null;
-        const focusables = () => (dialog && typeof dialog.querySelectorAll === 'function'
-          ? [...dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-            .filter((element) => element.disabled !== true && element.tabIndex !== -1)
-          : []);
-        const first = focusables()[0] ?? dialog;
-        if (first && typeof first.focus === 'function') first.focus();
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            settlePanelConfirm(false);
-            return;
-          }
-          if (event.key !== 'Tab') return;
-          const items = focusables();
-          if (items.length === 0) {
-            event.preventDefault();
-            if (dialog && typeof dialog.focus === 'function') dialog.focus();
-            return;
-          }
-          const index = items.indexOf(doc?.activeElement);
-          if (event.shiftKey) {
-            if (index <= 0) {
-              event.preventDefault();
-              items[items.length - 1].focus();
-            }
-          } else if (index === -1 || index === items.length - 1) {
-            event.preventDefault();
-            items[0].focus();
-          }
-        };
-        doc?.addEventListener?.('keydown', onKeyDown, true);
-        return () => {
-          doc?.removeEventListener?.('keydown', onKeyDown, true);
-          if (previous && previous.isConnected && typeof previous.focus === 'function') {
-            try { previous.focus(); } catch { /* focus restoration is best effort */ }
-          }
-        };
-      }, [panelConfirmRequest, settlePanelConfirm]);
-      React.useEffect(() => {
         if (!exportOpen) return undefined;
         const doc = globalThis.document;
         if (!doc || typeof doc.addEventListener !== 'function') return undefined;
-        const onPointerDown = (event) => {
+        const onPointerDown = (/** @type {any} */ event) => {
           const target = event.target;
           if (target && typeof target.closest === 'function'
             && target.closest('.aim-export-panel') === null
@@ -2310,7 +2106,7 @@ function Dashboard(props) {
             setExportOpen(false);
           }
         };
-        const onKeyDown = (event) => {
+        const onKeyDown = (/** @type {any} */ event) => {
           if (event.key === 'Escape') setExportOpen(false);
         };
         doc.addEventListener('pointerdown', onPointerDown);
@@ -2322,7 +2118,7 @@ function Dashboard(props) {
       }, [exportOpen, setExportOpen]);
       React.useEffect(() => {
         if (!settingsFormDirty) return undefined;
-        const beforeUnload = (event) => {
+        const beforeUnload = (/** @type {any} */ event) => {
           event.preventDefault();
           event.returnValue = '';
         };
@@ -2333,24 +2129,14 @@ function Dashboard(props) {
       return h('div', {
         className: 'aim-shell',
         style: styles.shell,
-        onPointerDown: () => {
-          if (panelConfirmListenerRef.current !== null) {
-            panelConfirmState.active = panelConfirmListenerRef.current;
-          }
-        },
-        onKeyDownCapture: () => {
-          if (panelConfirmListenerRef.current !== null) {
-            panelConfirmState.active = panelConfirmListenerRef.current;
-          }
-        },
-        onMouseDown: (event) => {
-          if (panelConfirmListenerRef.current !== null) {
-            panelConfirmState.active = panelConfirmListenerRef.current;
-          }
+        onPointerDown: () => activatePanelConfirm(),
+        onKeyDownCapture: () => activatePanelConfirm(),
+        onMouseDown: (/** @type {any} */ event) => {
+          activatePanelConfirm();
           const target = event.target;
           if (!target || typeof target.closest !== 'function') return;
           if (target.closest('button, [role="button"], a.aim-btn') === null) return;
-          const active = globalThis.document?.activeElement;
+const active = /** @type {any} */ (globalThis.document?.activeElement);
           if (active && typeof active.blur === 'function') active.blur();
           // Keep mouse clicks from leaving a persistent focus ring on buttons;
           // keyboard navigation still reaches every control.
@@ -2428,7 +2214,7 @@ function Dashboard(props) {
               h('select', {
                 style: styles.input,
                 value: scopeValue,
-                onChange: (event) => {
+                onChange: (/** @type {any} */ event) => {
                   const value = event.target.value;
                   requestSettingsAction(() => {
                     if (value === 'all' || value === 'shared') {
@@ -2458,22 +2244,22 @@ function Dashboard(props) {
                 t.scopeWorkspace,
                 h('select', {
                   style: styles.input,
-                  value: workspaceGroups.some((group) => group.workspace === activeWorkspace)
+                  value: workspaceGroups.some((/** @type {any} */ group) => group.workspace === activeWorkspace)
                     ? activeWorkspace
                     : (workspaceGroups[0]?.workspace ?? ''),
-                  onChange: (event) => {
+                  onChange: (/** @type {any} */ event) => {
                     const value = event.target.value;
                     requestSettingsAction(() => {
-                      const group = workspaceGroups.find((item) => item.workspace === value);
-                      pickConversation(group?.rows.find((row) => row.current) ?? group?.rows[0] ?? null);
+                      const group = workspaceGroups.find((/** @type {any} */ item) => item.workspace === value);
+                      pickConversation(group?.rows.find((/** @type {any} */ row) => row.current) ?? group?.rows[0] ?? null);
                     }, () => {
-                      event.target.value = workspaceGroups.some((group) => group.workspace === activeWorkspace)
+                      event.target.value = workspaceGroups.some((/** @type {any} */ group) => group.workspace === activeWorkspace)
                         ? activeWorkspace
                         : (workspaceGroups[0]?.workspace ?? '');
                     });
                   },
                 },
-                workspaceGroups.map((group) => h('option', {
+                workspaceGroups.map((/** @type {any} */ group) => h('option', {
                   key: group.workspace,
                   value: group.workspace,
                   title: group.workspace === '' ? t.scopeNoWorkspace : group.workspace,
@@ -2485,16 +2271,16 @@ function Dashboard(props) {
                 h('select', {
                   style: styles.input,
                   value: currentKey ?? '',
-                  onChange: (event) => {
+                  onChange: (/** @type {any} */ event) => {
                     const value = event.target.value;
                     requestSettingsAction(
-                      () => pickConversation(conversationRows.find((row) => row.key === value) ?? null),
+                      () => pickConversation(conversationRows.find((/** @type {any} */ row) => row.key === value) ?? null),
                       () => { event.target.value = currentKey ?? ''; },
                     );
                   },
                 },
                 h('option', { value: '' }, conversationRows.length === 0 ? t.scopeNoConversation : t.scopeChooseConversation),
-                conversationRows.map((row) => h('option', {
+                conversationRows.map((/** @type {any} */ row) => h('option', {
                   key: row.key,
                   value: row.key,
                 }, `${conversationName(row)}${row.current ? `（${t.scopeCurrent}）` : ''}${row.public !== true ? `（${t.privateBadge}）` : ''}`))))
@@ -2506,7 +2292,7 @@ function Dashboard(props) {
                 value: selectedRoot ?? '',
                 // A conversation key belongs to one root; switching roots must
                 // fall back to "let the Host decide the current conversation".
-                onChange: (event) => {
+                onChange: (/** @type {any} */ event) => {
                   const value = event.target.value;
                   requestSettingsAction(
                     () => load(value, { kind: 'session', key: null }, { forceForm: true }),
@@ -2515,7 +2301,7 @@ function Dashboard(props) {
                 },
               },
               roots.length === 0 ? h('option', { value: '' }, t.noRootShort) : null,
-              roots.map((row) => h('option', {
+              roots.map((/** @type {any} */ row) => h('option', {
                 key: row.root,
                 value: row.root,
               }, `${row.fixed ? t.fixedRoot : row.label}${row.root === selectedRoot ? '' : ` — ${row.root}`}`)))))),
@@ -2528,7 +2314,7 @@ function Dashboard(props) {
               type: 'button',
               style: styles.alertToggle,
               'aria-expanded': alertsOpen,
-              onClick: () => setAlertsOpen((open) => !open),
+              onClick: () => setAlertsOpen((/** @type {any} */ open) => !open),
             },
             h('span', { style: styles.alertDot }, '!'),
             h('span', { style: { fontWeight: 600 } }, t.alertsSummary.replace('{n}', String(alertItems.length))),
@@ -2648,6 +2434,10 @@ function Dashboard(props) {
           formEnginePreferredRerank,
           formEngineStartCount,
           formEngineStartupTimeout,
+          formEngineRuntime,
+          formEngineDockerImage,
+          formEngineDockerBinary,
+          formEngineDockerRunArgs,
           formExternalBase,
           formExternalKey,
           formExternalModel,
@@ -2755,6 +2545,7 @@ function Dashboard(props) {
           localCtxDrafts,
           localModelBusy,
           localPathsBusy,
+          engineModeBusy,
           mcpHasToken,
           mcpTokenFile,
           mcpUrl,
@@ -2781,6 +2572,7 @@ function Dashboard(props) {
           saveLocalCtx,
           saveLocalKind,
           saveLocalPaths,
+          saveEngineQuickMode,
           saveNetwork,
           saving,
           selectCloudModel,
@@ -2823,6 +2615,9 @@ function Dashboard(props) {
           setFormEnginePreferredRerank,
           setFormEngineStartCount,
           setFormEngineStartupTimeout,
+          setFormEngineDockerImage,
+          setFormEngineDockerBinary,
+          setFormEngineDockerRunArgs,
           setFormExternalBase,
           setFormExternalKey,
           setFormExternalModel,
@@ -2955,7 +2750,7 @@ function Dashboard(props) {
                   type: 'button',
                   className: 'aim-btn',
                   style: styles.button,
-                  onClick: () => setListLimit((value) => value + 8),
+                  onClick: () => setListLimit((/** @type {any} */ value) => value + 8),
                 }, t.showMore)
                 : null),
             h('div', { key: tab, className: 'aim-content', style: styles.card }, content))
@@ -2963,40 +2758,7 @@ function Dashboard(props) {
       )
           )
         ),
-        panelConfirmRequest !== null
-          ? h('div', {
-            className: 'aim-confirm-backdrop',
-            style: styles.confirmBackdrop,
-            role: 'presentation',
-            onClick: () => settlePanelConfirm(false),
-          },
-          h('div', {
-            className: 'aim-confirm-dialog',
-            style: styles.confirmDialog,
-            ref: panelConfirmDialogRef,
-            role: 'dialog',
-            tabIndex: -1,
-            'aria-modal': 'true',
-            'aria-label': panelConfirmRequest.title || t.confirmTitle,
-            onClick: (event) => event.stopPropagation(),
-          },
-          h('h3', { style: { ...styles.cardTitle, margin: 0 } }, panelConfirmRequest.title || t.confirmTitle),
-          h('p', { style: { ...styles.hint, lineHeight: 1.6 } }, panelConfirmRequest.message),
-          h('div', { style: styles.confirmActions },
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.button,
-              autoFocus: true,
-              onClick: () => settlePanelConfirm(false),
-            }, t.cancel),
-            h('button', {
-              type: 'button',
-              className: 'aim-btn',
-              style: styles.primary,
-              onClick: () => settlePanelConfirm(true),
-            }, panelConfirmRequest.confirmLabel || t.confirmAction))))
-          : null
+        panelConfirmDialog
       );
     }
 

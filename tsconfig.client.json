@@ -12,5 +12,26 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["client.core.js", "client.theme.js", "client.motion.js"]
+  "include": [
+    "client.types.d.ts",
+    "client.core.js",
+    "client.theme.js",
+    "client.motion.js",
+    "client.components.js",
+    "client.view-overview.js",
+    "client.view-diagnostics.js",
+    "client.view-layers.js",
+    "client.view-settings.js",
+    "client.render-cards.js",
+    "client.dashboard-confirm.js",
+    "client.hooks-panel.js",
+    "client.hooks-knowledge.js",
+    "client.hooks-diagnostics.js",
+    "client.hooks-skills.js",
+    "client.hooks-memory.js",
+    "client.hooks-settings.js",
+    "client.dashboard.js",
+    "client.js",
+    "client.locales.js"
+  ]
 }

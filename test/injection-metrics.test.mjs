@@ -65,3 +65,62 @@ test('injection ledger reset removes only its own journal', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('injection ledger sanitizes malformed samples and invalid inputs', () => {
+  const root = tempRoot();
+  try {
+    assert.deepEqual(readTurnInjection(''), []);
+    assert.equal(recordTurnInjection('', { tokens: 1 }), false);
+    assert.equal(recordTurnInjection(root, null), false);
+    assert.equal(recordTurnInjection(root, { tokens: Number.NaN }), false);
+    assert.equal(recordTurnInjection(root, { tokens: -1 }), false);
+    assert.equal(resetTurnInjection(''), false);
+
+    const file = turnInjectionFile(root);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ samples: 'bad' }), 'utf8');
+    assert.deepEqual(readTurnInjection(root), []);
+
+    fs.writeFileSync(file, JSON.stringify({
+      samples: [
+        null,
+        3,
+        { tokens: 'x' },
+        { tokens: -1 },
+        { tokens: 1, at: 5, turn: 'x', session: null, chars: -2, blocks: 'x', bySource: [] },
+        {
+          tokens: 2, at: 't', turn: 3, session: 's', chars: 4, blocks: 5,
+          bySource: {
+            trigger: { tokens: 'x', chars: 'x', blocks: 'x' },
+            profile: { tokens: -1, chars: -2, blocks: -3 },
+            unknown: { tokens: 1, chars: 2, blocks: 3 },
+          },
+        },
+      ],
+    }), 'utf8');
+    const samples = readTurnInjection(root);
+    assert.equal(samples.length, 2);
+    assert.equal(samples[0].at, null);
+    assert.equal(samples[0].turn, null);
+    assert.equal(samples[0].session, '');
+    assert.equal(samples[0].chars, 0);
+    assert.equal(samples[0].blocks, 0);
+    assert.deepEqual(samples[0].bySource, {});
+    assert.equal(samples[1].bySource.trigger, undefined);
+    assert.equal(samples[1].bySource.profile.tokens, 0);
+    assert.equal(samples[1].bySource.profile.blocks, 0);
+    assert.equal(samples[1].bySource.unknown, undefined);
+
+    assert.equal(recordTurnInjection(root, { tokens: 3 }), true);
+    const stats = injectionStats(root);
+    assert.equal(stats.last.chars, 0);
+    assert.equal(stats.last.bySource.trigger, undefined);
+
+    const fileRoot = path.join(root, 'not-a-directory');
+    fs.writeFileSync(fileRoot, 'x', 'utf8');
+    assert.equal(recordTurnInjection(fileRoot, { tokens: 1 }), false);
+    assert.equal(typeof resetTurnInjection(fileRoot), 'boolean');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

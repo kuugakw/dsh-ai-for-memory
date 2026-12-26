@@ -2,11 +2,9 @@
  * Panel locale gate: the two dictionaries must describe the same keys, and
  * every `t.<key>` the panel renders must exist in both.
  *
- * The panel is one module-loader script with no type check over `client.js`,
- * so a missing translation shows up only as the literal text "undefined" in
- * the UI. That is exactly what happened to the five `workerMode*` strings this
- * test was added with: the keys were referenced but defined in neither
- * dictionary.
+ * The panel ships one chunk per language, so the dictionaries must still stay
+ * in lockstep: a missing translation shows up only as the literal text
+ * "undefined" in the UI.
  *
  * Run: node --test test/panel-locale.test.mjs
  */
@@ -19,23 +17,27 @@ import { readPanelSources } from './panel-sources.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const panel = readPanelSources({ includeLocales: false });
-const locales = fs.readFileSync(path.join(root, 'client.locales.js'), 'utf8');
+const localeSources = {
+  zh: fs.readFileSync(path.join(root, 'client.locales.zh.js'), 'utf8'),
+  en: fs.readFileSync(path.join(root, 'client.locales.en.js'), 'utf8'),
+};
 
-/** The translation tables inside the locale chunk, from `{` to the matching `}`. */
-function stringsSource() {
-  const start = locales.indexOf('const STRINGS = {');
-  assert.ok(start >= 0, 'client.locales.js 应该定义 STRINGS');
-  const objectStart = locales.indexOf('{', start);
+/** The translation table spans from the locale object's `{` to its matching `}`. */
+function stringsSource(locale) {
+  const source = localeSources[locale];
+  const start = source.indexOf(`      ${locale}: {`);
+  assert.ok(start >= 0, `client.locales.${locale}.js 应该定义 ${locale} 字典`);
+  const objectStart = source.indexOf('{', start);
   let depth = 0;
-  for (let index = objectStart; index < locales.length; index += 1) {
-    const char = locales[index];
+  for (let index = objectStart; index < source.length; index += 1) {
+    const char = source[index];
     if (char === '{') depth += 1;
     else if (char === '}') {
       depth -= 1;
       if (depth === 0) return { start: objectStart, end: index + 1 };
     }
   }
-  assert.fail('client.locales.js 的 STRINGS 没有闭合');
+  assert.fail(`client.locales.${locale}.js 的 STRINGS 没有闭合`);
 }
 
 /**
@@ -47,15 +49,15 @@ function stringsSource() {
  * @returns {Set<string>}
  */
 function localeKeys(locale) {
-  const { start, end } = stringsSource();
-  const lines = locales.slice(start, end).split('\n');
+  const { start, end } = stringsSource(locale);
+  const lines = localeSources[locale].slice(start, end).split('\n');
   const keys = new Set();
   let depth = 0;
   let active = false;
   for (const line of lines) {
     const trimmed = line.trim();
     if (!active) {
-      if (trimmed.startsWith(`${locale}: {`)) {
+      if (trimmed.startsWith('{')) {
         active = true;
         depth = 1;
       }

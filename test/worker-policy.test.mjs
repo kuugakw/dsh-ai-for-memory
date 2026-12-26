@@ -50,6 +50,26 @@ test('queued heavy work is rejected when teardown flushes the limiter', async ()
   assert.equal(workerLimiterStats().queued, 0);
 });
 
+test('flushing one worker owner keeps other owners queued', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const running = Array.from({ length: WORKER_POLICY.heavyWorkers }, () =>
+    withHeavyWorkerSlot(() => gate, 0, 'owner-running'));
+  let ranBeta = false;
+  const queuedAlpha = withHeavyWorkerSlot(async () => 'alpha', 11, 'owner-alpha');
+  const queuedBeta = withHeavyWorkerSlot(async () => { ranBeta = true; return 'beta'; }, 22, 'owner-beta');
+  flushHeavyWorkerQueue(undefined, 'owner-alpha');
+  await assert.rejects(queuedAlpha, (error) => error?.code === 'WORKER_DISABLED');
+  assert.equal(workerLimiterStats().queued, 1);
+  assert.equal(workerLimiterStats().queuedBytes, 22);
+  release();
+  await Promise.all(running);
+  assert.equal(await queuedBeta, 'beta');
+  assert.equal(ranBeta, true);
+  assert.equal(workerLimiterStats().active, 0);
+  assert.equal(workerLimiterStats().queued, 0);
+});
+
 test('workerMode off disables slots and max stays within the CPU/memory budget', async () => {
   configureWorkerMode('off');
   try {

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { DEFAULTS } from '../lib/config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(ROOT, 'client.core.js'), 'utf8');
@@ -58,6 +59,160 @@ test('client core formats times, byte sizes, previews and provenance', () => {
   assert.equal(exports.engineSkipFor({ localEngineSkips: [{ id: 'a' }] }, 'a')?.id, 'a');
   assert.equal(exports.engineSkipFor({ localEngineSkips: [] }, 'a'), null);
   assert.equal(exports.engineSkipFor(undefined, 'a'), null);
+});
+
+test('settings mapping centralizes payload, hydration, and save verification', () => {
+  const { exports } = loadCore();
+  const form = {
+    formEngineLifecycle: 'turn',
+    formEnginePreferredEmbedding: '  emb/model  ',
+    formEnginePreferredRerank: 'rerank/model',
+    formEnginePreferredChat: '',
+    formEngineStartCount: '25',
+    formEngineStartupTimeout: '500',
+    formEngineRuntime: 'docker',
+    formEngineDockerImage: '  img:latest  ',
+    formEngineDockerBinary: '',
+    formEngineDockerRunArgs: '--gpus=all\n\n --memory=8g ',
+    formLocalModelsRoot: ' C:/models ',
+    formLocalLlamaServer: ' llama-server ',
+  };
+  const body = exports.settingsPayload(form);
+  assert.equal(body.engineLifecycle, 'turn');
+  assert.equal(body.enginePreferredEmbedding, 'emb/model');
+  assert.equal(body.enginePreferredChat, '');
+  assert.equal(body.engineStartCount, 20);
+  assert.equal(body.engineStartupTimeoutMs, 1000);
+  assert.equal(body.engineRuntime, 'docker');
+  assert.equal(body.engineDockerImage, 'img:latest');
+  assert.equal(body.engineDockerBinary, 'llama-server');
+  assert.deepEqual(plain(body.engineDockerRunArgs), ['--gpus=all', '--memory=8g']);
+  assert.equal(body.localModelsRoot, 'C:/models');
+  assert.equal(body.localLlamaServer, 'llama-server');
+
+  const fallbacks = exports.settingsPayload({
+    formEngineLifecycle: 'bogus', formEngineRuntime: 'podman',
+    formEngineStartCount: '', formEngineStartupTimeout: 'x',
+    formEngineDockerBinary: '', formEngineDockerRunArgs: null,
+  });
+  assert.equal(fallbacks.engineLifecycle, 'manual');
+  assert.equal(fallbacks.engineRuntime, 'local');
+  assert.equal(fallbacks.engineStartCount, 0);
+  assert.equal(fallbacks.engineStartupTimeoutMs, 120000);
+  assert.equal(fallbacks.engineDockerBinary, 'llama-server');
+  assert.deepEqual(plain(fallbacks.engineDockerRunArgs), []);
+
+  const state = {
+    formEngineLifecycle: 'manual',
+    formEngineRuntime: 'local',
+    formEngineDockerRunArgs: '',
+    setFormEngineLifecycle(value) { state.formEngineLifecycle = value; },
+    setFormEnginePreferredEmbedding(value) { state.formEnginePreferredEmbedding = value; },
+    setFormEnginePreferredRerank(value) { state.formEnginePreferredRerank = value; },
+    setFormEnginePreferredChat(value) { state.formEnginePreferredChat = value; },
+    setFormEngineStartCount(value) { state.formEngineStartCount = value; },
+    setFormEngineStartupTimeout(value) { state.formEngineStartupTimeout = value; },
+    setFormEngineRuntime(value) { state.formEngineRuntime = value; },
+    setFormEngineDockerImage(value) { state.formEngineDockerImage = value; },
+    setFormEngineDockerBinary(value) { state.formEngineDockerBinary = value; },
+    setFormEngineDockerRunArgs(value) { state.formEngineDockerRunArgs = value; },
+    setFormLocalModelsRoot(value) { state.formLocalModelsRoot = value; },
+    setFormLocalLlamaServer(value) { state.formLocalLlamaServer = value; },
+  };
+  exports.hydrateSettings(body, state);
+  assert.equal(state.formEngineRuntime, 'docker');
+  assert.equal(state.formEngineStartCount, 20);
+  assert.equal(state.formEngineStartupTimeout, 1000);
+  assert.equal(state.formEngineDockerRunArgs, '--gpus=all\n--memory=8g');
+  assert.equal(state.formLocalModelsRoot, 'C:/models');
+  const payload = { ...body, fixedRoot: body.root, retrievalModeConfigured: body.retrievalMode };
+  assert.equal(exports.settingsMatch(payload, body), true);
+  assert.equal(exports.settingsMatch({ ...payload, engineDockerRunArgs: ['--memory=8g'] }, body), false);
+  assert.equal(exports.settingsMatch({ ...payload, externalApiPort: 9999 }, body), true);
+  assert.equal(exports.settingsMatch({ ...payload, disabledFeatures: ['x'] }, body), false);
+  exports.hydrateSettings({ engineRuntime: 'podman', engineStartCount: 1.5 }, state);
+  assert.equal(state.formEngineRuntime, 'docker');
+  assert.equal(state.formEngineStartCount, 20);
+});
+
+test('settings mapping covers custom fields, secret handling, and non-compared groups', () => {
+  const { exports } = loadCore();
+  const state = {
+    formRoot: '',
+    formMode: 'manual',
+    formMaxTokens: 60000,
+    formPrefetchMiB: 8,
+    formEnabledTools: null,
+    formDisabledFeatures: [],
+    formRetrievalMode: 'auto',
+    formRetrievalOverrides: {},
+    formWorkerMode: 'auto',
+    formMcpToken: 'typed-secret',
+    setFormRoot(value) { state.formRoot = value; },
+    setFormMode(value) { state.formMode = value; },
+    setFormMaxTokens(value) { state.formMaxTokens = value; },
+    setFormPrefetchMiB(value) { state.formPrefetchMiB = value; },
+    setFormEnabledTools(value) { state.formEnabledTools = value; },
+    setFormDisabledFeatures(value) { state.formDisabledFeatures = value; },
+    setFormRetrievalMode(value) { state.formRetrievalMode = value; },
+    setFormRetrievalOverrides(value) { state.formRetrievalOverrides = value; },
+    setFormWorkerMode(value) { state.formWorkerMode = value; },
+    setFormMcpToken(value) { state.formMcpToken = value; },
+  };
+  const payload = {
+    fixedRoot: '/new-root',
+    autoEnabled: true,
+    contextMaxTokens: 0,
+    prefetchMaxBytes: 3 * 1048576,
+    enabledTools: null,
+    disabledFeatures: ['x'],
+    retrievalModeConfigured: 'hybrid',
+    retrievalOverrides: { knowledge: { topK: 5 } },
+    workerMode: 'bogus',
+    mcpToken: 'server-secret',
+  };
+  exports.hydrateSettings(payload, state);
+  assert.equal(state.formRoot, '/new-root');
+  assert.equal(state.formMode, 'auto');
+  assert.equal(state.formMaxTokens, 0);
+  assert.equal(state.formPrefetchMiB, 3);
+  assert.equal(state.formEnabledTools, null);
+  assert.deepEqual(plain(state.formDisabledFeatures), ['x']);
+  assert.equal(state.formRetrievalMode, 'hybrid');
+  assert.deepEqual(plain(state.formRetrievalOverrides), { knowledge: { topK: 5 } });
+  assert.equal(state.formWorkerMode, 'auto');
+  assert.equal(state.formMcpToken, 'typed-secret');
+
+  state.formMode = 'auto';
+  const body = exports.settingsPayload(state);
+  assert.equal(Object.keys(body).length, 124);
+  assert.equal(body.root, '/new-root');
+  assert.equal(body.autoEnabled, true);
+  assert.equal(body.contextMaxTokens, 0);
+  assert.equal(body.prefetchMaxBytes, 3 * 1048576);
+  assert.equal(body.mcpToken, 'typed-secret');
+  assert.equal(body.retrievalMode, 'hybrid');
+  const matchingPayload = {
+    ...body,
+    fixedRoot: body.root,
+    fixedRootAlias: body.root,
+    retrievalModeConfigured: body.retrievalMode,
+    externalApiPort: 9999,
+    mcpToken: 'hidden-server-secret',
+  };
+  assert.equal(exports.settingsMatch(matchingPayload, body), true);
+  assert.equal(exports.settingsMatch({ ...matchingPayload, fixedRoot: '/other' }, body), false);
+});
+
+test('settings mapping keys stay within server defaults and list non-panel fields explicitly', () => {
+  const { exports } = loadCore();
+  const mapped = Object.keys(exports.settingsPayload({}));
+  assert.deepEqual(mapped.filter((key) => !Object.hasOwn(DEFAULTS, key)), []);
+  const notMapped = Object.keys(DEFAULTS).filter((key) => !mapped.includes(key)).sort();
+  assert.deepEqual(notMapped, [
+    'cloudLimitMaxWaitMs', 'engineParallelSlots', 'fileCacheBytes', 'hotCacheBytes',
+    'ragMaxDocs', 'ragMode', 'ragMount', 'skillDirs', 'skillMaxChars',
+  ]);
 });
 
 test('client API wrapper sends same-origin JSON and session headers', async () => {

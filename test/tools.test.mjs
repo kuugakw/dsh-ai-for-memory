@@ -30,7 +30,7 @@ import { apply, compileParameterSchema, Config, createTools, CORE_TOOL_NAMES, in
 import { drainContextMaintenance } from '../lib/context-management.js';
 import { toRegistrableTool } from '../lib/tool-core.js';
 import { featureRuntimeConfig } from '../lib/tool-names.js';
-import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice } from './helpers.mjs';
+import { tempRoot, makeDirLink, restoreDshHome, localExternal, freePort, processAlive, fakeExec, fakeSession, zstdAvailable, writeSyntheticSessionLog, eventsWithMisplacedNotice, minimalGguf } from './helpers.mjs';
 
 test('turn activity becomes one observed decision with tools, failures and files', () => {
   const events = [
@@ -516,12 +516,28 @@ test('config validator bounds auto settings', () => {
   assert.equal(defaults.enginePreferredEmbedding, '');
   assert.equal(defaults.enginePreferredRerank, '');
   assert.equal(defaults.engineStartCount, 1);
+  assert.equal(defaults.engineRuntime, 'local');
+  assert.equal(defaults.engineSandbox, undefined);
+  assert.equal(defaults.engineSandboxBackend, undefined);
+  assert.equal(defaults.engineDockerImage, '');
+  assert.equal(defaults.engineDockerBinary, 'llama-server');
+  assert.deepEqual(defaults.engineDockerRunArgs, []);
   assert.equal(defaults.userProfileDefaultScope, 'session');
   assert.equal(defaults.localModelsRoot, '');
   assert.equal(defaults.localLlamaServer, '');
   const validator = Config['~standard'].validate;
   assert.equal(validator({ autoEnabled: true, autoEveryRounds: 3 }).value.autoEnabled, true);
   assert.equal(validator({ engineLifecycle: 'turn' }).value.engineLifecycle, 'turn');
+  assert.equal(validator({ engineRuntime: 'isolated' }).value.engineRuntime, 'isolated');
+  assert.equal(validator({ engineRuntime: 'docker' }).value.engineRuntime, 'docker');
+  assert.ok(validator({ engineRuntime: 'podman' }).issues);
+  // Configs written during the sandbox/Docker iterations migrate to one mode.
+  assert.equal(validator({ engineSandbox: true, engineSandboxBackend: 'docker' }).value.engineRuntime, 'docker');
+  assert.equal(validator({ engineSandbox: true, engineSandboxBackend: 'local' }).value.engineRuntime, 'isolated');
+  assert.equal(validator({ engineSandbox: true }).value.engineRuntime, 'isolated');
+  assert.equal(validator({ engineSandbox: false }).value.engineRuntime, 'local');
+  assert.equal(validator({ engineSandbox: true, engineSandboxBackend: 'docker' }).value.engineSandbox, undefined);
+  assert.ok(validator({ engineSandboxBackend: 'podman' }).issues);
   assert.equal(validator({ engineLifecycle: 'always' }).value.engineLifecycle, 'always');
   assert.equal(validator({ userProfileDefaultScope: 'shared' }).value.userProfileDefaultScope, 'shared');
   assert.ok(validator({ userProfileDefaultScope: 'viewers' }).issues);
@@ -1373,7 +1389,7 @@ test('a failed llama-server start reports its stderr and exact command', async (
     const models = path.join(root, 'models');
     const modelDir = path.join(models, 'Embedding', 'fake');
     fs.mkdirSync(modelDir, { recursive: true });
-    fs.writeFileSync(path.join(modelDir, 'fake.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'fake.gguf'), minimalGguf());
     // The test executable deliberately does not understand llama-server's
     // -m/--host flags, so it exits quickly with a real stderr diagnostic. It is
     // copied outside the model folder and named llama-server so the binary guard
@@ -1452,7 +1468,7 @@ test('a stop during startup adoption cannot be followed by a spawn', async () =>
     const models = path.join(root, 'models');
     const modelDir = path.join(models, 'Embedding', 'deferred');
     fs.mkdirSync(modelDir, { recursive: true });
-    fs.writeFileSync(path.join(modelDir, 'deferred.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'deferred.gguf'), minimalGguf());
     const fakeServer = path.join(root, process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
     fs.copyFileSync(process.execPath, fakeServer);
     fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({
@@ -1492,7 +1508,7 @@ test('cancelling a starting engine reports cancellation, not a crash', async (t)
     const models = path.join(root, 'models');
     const modelDir = path.join(models, 'Embedding', 'slow');
     fs.mkdirSync(modelDir, { recursive: true });
-    fs.writeFileSync(path.join(modelDir, 'slow.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'slow.gguf'), minimalGguf());
     const binary = path.join(root, 'llama-server-slow.sh');
     fs.writeFileSync(binary, '#!/bin/sh\nexec sleep 5\n');
     fs.chmodSync(binary, 0o755);
@@ -1534,7 +1550,7 @@ test('concurrent dynamic-port starts spawn only one llama-server', async (t) => 
     const models = path.join(root, 'models');
     const modelDir = path.join(models, 'Embedding', 'concurrent');
     fs.mkdirSync(modelDir, { recursive: true });
-    fs.writeFileSync(path.join(modelDir, 'concurrent.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'concurrent.gguf'), minimalGguf());
     const spawnLog = path.join(modelDir, 'spawns.txt');
     const binary = path.join(root, 'llama-server-slow.sh');
     // Dynamic port (no port in model.json) is the window: startLocalEngine
@@ -1645,7 +1661,7 @@ test('a live llama-server from the previous plugin process is adopted', async ()
 
     // Even if model.json now points at a different weight file, the old
     // process is still adopted so it can be reclaimed; it remains stale.
-    fs.writeFileSync(path.join(modelDir, 'fake2.gguf'), '');
+    fs.writeFileSync(path.join(modelDir, 'fake2.gguf'), minimalGguf());
     fs.writeFileSync(path.join(modelDir, 'model.json'), JSON.stringify({
       model: 'fake-v2', modelPath: 'fake2.gguf',
     }));

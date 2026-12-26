@@ -1,4 +1,4 @@
-import { errorMessage } from './lib/util.js';
+import { errorMessage } from './lib/errors.js';
 /**
  * AI for Memory — layered project memory for DeepSeek Harness.
  *
@@ -23,18 +23,13 @@ import { runSecurityCheck } from './lib/security-check.js';
 import { wrapMemoryData } from './lib/egress.js';
 import { installApi } from './lib/api.js';
 import { installExternalApi } from './lib/external-api.js';
-import { applyNetworkStorageLock } from './lib/network-storage.js';
 import { ensureCloudRateLimit } from './lib/cloud-rate-limit.js';
 
 // The boundary implementation lives in lib/egress.js; re-exported for the
 // existing callers and tests that import it from the plugin entry point.
 export { wrapMemoryData };
 import { restoreLocalEngines } from './lib/local-engine.js';
-import { setEngineParallelSlotsDefault, setEngineStartupTimeoutDefault } from './lib/local-engine-config.js';
-import { configureWorkerMode } from './lib/worker-policy.js';
-import { disposeWorkers } from './lib/worker-supervisor.js';
-import { configureLibraryCache } from './lib/retrieval.js';
-import { configureReadCaches } from './lib/store-core.js';
+import { createActivationLifecycle } from './lib/activation-lifecycle.js';
 import { defaultModelRoots } from './lib/model-paths.js';
 import { ensureExternalApiToken, ensureMcpToken } from './lib/mcp-token.js';
 import { packageVersion } from './lib/version.js';
@@ -90,55 +85,12 @@ export function apply(ctx, config) {
   const recordHealth = (code, detail) => {
     runtime.health.push({ code, detail: String(detail ?? ''), at: new Date().toISOString() });
   };
-  // Worker threads and their idle timers are process-level singletons. Without
-  // a teardown, a reload leaves the old activation's worker alive to write (or
-  // stop) through files the new activation owns.
-  try {
-    if (typeof ctx?.effect === 'function') {
-      ctx.effect(() => () => { void disposeWorkers(); });
-    }
-  } catch (error) {
-    recordHealth('workers', errorMessage(error));
-  }
-  // Process-level defaults are module singletons shared by every store and
-  // cache in this process. A panel save re-runs `apply` in the same process, so
-  // every mutation here is paired with an undo: without it the previous
-  // profile's limits leak into the new activation (and into the next plugin).
-  /** @type {Array<() => void>} */
-  const processDefaultsUndo = [];
-  try {
-    const previousMode = configureWorkerMode(resolved.workerMode);
-    processDefaultsUndo.push(() => configureWorkerMode(previousMode));
-    // Production entries for values that used to be hardcoded or test-only:
-    // a larger working set (and a slower disk) must be tunable without patching.
-    processDefaultsUndo.push(configureLibraryCache({
-      maxBytes: resolved.libraryCacheBytes,
-      minEntries: resolved.libraryCacheMinEntries,
-      minBytes: resolved.libraryCacheMinBytes,
-    }));
-    processDefaultsUndo.push(configureReadCaches({
-      fileBytes: resolved.fileCacheBytes,
-      hotBytes: resolved.hotCacheBytes,
-    }));
-    const previousStartup = setEngineStartupTimeoutDefault(resolved.engineStartupTimeoutMs);
-    processDefaultsUndo.push(() => setEngineStartupTimeoutDefault(previousStartup));
-    const previousSlots = setEngineParallelSlotsDefault(resolved.engineParallelSlots);
-    processDefaultsUndo.push(() => setEngineParallelSlotsDefault(previousSlots));
-    processDefaultsUndo.push(applyNetworkStorageLock(resolved));
-  } catch (error) {
-    // Cache/engine tuning must never prevent the plugin from loading.
-    recordHealth('process-defaults', errorMessage(error));
-  }
+  // Process-level defaults, background timers and singleton workers share one
+  // activation lifecycle: applying defaults and tearing them down no longer
+  // live as separate hand-written effects in this entry point.
+  const lifecycle = createActivationLifecycle({ resolved, recordHealth });
   if (typeof ctx?.effect === 'function') {
-    ctx.effect(() => () => {
-      for (const undo of processDefaultsUndo.reverse()) {
-        try {
-          undo();
-        } catch {
-          // An undo must not mask the unload.
-        }
-      }
-    });
+    ctx.effect(() => () => lifecycle.dispose());
   }
   let workingDirectory;
   try {
@@ -162,7 +114,7 @@ export function apply(ctx, config) {
   try {
     const sessionWriteRetry = installSessionWriteRetry(getService('sessionPersistence'));
     if (sessionWriteRetry.installed) {
-      if (typeof ctx?.effect === 'function') ctx.effect(() => sessionWriteRetry.undo);
+      lifecycle.addCleanup('session-write-retry', sessionWriteRetry.undo);
     } else if (sessionWriteRetry.reason) {
       recordHealth('session-write-retry', sessionWriteRetry.reason);
     }
@@ -194,9 +146,7 @@ export function apply(ctx, config) {
   deps.requestAutoSync = (/** @type {string} */ root) => {
     void autoSync.requestNow(root);
   };
-  if (typeof ctx?.effect === 'function') {
-    ctx.effect(() => () => autoSync.stop());
-  }
+  lifecycle.addCleanup('auto-sync', () => autoSync.stop());
   // Only intercept the host's model waterfall when some model actually has
   // throttling enabled: a plugin that never throttles must not sit on every
   // request. A panel save calls ensureCloudRateLimit again to install it.

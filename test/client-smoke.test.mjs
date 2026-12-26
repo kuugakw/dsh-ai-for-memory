@@ -162,7 +162,7 @@ test('the panel module registers a sidebar entry and the main panel', async () =
   // Initial render with the host React surface; effects are inert in this
   // harness, so this catches top-level component crashes without a DOM.
   assert.ok(sidebar.component({}));
-  assert.ok(main.component({}));
+  assert.ok(await renderMain(main));
 });
 
 test('the panel fails with a clear error when the host provides no React', () => {
@@ -201,11 +201,37 @@ for (const view of ['overview', 'layer', 'diagnostics', 'settings']) {
     });
     const main = registered.find(({ spec }) => spec.name === 'main');
     assert.ok(main, '主面板必须注册');
-    // The extracted view components run for the first time here; a forgotten
-    // props entry throws a ReferenceError instead of a silent blank tab.
-    assert.doesNotThrow(() => main.component({}));
+    // The view chunk is lazy-loaded during the first render; a second render
+    // after settling exercises the extracted view component itself.
+    assert.ok(await renderMain(main));
   });
 }
+
+test('view chunks load lazily when their view is opened', async () => {
+  const { entry: module, require } = loadClientModule('zh-CN', { initialView: 'settings' });
+  const fetched = [];
+  const load = require.async;
+  require.async = (specifier) => {
+    fetched.push(specifier);
+    return load(specifier);
+  };
+  const clientModule = module.factory(require);
+  const registered = [];
+  await clientModule.apply({
+    effect(fn) { return fn(); },
+    slots: {
+      inject(_name, fn) { return fn(); },
+      register(spec, component) { registered.push({ spec, component }); return () => {}; },
+    },
+  });
+  assert.equal(fetched.some((specifier) => specifier.startsWith('./client.view-')), false,
+    'apply must not fetch any view chunk');
+  const main = registered.find(({ spec }) => spec.name === 'main');
+  await settingsView(main.component({}));
+  assert.ok(fetched.includes('./client.view-settings.js'), 'opening settings must fetch its view chunk');
+  assert.equal(fetched.filter((specifier) => specifier.startsWith('./client.view-')).length, 1,
+    'opening settings must not fetch the other view chunks');
+});
 
 for (const section of [
   'general', 'tools', 'conversation', 'retrieval', 'injection', 'models',
@@ -227,13 +253,8 @@ for (const section of [
     });
     const main = registered.find(({ spec }) => spec.name === 'main');
     assert.ok(main, '主面板必须注册');
-    assert.doesNotThrow(() => main.component({}));
-    let settingsTree = null;
-    walk(main.component({}), (node) => {
-      if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
-        settingsTree = node.type(node.props);
-      }
-    });
+    const tree = await renderMain(main);
+    const settingsTree = await settingsView(tree);
     assert.ok(settingsTree, `settings section ${section} must render the settings shell`);
     let sections = 0;
     walk(settingsTree, (node) => {
@@ -243,14 +264,16 @@ for (const section of [
   });
 }
 
-test('the locale chunk registers under a host-valid chunk name', () => {
-  const source = fs.readFileSync(path.join(ROOT, 'client.locales.js'), 'utf8');
-  const match = /chunk:\s*'([^']+)'/.exec(source);
-  assert.ok(match, 'client.locales.js must register a chunk');
-  // Mirrors CLIENT_CHUNK_FILE in the host's client-modules: a bare file name,
-  // no `./` prefix and no path segments.
-  assert.match(match[1], /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
-    `chunk name must be a bare client.*.js file, got ${JSON.stringify(match[1])}`);
+test('the locale chunks register under host-valid chunk names', () => {
+  for (const locale of ['zh', 'en']) {
+    const source = fs.readFileSync(path.join(ROOT, `client.locales.${locale}.js`), 'utf8');
+    const match = /chunk:\s*'([^']+)'/.exec(source);
+    assert.ok(match, `client.locales.${locale}.js must register a chunk`);
+    // Mirrors CLIENT_CHUNK_FILE in the host's client-modules: a bare file name,
+    // no `./` prefix and no path segments.
+    assert.match(match[1], /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/,
+      `chunk name must be a bare client.*.js file, got ${JSON.stringify(match[1])}`);
+  }
 });
 
 /** @param {any} node @param {(node: any) => void} visit */
@@ -264,6 +287,45 @@ function walk(node, visit) {
   if (Array.isArray(node.children)) {
     for (const child of node.children) walk(child, visit);
   }
+}
+
+/**
+ * The view chunks are lazy-loaded on first render. Render once to start the
+ * chunk fetch, let the module promise settle, then render the real view.
+ *
+ * @param {{ component: (props: any) => any }} main
+ * @param {any} [props]
+ */
+async function renderMain(main, props = {}) {
+  main.component(props);
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  return main.component(props);
+}
+
+/**
+ * Resolve the lazy SettingsView wrapper, then render the real view component.
+ * @param {any} tree
+ */
+async function settingsView(tree) {
+  let found = null;
+  walk(tree, (node) => {
+    if (found === null && typeof node.type === 'function' && node.props?.isSettings === true) found = node;
+  });
+  if (found === null) return null;
+  let current = found;
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (!current || typeof current.type !== 'function' || current.props?.isSettings !== true) return current;
+    const next = current.type(current.props);
+    if (next?.props?.className === 'aim-view-loading') {
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+      current = found;
+      continue;
+    }
+    current = next;
+  }
+  return current;
 }
 
 /** @param {any} root @param {string} className */
@@ -292,13 +354,7 @@ async function loadSettingsTree(language, section) {
     },
   });
   const main = registered.find(({ spec }) => spec.name === 'main');
-  let settingsTree = null;
-  walk(main.component({}), (node) => {
-    if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
-      settingsTree = node.type(node.props);
-    }
-  });
-  return settingsTree;
+  return await settingsView(await renderMain(main));
 }
 
 test('the shell exposes a persistent top bar and grouped left navigation', async () => {
@@ -313,7 +369,7 @@ test('the shell exposes a persistent top bar and grouped left navigation', async
     },
   });
   const main = registered.find(({ spec }) => spec.name === 'main');
-  const tree = main.component({});
+  const tree = await renderMain(main);
   assert.equal(byClass(tree, 'aim-topbar').length, 1, 'the shell must render one persistent top bar');
   const sidebar = byClass(tree, 'aim-sidebar')[0];
   assert.ok(sidebar, 'the shell must render a left sidebar');
@@ -342,13 +398,8 @@ test('settings renders a grouped left sub-navigation and one save bar for advanc
     },
   });
   const main = registered.find(({ spec }) => spec.name === 'main');
-  const tree = main.component({});
-  let settingsTree = null;
-  walk(tree, (node) => {
-    if (settingsTree === null && typeof node.type === 'function' && node.props?.isSettings === true) {
-      settingsTree = node.type(node.props);
-    }
-  });
+  const tree = await renderMain(main);
+  const settingsTree = await settingsView(tree);
   assert.ok(settingsTree, 'the settings view must be rendered from the dashboard');
   const nav = byClass(settingsTree, 'aim-settings-nav')[0];
   assert.ok(nav, 'settings must render a left sub-navigation');

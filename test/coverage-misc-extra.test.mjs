@@ -46,7 +46,7 @@ import {
 import { startLocalEngine, stopAllLocalEngines, stopLocalEngine } from '../lib/local-engine-runtime.js';
 import { aclRestrictedFromIcacls, runSecurityCheck } from '../lib/security-check.js';
 import { SCHEMA_VERSION } from '../lib/util.js';
-import { restoreDshHome, tempRoot } from './helpers.mjs';
+import { restoreDshHome, tempRoot, minimalGguf } from './helpers.mjs';
 
 const FAKE_BIN = 'llama-server-cov-missing';
 
@@ -1242,7 +1242,7 @@ function writeModel(root, category, folder, options = {}) {
   const dir = path.join(root, category, folder);
   fs.mkdirSync(dir, { recursive: true });
   const { manifest = '__absent__', gguf = 'model.gguf', files = {} } = options;
-  if (gguf) fs.writeFileSync(path.join(dir, gguf), 'GGUF');
+  if (gguf) fs.writeFileSync(path.join(dir, gguf), minimalGguf());
   if (manifest !== '__absent__') {
     fs.writeFileSync(path.join(dir, 'model.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
   }

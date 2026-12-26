@@ -610,17 +610,28 @@ test('context prefix note, task state and work state normalize malformed persist
 
     const task = store.saveTaskState({
       task: '  task text  ', task_turn: 2, progress: '  progress ', progress_turn: 3,
+      latest_request: '  follow up  ', latest_request_turn: 4,
+      previous: { task: 'previous task', task_turn: 1, work_state: { todos: ['old'] } },
     });
     assert.deepEqual(
-      { task: task.task, task_turn: task.task_turn, progress: task.progress, progress_turn: task.progress_turn },
-      { task: 'task text', task_turn: 2, progress: 'progress', progress_turn: 3 },
+      {
+        task: task.task, task_turn: task.task_turn, progress: task.progress, progress_turn: task.progress_turn,
+        latest_request: task.latest_request, latest_request_turn: task.latest_request_turn,
+        previous: task.previous,
+      },
+      {
+        task: 'task text', task_turn: 2, progress: 'progress', progress_turn: 3,
+        latest_request: 'follow up', latest_request_turn: 4,
+        previous: { task: 'previous task', task_turn: 1, work_state: { todos: ['old'] } },
+      },
     );
     assert.deepEqual(store.loadTaskState(), task);
     fs.writeFileSync(store.taskStateFile(), JSON.stringify({
       task: 'legacy', task_turn: 'nope', progress: 7, progress_turn: 1.5, saved_at: 4,
     }), 'utf8');
     assert.deepEqual(store.loadTaskState(), {
-      task: 'legacy', task_turn: null, progress: '', progress_turn: null, saved_at: '',
+      task: 'legacy', task_turn: null, progress: '', progress_turn: null,
+      latest_request: '', latest_request_turn: null, previous: null, saved_at: '',
     });
     fs.writeFileSync(store.taskStateFile(), JSON.stringify({ task: '   ' }), 'utf8');
     assert.equal(store.loadTaskState(), null);

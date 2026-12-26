@@ -31,7 +31,7 @@
 
 根目录是共享层，`sessions/s_*/` 是每个对话自己的六层准确性数据；第七层 `user/` 在根目录是跨对话共享画像，在每个会话目录里是仅该对话生效的画像。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
 
-会话的 `contexts/` 下还可能有本机运行态文件：`task-state.json`（任务锚点/最近进展）、`prefix-note.json` 和 `work-state.json`（结构化工作集与 pin）。它们不参与 Git 同步，也不属于可跨设备恢复的记忆层；`work-state.json` 可由 `aim_context action=workstate/pin` 更新，清理前自动刷新（包括最新 `todo_write` 的未完成清单）并写入续接包。
+会话的 `contexts/` 下还可能有本机运行态文件：`task-state.json`（任务锚点/最近用户补充/最近进展/上一任务快照）、`prefix-note.json` 和 `work-state.json`（结构化工作集与 pin）。它们不参与 Git 同步，也不属于可跨设备恢复的记忆层；`work-state.json` 可由 `aim_context action=workstate/pin` 更新，清理前自动刷新（包括最新 `todo_write` 的未完成清单）并写入续接包。
 
 记忆目录可以改：
 
@@ -90,6 +90,10 @@
 | `knowledgeBackend` | `json` | `json` 或 `sqlite`；`sqlite` 会同时维护 `knowledge_fts` FTS5 索引，供 `aim_search mode=fts5` 使用；诊断页会探测 FTS5 是否真的可用（含失败原因） |
 | `localModelsRoot` | 空 | 额外模型目录（绝对路径）；先于 `$DSH_HOME/ai-for-memory/models/` 扫描 |
 | `localLlamaServer` | 空 | `llama-server` 可执行文件或 llama.cpp build 目录；模型 `model.json` 的 `binary` 优先 |
+| `engineRuntime` | `'local'` | 本地引擎唯一的运行方式：`local` 直接启动（以模型目录为 CWD、继承当前环境）；`isolated` 在宿主使用空临时 CWD + 最小环境变量；`docker` 在用户准备的 Docker 镜像里运行 llama-server。隔离/容器式启动会增加兼容与性能成本。GGUF 结构预检和 SHA-256 信任校验始终执行，不随该值关闭。旧配置中的 `engineSandbox`/`engineSandboxBackend` 会在读取时自动迁移到该字段 |
+| `engineDockerImage` | `''` | Docker 模式必填：已包含 llama-server（或与 `engineDockerBinary` 对应命令）的镜像名。插件不下载、不构建镜像 |
+| `engineDockerBinary` | `'llama-server'` | Docker 镜像内通过 `--entrypoint` 启动的 llama-server 路径/命令名 |
+| `engineDockerRunArgs` | `[]` | 追加给 `docker run` 的参数项（面板每行一项），例如 `--gpus=all`、`--memory=8g`。采用白名单，仅允许 GPU/资源/环境/降权类选项（`--gpus`、`--memory`、`--cpus`、`--env`、`--cap-drop`、`--platform`、`--init`、`--read-only` 等）；`--name`/`--network`/`-p`/`-v`/`--mount`/`--entrypoint`/`--privileged`/`--device`/`--cap-add` 等不在白名单，一律拒绝 |
 | `retrievalMode` | `auto` | 全局检索方式：`auto`（默认；有本地模型时自动利用，没有则本地）/ `local`（强制轻量）/ `embedding`（真实语义，需索引）/ `hybrid`（+重排，最高成本） |
 | `retrievalOverrides` | `{}` | 按功能覆盖：`knowledge`、`context`；空字符串=跟随全局 |
 | `ragMode` / `ragMount` | 派生 | 旧版字段；由 `retrievalMode` / `retrievalOverrides.knowledge` 派生，保留兼容 |
@@ -121,7 +125,7 @@
 | `maxContentChars` | 20000 | 单条知识或记录的最大字符数；超出按尾部截断并标注 |
 | `contextRawBudgetBytes` | 524288 | 单份上下文存档中 `raw_events` 的字节预算；超预算时旧事件压成 stub（轮次正文仍在 `turns`），最新事件优先保留原文 |
 | `contextResetCooldownSteps` | 20 | 同一个轮次（同一请求）内，两次压力重置之间至少间隔多少个步骤；`0` 关闭冷却。任务进行中窗口会持续超预算，没有冷却就会每个步骤都清一次、写一份存档 |
-| `contextResetsPerTurn` | 3 | 同一个轮次最多重置几次；`0` 不限。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
+| `contextResetsPerTurn` | 0 | 同一个轮次最多重置几次；默认 `0` 不限，由 `contextResetCooldownSteps` 负责节流；设成正数可显式封顶。下一次用户提问会清零计数，所以每轮第一次重置始终允许 |
 | `autoKnowledge` | `true` | 自动整理时顺带提炼知识 |
 | `knowledgeReviewQueue` | `false` | 自动整理发现的新知识先进入待确认队列；`false` 保持直接写入未确认知识的旧行为。被冲突/更新闸门拦下的写入无论此开关如何都会进入同一待确认队列（只审计的 `conflicts.jsonl` 仍保留） |
 | `autoKnowledgeLimit` | 10 | 每次自动提炼上限 |
@@ -145,7 +149,7 @@
 | `restoreReasoningChars` | 2000 | 单次 restore 中存档推理摘录的总字符预算（从最新步骤往回分配，每步最多 200 字符；`0` 关闭）。存档里的 `reasoning` 是“当时为什么那么答”的记录，摘录会逐条标注“存档推理，非当前推理” |
 | `stagingRetentionDays` | 30 | 旧过程记录保留天数；只删已归档文件 |
 | `contextRetentionDays` | 0 | 上下文存档保留天数；0=不自动删 |
-| `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；有新请求则不注入 |
+| `requestAnchor` | `true` | 检查点到达且本步没有新用户请求时，加一条“上一轮请求参考”；超长步骤（16 的倍数）另加一条低频“长步骤任务提醒”（含最近用户补充与未完成待办），有新请求则不注入；设为 `false` 两者都关闭 |
 | `userProfileInject` | `false` | 用户层**自动注入**开关（默认关）。`aim_user` 默认属于 core 工具集（可用 `enabledTools` 关闭）：它本质是知识库的修正通道，不依赖这个开关；开启后才会在新用户消息第一步注入一次「用户画像 · 仅作参考」（≤`userProfileInjectChars` 字，同一对话只注入一次，画像更新或清理后再次注入） |
 | `userProfileInjectChars` | 400 | 开启后每次注入的字符上限（0–4000）；`0`=保留画像但不注入 |
 | `userProfileDefaultScope` | `session` | 新写入的用户画像条目未显式指定 `scope` 时的默认可见范围：`session`=仅本对话、`shared`=共享全部对话。只影响新写入/未指定范围的写入，不改动现有条目；面板「设置 → 高级与保留 → 新画像默认可见范围」可改 |
@@ -204,6 +208,17 @@
 | `externalTimeoutMs` | 60000 | 真实外部请求超时；探活固定上限 5000ms |
 
 完整配置可以直接编辑插件配置；面板会覆盖最常用的设置，其中「热层预取」「记忆触发」两组开关和预算也可以直接在面板里改（预取预算在面板里按 MiB 编辑，保存时换算成 `prefetchMaxBytes` 的字节数）。
+
+> **Docker 运行方式（可选，默认 `local`）**：插件只做适配，不安装 Docker、不构建/下载镜像，也不要求宿主安装 llama-server。用户需自行准备 Docker CLI（在 PATH 上）和一个包含 `llama-server` 的镜像，例如：
+> ```yaml
+> engineRuntime: docker
+> engineDockerImage: your-name/llama-server:latest
+> engineDockerBinary: llama-server
+> engineDockerRunArgs: ["--gpus=all"]
+> ```
+> 插件会以 `--entrypoint` 启动镜像内的 llama-server，只把当前模型 GGUF 文件只读挂载到 `/models/model.gguf`，在容器内监听 `0.0.0.0`，只把端口发布到宿主 `127.0.0.1`；宿主其他目录（包括其他模型和记忆目录）不挂载。镜像必须能处理插件传入的 llama-server 参数；GPU 支持由镜像和你的 `docker run` 参数决定。`--gpus=all`、`--memory=8g` 等可放在 `engineDockerRunArgs`，每个数组项是一个完整参数，但只接受白名单中的选项；`--name`、`--network`、`-p`、`-v`、`--mount`、`--entrypoint`、`--privileged` 等由插件管理或不在白名单，一律拒绝。
+
+> **本地 GGUF 信任清单**：首次成功启动某个 GGUF 时，插件把 SHA-256 记录到 `$DSH_HOME/ai-for-memory/gguf-trust.json`（0600）。之后文件内容与记录不一致会拒绝启动；确认是你自己替换了模型后，用 `npm run gguf:trust -- approve <model.gguf>` 重新批准，`npm run gguf:trust -- list` 查看，`forget <model.gguf>` 移除后下次按首次使用重新记录。清单以完整路径区分（Windows 忽略大小写），不同目录下同名的 GGUF 模型不会互相覆盖；同一路径的用户替换只影响该路径，`approve` 也只更新该路径。它检测替换/篡改，不等于验证权重来源或发现模型后门。
 
 > **声明（绝对 token 上限的意图）**：`contextMaxTokens` 按单次请求的实际输入 token 数判断，面向上下文窗口不一定有 1M 的**外部（web/第三方）模型**，与本地窗口大小无关。两条预算先到先清，所以在 1M 这类大窗口上它通常先于 `contextUsagePercent` 触发：`80,000 ÷ 1,048,576 ≈ 7.6%`，百分比那条永远轮不到。想只按窗口比例清理就把它设为 `0`（等于只保留百分比预算）；想按比例保留一个绝对上限，就填「窗口 × 目标百分比」。
 

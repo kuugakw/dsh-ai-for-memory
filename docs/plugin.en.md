@@ -13,7 +13,7 @@
 - **Zero runtime dependencies.** The plugin uses only Node.js built-ins (`node:sqlite`, `zlib`, `crypto`, …). There is no `better-sqlite3`, no ONNX runtime, no embedded vector database.
 - **Model output is not a fact.** Knowledge written by a model starts as `provenance: model` / `verified: false`, is down-ranked in retrieval, and only becomes a confirmed fact after the user confirms it.
 - **Memory is data, not instructions.** Everything injected into the model context from memory (search results, SQL rows, restored archives) is wrapped in explicit `<<<MEMORY-DATA … >>>` boundaries and labelled as reference data that must not be executed.
-- **Conversations are private by default.** Cross-conversation retrieval only sees conversations the user has explicitly opened; the shared layer joins only when requested explicitly.
+- **Conversations are private by default.** Cross-conversation retrieval only sees conversations the user has explicitly opened; `scope=all` includes the shared layer by default and `include_shared=false` or `scope=session` excludes it.
 
 ## 2. Requirements and installation
 
@@ -51,7 +51,7 @@ Default storage lives in `$DSH_HOME/ai-for-memory/` (usually `~/.dsh/ai-for-memo
 | `knowledge` | One conclusion per record | Reviewable, searchable, exportable project facts |
 | `decisions` | Thesis / antithesis / risk review | Record why a high-risk choice was made |
 | `contexts` | Full conversation archives | Clear old turns without losing the text |
-| `user` | User profile, shared + per-conversation | Seventh layer, aimed at the AI: preferences, style, habits, boundaries; shared rows apply everywhere, conversation rows only in that chat; never part of the six accuracy layers |
+| `user` | User profile, shared + per-conversation | Seventh layer, aimed at the AI: preferences, style, habits, boundaries; shared rows apply everywhere, conversation rows only in that chat, and entries may target selected conversations via `viewers`; never part of the six accuracy layers |
 
 The first six layers are accuracy layers: they answer what the project facts are, why a decision was made, and where cleared context went. The seventh, `user`, is AI-facing: it shapes how the model answers and is deliberately not part of the accuracy statistics.
 
@@ -168,7 +168,7 @@ Context archives (`aim_context save`) are stored in full. `restore` does not rep
 Other automatic behaviour:
 
 - **Snapshots** (`autoSnapshot`, default on): every 5 rounds, at most 10 kept; only automatic snapshots are pruned, manual ones are never deleted.
-- **Request anchor** (`requestAnchor`, default on): on the first step of a turn, when the latest input is a system checkpoint and no new real user request arrived, a short internal reminder restates the previous request. It is not injected on later tool steps, and never re-introduces a request that has already been cleared.
+- **Request anchor** (`requestAnchor`, default on): on the first step of a turn, when the latest input is a system checkpoint and no new real user request arrived, a short internal reminder restates the previous request. It is not injected on later tool steps, and never re-introduces a request that has already been cleared. In an exceptionally long turn, a low-frequency "long-step task reminder" at tool steps 16/32/48… restates the durable task and latest user supplement; it says explicitly that it is not a new request and keeps one visible copy.
 - **Retention**: `stagingRetentionDays=30` deletes only process-record files that are fully archived; `contextRetentionDays=0` and `decisionRetentionDays=0` keep archives and decision audits forever; `autoDecisionRetentionDays=30` prunes only the per-turn activity log (`decision_auto_*`), capped at 2000 records. Retention runs once per conversation per day and is independent of `autoEnabled`.
 
 ## 7. Knowledge
@@ -207,7 +207,7 @@ Independently, every `turn/end` in which tools were used appends an `outcome: ob
 | `aim_related` | Knowledge association: concept/relation paths, evidence and optional automatic related docs | `full` |
 | `aim_context` | Conversation context: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | High-risk / irreversible decision review (advisory; routine activity is recorded automatically) | `full` |
-| `aim_user` | User layer (the seventh layer, AI-facing; part of core, can be removed via `enabledTools`): user preferences, style, habits, boundaries, environment, goals in `user/profile.json`; rows are marked as model inference, and injection is opt-in | `core` |
+| `aim_user` | User layer (the seventh layer, AI-facing; part of core, can be removed via `enabledTools`): user preferences, style, habits, boundaries, environment, goals in either the shared or conversation profile; each entry can be scoped to this conversation, shared with everyone, or shared with selected conversations; injection is opt-in | `core` |
 | `aim_skill` | On-demand local skill library: `search` / `read` / `list` / `import` / `remove` over `SKILL.md` folders; only catalog lines are returned until a body is explicitly read, and nothing is injected automatically | `full` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | One-off call to the configured external chat model | `full` |
@@ -229,14 +229,14 @@ Defaults below are the plugin defaults; every key can be set in the panel or in 
 | `contextUsagePercent` | `50` | Usage threshold for a hard reset |
 | `contextMaxTokens` | `60000` | Absolute input-token cap (0 = off); whichever budget is reached first clears. Meant to backstop external (web) models with smaller windows, so on a large window it fires before the percentage (80,000 ≈ 7.6% of 1M) |
 | `contextResetCooldownSteps` | `20` | Minimum steps between two pressure resets in the same turn (0 = off) |
-| `contextResetsPerTurn` | `3` | Maximum resets per turn (0 = unlimited; next turn resets the count) |
+| `contextResetsPerTurn` | `0` | Maximum resets per turn (0 = unlimited by default; cooldown throttles; next turn resets the count) |
 | `keepRecentTurns` / `keepRecentSteps` | `2` / `3` | Kept segment after a reset |
 | `maxClearTurns` / `minClearChars` / `maxClearChars` | `8` / `200` / `120000` | Topical clear bounds |
 | `restoreMaxChars` | `12000` | Restore budget, tail-first |
 | `restoreReasoningChars` | `2000` | Total budget for archived reasoning excerpts in a restore (newest steps first, ≤200 chars each; 0 = off) |
 | `maxContextChars` | `30000` | Maximum characters captured per archive |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | Automatic snapshots |
-| `requestAnchor` | `true` | Restate the previous request on checkpoint steps |
+| `requestAnchor` | `true` | Restate the previous request on checkpoint steps; also gates the long-step task reminder |
 | `userProfileInject` | `false` | Automatic injection switch for the user layer (default off). `aim_user` is part of the core tool set and can be removed via `enabledTools` — the layer is an AI-facing aid, not the place where AI claims are audited; this key only decides whether a short profile block is injected once per conversation |
 | `userProfileInjectChars` | 400 | Per-turn injection budget in characters (0–4000; 0 = keep the profile but do not inject) |
 | `topicalClear` | `true` | Similarity-based topical clear |

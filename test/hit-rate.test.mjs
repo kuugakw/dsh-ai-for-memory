@@ -102,6 +102,60 @@ test('a signature already parked becomes usable again after its cooldown', () =>
   }
 });
 
+test('cue signatures are never parked or shown as paused', () => {
+  const root = tempRoot();
+  try {
+    const key = 'cue:上次那个端口';
+    for (let i = 0; i < HIT_RATE_LIMITS.minAttempts; i += 1) {
+      recordTriggerAttempt(root, { kind: 'cue', key });
+      recordTriggerOutcome(root, { kind: 'cue', key, retrieved: 1, injected: 0, docs: ['k_miss'] });
+    }
+    assert.equal(readHitRate(root).signatures[key].suppressedUntil, 0);
+    assert.equal(hitRateStats(root).coldSignatures, 0);
+    assert.equal(hitRateDetail(root).signatures[0].suppressedUntil, null);
+    assert.equal(skipTrigger(root, { kind: 'cue', key }).skip, false);
+
+    // A ledger written by an older build may still contain a parked cue row.
+    const legacy = readHitRate(root);
+    legacy.signatures[key].suppressedUntil = Date.now() + 60_000;
+    writeHitRate(root, legacy);
+    assert.equal(hitRateStats(root).coldSignatures, 0);
+    assert.equal(hitRateDetail(root).signatures[0].suppressedUntil, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('hit-rate aggregates multiple roots from summed counters', () => {
+  const rootA = tempRoot();
+  const rootB = tempRoot();
+  try {
+    recordTriggerAttempt(rootA, { kind: 'error', key: 'error:a' });
+    recordTriggerOutcome(rootA, {
+      kind: 'error', key: 'error:a', retrieved: 1, injected: 1, docs: ['k_a'], injectedDocs: ['k_a'],
+    });
+    recordTriggerAttempt(rootB, { kind: 'error', key: 'error:b' });
+    recordTriggerAttempt(rootB, { kind: 'error', key: 'error:b' });
+    recordTriggerOutcome(rootB, {
+      kind: 'error', key: 'error:b', retrieved: 1, injected: 0, docs: ['k_b'],
+    });
+
+    const summary = hitRateStats([rootA, rootB]);
+    assert.equal(summary.kinds.error.attempts, 3);
+    assert.equal(summary.kinds.error.injected, 1);
+    assert.equal(summary.kinds.error.deliveryRate, 1 / 3);
+    assert.equal(summary.signatures, 2);
+    assert.equal(summary.docs, 2);
+    const detail = hitRateDetail([rootA, rootB]);
+    assert.deepEqual(detail.signatures.map((row) => row.key).sort(), ['error:a', 'error:b']);
+    assert.equal(detail.signatures.every((row) => typeof row.root === 'string'), true);
+    assert.equal(detail.summary.kinds.error.attempts, 3);
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+  }
+});
+
 test('documents retrieved by triggers but never selected become cold', () => {
   const root = tempRoot();
   try {

@@ -6,6 +6,7 @@ import { MemoryStore } from '../lib/store.js';
 import { isAutoSnapshot } from '../lib/snapshot.js';
 import { configureWorkerMode } from '../lib/worker-policy.js';
 import { runTurnMaintenance, shutdownTurnWorker } from '../lib/turn-async.js';
+import { disposeWorkers } from '../lib/worker-supervisor.js';
 import { tempRoot } from './helpers.mjs';
 
 function snapshotInput(turn = 1) {
@@ -124,7 +125,7 @@ test('shutdownTurnWorker rejects in-flight maintenance and a later batch can res
   const root = tempRoot();
   try {
     const pending = runTurnMaintenance(fullTask(root));
-    shutdownTurnWorker();
+    await disposeWorkers();
     await assert.rejects(pending, /已关闭|shut down|exited|terminate/i);
     const after = await runTurnMaintenance({
       storeRoot: root,

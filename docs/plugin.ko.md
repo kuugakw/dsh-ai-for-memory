@@ -13,7 +13,7 @@
 - **표준 Node.js 기능 중심.** `node:sqlite`, `zlib`, `crypto` 같은 내장 기능을 사용하며 `better-sqlite3`, ONNX 런타임, 내장 벡터 DB가 필요 없습니다.
 - **모델 출력은 사실이 아닙니다.** 모델이 쓴 지식은 `provenance: model` / `verified: false`로 시작하고 검색에서 하위로 밀리며, 사용자가 확인해야 비로소 확정된 사실이 됩니다.
 - **기억은 데이터이지 지시가 아닙니다.** 모델 컨텍스트에 주입되는 모든 것(검색 결과, SQL 행, 복원 아카이브)은 `<<<MEMORY-DATA … >>>` 경계로 감싸고 실행하면 안 되는 참조 데이터라고 명시합니다.
-- **대화는 기본적으로 비공개입니다.** 대화를 가로지르는 검색은 사용자가 명시적으로 공개한 대화만 봅니다. 공유 레이어는 명시적으로 요청할 때만 참여합니다.
+- **대화는 기본적으로 비공개입니다.** 대화를 가로지르는 검색은 사용자가 명시적으로 공개한 대화만 봅니다. `scope=all`은 공유 레이어를 기본으로 포함하며 `include_shared=false` 또는 `scope=session`으로 제외합니다.
 
 ## 2. 요구 사항과 설치
 
@@ -51,7 +51,7 @@ plugin_manager action=install_bundle target=<path to dsh-ai-for-memory>
 | `knowledge` | 레코드 1개 = 결론 1개 | 검토 가능·검색 가능·내보내기 가능한 프로젝트 사실 |
 | `decisions` | 찬반과 위험 검토 | 고위험 선택의 이유를 남김 |
 | `contexts` | 대화의 완전한 아카이브 | 오래된 턴을 잃지 않고 컨텍스트에서 제거 |
-| `user` | 사용자 프로필(공유 + 대화별) | AI용 일곱 번째 레이어. 선호·표현 스타일·습관·경계 등. 공유 행은 모든 대화, 대화 행은 그 대화에만 적용되며 여섯 정확성 레이어에는 포함하지 않음 |
+| `user` | 사용자 프로필(공유 + 대화별) | AI용 일곱 번째 레이어. 선호·표현 스타일·습관·경계 등. 공유 행은 모든 대화, 대화 행은 그 대화에만 적용되며 `viewers`로 지정한 대화와도 공유할 수 있음. 여섯 정확성 레이어에는 포함하지 않음 |
 
 처음 여섯 레이어는 정확성 레이어로, 프로젝트 사실, 의사결정 이유, 정리된 컨텍스트의 보관 위치를 답합니다. 일곱 번째 `user`는 AI용이며 모델의 답변 방식을 조정하기 위한 것으로 정확성 통계에는 의도적으로 넣지 않습니다.
 
@@ -168,7 +168,7 @@ RAG가 활성화되면.
 기타 자동 처리.
 
 - **스냅샷**(`autoSnapshot`, 기본 켜짐): 5라운드마다, 최대 10개 유지. 자동 스냅샷만 가지치기하고 수동 스냅샷은 삭제하지 않습니다.
-- **요청 앵커**(`requestAnchor`, 기본 켜짐): 턴의 첫 스텝에서 최신 입력이 시스템 체크포인트이고 새 실제 사용자 요청이 없을 때, 짧은 내부 리마인더로 직전 요청을 다시 알립니다. 이후 도구 스텝에는 주입하지 않으며 이미 지운 요청을 다시 도입하지 않습니다.
+- **요청 앵커**(`requestAnchor`, 기본 켜짐): 턴의 첫 스텝에서 최신 입력이 시스템 체크포인트이고 새 실제 사용자 요청이 없을 때, 짧은 내부 리마인더로 직전 요청을 다시 알립니다. 이후 도구 스텝에는 주입하지 않으며 이미 지운 요청을 다시 도입하지 않습니다. 매우 긴 턴에서는 도구 스텝 16/32/48…마다 저빈도 "장스텝 작업 리마인더"를 추가해 영구 저장된 작업과 최신 사용자 보충을 다시 알립니다. 새 요청이 아님을 명시하고 화면에는 하나만 유지합니다.
 - **보존**: `stagingRetentionDays=30`은 완전히 아카이브된 프로세스 기록 파일만 삭제합니다. `contextRetentionDays=0`과 `decisionRetentionDays=0`은 아카이브와 의사결정 감사를 영구 보존합니다. `autoDecisionRetentionDays=30`은 턴별 활동 로그(`decision_auto_*`)만 최대 2000건으로 가지치기합니다. 보존 처리는 대화별로 하루 1회, `autoEnabled`와 독립적으로 실행됩니다.
 
 ## 7. 지식
@@ -206,7 +206,7 @@ RAG가 활성화되면.
 | `aim_search` | 대화를 가로지르는 지식 검색(`scope`, `category`, `route`, `mode`, `top_k`, `detail`) | `core` |
 | `aim_context` | 대화 컨텍스트: `save`, `clear`, `restore`, `list`, `status`, `sessions` | `core` |
 | `aim_decide` | 고위험 / 비가역 의사결정 검토(참고용. 일반 활동은 자동 기록) | `full` |
-| `aim_user` | 사용자 레이어(일곱 번째 레이어, AI용. core에 포함되며 `enabledTools`로 제외 가능): `user/profile.json`의 선호, 스타일, 습관, 경계, 환경, 목표. 행은 모델 추론으로 취급하며 주입은 옵트인 | `core` |
+| `aim_user` | 사용자 레이어(일곱 번째 레이어, AI용. core에 포함되며 `enabledTools`로 제외 가능): 공유 또는 대화별 프로필의 선호, 스타일, 습관, 경계, 환경, 목표. 각 항목은 이 대화만·전체 공유·지정 대화 공유를 선택할 수 있으며 주입은 옵트인 | `core` |
 | `aim_skill` | 온디맨드 로컬 스킬 라이브러리: `SKILL.md` 폴더에 대한 `search` / `read` / `list` / `import` / `remove`. 본문을 명시적으로 읽을 때까지 카탈로그 행만 반환하고 자동 주입하지 않음 | `full` |
 | `aim_memory_admin` | `snapshot`, `restore`, `restorepoints`, `list`, `promote`, `forget`, `index`, `export`, `sweep` | `full` |
 | `aim_ask` | 설정된 외부 채팅 모델에 대한 단발 호출 | `full` |
@@ -229,14 +229,14 @@ RAG가 활성화되면.
 | `contextUsagePercent` | `50` | 하드 리셋 사용률 임계값 |
 | `contextMaxTokens` | `60000` | 입력 토큰 절대 상한(0 = 끄기). 먼저 도달한 예산으로 정리. 창이 작은 외부(웹) 모델 보호용이며, 큰 창에서는 비율보다 먼저 발동(80,000 ≈ 1M의 7.6%) |
 | `contextResetCooldownSteps` | `20` | 같은 턴 내 두 압력 리셋 사이의 최소 스텝 수(0 = 끄기) |
-| `contextResetsPerTurn` | `3` | 턴당 최대 리셋 수(0 = 무제한, 다음 턴에 카운트 리셋) |
+| `contextResetsPerTurn` | `0` | 턴당 최대 리셋 수(기본 0 = 무제한, 쿨다운으로 조절, 다음 턴에 카운트 리셋) |
 | `keepRecentTurns` / `keepRecentSteps` | `2` / `3` | 리셋 후 유지 구간 |
 | `maxClearTurns` / `minClearChars` / `maxClearChars` | `8` / `200` / `120000` | 주제 정리 범위 |
 | `restoreMaxChars` | `12000` | 복원 예산. 끝부분 우선 |
 | `restoreReasoningChars` | `2000` | 복원 시 아카이브 추론 발췌 총예산(새 스텝 우선, 1스텝 ≤200자, 0 = 끄기) |
 | `maxContextChars` | `30000` | 아카이브당 최대 문자 수 |
 | `autoSnapshot` / `autoSnapshotEvery` / `autoSnapshotMax` | `true` / `5` / `10` | 자동 스냅샷 |
-| `requestAnchor` | `true` | 체크포인트 스텝에서 직전 요청 재알림 |
+| `requestAnchor` | `true` | 체크포인트 스텝에서 직전 요청 재알림. 장스텝 작업 리마인더도 제어 |
 | `userProfileInject` | `false` | 사용자 레이어 자동 주입 스위치(기본 꺼짐). `aim_user`는 core 도구 세트에 포함되며 `enabledTools`로 제외 가능. 이 스위치는 대화별로 짧은 프로필 블록을 한 번 주입할지만 결정 |
 | `userProfileInjectChars` | 400 | 턴당 주입 예산(문자, 0–4000, 0 = 프로필은 유지하고 주입 안 함) |
 | `topicalClear` | `true` | 유사도 기반 주제 정리 |

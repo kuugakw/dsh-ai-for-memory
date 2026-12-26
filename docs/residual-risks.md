@@ -4,11 +4,11 @@
 
 ## 1. 推理引擎仍在同一 OS 账户下
 
-**现状**：`llama-server` 是插件 spawn 的子进程，但插件不做张量推理；进程只绑定 `127.0.0.1`，`extraArgs` 有白名单。它不是容器、不是独立用户、也没有 seccomp/Job Object 之类的沙箱。
+**现状**：`llama-server` 是插件 spawn 的子进程，但插件不做张量推理；进程只绑定 `127.0.0.1`，`extraArgs` 有白名单。GGUF 结构预检（`lib/gguf-guard.js`）与 SHA-256 信任清单始终执行：只接受 v2/v3，限制元数据/字符串/数组/张量数量与维度，拒绝截断、越界张量偏移、重复或路径样式的名称；首次启动把 SHA-256 记录到私有 `gguf-trust.json`，之后文件内容变化会拒绝启动，需 `npm run gguf:trust -- approve <file>` 显式重新批准（这挡替换/篡改，但不验证权重语义）。运行方式由 `engineRuntime` 选择（默认 `local`）：`local` 以模型目录为 CWD 并继承当前环境；`isolated` 在宿主上使用空临时 CWD 和最小环境变量（`lib/local-engine-safety.js`）；`docker` 由用户提供含 llama-server 的镜像，插件只调用 `docker` CLI，只有当前 GGUF 文件只读挂载到 `/models/model.gguf`、端口发布到 `127.0.0.1`，`docker run` 参数采用白名单，额外挂载/host 网络/privileged 等不支持（`lib/local-engine-docker.js`）。无论哪种方式都保留上述预检/信任。Docker 模式仍依赖用户准备的镜像、Docker daemon 与运行参数；默认 bridge 网络可以出站，镜像本身若不可信也无法防护，不能发现首次批准前就已投毒的权重或结构合法的后门。local 模式不是 OS 级文件沙箱。
 
-**残余风险**：恶意 GGUF 或 llama.cpp 自身漏洞可以在同一用户权限下读记忆目录和其他文件；token 泄露也能读。插件能做的只是不把引擎暴露到网络、不让模型配置改绑定/权重路径。
+**残余风险**：结构合法但权重被投毒/后门（尤其是首次批准前就被投毒）、恶意 GGUF 触发的 llama.cpp 原生解析器漏洞，或 llama.cpp 自身漏洞，仍可以在同一用户权限下读记忆目录和其他文件；token 泄露也能读。预检只验证容器形状，SHA-256 清单只发现批准后的内容替换，不能证明权重来源或语义可信，也不是 OS 隔离；它只能减少畸形容器、超大元数据、替换和容易放大的环境继承，不能阻止原生代码执行任意读。启动与运行之间仍有文件被替换的 TOCTOU 窗口，同用户攻击者也能改信任清单；清单的假设是 DSH 数据目录比模型目录更可信。
 
-**为什么没做**：跨平台进程沙箱（Windows Job Object、Linux namespaces、macOS sandbox）会改变安装与兼容成本；当前威胁模型是“本机同一用户可信”，不是多租户隔离。需要更强隔离时应把引擎放到独立账户/容器里。
+**为什么没做**：跨平台进程沙箱（Windows Job Object/AppContainer、Linux namespaces、macOS sandbox）会改变安装与兼容成本；当前威胁模型是“本机同一用户可信”，不是多租户隔离。需要更强隔离时应把引擎放到独立账户/容器里。结构预检和启动外壳只是可移植的缓冲层，不应当被当作完整沙箱。
 
 ## 2. SQL 白名单是唯一闸门
 

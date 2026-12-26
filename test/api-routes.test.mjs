@@ -1444,6 +1444,57 @@ test('hit-rate reset cannot fall back to the shared ledger', async () => {
   }
 });
 
+test('hit-rate all scope aggregates visible conversations and rejects bulk reset', async () => {
+  const harness = setup();
+  try {
+    const scopes = new MemoryScopes(harness.root);
+    const ownKey = scopes.ensureSession('hit-all-own', { public: false });
+    const publicKey = scopes.ensureSession('hit-all-public', { public: true });
+    const hiddenKey = scopes.ensureSession('hit-all-hidden', { public: false });
+    const ownRoot = scopes.sessionStore(ownKey).root;
+    const publicRoot = scopes.sessionStore(publicKey).root;
+    const hiddenRoot = scopes.sessionStore(hiddenKey).root;
+
+    recordTriggerAttempt(ownRoot, { kind: 'error', key: 'own-key' });
+    recordTriggerOutcome(ownRoot, { kind: 'error', key: 'own-key', retrieved: 1, injected: 1, docs: ['k_own'], injectedDocs: ['k_own'] });
+    recordTriggerAttempt(publicRoot, { kind: 'error', key: 'public-key' });
+    recordTriggerOutcome(publicRoot, { kind: 'error', key: 'public-key', retrieved: 1, injected: 0, docs: ['k_public'] });
+    recordTriggerAttempt(hiddenRoot, { kind: 'error', key: 'hidden-key' });
+    recordTriggerOutcome(hiddenRoot, { kind: 'error', key: 'hidden-key', retrieved: 1, injected: 1, docs: ['k_hidden'], injectedDocs: ['k_hidden'] });
+    recordTriggerAttempt(harness.root, { kind: 'error', key: 'shared-key' });
+    recordTriggerOutcome(harness.root, { kind: 'error', key: 'shared-key', retrieved: 1, injected: 1, docs: ['k_shared'], injectedDocs: ['k_shared'] });
+
+    const read = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(harness.root)}&scope=all`,
+      session: 'hit-all-own',
+    });
+    assert.equal(read.statusCode, 200, read.body);
+    const body = json(read);
+    assert.equal(body.summary.kinds.error.attempts, 3);
+    assert.equal(body.summary.kinds.error.injected, 2);
+    assert.equal(body.summary.kinds.error.deliveryRate, 2 / 3);
+    const signatureKeys = body.signatures.map((row) => row.key);
+    assert.ok(signatureKeys.includes('own-key'));
+    assert.ok(signatureKeys.includes('public-key'));
+    assert.ok(signatureKeys.includes('shared-key'));
+    assert.equal(signatureKeys.includes('hidden-key'), false);
+
+    const reset = await call(harness.routes, `${PREFIX}/hit-rate`, {
+      body: { root: harness.root, scope: 'all' },
+      session: 'hit-all-own',
+    });
+    assert.equal(reset.statusCode, 400, reset.body);
+    assert.equal(readHitRate(ownRoot).triggers.error.attempts, 1);
+    assert.equal(readHitRate(harness.root).triggers.error.attempts, 1);
+    assert.equal(readHitRate(publicRoot).triggers.error.attempts, 1);
+    assert.equal(readHitRate(hiddenRoot).triggers.error.attempts, 1, 'hidden conversation is never touched');
+  } finally {
+    fs.rmSync(harness.root, { recursive: true, force: true });
+    fs.rmSync(harness.registryDir, { recursive: true, force: true });
+  }
+});
+
 test('user layer route lists the seventh layer without mixing it into knowledge', async () => {
   const harness = setup();
   try {
@@ -1786,7 +1837,7 @@ test('knowledge relation routes create, discover, verify and expand the associat
 test('overall-disabled features reject direct panel write routes', async () => {
   const { root, routes, deps, store } = setup();
   try {
-    deps.config.disabledFeatures = ['aim_related', 'aim_user'];
+    deps.config.disabledFeatures = ['aim_related', 'aim_user', 'aim_memory_admin'];
     const relation = await call(routes, `${PREFIX}/knowledge/relations`, {
       body: { root, scope: 'shared', from: 'doc:k_fact', to: 'doc:k_claim', relation: 'related_to' },
     });
@@ -1797,9 +1848,36 @@ test('overall-disabled features reject direct panel write routes', async () => {
       body: { root, scope: 'shared', action: 'verify', doc_id: 'u_missing' },
     });
     assert.equal(user.statusCode, 403, user.body);
+    const imported = await call(routes, `${PREFIX}/memory/import`, {
+      body: { root, scope: 'session', path: 'unused.json' },
+    });
+    assert.equal(imported.statusCode, 403, imported.body);
+    assert.match(json(imported).error, /整体关闭/);
     const state = await call(routes, `${PREFIX}/state`, { method: 'GET' });
     assert.equal(state.statusCode, 200, state.body);
-    assert.deepEqual(json(state).disabledFeatures, ['aim_related', 'aim_user']);
+    assert.deepEqual(json(state).disabledFeatures, ['aim_related', 'aim_user', 'aim_memory_admin']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('feature metadata gates each direct panel route group', async () => {
+  const { root, routes, deps } = setup();
+  try {
+    deps.config.disabledFeatures = ['aim_skill', 'aim_api', 'aim_memory', 'aim_repair'];
+    const blocked = [
+      [`${PREFIX}/skills`, { method: 'GET' }],
+      [`${PREFIX}/model-selection`, { method: 'POST', body: {} }],
+      [`${PREFIX}/session-logs/repair`, { method: 'POST', body: {} }],
+      [`${PREFIX}/knowledge/verify`, { method: 'POST', body: {} }],
+    ];
+    for (const [routePath, options] of blocked) {
+      const response = await call(routes, routePath, options);
+      assert.equal(response.statusCode, 403, `${routePath}: ${response.body}`);
+      assert.match(json(response).error, /整体关闭/);
+    }
+    const modelRead = await call(routes, `${PREFIX}/model-selection`, { method: 'GET' });
+    assert.notEqual(modelRead.statusCode, 403, modelRead.body);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

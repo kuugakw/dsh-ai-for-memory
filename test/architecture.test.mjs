@@ -87,7 +87,9 @@ test('every lib module is reachable from the plugin entry', () => {
   }
   // Worker entry points are spawned by URL (cpu-pool, retrieval-async, …) and
   // are deliberately not imported by the main graph.
-  const orphans = moduleNames().filter((name) => !seen.has(name) && !name.endsWith('-worker.js'));
+  // util.js is the legacy compatibility facade: production modules import the
+  // split domains directly, while tests/external callers still use this entry.
+  const orphans = moduleNames().filter((name) => !seen.has(name) && !name.endsWith('-worker.js') && name !== 'util.js');
   assert.deepEqual(orphans, [], `index.js 不可达的 lib 模块：${orphans.join(', ')}`);
 });
 
@@ -102,6 +104,79 @@ test('the storage layer never imports the integration layer', () => {
     }
   }
   assert.deepEqual(violations, [], `存储层依赖了集成层：${violations.join(', ')}`);
+});
+
+test('store domain layers are composed without importing each other', () => {
+  const graph = libGraph();
+  const layers = [
+    'store-archive.js',
+    'store-retention.js',
+    'store-snapshot.js',
+    'store-context.js',
+    'store-decisions.js',
+    'store-knowledge.js',
+    'store-relations.js',
+  ];
+  const violations = [];
+  for (const name of layers) {
+    for (const dep of graph.get(name) ?? []) {
+      if (dep.startsWith('store-') && dep !== 'store-core.js') violations.push(`${name} -> ${dep}`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `store 各领域层只能由 store.js 组合，不能再互相继承或导入：${violations.join(', ')}`,
+  );
+});
+
+test('only tool modules import the tool compatibility facade', () => {
+  const graph = libGraph();
+  const violations = [];
+  for (const [name, deps] of graph) {
+    if (name === 'tool-core.js' || name.startsWith('tools')) continue;
+    if (deps.includes('tool-core.js')) violations.push(`${name} -> tool-core.js`);
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `非工具模块必须直接依赖 memory-context / retrieval-orchestrator / tool-format / tool-adapter，不能依赖兼容门面：${violations.join(', ')}`,
+  );
+});
+
+test('the tool domain modules keep their one-way dependency order', () => {
+  const graph = libGraph();
+  const forbidden = {
+    'tool-adapter.js': ['memory-context.js', 'tool-format.js', 'retrieval-orchestrator.js', 'tool-core.js'],
+    'memory-context.js': ['tool-format.js', 'retrieval-orchestrator.js', 'tool-core.js'],
+    'tool-format.js': ['retrieval-orchestrator.js', 'tool-core.js'],
+    'retrieval-orchestrator.js': ['tool-core.js'],
+  };
+  const violations = [];
+  for (const [name, blocked] of Object.entries(forbidden)) {
+    for (const dep of graph.get(name) ?? []) {
+      if (blocked.includes(dep)) violations.push(`${name} -> ${dep}`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `工具领域模块不能反向依赖上层：${violations.join(', ')}`,
+  );
+});
+
+test('lib modules import the util domains, not the compatibility facade', () => {
+  const graph = libGraph();
+  const violations = [];
+  for (const [name, deps] of graph) {
+    if (name === 'util.js') continue;
+    if (deps.includes('util.js')) violations.push(`${name} -> util.js`);
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `lib 模块必须直接导入 memory-constants / ids / errors / file-io / file-locks / redaction 等域模块，不能依赖 util.js 兼容门面：${violations.join(', ')}`,
+  );
 });
 
 test('the entry is the only place that wires hooks and the panel API', () => {

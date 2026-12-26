@@ -5,9 +5,9 @@
  * factory-scope components so only the visible view builds its tree. Each
  * component receives its Dashboard locals through one `props` bag; a name the
  * bag forgets is a `ReferenceError` that only appears when that tab opens.
- * The views now live in client.views.js and their only outer bindings are the
- * names destructured from create(deps), plus chunk-local constants such as
- * EXTERNAL_PRESETS. This test recomputes each body's free identifiers and
+ * Each view now lives in its own client.view-*.js chunk. Its only outer
+ * bindings are the names destructured from create(deps), plus chunk-local
+ * constants such as EXTERNAL_PRESETS. This test recomputes each body's free identifiers and
  * checks they are covered, and that the Dashboard call site in
  * client.dashboard.js passes exactly the names each view destructures.
  *
@@ -20,9 +20,20 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = fs.readFileSync(path.join(root, 'client.views.js'), 'utf8');
+const viewSources = {
+  LayersView: fs.readFileSync(path.join(root, 'client.view-layers.js'), 'utf8'),
+  OverviewView: fs.readFileSync(path.join(root, 'client.view-overview.js'), 'utf8'),
+  DiagnosticsView: fs.readFileSync(path.join(root, 'client.view-diagnostics.js'), 'utf8'),
+  SettingsView: fs.readFileSync(path.join(root, 'client.view-settings.js'), 'utf8'),
+};
+const viewFiles = {
+  LayersView: 'client.view-layers.js',
+  OverviewView: 'client.view-overview.js',
+  DiagnosticsView: 'client.view-diagnostics.js',
+  SettingsView: 'client.view-settings.js',
+};
 const dashboardSource = fs.readFileSync(path.join(root, 'client.dashboard.js'), 'utf8');
-assert.ok(dashboardSource.includes('function Dashboard(props) {'), 'client.dashboard.js 应该有 Dashboard');
+assert.match(dashboardSource, /function Dashboard\(/, 'client.dashboard.js 应该有 Dashboard');
 
 /** Identifier tokens, skipping comments, strings, and member/key positions. */
 function tokenize(text) {
@@ -150,22 +161,27 @@ const GLOBALS = new Set([
   'AbortController', 'Intl', 'RegExp', 'Error', 'TypeError',
 ]);
 /** Chunk scope: create(deps) destructuring plus declarations at the views indent. */
-const factoryDecls = new Set([...topLevelDecls(source, 0), ...topLevelDecls(source, 2)]);
-const depsLine = /const \{ ([^}]+) \} = deps;/.exec(source);
-assert.ok(depsLine, 'client.views.js 的 create(deps) 应该解构依赖');
-for (const name of depsLine[1].split(',').map((part) => part.trim()).filter(Boolean)) {
-  factoryDecls.add(name);
+function factoryContext(name) {
+  const source = viewSources[name];
+  const factoryDecls = new Set([...topLevelDecls(source, 0), ...topLevelDecls(source, 2)]);
+  const depsLine = /const \{ ([^}]+) \} = deps;/.exec(source);
+  assert.ok(depsLine, `${viewFiles[name]} 的 create(deps) 应该解构依赖`);
+  for (const dep of depsLine[1].split(',').map((part) => part.trim()).filter(Boolean)) {
+    factoryDecls.add(dep);
+  }
+  return { source, factoryDecls };
 }
 
 /**
  * The component function body of `name`, from its `function` keyword to the
  * matching closing brace.
  */
-function functionText(name) {
-  const start = source.indexOf(`function ${name}(props) {`);
-  assert.ok(start >= 0, `client.views.js 应该有 ${name}`);
+function functionText(name, source) {
+  const match = new RegExp(`function\\s+${name}\\([^\\n]*\\)\\s*\\{`).exec(source);
+  const start = match ? match.index : -1;
+  assert.ok(start >= 0, `${viewFiles[name]} 应该有 ${name}`);
   let depth = 0;
-  for (let index = source.indexOf('{', start); index < source.length; index += 1) {
+  for (let index = match.index + match[0].length - 1; index < source.length; index += 1) {
     const char = source[index];
     if (char === '{') depth += 1;
     else if (char === '}') {
@@ -189,7 +205,8 @@ function destructuredOf(text) {
 
 for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView', 'SettingsView']) {
   test(`${name} receives every Dashboard local its body reads`, () => {
-    const { text } = functionText(name);
+    const { source, factoryDecls } = factoryContext(name);
+    const { text } = functionText(name, source);
     const destructured = destructuredOf(text);
     const body = text.slice(text.indexOf('} = props;'));
     const local = boundInside(body);
@@ -202,7 +219,8 @@ for (const name of ['LayersView', 'OverviewView', 'DiagnosticsView', 'SettingsVi
   });
 
   test(`${name} call site passes exactly the destructured bag`, () => {
-    const { text } = functionText(name);
+    const { source } = factoryContext(name);
+    const { text } = functionText(name, source);
     const destructured = destructuredOf(text);
     const call = dashboardSource.indexOf(`h(${name}, {`);
     assert.ok(call >= 0, `Dashboard 应该渲染 ${name}`);

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { MemoryStore } from '../lib/store.js';
+import { MemoryStoreCore } from '../lib/store-core.js';
 import { defaultMemoryDirIgnoreStatus, ensureDefaultMemoryDirIgnored, ensureGitignoreEntry } from '../lib/gitignore.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { decodeWorkspaceBucket, dshSessionsDir, encodeWorkspace, resolveWorkspacePath } from '../lib/dsh-workspace.js';
@@ -2694,4 +2695,28 @@ test('worker budget reports one limit per resource and live usage beside it', ()
   }
   // Cache usage can never exceed what the budget allows it to hold.
   assert.ok(budget.cache.totalBytes <= budget.cache.budgetBytes + budget.cache.minBytes);
+});
+
+test('MemoryStore composes every layer onto one flat prototype with per-instance fields', () => {
+  assert.equal(Object.getPrototypeOf(MemoryStore.prototype), MemoryStoreCore.prototype);
+  assert.equal(Object.getPrototypeOf(MemoryStore), MemoryStoreCore);
+  for (const method of ['stage', 'archivedCount', 'snapshot', 'saveContext', 'recordDecision', 'remember', 'relate']) {
+    assert.equal(Object.hasOwn(MemoryStore.prototype, method), true, `${method} is composed onto MemoryStore`);
+  }
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aim-store-flat-'));
+  try {
+    const first = new MemoryStore(root);
+    const second = new MemoryStore(root);
+    assert.equal(first._contextRanges, null);
+    assert.equal(first._knowledgeTokens, null);
+    assert.ok(Array.isArray(first._knowledgePendingMutations));
+    assert.notEqual(
+      first._knowledgePendingMutations,
+      second._knowledgePendingMutations,
+      'array field initializers must not be shared between store instances',
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

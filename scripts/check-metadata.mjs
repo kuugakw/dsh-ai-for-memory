@@ -72,8 +72,11 @@ for (const key of patchKeys) {
 
 // The npm tarball must contain every runtime file the entry points import.
 const requiredFiles = [
-  'index.js', 'client.js', 'client.locales.js', 'client.core.js', 'client.theme.js', 'client.motion.js',
-  'client.components.js', 'client.views.js', 'client.hooks.js', 'client.dashboard.js', 'lib', 'scripts', 'cordis.patch.yml',
+  'index.js', 'client.js', 'client.locales.zh.js', 'client.locales.en.js', 'client.core.js', 'client.theme.js', 'client.motion.js',
+  'client.components.js', 'client.view-layers.js', 'client.view-overview.js', 'client.view-diagnostics.js',
+  'client.view-settings.js', 'client.render-cards.js', 'client.hooks-settings.js', 'client.hooks-diagnostics.js',
+  'client.hooks-skills.js', 'client.hooks-memory.js', 'client.hooks-panel.js', 'client.hooks-knowledge.js',
+  'client.dashboard-confirm.js', 'client.dashboard.js', 'lib', 'scripts', 'cordis.patch.yml',
   'icon.svg', 'locale/*.json', 'docs', 'README.md', 'CHANGELOG.md', 'LICENSE',
 ];
 for (const entry of requiredFiles) {

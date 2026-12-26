@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { normalizeConfig } from '../lib/config.js';
 import { drainContextMaintenance, installContextManagement } from '../lib/context-management.js';
-import { createRuntimeState } from '../lib/runtime-state.js';
+import { createRuntimeState, pruneRuntimeStates } from '../lib/runtime-state.js';
 import { MemoryScopes } from '../lib/scopes.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
 
@@ -86,6 +86,34 @@ test('in-process runtime keeps live session state and drops only startup diagnos
   const other = createRuntimeState(`${scope}-other`);
   assert.notEqual(other, first);
   assert.equal(other.pending.size, 0);
+});
+
+test('runtime registry reclaims idle memory scopes without dropping active work', () => {
+  const base = `test-reclaim-${process.pid}-${Date.now()}-${Math.random()}`;
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const liveKey = `${base}-live`;
+  const idleKey = `${base}-idle`;
+  const staleKey = `${base}-stale`;
+  const live = createRuntimeState(liveKey);
+  live.pending.set('s1', { kind: 'manual' });
+  const idle = createRuntimeState(idleKey);
+  const stale = createRuntimeState(staleKey);
+  live.__scopeTouchedAt = now - 2 * day;
+  idle.__scopeTouchedAt = now - 2 * day;
+  stale.__scopeTouchedAt = now - 8 * day;
+
+  const evicted = pruneRuntimeStates({ keep: liveKey, now, idleMs: day, maxIdleMs: 7 * day });
+  assert.ok(evicted.includes(idleKey), 'an idle old scope is evicted');
+  assert.ok(evicted.includes(staleKey), 'an old scope with live-work flags is still reclaimed after maxIdleMs');
+  assert.ok(!evicted.includes(liveKey), 'the kept scope survives pruning');
+  assert.equal(createRuntimeState(liveKey), live, 'the active scope keeps its runtime bag');
+
+  const freshKey = `${base}-fresh`;
+  createRuntimeState(staleKey).__scopeTouchedAt = now - 8 * day;
+  createRuntimeState(freshKey);
+  assert.notEqual(createRuntimeState(staleKey), stale, 'creating a new scope also prunes another stale scope');
+  assert.notEqual(createRuntimeState(idleKey), idle, 'an evicted scope starts fresh when revisited');
 });
 
 test('a disposed plugin abandons an async turn-end clear that was waiting for the agent', async () => {

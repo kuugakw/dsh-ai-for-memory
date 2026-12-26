@@ -6,7 +6,9 @@ import path from 'node:path';
 
 import { normalizeConfig } from '../lib/config.js';
 import { installContextManagement } from '../lib/context-management.js';
-import { isContinuationRequest } from '../lib/context-topical-clear.js';
+import {
+  isContinuationRequest, isExplicitNewTask, isResumePreviousTask, isTaskFollowUp,
+} from '../lib/context-topical-clear.js';
 import { MemoryScopes } from '../lib/scopes.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
 
@@ -84,6 +86,94 @@ test('continuation detection is semantic, not length based', () => {
   }
 });
 
+test('substantive follow-ups are distinguished from standalone new tasks', () => {
+  for (const text of [
+    '好了，发吧，记得这次事件说一下，单开一个，以及内核补丁，这方面我们交给用户',
+    '另外把测试补上',
+    '记得最后通知我结果',
+    'Also update the release notes',
+  ]) {
+    assert.equal(isTaskFollowUp(text), true, text);
+    assert.equal(isContinuationRequest(text), false, text);
+  }
+  for (const text of ['发0.8.5', '改完发0.8.6', '继续修复登录问题', '测试一下', '提交']) {
+    assert.equal(isTaskFollowUp(text), false, text);
+  }
+});
+
+test('explicit task-switch wording wins over follow-up cues', async () => {
+  const root = tempRoot();
+  try {
+    const switched = '另外一件事：帮我查一下天气';
+    assert.equal(isExplicitNewTask(switched), true);
+    assert.equal(isTaskFollowUp(switched), true);
+    const { session } = fakeSession([
+      ...turnEvents(1, LONG_TASK, '第一阶段完成', { system: true }),
+      { type: 'turn/start', data: { turn: 2 } },
+      { type: 'user/message', data: userMessage(switched) },
+    ]);
+    const { preStep, store } = install(root, session, {
+      pressure: { pressureTokens: 100, contextWindow: 100000 },
+    });
+    const signal = new AbortController().signal;
+    await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+    await preStep({ agent: { session }, step: 1, turn: 2, messages: [userMessage(switched)], signal }, () => {});
+    assert.equal(store().loadTaskState()?.task, switched);
+    assert.equal(store().loadTaskState()?.latest_request, switched);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a long task interrupted by a short side task can be resumed with its supplement and working set', async () => {
+  const root = tempRoot();
+  try {
+    const followUp = '好了，发吧，记得这次事件说一下，单开一个，以及内核补丁，这方面我们交给用户';
+    const shortTask = '发0.8.5';
+    const resume = '继续之前的任务';
+    assert.equal(isResumePreviousTask(resume), true);
+    const { session, log } = fakeSession([
+      ...turnEvents(1, LONG_TASK, '第一阶段完成', { system: true }),
+      ...turnEvents(2, followUp, '第二阶段完成'),
+      ...turnEvents(3, shortTask, '发布完成'),
+      { type: 'turn/start', data: { turn: 4 } },
+      { type: 'user/message', data: userMessage(resume) },
+    ]);
+    const state = { pressure: { pressureTokens: 100, contextWindow: 100000 } };
+    const { preStep, store } = install(root, session, state);
+    const signal = new AbortController().signal;
+    await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+    await preStep({ agent: { session }, step: 1, turn: 2, messages: [userMessage(followUp)], signal }, () => {});
+    store().saveWorkState({
+      pins: [{ id: 'pin-keep', text: '长任务关键约束', turn: 1 }],
+      todos: ['继续长任务'],
+    });
+
+    await preStep({ agent: { session }, step: 1, turn: 3, messages: [userMessage(shortTask)], signal }, () => {});
+    assert.equal(store().loadTaskState()?.task, shortTask);
+    assert.equal(store().loadTaskState()?.previous?.task, LONG_TASK);
+    assert.equal(store().loadWorkState()?.pins?.length ?? 0, 0, 'the side task starts without the old pins');
+
+    // The interrupted snapshot must survive a plugin reload too.
+    const resumed = install(root, session, state);
+    await resumed.preStep({ agent: { session }, step: 1, turn: 4, messages: [userMessage(resume)], signal }, () => {});
+    assert.equal(store().loadTaskState()?.task, LONG_TASK);
+    assert.equal(store().loadTaskState()?.latest_request, followUp);
+    assert.equal(store().loadTaskState()?.previous?.task, shortTask);
+    assert.equal(store().loadWorkState()?.pins?.[0]?.text, '长任务关键约束');
+    assert.deepEqual(store().loadWorkState()?.todos, ['继续长任务']);
+
+    state.pressure = { pressureTokens: 90000, contextWindow: 100000 };
+    await resumed.preStep({ agent: { session }, step: 1, turn: 4, messages: [], signal }, () => {});
+    const brief = latestReplacementText(log);
+    assert.match(brief, /当前请求：请完成整个发布流程/);
+    assert.match(brief, /最近用户补充/);
+    assert.match(brief, /长任务关键约束/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a short new task replaces the old anchor and does not inherit old progress', async () => {
   const root = tempRoot();
   try {
@@ -106,6 +196,7 @@ test('a short new task replaces the old anchor and does not inherit old progress
     assert.doesNotMatch(brief, new RegExp(`当前请求：${LONG_TASK.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.doesNotMatch(brief, /最近进展.*第一阶段完成/, 'a new task must not inherit the previous task progress');
     assert.equal(store().loadTaskState()?.task, shortTask);
+    assert.equal(store().loadTaskState()?.latest_request, shortTask);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -132,6 +223,118 @@ test('a long acknowledgement keeps the original task anchor', async () => {
     assert.match(brief, /当前请求：请完成整个发布流程/);
     assert.doesNotMatch(brief, /当前请求：继续原来的任务/);
     assert.equal(store().loadTaskState()?.task, LONG_TASK);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a substantive long-task follow-up keeps the anchor and survives a reload as a supplement', async () => {
+  const root = tempRoot();
+  try {
+    const followUp = '好了，发吧，记得这次事件说一下，单开一个，以及内核补丁，这方面我们交给用户';
+    const { session, log } = fakeSession([
+      ...turnEvents(1, LONG_TASK, '第一阶段完成', { system: true }),
+      ...turnEvents(2, followUp, '第二阶段完成'),
+      { type: 'turn/start', data: { turn: 3 } },
+      { type: 'user/message', data: userMessage('继续') },
+    ]);
+    const state = { pressure: { pressureTokens: 100, contextWindow: 100000 } };
+    const first = install(root, session, state);
+    const signal = new AbortController().signal;
+    await first.preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+    await first.preStep({ agent: { session }, step: 1, turn: 2, messages: [userMessage(followUp)], signal }, () => {});
+    assert.equal(first.store().loadTaskState()?.task, LONG_TASK);
+    assert.equal(first.store().loadTaskState()?.latest_request, followUp);
+
+    // A fresh install has no runtime maps; hydration must keep both the
+    // original goal and the latest substantive instruction.
+    const second = install(root, session, {
+      pressure: { pressureTokens: 90000, contextWindow: 100000 },
+    });
+    await second.preStep({ agent: { session }, step: 1, turn: 3, messages: [userMessage('继续')], signal }, () => {});
+    const brief = latestReplacementText(log);
+    assert.match(brief, /当前请求：请完成整个发布流程/);
+    assert.doesNotMatch(brief, /当前请求：好了，发吧/);
+    assert.match(brief, /最近用户补充/);
+    assert.match(brief, /内核补丁/);
+    assert.equal(second.store().loadTaskState()?.task, LONG_TASK);
+    assert.equal(second.store().loadTaskState()?.latest_request, followUp);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('ultra-long steps get one quiet task reminder with the latest supplement', async () => {
+  const root = tempRoot();
+  try {
+    const followUp = '好了，发吧，记得这次事件说一下，单开一个，以及内核补丁，这方面我们交给用户';
+    const { session, log, nodes } = fakeSession([
+      ...turnEvents(1, LONG_TASK, '第一阶段完成', { system: true }),
+      { type: 'turn/start', data: { turn: 2 } },
+      { type: 'user/message', data: userMessage(followUp) },
+      {
+        type: 'assistant/message',
+        data: {
+          turn: 2,
+          step: 1,
+          message: {
+            role: 'assistant',
+            content: [
+              { type: 'text', text: '第二阶段完成' },
+              {
+                type: 'tool-call',
+                id: 'todo-1',
+                name: 'todo_write',
+                arguments: JSON.stringify({
+                  todos: [{ content: '完成长任务测试', status: 'in_progress' }],
+                }),
+              },
+            ],
+          },
+        },
+      },
+      {
+        type: 'tool/result',
+        data: {
+          turn: 2,
+          step: 1,
+          message: { role: 'tool', toolCallId: 'todo-1', content: [{ type: 'text', text: '已更新' }] },
+        },
+      },
+      { type: 'turn/end', data: { turn: 2 } },
+    ]);
+    const state = { pressure: { pressureTokens: 100, contextWindow: 100000 } };
+    const { preStep } = install(root, session, state);
+    const signal = new AbortController().signal;
+    const reminders = () => nodes
+      .map((seq) => log[seq])
+      .filter((event) => event?.data?.source?.summary === '长步骤任务提醒');
+    await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+    await preStep({ agent: { session }, step: 1, turn: 2, messages: [userMessage(followUp)], signal }, () => {});
+
+    await preStep({ agent: { session }, step: 2, turn: 2, messages: [], signal }, () => {});
+    await preStep({ agent: { session }, step: 15, turn: 2, messages: [], signal }, () => {});
+    assert.equal(reminders().length, 0, 'normal-length steps must not receive a reminder');
+
+    await preStep({ agent: { session }, step: 16, turn: 2, messages: [], signal }, () => {});
+    assert.equal(reminders().length, 1);
+    assert.match(reminders()[0].data.content[0].text, /当前任务：请完成整个发布流程/);
+    assert.match(reminders()[0].data.content[0].text, /最近用户补充/);
+    assert.match(reminders()[0].data.content[0].text, /内核补丁/);
+    assert.match(reminders()[0].data.content[0].text, /当前待办：进行中：完成长任务测试/);
+    assert.match(reminders()[0].data.content[0].text, /当前是第 16 步/);
+    assert.match(reminders()[0].data.content[0].text, /不是新的用户请求/);
+    assert.match(reminders()[0].data.content[0].text, /不要回答这条提醒/);
+
+    // Re-entering the same step must not stack identical reminders.
+    await preStep({ agent: { session }, step: 16, turn: 2, messages: [], signal }, () => {});
+    assert.equal(reminders().length, 1);
+
+    // Later intervals refresh the one visible reminder instead of growing the window.
+    await preStep({ agent: { session }, step: 32, turn: 2, messages: [], signal }, () => {});
+    assert.equal(reminders().length, 1);
+    assert.match(reminders()[0].data.content[0].text, /当前是第 32 步/);
+    assert.match(reminders()[0].data.content[0].text, /内核补丁/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -195,6 +398,10 @@ test('turn-end automatic clear keeps the task brief instead of only an archive p
     const { preStep, onSessionEvent } = install(root, session, state);
     const signal = new AbortController().signal;
     await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
+    await preStep({
+      agent: { session }, step: 1, turn: 2,
+      messages: [userMessage('继续把剩下的步骤做完，最后通知我结果')], signal,
+    }, () => {});
 
     onSessionEvent(session, { type: 'turn/end', data: { turn: 3 } });
     assert.equal(
@@ -205,6 +412,8 @@ test('turn-end automatic clear keeps the task brief instead of only an archive p
     );
     const brief = latestReplacementText(log);
     assert.match(brief, /当前请求：请完成整个发布流程/);
+    assert.match(brief, /最近用户补充/);
+    assert.match(brief, /最后通知我结果/);
     assert.match(brief, /不是新的用户请求/);
     assert.equal(briefNodes(log, nodes).length, 1, 'only one task brief stays in the window');
   } finally {

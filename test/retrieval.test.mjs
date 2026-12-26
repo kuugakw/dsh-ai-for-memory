@@ -1674,6 +1674,9 @@ test('local RAG auto-refresh is debounced and never runs for a cloud endpoint', 
       externalEmbedBaseUrl: 'http://127.0.0.1:54321',
       externalEmbedModel: 'mock-embed',
     });
+    assert.equal(scheduleLocalRagRefresh(local, store, { delayMs: 60000 }), true);
+    cancelRagRefresh();
+    assert.equal(await flushRagRefresh(root), false, 'cancelled refresh must not remain pending');
     assert.equal(scheduleLocalRagRefresh(local, store, { delayMs: 0 }), true);
     assert.equal(await flushRagRefresh(root), true);
     assert.equal(ragStats(root).docs, 2);

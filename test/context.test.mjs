@@ -1359,6 +1359,17 @@ test('an over-budget window clears once per turn and then waits for the cooldown
   assert.equal(allowPressureReset(window, { turn: 7, seq: 42 }, { contextResetCooldownSteps: 20, contextResetsPerTurn: 3 }), true);
 });
 
+test('the default long-task reset policy is throttled by cooldown, without the old three-reset cap', () => {
+  const config = normalizeConfig({});
+  assert.equal(config.contextResetsPerTurn, 0);
+  assert.equal(config.contextResetCooldownSteps, 20);
+  const window = { turn: 7, seq: 42, step: 500 };
+  // A 300-step turn can still clear after three earlier resets once the
+  // cooldown elapsed; the cooldown alone prevents per-step archive storms.
+  assert.equal(allowPressureReset(window, { turn: 7, seq: 42, step: 480, count: 10 }, config), true);
+  assert.equal(allowPressureReset({ ...window, step: 495 }, { turn: 7, seq: 42, step: 480, count: 10 }, config), false);
+});
+
 test('topic similarity separates related turns from unrelated ones', () => {
   const related = topicSimilarity(
     '上下文清理按相似度保留高相似度的轮次',

@@ -3,8 +3,8 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.8.11-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.8.11-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.9.0-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.9.0-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十一个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
@@ -38,7 +38,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 - **对话上下文**：太长的对话可以清掉，但清掉前先完整存档，之后能恢复；
 - **项目记忆**：过程记录、归档、快照、知识库、决策和上下文构成六层准确性记忆，用户画像是第七层（面向 AI，不保证项目事实）；触发注入率只是辅助统计；
 - **跨对话检索**：内置，可读“本对话 + 已授权开放的其他对话”；`scope=all` 默认同时包含共享层，`include_shared=false` 或 `scope=session` 可排除。新建对话默认不对外开放，需要时在面板授权（指定几个对话或全部）；未授权的对话会在结果中提示数量，避免把“不可见”误判为“没有”；
-- **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认知识会到期，到期归档不删除；
+- **知识库**：一条一句、带分类和出处，可以检索、提炼、导出；每条都有 0–1 的**重要度**（用户确认、来源、证据、最近使用、改写次数、年龄合成），可选 **TTL** 按重要度缩放寿命——只有未确认的模型自述会到期，到期归档不删除；
 - **双通道召回**：每条检索同时融合「语义」（BM25 + 向量）和「时间序」两条通道。默认 `recencyWeight=0.35`，只对追问句生效，普通查询不付时间税；明确追问（`刚才说的那个…`）还能按时间补回没有任何共同词的近期文档。两条通道都可调，设 0 即回到纯相关性；
 - **可选增强**：SQL 查询、RAG 语义检索、外部 Embedding / Rerank 服务，以及从 `models/` 启动本地 [llama.cpp](https://github.com/ggml-org/llama.cpp) 引擎（Qwen3 / BGE-M3 / BGE Reranker，不下载权重）。模型或 `llama-server` 不在默认位置时，可在面板「设置 → 模型 → 模型与引擎」填额外模型目录和 llama-server 路径；
 
@@ -57,8 +57,8 @@ AI for Memory 把这些信息分开保存、按需取回：
 | 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
 | 十一个工具 | 默认 core 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user` 四个；`aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'` 或 `enabledTools`；常规决策由自动活动记录承担，每个工具有「模型可见」和「整体停用」两个开关（[工具参考](docs/tools.md)） |
 | 技能库 | `aim_skill` 是可选的本地 `SKILL.md` 技能库，按需搜索/读取，不自动注入正文；DSH 原生技能仍用 DSH 自己的技能入口（[工具参考](docs/tools.md)） |
-| 面板 | 总览、七层记忆页、设置、诊断与修复；含文件操作、操作审计、命中率/SLO 与存储体检（[面板](docs/panel.md)） |
-| 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；模型目录、路由与参数见 [模型](docs/models.md) |
+| 面板 | 总览、六层准确性记忆页、用户画像、设置、诊断与修复；含文件操作、操作审计、触发注入率/读缓存命中率、SLO 与存储体检（[面板](docs/panel.md)） |
+| 本地模型 | 用 `llama-server` 跑 Embedding / Rerank / 可选 Chat，不下载权重；支持本地、本地隔离和 Docker 容器运行，启动前做 GGUF 结构检查与 SHA-256 信任清单；模型目录、路由与参数见 [模型](docs/models.md) |
 | 云模型与外部服务 | `aim_api` 管理 DSH 的云端模型 provider；`aim_ask` 调插件自己的外部 chat/embed/rerank；外部 Embedding/Rerank 也可接（[模型](docs/models.md)） |
 | MCP 出口 | 可选、默认关闭；开启后用 Bearer token 暴露记忆工具给 MCP 客户端（[MCP](docs/mcp.md)） |
 | 外部 HTTP API | 可选、默认关闭；面向 NAS/常驻设备的 REST API + 只读 `/webdav/`，token 认证、可绑定局域网（[外部 API](docs/external-api.md)） |
@@ -122,7 +122,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 ## 依赖与边界
 
-- **需要 DSH 才成立。** 插件是 DSH bundle，十个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
+- **需要 DSH 才成立。** 插件是 DSH bundle，十一个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
 - **会话日志体检依赖 DSH 的私有格式。** `aim_repair` 读的是 DSH 的 `session.v4.jsonl.zstd`（zstd 帧 + 它自己的校验器），这套格式是逆向实现的，不是公开 API。DSH 改日志结构时，工具会报「版本不支持」并拒绝写入——不会拿旧规则去改不认识的文件，等插件升级后再修。
 - **`engines.dsh` 不设上限。** 0.2.x 是验证过的版本；更高版本仍可安装（不被版本检查拦住），但日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
 
@@ -154,7 +154,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.8.11
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.0
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -193,7 +193,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 面板与本地推理
 
-侧栏「AI 记忆」打开面板，包含总览、七层记忆页、插件设置和模型页。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
+侧栏「AI 记忆」打开面板，包含总览、记忆资产（知识库、用户画像）、运行记录（过程记录、归档、快照、决策、上下文）、插件设置和诊断与修复。面板会显示当前范围、工作区、对话、记忆目录和最近清理状态；工作区分组来自 DSH 的会话分桶，不使用对话中途的 `cwd`。
 
 本地模型配置放在 `$DSH_HOME/ai-for-memory/models/`（默认 `~/.dsh/ai-for-memory/models/`），插件自带的 `models/` 只是可选扫描源。可以放 Qwen3-Embedding / Qwen3-Reranker 或 BGE-M3 / BGE Reranker v2 m3 的 GGUF；`models/Routing/` 是预留分类，扫描器和面板会显示，但当前版本的检索、压缩、提炼都不消费 Routing 模型，也不会为它启动推理，详见 [models/Routing/README.md](models/Routing/README.md)。插件不下载权重，而是按 `model.json` 启动 `llama-server`：
 
@@ -201,6 +201,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - Qwen3-Embedding：`--embeddings --pooling last`（模型名含 `qwen3` + `embedding` 且未显式配置时，插件默认就是 `last`；不要写 `cls`）；
 - Rerank：`--reranking --pooling rank`；
 - Chat（可选）：普通文本生成，不加 `--embeddings` / `--reranking`，默认不启动；只有面板选中「默认 Chat 模型」后才用于可选的查询改写，未配置外部地址时调用走本机，不产生云端往返；
+- 运行方式：`engineRuntime` 默认为 `local`；可选 `isolated`（空临时目录与最小环境变量）或 `docker`（需自备含 `llama-server` 的镜像）。Docker 模式只读挂载当前 GGUF 到 `/models/model.gguf`，只把端口发布到宿主 `127.0.0.1`；启动前始终检查 GGUF 结构并记录 SHA-256，替换模型后需用 `npm run gguf:trust -- approve <文件>` 重新批准；
 - 启动后由既有 OpenAI 兼容客户端调用。
 
 参考资源：Qwen3-Embedding-4B Q4 模型约 **2.33GB**；100,001 条中文段落建索引约 **73 分钟**、进程峰值内存约 **4.6GB**、向量缓存约 **1.024GB**。这是 CPU/内存实测，未单独测独显 VRAM；低配机器建议保持本地 BM25，不要为了“默认自动”去下载这些权重。
@@ -227,7 +228,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 - **每 N 轮**：自动生成轮次摘要、归档，并按相似度清理；
 - **上下文占用超过阈值**：任务进行中就在下一次模型请求前硬重置——按**步骤**清出旧的工具步骤（保留当前请求、当前轮最近 `keepRecentSteps` 步（默认 3）和最近 `keepRecentTurns` 轮），注入续接包（当前请求 + 最近进展 + 结构化工作集（已改文件/命令/待办清单/失败项/约束）+ 已钉住内容 + 待确认数量 + 相关记忆）后继续同一个任务，不用等到轮末；如果这一轮已经结束，则在轮末走同一条路径；
 - **自动快照**：每 N 轮保存最近上下文窗口，超限时优先删除相似的旧自动快照；
-- **请求锚点**：只在每轮第一步、系统检查点到达、且本步没有新的真实用户请求时，提醒模型上一轮真实请求；后续工具步骤不注入，已被清出的请求也不会被重新写回；一旦有新请求，锚点不注入。
+- **请求锚点**：只在每轮第一步、系统检查点到达、且本步没有新的真实用户请求时，提醒模型上一轮真实请求；后续工具步骤不注入；已被清出的请求不会被重新写回；一旦有新请求，锚点不注入。单轮极长时只会在第 16、32、48… 个工具步骤追加一条低频“长步骤任务提醒”，重申原任务、最近用户补充和未完成待办，明确不是新请求，同一窗口只保留一份。
 - **便条与真实输入分开**：插件写入的便条仍是模型可见的 `user/message`，但 `source.kind = ai-for-memory`、`source.form = notice`，并用 `source.summary` 标注；真实用户输入的 `source.kind = user`。
 
 完整规则、保留策略和恢复预算见 [上下文与自动行为](docs/context.md)；触发条件、相似度打分与调参见 [上下文清理机制](docs/context-clearing.md)。需要旧对话细节时先 `aim_context search` 定位存档和轮次，再按 `restoreMaxChars` 从尾部取最近的轮次/事件段；单个工具结果恢复时最多渲染 8 KiB，超出会标记截断，原始事件仍保留在存档里。
@@ -260,10 +261,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.8.11**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.9.0**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.8.11](docs/release-notes-v0.8.11.md)
+- 本版发布说明：[0.9.0](docs/release-notes-v0.9.0.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 
