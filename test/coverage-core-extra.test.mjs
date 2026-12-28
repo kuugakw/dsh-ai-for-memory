@@ -340,7 +340,7 @@ test('queryVariantHits sync and async filter scope, add expansions and short-cir
       calls.push(query);
       if (query === 'alpha') {
         return [
-          { doc_id: 'a', score: 5, origin_key: 'k', source: 'user', tags: ['t'] },
+          { doc_id: 'a', score: 5, text: 'alpha', origin_key: 'k', source: 'user', tags: ['t'] },
           { doc_id: 'hidden', score: 9, origin_key: 'k', source: 'other', tags: ['t'] },
         ];
       }
@@ -378,7 +378,7 @@ test('queryVariantHits sync and async filter scope, add expansions and short-cir
     async searchAsync(query) {
       asyncCalls.push(query);
       return query === 'alpha'
-        ? [{ doc_id: 'a', score: 4, origin_key: 'k', source: 'user', tags: ['t'] }]
+        ? [{ doc_id: 'a', score: 4, text: 'alpha', origin_key: 'k', source: 'user', tags: ['t'] }]
         : [{ doc_id: 'b', score: 2, origin_key: 'k', source: 'user', tags: ['t'] }];
     },
     search() { throw new Error('sync search must not run when searchAsync exists'); },

@@ -105,6 +105,26 @@ jobs:
       - name: Publish with provenance
         run: npm publish ./dsh-ai-for-memory-*.tgz --provenance --access public
 
+      - name: Verify npm README metadata
+        run: |
+          node --input-type=module -e '
+            const fs = await import("node:fs/promises");
+            const pkg = JSON.parse(await fs.readFile("package.json", "utf8"));
+            let doc;
+            for (let attempt = 1; attempt <= 10; attempt += 1) {
+              const res = await fetch("https://registry.npmjs.org/dsh-ai-for-memory");
+              if (!res.ok) throw new Error(`npm registry returned ${res.status}`);
+              doc = await res.json();
+              if (typeof doc.readme === "string" && doc.readme.trim().length > 1000) break;
+              if (attempt < 10) await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+            const readme = typeof doc?.readme === "string" ? doc.readme : "";
+            if (readme.trim().length < 1000) {
+              throw new Error(`npm README metadata is missing or too short (${readme.length} chars)`);
+            }
+            console.log(`npm README metadata present for ${pkg.name}@${pkg.version}: ${readme.length} chars`);
+          '
+
       - name: Verify published provenance and commit
         run: |
           git config gpg.ssh.allowedSignersFile "$GITHUB_WORKSPACE/.github/allowed_signers"

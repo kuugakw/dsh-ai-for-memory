@@ -19,15 +19,19 @@ test('episodic hits merge, sort and render context and staging rows', () => {
         searchEpisodes(text, options) {
           seen.push({ text, options });
           return [
-            { context_id: 'c1', turn: 1, score: 0, created_at: '2026-01-01', source_text: 'older' },
-            { context_id: 'c2', turn: 2, score: 0, created_at: '2026-01-02', source_text: 'newer' },
+            { context_id: 'c1', turn: 1, score: 0, created_at: '2026-01-01', source_text: '原问题 older' },
+            { context_id: 'c2', turn: 2, score: 0, created_at: '2026-01-02', source_text: '原问题 newer' },
           ];
         },
       },
     },
     {
       key: 'second', label: 'Second', scope: 'all',
-      store: { searchEpisodes: () => [{ context_id: 'c3', turn: 3, score: 5, created_at: '2026-01-03' }] },
+      store: {
+        searchEpisodes: () => [
+          { context_id: 'c3', turn: 3, score: 5, created_at: '2026-01-03', source_text: '原问题 strong' },
+        ],
+      },
     },
   ];
   const expanded = collectEpisodeHits(sources, '原问题', 2, '扩展问题');

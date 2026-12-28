@@ -15,7 +15,8 @@ import { categoryOf, formatSqlResult, isSafeSelect, parseCountToken, routeKnowle
 import { applyDisclosure, buildIndex, configureLibraryCache, __retrievalCacheStats, RRF_K, reciprocalRankFusion, search, snippetOf, tokenize } from '../lib/retrieval.js';
 import { RETRIEVAL_DEFAULTS } from '../lib/retrieval-defaults.js';
 import { detectPolarityConflicts, isPolarQuery } from '../lib/polarity.js';
-import { queryVariants, shouldPreferLocalQuery } from '../lib/query-understanding.js';
+import { contentCoverageOf, queryVariants, shouldPreferLocalQuery } from '../lib/query-understanding.js';
+import { collectEpisodeHits } from '../lib/episode-hits.js';
 import { readRouteMisroutes } from '../lib/route-journal.js';
 import { buildUiState } from '../lib/ui-state.js';
 
@@ -1007,6 +1008,97 @@ test('mixed local search trims the weakly matching tail from the default result'
     assert.match(out, /k_search_cache/);
     assert.doesNotMatch(out, /k_recent_theme/);
     assert.doesNotMatch(out, /词面弱相关/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('content coverage matches whole tokens and indexed metadata', () => {
+  const aiNoise = contentCoverageOf('ai 配置', {
+    text: 'maintain configuration',
+    category: 'project_facts',
+    tags: [],
+    source: 'user',
+  });
+  assert.equal(aiNoise.matched.includes('ai'), false, 'ai must not match inside maintain');
+
+  const sourceHit = contentCoverageOf('mcp', {
+    text: '项目使用的接口凭据放在本机配置里',
+    category: 'project_facts',
+    tags: [],
+    source: 'mcp',
+  });
+  assert.equal(sourceHit.ratio, 1, 'source is indexed by BM25 and must count for coverage');
+  assert.deepEqual(sourceHit.matched, ['mcp']);
+});
+
+test('episode hits hide zero-overlap noise and mark single-term tails', () => {
+  const hits = collectEpisodeHits([
+    {
+      label: '本对话',
+      key: '',
+      scope: 'session',
+      store: {
+        searchEpisodes() {
+          return [
+            {
+              doc_id: 'ep_strong', text: '端口冲突怎么修', source_text: '端口冲突怎么修',
+              kind: 'context', context_id: 'c1', turn: 1, score: 8, created_at: '2026-01-01T00:00:00Z',
+            },
+            {
+              doc_id: 'ep_weak', text: '冲突检测说明', source_text: '冲突检测说明',
+              kind: 'context', context_id: 'c2', turn: 2, score: 6, created_at: '2026-01-02T00:00:00Z',
+            },
+            {
+              doc_id: 'ep_noise', text: '完全无关的内容', source_text: '完全无关的内容',
+              kind: 'context', context_id: 'c3', turn: 3, score: 5, created_at: '2026-01-03T00:00:00Z',
+            },
+          ];
+        },
+      },
+    },
+  ], '端口冲突怎么修', 5);
+  const byId = new Map(hits.map((hit) => [hit.doc_id, hit]));
+  assert.equal(byId.has('ep_strong'), true);
+  assert.equal(byId.get('ep_strong').low_confidence, false);
+  assert.equal(byId.has('ep_weak'), true);
+  assert.equal(byId.get('ep_weak').low_confidence, true);
+  assert.equal(byId.has('ep_noise'), false);
+});
+
+test('a synonym variant confirms a weak row even when noise fills the window', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const topics = [
+      '家庭菜谱番茄炒蛋', '火星探测器轨道', '古琴减字谱复原', '周末骑行环湖路线',
+      '咖啡烘焙曲线', '植物多肉浇水', '围棋定式变化', '摄影曝光补偿',
+      '乐器保养湿度', '城市夜跑灯光', '手工皮具缝线', '登山装备清单',
+    ];
+    topics.forEach((topic, index) => {
+      store.remember({
+        doc_id: `k_noise_${index}`,
+        text: `${topic} 的配置说明 ${index}：这是与目标无关的通用设置记录。`,
+        category: 'project_facts',
+        provenance: 'user',
+        verified: true,
+      }, { confirm: true });
+    });
+    store.remember({
+      doc_id: 'k_token_target',
+      text: 'token 访问权限说明用于远程认证。',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const searchTool = createTools(normalizeConfig({ root, retrievalMode: 'local' }), {})
+      .find((tool) => tool.name === 'aim_search');
+    const out = await searchTool.execute(
+      { query: '令牌端口权限怎么配置', mode: 'bm25', top_k: 5 },
+      fakeExec(root),
+    );
+    assert.match(out, /k_token_target/, 'the synonym-confirmed row must survive');
+    assert.doesNotMatch(out, /k_noise_/, 'single-term noise must not survive');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
