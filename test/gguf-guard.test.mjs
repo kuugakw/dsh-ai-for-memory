@@ -185,5 +185,12 @@ test('GGUF guard rejects hostile counts, arrays, tensor names, dimensions and of
     assert.match(write('offset.gguf', {
       tensors: [{ name: 'a', dims: [1], offset: 1000 }],
     }).error, /偏移/);
+    assert.match(write('tensor-end.gguf', {
+      tensors: [{ name: 'a', dims: [1_000_000_000], type: 0, offset: 0 }],
+      data: Buffer.alloc(32),
+    }).error, /超出文件数据区/);
+    assert.match(write('tensor-block.gguf', {
+      tensors: [{ name: 'a', dims: [3], type: 2, offset: 0 }],
+    }).error, /块大小/);
   });
 });

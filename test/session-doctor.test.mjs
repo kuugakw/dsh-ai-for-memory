@@ -450,6 +450,43 @@ test('session doctor: prune removes the dangling index entry and keeps a backup'
   }
 });
 
+test('session doctor prunes through the live workspaceRegistry service without workspace.json', { skip: skipZstd }, async () => {
+  const home = tempHome();
+  try {
+    const detached = [];
+    const workspace = {
+      id: 'ws-live',
+      async detachSession(id) { detached.push(id); },
+    };
+    const registry = {
+      environments: {
+        mainDirectory(id) { return id === 'env-live' ? path.join(home, 'workspace') : ''; },
+      },
+      list() {
+        return [{
+          id: 'ws-live',
+          title: '服务工作区',
+          defaultEnvironmentId: 'env-live',
+          sessionIds: ['ghost-live'],
+        }];
+      },
+      resolveBySession(id) { return id === 'ghost-live' ? workspace : undefined; },
+    };
+    const report = await doctorSessions({
+      env: { DSH_HOME: home },
+      apply: true,
+      ghosts: 'prune',
+      workspaceRegistry: registry,
+    });
+    assert.equal(report.counts.missing, 1);
+    assert.deepEqual(detached, ['ghost-live']);
+    assert.ok(report.actions.some((action) => action.kind === 'prune' && /workspaceRegistry/.test(action.detail)));
+    assert.equal(fs.existsSync(path.join(home, 'storages', 'workspace.json')), false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('session doctor: a projection ahead of its log is moved aside', { skip: skipZstd }, async () => {
   const home = tempHome();
   try {
@@ -467,6 +504,37 @@ test('session doctor: a projection ahead of its log is moved aside', { skip: ski
     assert.equal(fs.existsSync(projection), false);
     const moved = fs.readdirSync(path.dirname(projection)).filter((name) => name.includes('.bak-'));
     assert.equal(moved.length, 1);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('session doctor reads DSH 0.4 workspace v3 environment paths', () => {
+  const home = tempHome();
+  try {
+    const file = path.join(home, 'storages', 'workspace.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const environmentPath = path.join(home, 'environment-workspace');
+    fs.writeFileSync(file, JSON.stringify({
+      unit: { name: 'workspace', version: 3 },
+      tables: {
+        workspaces: {
+          'ws-v3': {
+            title: '工作区',
+            defaultEnvironmentId: 'env-v3',
+            sessionIds: ['session-demo'],
+          },
+        },
+        environments: {
+          'env-v3': { resources: [{ kind: 'dir', path: environmentPath }] },
+        },
+      },
+    }));
+    const index = readWorkspaceIndex(file);
+    assert.equal(index.problem, '');
+    assert.equal(index.bySession.get('demo')?.workspace, environmentPath);
+    assert.equal(index.bySession.get('demo')?.title, '工作区');
+    assert.equal(index.bySession.get('demo')?.workspaceId, 'ws-v3');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

@@ -103,7 +103,7 @@
 | `workerMode` | `auto` | worker 执行模式：`auto` 跟随机器预算（1 核 1GB 自动关闭 worker）；`off` 不启动 worker，检索与轮末维护都回主线程；`max` 在内存预算内把重任务/SQLite 上限提高到 4，不是忽略内存 |
 | `toolsMode` | `core` | 注册给模型的默认工具集：`core` 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user`；`full` 再加 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`。schema 每个请求都随附：core 4 个 / full 11 个 |
 | `enabledTools` | `null` | **只控制模型可见性**：`null`=使用 `toolsMode` 默认集合；工具名数组=只把这些工具 schema 注册给模型（`[]` 不发给模型任何工具）。列表可包含 `aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_api` / `aim_ask` / `aim_repair`，会覆盖 `toolsMode`；关闭后功能本身仍可通过面板、MCP、自动流程运行。面板「设置 → 功能与工具」的「模型」开关写此字段 |
-| `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用，并停止该功能对应的自动行为（如自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |
+| `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用（包括直接路由 `/search/hits`→`aim_search`、`/rag/index`→`aim_memory_admin`），并停止该功能对应的自动行为（如 `aim_context` 的模型切换 handoff/任务锚点、`aim_memory` 的轮末 digest 入队、`aim_search` 的自动 RAG 刷新、自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
@@ -155,7 +155,7 @@
 | `userProfileDefaultScope` | `session` | 新写入的用户画像条目未显式指定 `scope` 时的默认可见范围：`session`=仅本对话、`shared`=共享全部对话。只影响新写入/未指定范围的写入，不改动现有条目；面板「设置 → 高级与保留 → 新画像默认可见范围」可改 |
 | `mcpEnabled` | `false` | 是否启用 `/ai-for-memory/mcp` MCP 出口（默认关闭；开启后才生成 `mcp-token`，且仍受回环 Host 校验） |
 | `mcpToken` | 空 | 可选的 MCP Bearer 令牌；空=用开启时自动生成的 token 文件，面板不回显明文 |
-| `mcpTools` | `[]` | MCP 工具白名单；空=全部（向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
+| `mcpTools` | `[]` | MCP 工具白名单；空=全部八个封装工具（含 `aim_related` / `aim_relate`，向后兼容），非空只暴露列出的工具，`tools/list` 和 `tools/call` 同时受限 |
 | `externalApiEnabled` | `false` | 是否启动面向 NAS 的独立外部 HTTP API；默认关闭，开启后才生成 `external-api-token` |
 | `externalApiHost` | `127.0.0.1` | 外部 API 监听地址；必须是 IP 字面量，默认只回环。绑定局域网地址需同时打开 `externalApiAllowRemote` |
 | `externalApiPort` | `8765` | 外部 API 监听端口（1–65535） |

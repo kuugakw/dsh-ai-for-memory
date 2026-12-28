@@ -16,6 +16,7 @@ function useMemoryActions(/** @type {any} */ {
     selectedRoot,
     panelSession,
     panelScope,
+    readOnlyConversation = false,
     showTool,
     load,
     setNotice,
@@ -37,6 +38,8 @@ function useMemoryActions(/** @type {any} */ {
     const [askDocs, setAskDocs] = React.useState('');
     const [askBusy, setAskBusy] = React.useState(false);
     const [askResult, setAskResult] = React.useState('');
+    const writeBlocked = (/** @type {any} */ row) => readOnlyConversation
+      || Boolean(row && row.session_scope !== 'shared' && row.session_owned === false);
     const runSearch = async (/** @type {any} */ text, /** @type {any} */ route = 'auto') => {
       const next = String(text ?? query).trim();
       if (next === '' || selectedRoot === '') return;
@@ -90,6 +93,10 @@ function useMemoryActions(/** @type {any} */ {
       }
     };
     const runContextAction = async (/** @type {any} */ action) => {
+      if (readOnlyConversation) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
       if (action === 'clear' && !contextClearArmed) {
         setContextClearArmed(true);
         return;
@@ -124,7 +131,12 @@ function useMemoryActions(/** @type {any} */ {
         setToolBusy('');
       }
     };
-    const restoreContextRow = async (/** @type {any} */ row) => {        setToolBusy(`context:${row.context_id}`);
+    const restoreContextRow = async (/** @type {any} */ row) => {
+      if (readOnlyConversation) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
+      setToolBusy(`context:${row.context_id}`);
       try {
         const payload = await callApi('/context/restore', {
           method: 'POST',
@@ -148,6 +160,10 @@ function useMemoryActions(/** @type {any} */ {
       }
     };
     const restoreSnapshotRow = async (/** @type {any} */ row) => {
+      if (readOnlyConversation) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
       setToolBusy(`snapshot:${row.snapshot_id}`);
       try {
         const payload = await callApi('/snapshot/restore', {
@@ -166,15 +182,23 @@ function useMemoryActions(/** @type {any} */ {
       }
     };
     const resolvePendingUpdate = async (/** @type {any} */ row, /** @type {any} */ action, /** @type {any} */ text) => {
+      if (writeBlocked(row)) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
       setPendingBusy(row.pending_id);
       setNotice(null);
       try {
+        const targetScope = row.session_scope === 'shared' || row.origin_scope === 'shared'
+          ? 'shared' : 'session';
         await callApi('/knowledge/pending/resolve', {
           method: 'POST',
           body: {
             root: selectedRoot,
-            scope: row.origin_scope === 'shared' ? 'shared' : 'session',
-            session: row.origin_key || panelSession,
+            scope: targetScope,
+            session: targetScope === 'shared'
+              ? ''
+              : (row.session_key || row.origin_key || panelSession),
             pending_id: row.pending_id,
             action,
             ...(typeof text === 'string' && text.trim() !== '' ? { text } : {}),
@@ -194,6 +218,10 @@ function useMemoryActions(/** @type {any} */ {
       }
     };
     const forgetKnowledgeDoc = async (/** @type {any} */ doc) => {
+      if (writeBlocked(doc)) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
       if (deleteArmed !== doc.doc_id) {
         setDeleteArmed(doc.doc_id);
         return;
@@ -216,6 +244,10 @@ function useMemoryActions(/** @type {any} */ {
       }
     };
     const runMemoryAction = async () => {
+      if (readOnlyConversation) {
+        setNotice({ kind: 'err', text: t.readOnlyConversation });
+        return;
+      }
       const action = memoryAction;
       /** @type {any} */
       const body = {

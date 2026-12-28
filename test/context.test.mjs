@@ -353,6 +353,7 @@ test('turn/end with no background work runs the idle scheduling path only', asyn
     assert.equal(runtime.turnEndChains.size, 0, 'no worker batch should be queued');
     await drainContextMaintenance(runtime);
     assert.equal(synced.length, 1, 'the idle path still schedules optional Git sync');
+    assert.equal(synced[0], path.join(root, 'memory'), 'auto-sync must target the memory root, not the session store directory');
     const store = new MemoryScopes(path.join(root, 'memory')).sessionStoreFor(session.id, {}).store;
     assert.equal(store.listSnapshots().length, 0);
     assert.equal(store.listContexts().length, 0);
@@ -1824,6 +1825,28 @@ test('a truncated raw restore names the first hidden turn so paging can reach it
   const older = taggedText(formatRestoreContext(record, { maxChars: 100000, beforeTurn: before }));
   assert.match(older, /TURN_1_MARKER/);
   assert.doesNotMatch(older, new RegExp(`TURN_${before}_MARKER`));
+});
+
+test('a restore page cut inside a turn points past the whole boundary turn', () => {
+  const record = {
+    context_id: 'c-page-boundary',
+    turn_from: 1,
+    turn_to: 2,
+    raw_events: [
+      { type: 'user/message', seq: 1, data: { turn: 1, content: [{ type: 'text', text: `OLD_TURN_MARKER ${'a'.repeat(90)}` }] } },
+      { type: 'user/message', seq: 2, data: { turn: 2, content: [{ type: 'text', text: `BOUNDARY_HEAD_MARKER ${'b'.repeat(90)}` }] } },
+      { type: 'user/message', seq: 3, data: { turn: 2, content: [{ type: 'text', text: `BOUNDARY_TAIL_MARKER ${'c'.repeat(90)}` }] } },
+    ],
+  };
+  const page = taggedText(formatRestoreContext(record, { maxChars: 180 }));
+  assert.match(page, /BOUNDARY_TAIL_MARKER/);
+  assert.doesNotMatch(page, /BOUNDARY_HEAD_MARKER/);
+  const match = /可用 before=(\d+) 继续恢复/.exec(page);
+  assert.ok(match, `cut inside a turn must suggest the next boundary: ${page}`);
+  assert.equal(Number(match[1]), 3);
+  const older = taggedText(formatRestoreContext(record, { maxChars: 100000, beforeTurn: Number(match[1]) }));
+  assert.match(older, /BOUNDARY_HEAD_MARKER/);
+  assert.match(older, /OLD_TURN_MARKER/);
 });
 
 test('a budgeted archive still restores turns whose raw events became stubs', () => {

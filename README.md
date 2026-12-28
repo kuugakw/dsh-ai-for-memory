@@ -3,8 +3,8 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.9.0-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.9.0-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.9.1-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.9.1-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十一个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
@@ -124,7 +124,7 @@ AI for Memory 把这些信息分开保存、按需取回：
 
 - **需要 DSH 才成立。** 插件是 DSH bundle，十一个 `aim_*` 工具、面板和记忆目录都挂在 DSH 的会话/工作区模型上；离开 DSH 没有独立形态，也不提供独立 CLI 或服务。
 - **会话日志体检依赖 DSH 的私有格式。** `aim_repair` 读的是 DSH 的 `session.v4.jsonl.zstd`（zstd 帧 + 它自己的校验器），这套格式是逆向实现的，不是公开 API。DSH 改日志结构时，工具会报「版本不支持」并拒绝写入——不会拿旧规则去改不认识的文件，等插件升级后再修。
-- **`engines.dsh` 不设上限。** 0.2.x 是验证过的版本；更高版本仍可安装（不被版本检查拦住），但日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
+- **`engines.dsh` 不设上限。** 0.2.x、0.3.x 与 0.4.0-rc.1 已验证；0.4 的工作区存储 v3 通过环境资源读取目录（v2 的 `path` 仍兼容），会话桶同时接受 `session-<id>` 与裸 id 目录。面板和 session doctor 优先通过 DSH 的 `workspaceRegistry` 服务按会话解析工作区，因此 `workspace` 存储域即使路由到 SQLite 也能分组和体检；服务不可用时才回退读取默认 `workspace.json`，doctor 移除缺日志条目时也优先调用服务工作区接口。高于 0.4 的版本仍可安装但不保证行为；日志格式若变化，`aim_repair` 只降级成只读报警，其余记忆功能不依赖这套格式。
 
 ---
 
@@ -154,7 +154,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.0
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.1
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -261,10 +261,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.9.0**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.9.1**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.9.0](docs/release-notes-v0.9.0.md)
+- 本版发布说明：[0.9.1](docs/release-notes-v0.9.1.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 

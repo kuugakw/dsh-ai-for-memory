@@ -4,7 +4,7 @@
 
 ## 1. 推理引擎仍在同一 OS 账户下
 
-**现状**：`llama-server` 是插件 spawn 的子进程，但插件不做张量推理；进程只绑定 `127.0.0.1`，`extraArgs` 有白名单。GGUF 结构预检（`lib/gguf-guard.js`）与 SHA-256 信任清单始终执行：只接受 v2/v3，限制元数据/字符串/数组/张量数量与维度，拒绝截断、越界张量偏移、重复或路径样式的名称；首次启动把 SHA-256 记录到私有 `gguf-trust.json`，之后文件内容变化会拒绝启动，需 `npm run gguf:trust -- approve <file>` 显式重新批准（这挡替换/篡改，但不验证权重语义）。运行方式由 `engineRuntime` 选择（默认 `local`）：`local` 以模型目录为 CWD 并继承当前环境；`isolated` 在宿主上使用空临时 CWD 和最小环境变量（`lib/local-engine-safety.js`）；`docker` 由用户提供含 llama-server 的镜像，插件只调用 `docker` CLI，只有当前 GGUF 文件只读挂载到 `/models/model.gguf`、端口发布到 `127.0.0.1`，`docker run` 参数采用白名单，额外挂载/host 网络/privileged 等不支持（`lib/local-engine-docker.js`）。无论哪种方式都保留上述预检/信任。Docker 模式仍依赖用户准备的镜像、Docker daemon 与运行参数；默认 bridge 网络可以出站，镜像本身若不可信也无法防护，不能发现首次批准前就已投毒的权重或结构合法的后门。local 模式不是 OS 级文件沙箱。
+**现状**：`llama-server` 是插件 spawn 的子进程，但插件不做张量推理；进程只绑定 `127.0.0.1`，`extraArgs` 有白名单。GGUF 结构预检（`lib/gguf-guard.js`）与 SHA-256 信任清单始终执行：只接受 v2/v3，限制元数据/字符串/数组/张量数量与维度，按量化类型的块大小与字节数验证每个张量的 `offset + size`，拒绝截断、越界张量、第一维不满足块对齐、未收录的 ggml 类型、重复或路径样式的名称；首次启动把 SHA-256 记录到私有 `gguf-trust.json`，之后文件内容变化会拒绝启动，需 `npm run gguf:trust -- approve <file>` 显式重新批准（这挡替换/篡改，但不验证权重语义）。结构合法但含未知量化类型的模型会被安全预检拒绝，这是有意的保守边界。运行方式由 `engineRuntime` 选择（默认 `local`）：`local` 以模型目录为 CWD 并继承当前环境；`isolated` 在宿主上使用空临时 CWD 和最小环境变量（`lib/local-engine-safety.js`）；`docker` 由用户提供含 llama-server 的镜像，插件只调用 `docker` CLI，只有当前 GGUF 文件只读挂载到 `/models/model.gguf`、端口发布到 `127.0.0.1`，`docker run` 参数采用白名单，额外挂载/host 网络/privileged 等不支持（`lib/local-engine-docker.js`）。无论哪种方式都保留上述预检/信任。Docker 模式仍依赖用户准备的镜像、Docker daemon 与运行参数；默认 bridge 网络可以出站，镜像本身若不可信也无法防护，不能发现首次批准前就已投毒的权重或结构合法的后门。local 模式不是 OS 级文件沙箱。
 
 **残余风险**：结构合法但权重被投毒/后门（尤其是首次批准前就被投毒）、恶意 GGUF 触发的 llama.cpp 原生解析器漏洞，或 llama.cpp 自身漏洞，仍可以在同一用户权限下读记忆目录和其他文件；token 泄露也能读。预检只验证容器形状，SHA-256 清单只发现批准后的内容替换，不能证明权重来源或语义可信，也不是 OS 隔离；它只能减少畸形容器、超大元数据、替换和容易放大的环境继承，不能阻止原生代码执行任意读。启动与运行之间仍有文件被替换的 TOCTOU 窗口，同用户攻击者也能改信任清单；清单的假设是 DSH 数据目录比模型目录更可信。
 
@@ -39,19 +39,19 @@
 
 **结论**：3k 是当前可接受规模；10k 冷启动已明显；**30k 还不能算支持**，hybrid/SQL 需要单独 profiling 和优化。面板首次打开 10k 库会有数秒等待，这是已知体验成本。
 
-## 5. 语义召回仍有明显缺口（paraphrase R@1 50%）
+## 5. 语义召回仍有明显缺口（paraphrase R@1 66.7%）
 
-**现状**：默认零依赖检索是 **BM25**；128 维 token 哈希 hybrid 是可选的 `mode=hybrid`，不是默认，也不是真正的语义模型。最近一次 [记忆召回基准](recall-benchmark.md)（41 条记忆 / 20 条查询）里，hybrid 的 paraphrase 分类只有 **R@1 50.0%、R@3 66.7%、R@5 83.3%、MRR 0.640**；`q-engine-prov`（查询说「监听」、目标写「绑定」）甚至没有进入 top-5。但外部 BEIR SciFact 上 hybrid 降到低向量权重后才与 BM25 持平，所以默认仍是 BM25，hybrid 只保留为可选实验。
+**现状**：默认零依赖检索是 **BM25**；128 维 token 哈希 hybrid 是可选的 `mode=hybrid`，不是默认，也不是真正的语义模型。最近一次 [记忆召回基准](recall-benchmark.md)（41 条记忆 / 20 条查询）里，hybrid 的 paraphrase 分类为 **R@1 66.7%、R@3 66.7%、R@5 83.3%、MRR 0.724**；BM25 的 paraphrase R@1 同为 66.7%，`q-engine-para`（查询说「监听」、目标写「绑定」）排第 7、`q-redact-para` 排第 5。三波 held-out 合并后本地 BM25/hybrid R@1 为 68.8%。但外部 BEIR SciFact 上 hybrid 降到低向量权重后才与 BM25 持平，所以默认仍是 BM25，hybrid 只保留为可选实验。
 
-2026-11-30 又用两个 Qwen 模型实测了一遍：Qwen3-Embedding-4B + Qwen3-Reranker-4B。插件真实 RAG 路径把 paraphrase R@1 从 50% 提到 **66.7%**、R@3 到 100%，整体 R@3 90→95、MRR 0.771→0.788；但**整体 R@1 仍是 65%、R@5 仍是 95%，没有把 top-1 拉上去**。裸 Rerank 能把 paraphrase R@1 推到 83.3%，却让未确认说法进入 top-3 的比例变成 **100%**；加回先验后降到 0%，provenance R@1 又降到 33.3%。`q-engine-prov` 仍 miss（RAG 排名 10）。详细表见 [真实模型实测](recall-benchmark.md#真实-embedding--rerank两个-qwen-的实测)。
+2026-11-30 又用两个 Qwen 模型实测了一遍（当时本地对照为旧参数、paraphrase R@1 50%）：Qwen3-Embedding-4B + Qwen3-Reranker-4B。插件真实 RAG 路径把 paraphrase R@1 从当时的 50% 提到 **66.7%**、R@3 到 100%，整体 R@3 90→95、MRR 0.771→0.788；但**整体 R@1 仍是 65%、R@5 仍是 95%，没有把 top-1 拉上去**。裸 Rerank 能把 paraphrase R@1 推到 83.3%，却让未确认说法进入 top-3 的比例变成 **100%**；加回先验后降到 0%，provenance R@1 又降到 33.3%。`q-engine-prov` 仍 miss（RAG 排名 10）。详细表见 [真实模型实测](recall-benchmark.md#真实-embedding--rerank两个-qwen-的实测)。
 
 加权 RRF 又试了一轮：把 RAG 通道权重调到 2，整体 R@1 能到 **70%**、paraphrase 到 83.3%、MRR 0.830、nDCG 0.872；但 provenance R@1 仍是 **33.3%**，`q-cross-prov` 从本地第 1 掉到第 2。提高 local 权重会把 paraphrase 收益吐回去，把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1——竞争项是语义相似、文本错误的已验证项，不是未确认项。**没有找到同时保住 provenance 和 paraphrase 收益的配置**；产品无模型默认是 BM25，但启用真实模型的 RAG 路径目前仍以 1:1 RRF 为基线，不是 dense-only。
 
 按查询类型后验路由（含「默认」→本地，其余→RAG 权重 2）在第一波 12 条上只有 **R@1 58.3%**，本地 hybrid 是 **75%**；第二波 12 条上 RAG 反而 75% 对本地 66.7%，24 条合计本地 70.8% 对 RAG 66.7%。两波方向相反，**没有稳定赢家，路由/加权不接入默认行为**。逐条失败分析显示，trap 主要不是“没召回”，而是 `k_mcp_open`、`k_sqlite_only`、`k_snapshot_archive` 这类**已验证但文本错误的干扰项**排在目标前；未确认惩罚只能压未确认项，救不了它们。见 [基准页的留出验证与失败分析](recall-benchmark.md#留出集验证两波方向不一致)。
 
-已加一个**只告警、不改排序**的极性检查：yes/no 查询的 top-5 若出现“默认开启/关闭、需要/不需要令牌、唯一/非唯一”等相反断言，结果带 `polarity_conflicts` 和“top-1 不是事实裁决”的提示。它能把部分已验证冲突暴露给用户，但不解决 `k_snapshot_archive` 这类没有固定反义词的错误项，也不提高 R@1；RAG 仍不能作为默认检索，重要结论仍要靠证据/引用核对。
+已加一个**只告警、不改排序**的极性/claim 检查：yes/no 查询的 top-5 若出现“默认开启/关闭、需要/不需要令牌、唯一/非唯一、绑定地址”等相反断言，结果带 `polarity_conflicts` / `claim_conflicts` 和“top-1 不是事实裁决”的提示。**本地 BM25/vector/hybrid/FTS5 与 RAG 路径都会执行这套检查**；它能把部分已验证冲突暴露给用户，但不解决 `k_snapshot_archive` 这类没有固定反义词的错误项，也不提高 R@1；RAG 仍不能作为默认检索，重要结论仍要靠证据/引用核对。
 
-**残余风险**：查询与目标没有共享 token 时，BM25 和哈希向量都补不上同义改写；真实 Embedding 能补一部分 paraphrase，但会把“听起来像”的未确认说法排到前面，必须靠先验压回去。用户会把“没召回”理解成“记忆里没有”；反过来，R@1 的低分不代表目标不在候选里——paraphrase 的 R@5 是 100%，但 top-1 不能当作语义等价的证明。真实 dense 约 456 ms/查询（4B 模型 CPU），本地 BM25 更快，不能默认强开。margin 门控（dense top-1/top-2 差小于阈值时才引入词法仲裁）在 200 条 DuRetrieval 上也试过：最好的 0.02 阈值只有 25.9% R@1 / nDCG 0.863，仍输给 dense-only 的 26.8% / 0.872；多一个阈值只证明“少伤一点”，没有证明更好，因此不接入默认。
+**残余风险**：查询与目标没有共享 token 时，BM25 和哈希向量都补不上同义改写；真实 Embedding 能补一部分 paraphrase，但会把“听起来像”的未确认说法排到前面，必须靠先验压回去。用户会把“没召回”理解成“记忆里没有”；反过来，R@1 的低分不代表目标不在候选里——本地 paraphrase R@5 是 83.3%，历史真实 RAG 可达 100%，但 top-1 不能当作语义等价的证明。真实 dense 约 456 ms/查询（4B 模型 CPU），本地 BM25 更快，不能默认强开。margin 门控（dense top-1/top-2 差小于阈值时才引入词法仲裁）在 200 条 DuRetrieval 上也试过：最好的 0.02 阈值只有 25.9% R@1 / nDCG 0.863，仍输给 dense-only 的 26.8% / 0.872；多一个阈值只证明“少伤一点”，没有证明更好，因此不接入默认。
 
 **为什么没做**：默认路径刻意保留零依赖；真实 Embedding 需要外部模型、网络/本地算力、隐私和部署成本。现在已经测过一版双 Qwen，结论是“有局部收益、整体 R@1 不变、provenance 有退化风险”，所以不能把它写成已解决，也没有直接替换默认检索；默认无模型仍是 BM25。启用真实模型时当前 RAG 路径**仍是 1:1 RRF**，外部基准推荐的 dense-only 尚未接线，这是待验证的代码变更。上下文清理的 Embedding 是另一条路径，不能算进同一个结论。
 

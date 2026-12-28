@@ -242,7 +242,7 @@
             }).catch((error) => {
               failure = String(error?.message ?? error);
               return null;
-            });
+            }).finally(() => { loading = null; });
             return loading;
           };
           /** @param {any} props */
@@ -251,14 +251,30 @@
             start();
             React.useEffect(() => {
               let active = true;
-              if (!Loaded && loading) {
-                loading.then(() => { if (active) rerender((/** @type {number} */ value) => value + 1); });
-              }
+              const pending = start();
+              if (pending) pending.then(() => { if (active) rerender((/** @type {number} */ value) => value + 1); });
               return () => { active = false; };
             }, []);
             if (Loaded) return h(Loaded, props);
+            if (failure !== '') {
+              return h('div', { className: 'aim-view-loading', style: { padding: '32px 24px', color: colors.secondary, fontSize: '12px' } },
+                `${t.loadFailed ?? '加载失败'}：${failure} `,
+                h('button', {
+                  type: 'button',
+                  className: 'aim-btn',
+                  onClick: () => {
+                    failure = '';
+                    const retry = start();
+                    if (retry) {
+                      void retry.then(() => rerender((/** @type {number} */ value) => value + 1));
+                    } else {
+                      rerender((/** @type {number} */ value) => value + 1);
+                    }
+                  },
+                }, t.retry ?? 'Retry'));
+            }
             return h('div', { className: 'aim-view-loading', style: { padding: '32px 24px', color: colors.secondary, fontSize: '12px' } },
-              failure === '' ? (t.loading ?? '加载中…') : `${t.loadFailed ?? '加载失败'}：${failure}`);
+              t.loading ?? '加载中…');
           };
           return LazyView;
         };

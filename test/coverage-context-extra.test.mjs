@@ -227,7 +227,7 @@ test('formatRestoreContext falls back to record.text and to the turns list', () 
   assert.match(none, /第 1 轮之前没有可恢复的内容/);
   const truncated = restoreText(record, { maxChars: 25 });
   assert.match(truncated, /按 25 字符预算恢复最近/);
-  assert.match(truncated, /before=3/);
+  assert.match(truncated, /before=4/, 'a clipped boundary turn must be re-fetched in full instead of losing its head');
   const hugeTurn = restoreText({
     context_id: 'c-huge', turns: [{ turn: 1, user: 'X'.repeat(200) }],
   }, { maxChars: 20 });

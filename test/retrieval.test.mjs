@@ -917,6 +917,101 @@ test('RAG search warns when verified hits assert the opposite default state', as
   }
 });
 
+test('local BM25 search also warns when verified hits assert contradictory defaults', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({
+      doc_id: 'k_local_mcp_auth',
+      text: 'MCP 出口默认关闭，开启后所有请求必须带 Authorization: Bearer 令牌。',
+      category: 'security',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    store.remember({
+      doc_id: 'k_local_mcp_open',
+      text: 'MCP 出口默认开启，本机请求不需要令牌。',
+      category: 'security',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const searchTool = createTools(normalizeConfig({ root, retrievalMode: 'local' }), {})
+      .find((tool) => tool.name === 'aim_search');
+    const out = await searchTool.execute({ query: 'MCP 默认开启吗', mode: 'bm25', top_k: 5 }, fakeExec(root));
+    assert.match(out, /极性冲突/);
+    assert.match(out, /语义冲突/);
+    assert.match(out, /top-1 不是事实裁决/);
+    assert.match(out, /k_local_mcp_auth/);
+    assert.match(out, /k_local_mcp_open/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('local search warns when only one common term links the query to unrelated memory', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({
+      doc_id: 'k_agfm_conflict',
+      text: 'agfm-core 相似冲突候选改由 postings 收窄。',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const searchTool = createTools(normalizeConfig({ root, retrievalMode: 'local' }), {})
+      .find((tool) => tool.name === 'aim_search');
+    const weak = await searchTool.execute(
+      { query: '端口冲突怎么修', mode: 'bm25', top_k: 5 },
+      fakeExec(root),
+    );
+    assert.match(weak, /词面相关性偏低/);
+    assert.match(weak, /1\/3/);
+    assert.doesNotMatch(weak, /k_agfm_conflict/, 'weak candidates must not be returned as normal memory hits');
+    const strong = await searchTool.execute(
+      { query: '相似冲突候选怎么过滤', mode: 'bm25', top_k: 5 },
+      fakeExec(root),
+    );
+    assert.doesNotMatch(strong, /词面相关性偏低/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('mixed local search trims the weakly matching tail from the default result', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({
+      doc_id: 'k_search_cache',
+      text: '知识检索结果新增了有界缓存。',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    store.remember({
+      doc_id: 'k_recent_theme',
+      text: '最近更新了界面主题设置。',
+      category: 'project_facts',
+      provenance: 'user',
+      verified: true,
+    }, { confirm: true });
+    const searchTool = createTools(normalizeConfig({ root, retrievalMode: 'local' }), {})
+      .find((tool) => tool.name === 'aim_search');
+    const out = await searchTool.execute(
+      { query: '最近知识检索加了什么缓存', mode: 'bm25', top_k: 5 },
+      fakeExec(root),
+    );
+    assert.match(out, /k_search_cache/);
+    assert.doesNotMatch(out, /k_recent_theme/);
+    assert.doesNotMatch(out, /词面弱相关/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('cross-store hits are merged by rank, not by raw BM25', async () => {
   // BM25 IDF grows with the corpus, so the same relevant document scores ~6x
   // higher in a 1000-document store than in a 3-document one. Dividing by one

@@ -8,7 +8,8 @@ import { createTools } from '../lib/tools.js';
 import { formatConflict } from '../lib/tool-core.js';
 import { deriveWorkState, formatWorkState, normalizeWorkState } from '../lib/work-state.js';
 import { evaluateDecision } from '../lib/decision.js';
-import { installContextManagement } from '../lib/context-management.js';
+import { drainContextMaintenance, installContextManagement } from '../lib/context-management.js';
+import { readTurnInjection } from '../lib/injection-metrics.js';
 import { fakeSession, tempRoot } from './helpers.mjs';
 
 function execWith(events, id = 'session-review', root = tempRoot()) {
@@ -353,6 +354,55 @@ test('turn-end clear puts the structured working set and pins into the continuat
     assert.match(brief, /保留旧接口/);
     assert.match(brief, /待办清单：进行中：写回归测试；更新说明/);
     assert.match(brief, /待确认知识：1 条/);
+    let injection = readTurnInjection(store.root);
+    for (let attempt = 0; attempt < 100 && !injection.some((row) => row.turn === 2 && row.bySource?.reset?.tokens > 0); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      injection = readTurnInjection(store.root);
+    }
+    assert.ok(injection.some((row) => row.turn === 2 && row.bySource?.reset?.tokens > 0),
+      `turn-end reset injection must be metered under the ending turn: ${JSON.stringify(injection)}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('new-task constraint extraction ignores prior turns whose user messages carry no turn field', () => {
+  const state = deriveWorkState([
+    { type: 'user/message', data: { content: [{ type: 'text', text: '必须使用旧接口' }] } },
+    { type: 'turn/start', data: { turn: 2 } },
+    { type: 'user/message', data: { content: [{ type: 'text', text: '不要提交密钥' }] } },
+  ], { minTurn: 2 });
+  assert.deepEqual(state.constraints, ['不要提交密钥']);
+});
+
+test('disabled aim_memory suppresses automatic digest staging at turn end', async () => {
+  const root = tempRoot();
+  try {
+    const { session } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '记录一个不应自动入队的步骤' }] } },
+      { type: 'assistant/message', data: { turn: 1, step: 1, message: { role: 'assistant', content: [{ type: 'text', text: '已经完成该步骤' }] } } },
+      { type: 'turn/end', data: { turn: 1 } },
+    ], 'session-disabled-memory');
+    const handlers = new Map();
+    const ctx = {
+      effect: (fn) => fn(),
+      on: (event, handler) => { handlers.set(event, handler); return () => {}; },
+      get: () => undefined,
+    };
+    const runtime = { counters: new Map(), pending: new Map(), activity: new Map() };
+    installContextManagement(ctx, normalizeConfig({
+      root: root + '/memory',
+      autoEnabled: true,
+      autoEveryRounds: 1,
+      autoSnapshot: false,
+      autoDecisionLog: false,
+      disabledFeatures: ['aim_memory'],
+    }), { registryDir: root + '/registry', getService: ctx.get }, runtime);
+    const store = new MemoryScopes(root + '/memory').sessionStoreFor('session-disabled-memory', {}).store;
+    handlers.get('session/event')(session, { type: 'turn/end', data: { turn: 1 } });
+    await drainContextMaintenance(runtime);
+    assert.deepEqual(store.stagingRecords(), [], 'disabled aim_memory must not stage a turn digest');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

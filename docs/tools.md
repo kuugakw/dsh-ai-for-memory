@@ -70,7 +70,7 @@
 | `forget` | `doc_id` | 删除一条知识；接受精确 id 或唯一前缀 |
 | `index` | — | 为当前范围建立 / 更新 RAG 索引 |
 | `export` | `types`、`format`、`dest` | 导出知识库、SQL 镜像或 RAG 索引 |
-| `import` | `file`；可选 `strategy`（`skip` / `overwrite`）、`apply`、`dry_run` | 导入完整快照 JSON（本机路径）；默认预演，`apply=true` 才写入；需要删除权限，写入前备份，失败回滚目标存储 |
+| `import` | `file`；可选 `strategy`（`skip` / `overwrite`）、`apply`、`dry_run` | 导入完整快照 JSON（本机路径）；默认预演，`apply=true` 才写入；需要删除权限，写入前备份，失败回滚目标存储；写入知识后按现有本地索引触发 RAG 刷新 |
 | `sweep` | 可选 `apply`、`force`、`restore` | 列出已过期知识（默认预演，且只列超过宽限期的）；`apply=true` 移入 `archive/knowledge-expired/`（超过 `sweepMax` 需 `force=true`），`restore=true` 移回主库，正文不删除 |
 | `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项与 JSON 层解析；只读 |
 
@@ -156,7 +156,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 - 最近 `keepRecentTurns` 轮始终保留，当前轮最近 `keepRecentSteps` 步也始终保留；
 - 旧轮次按话题相似度选择，低相似度才清出；
 - 清理前先完整存档，`restore` 可以调回；
-- 恢复不会整份塞回去，按 `restoreMaxChars` 从尾部取最近的轮次/事件段；截断时说明里会点名最前面那轮，并给出 `before=<轮次>`，用它再 `restore` 一次即可往前翻页，同一轮不会被重复注入；
+- 恢复不会整份塞回去，按 `restoreMaxChars` 从尾部取最近的轮次/事件段；截断时说明里会点名最前面那轮，并给出 `before=<轮次>`，用它再 `restore` 一次即可往前翻页。整轮保留时同一轮不会重复注入；若预算截在某一轮中间，提示会自动加一，重新取该轮全文，宁可重叠边界轮也不丢失前段；
 - 恢复按步骤附带存档里的 `reasoning` 摘录（`restoreReasoningChars`，默认 2000 字符、最新步骤优先、每步 ≤200 字符），逐条标「存档推理，非当前推理」——那是当时的“为什么”，不是当前推理；
 - 恢复内容作为一条带通知标记的 `user/message` 注入（`role: 'user'`、`source.kind = ai-for-memory`、`source.form = notice`），下一步生效，不是新的用户请求；
 - `clear` 登记后在下一次模型请求前执行，不会等到轮末；
@@ -170,9 +170,9 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `scope` | `all`（默认）/ `session` / `shared`；`all` 默认包含共享层 |
 | `include_shared` | `scope=all` 时是否包含共享层，默认 `true`；显式 `false` 才排除 |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
-| `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；`recencyWeight=0` 可关掉时间序 |
+| `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；省略且 RAG 可用时按配置走 RAG；显式传任何一个 mode 只走对应本地通道，即使 RAG 已启用也不调用 RAG；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |
-| `top_k` | 返回条数，默认 5，最大 50 |
+| `top_k` | 返回条数，默认 5，最大 50；显式传值时也会截断 SQL 列表（包括明确写出的“最近 N 条”），未显式传时 SQL 最近列表默认 10 条、其他列表默认 20 条 |
 | `detail` | `summary`（默认，查询附近摘要 + 全文长度）/ `full`（完整正文） |
 | `related` | 是否在命中后附带相关知识联想，默认 `false`；联想只追加在结果末尾，不改变主排序 |
 
@@ -187,7 +187,7 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 
 检索结果和触发便条里的每条记忆都显示本次序号和两个稳定引用：短句柄 `c_xxxxxx` 与完整 `doc_id`。**回答引用时写 `[c_xxxxxx]` 或 `[doc_id]`**，两者都跨检索稳定；短句柄由 `doc_id` 确定性生成，重载后也不变。`[n]` 只是本次结果从 1 开始的临时序号，下一次检索会重新编号，不能用作跨结果引用。模型下一条 assistant 消息里出现的稳定句柄或完整 `doc_id` 才会作为**真实引用信号**写入本对话的 `_usage.json`。这和“检索返回/注入到上下文”不同：只有回答真的引用到，才额外记一次使用；未引用的返回仍按原有检索使用记账，不会因为注入本身再次加权。`aim_ask action=chat` 的 `[n]` 来源引用使用独立命名空间，不会误记成记忆引用。
 
-如果本次可见范围里存在待确认知识，结果末尾会自动附带“待确认知识：N 条”，并提示在面板处理；模型不需要额外调用一次队列查询。写入、提炼和上下文续接包也带同样的数量提示。
+如果本次可见范围里存在待确认知识，结果末尾会自动附带“待确认知识：N 条”，并提示在面板处理；SQL/hybrid 路径也同样附带。模型不需要额外调用一次队列查询。写入、提炼和上下文续接包也带同样的数量提示。面板在共享层或全部对话范围审核时，每条待确认行都携带自己的 `session_scope` / `session_key`，不会误用当前选中的对话。
 
 引用信号单独的曝光/引用计数、公开读数和边界见 [引用率](citation-rate.md)。
 
@@ -318,7 +318,7 @@ DSH 把每个对话写成 `~/.dsh/sessions/<工作区分桶>/<会话>/session.v<
 | `scan` | 可选 `deep` | 列出所有会话日志：物理/逻辑大小、事件数、结构状态、异常膨胀标记。`deep=true` 会解压并逐个事件校验（含消息身份，大日志较慢） |
 | `repair` | `session` 必填；可选 `strategy`（`auto`/`identity`/`salvage`/`truncate`）、`apply` | 修复一份日志。默认只预演；`apply=true` 才写回 |
 | `compact` | `session` 必填；可选 `apply` | 只对结构有效的日志重排 zstd 帧（DSH 每次追加一批就写一个帧，长对话会积累上万个碎帧）；事件一个不改，只缩小物理体积；结构损坏时拒绝，要求先用 `repair` |
-| `doctor` | 可选 `apply`、`ghosts`、`cache`、`repairLogs` | 跨「日志 / `workspace.json` 索引 / 投影缓存」三处体检并修复：序号断层、缺日志、投影比日志新、回合没写成收尾 |
+| `doctor` | 可选 `apply`、`ghosts`、`cache`、`repairLogs` | 跨「日志 / 工作区索引 / 投影缓存」三处体检并修复：序号断层、缺日志、投影比日志新、回合没写成收尾；工作区成员优先通过 DSH `workspaceRegistry` 服务读取，默认 JSON 为兜底 |
 
 `session` 接受 `session-<uuid>`、裸 uuid、唯一前缀，或 `.zstd` 的绝对路径。
 
@@ -329,7 +329,7 @@ DSH 把一个对话摊在三处，任何一处落后都会表现成「对话打�
 | 位置 | 作用 | 失配时的界面表现 |
 |---|---|---|
 | `sessions/<分桶>/<会话>/session.v<N>.jsonl.zstd` | 正文（唯一真源） | — |
-| `storages/workspace.json` | 侧栏列出的会话索引 | 列出但打不开（缺日志） |
+| DSH `workspaceRegistry`（默认 JSON 后端为 `storages/workspace.json`） | 侧栏列出的会话索引 | 列出但打不开（缺日志） |
 | `storages/session_projcache/sessions/<会话>.json` | 投影缓存 | 侧栏/统计里的轮次、token 与日志对不上 |
 
 `doctor` 取三处的并集，给每个会话一个状态：
@@ -349,7 +349,7 @@ DSH 把一个对话摊在三处，任何一处落后都会表现成「对话打�
 |---|---|---|
 | `apply` | `true` | 真正写盘 |
 | `repairLogs` | `true` | 截断 `gap` 日志到断点、给 `invalid` 日志补消息身份，与 `repair` 共用同一条「先备份、写后复验、冲突即放弃」的路径；默认只报告，避免碰到另一个标签页正在写的会话 |
-| `ghosts` | `auto`（默认）/ `placeholder` / `prune` / `keep` | 缺日志时：`auto` 以插件记忆存档为准——有存档就保留并写占位日志，没有就移除条目；`placeholder` 全部保留（占位日志打开是空对话）；`prune` 全部移除（先备份 `workspace.json.bak-<时间戳>`）；`keep` 只报告 |
+| `ghosts` | `auto`（默认）/ `placeholder` / `prune` / `keep` | 缺日志时：`auto` 以插件记忆存档为准——有存档就保留并写占位日志，没有就移除条目；`placeholder` 全部保留（占位日志打开是空对话）；`prune` 全部移除（运行时优先通过 `workspaceRegistry` 服务工作区移除，服务不可用或未命中时才改写 JSON 并先备份 `workspace.json.bak-<时间戳>`）；`keep` 只报告 |
 | `cache` | `clear`（默认）/ `keep` | 把比日志新的投影缓存改名成 `.bak-<时间戳>`，让 DSH 重新生成；`keep` 只报告 |
 
 `doctor` 不删除任何会话日志，也不覆盖已存在的日志：占位日志只写在没有日志的会话目录里。`apply=true` 且修复成功时，本次报告里该行状态归为 `ok` 并带「已修复」标记（`rows[].repaired`），摘要计数按修复后的状态统计；失败的行保留原状态并在「已执行」里写明原因。

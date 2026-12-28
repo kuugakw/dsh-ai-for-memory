@@ -312,6 +312,8 @@ function useSettingsActions(/** @type {any} */ {
       setFormEmbedKey,
       setFormExternalKey,
       setFormMcpToken,
+      setFormExternalApiToken,
+      setFormExternalApiReadToken,
       setFormNetworkPaths,
       setFormRerankKey,
 
@@ -374,6 +376,8 @@ function useSettingsActions(/** @type {any} */ {
         setFormExternalKey('');
         setFormEmbedKey('');
         setFormRerankKey('');
+        setFormExternalApiToken('');
+        setFormExternalApiReadToken('');
         const deadline = Date.now() + 8000;
         let refreshed = null;
         do {

@@ -29,7 +29,7 @@ git check-ignore -v .ai-for-memory/
 推荐从 npm 安装：
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.0
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.1
 ```
 
 `<profile>` 换成你的 DSH profile（例如 `desktop`）。安装后重启 DSH；工具、侧栏入口和面板由 bundle 自动加载。
@@ -110,7 +110,7 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 环境要求：
 
 - **Node.js 22.15+**：`node:sqlite` 与 zstd 内置模块从该版本起可用；
-- **DSH 0.2.x**（`engines.dsh` 为 `>=0.2.0-rc.1`，不设上限：0.3+ 也能安装，只是没有验证过；会话日志体检只按 v4 格式工作，格式变了会报「版本不支持」而不是改坏文件）；
+- **DSH 0.2.x–0.4.x**（`engines.dsh` 为 `>=0.2.0-rc.1`，不设上限；当前验证到 `0.4.0-rc.1`，兼容工作区存储 v3 的环境目录与旧 v2 `path`、`session-<id>`/裸 id 会话目录；运行时优先使用 `workspaceRegistry` 服务，所以默认 JSON 之外把 workspace 存储域切到 SQLite 时面板分组和 doctor 仍可用。高于 0.4 能安装但未验证；会话日志体检只按 v4 格式工作，格式变了会报「版本不支持」而不是改坏文件）；
 - **SQL 查询和 SQLite 镜像**需要运行时有 `node:sqlite`（Node 22.5+ 起内置）；
 - RAG 的三种模型模式：本地算法不需要外部服务；Embedding 语义只需要 Embedding；双模型模式需要 Embedding + Rerank；
 

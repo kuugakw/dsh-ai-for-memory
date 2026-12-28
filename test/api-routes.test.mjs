@@ -1933,3 +1933,123 @@ test('knowledge verify routes await the async lock twins', async () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('disabling aim_search or aim_memory_admin closes direct panel routes', async () => {
+  const context = setup();
+  try {
+    context.deps.config.disabledFeatures = ['aim_search', 'aim_memory_admin'];
+    const hits = await call(context.routes, `${PREFIX}/search/hits`, {
+      body: { root: context.root, scope: 'shared', query: '面板路由测试事实' },
+    });
+    assert.equal(hits.statusCode, 403);
+    assert.match(json(hits).error, /aim_search/);
+    const rag = await call(context.routes, `${PREFIX}/rag/index`, {
+      body: { root: context.root, scope: 'shared' },
+    });
+    assert.equal(rag.statusCode, 403);
+    assert.match(json(rag).error, /aim_memory_admin/);
+  } finally {
+    fs.rmSync(context.root, { recursive: true, force: true });
+    fs.rmSync(context.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('diagnostics usage lists only visible conversations', async () => {
+  const context = setup();
+  try {
+    const scopes = new MemoryScopes(context.root);
+    scopes.sessionStoreFor('session-viewer', { label: 'Viewer' }).store
+      .remember({ doc_id: 'k_viewer_usage', text: 'viewer usage doc', category: 'project_facts' });
+    scopes.sessionStoreFor('session-secret', { label: 'Secret', public: false }).store
+      .remember({ doc_id: 'k_secret_usage', text: 'secret usage doc', category: 'project_facts' });
+    const res = await call(context.routes, `${PREFIX}/diagnostics`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(context.root)}`,
+      session: 'session-viewer',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const ids = json(res).usage.map((row) => row.doc_id);
+    assert.ok(ids.includes('k_viewer_usage'));
+    assert.ok(!ids.includes('k_secret_usage'));
+  } finally {
+    fs.rmSync(context.root, { recursive: true, force: true });
+    fs.rmSync(context.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('state marks read-only shared conversations and aggregates all visible conversations past the picker cap', async () => {
+  const context = setup();
+  try {
+    const scopes = new MemoryScopes(context.root);
+    scopes.sessionStoreFor('session-owner', { label: 'Owner' }).store
+      .remember({ doc_id: 'k_owner', text: 'owner private fact', category: 'project_facts' });
+    scopes.sessionStoreFor('session-public', { label: 'Public', public: true }).store
+      .remember({ doc_id: 'k_public', text: 'public fact', category: 'project_facts' });
+    const readOnly = await call(context.routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(context.root)}&scope=session&session=session-public`,
+      session: 'session-owner',
+    });
+    assert.equal(readOnly.statusCode, 200, readOnly.body);
+    assert.equal(json(readOnly).selectedSession.owned, false);
+    const own = await call(context.routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(context.root)}&scope=session&session=session-owner`,
+      session: 'session-owner',
+    });
+    assert.equal(own.statusCode, 200, own.body);
+    assert.equal(json(own).selectedSession.owned, true);
+
+    for (let index = 0; index < 41; index += 1) {
+      scopes.sessionStoreFor(`session-all-${index}`, { label: `All ${index}`, public: true }).store
+        .remember({ doc_id: `k_all_${index}`, text: `fact ${index}`, category: 'project_facts' });
+    }
+    const all = await call(context.routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(context.root)}&scope=all`,
+      session: 'session-owner',
+    });
+    assert.equal(all.statusCode, 200, all.body);
+    const payload = json(all);
+    assert.ok(payload.sessionsTotal >= 43);
+    assert.ok(payload.sessions.length <= 41, 'the picker stays bounded');
+    // 41 session facts + k_public + k_owner + the two setup fixtures.
+    assert.ok(payload.counts.knowledge >= 45, `all-scope aggregate was truncated: ${payload.counts.knowledge}`);
+  } finally {
+    fs.rmSync(context.root, { recursive: true, force: true });
+    fs.rmSync(context.registryDir, { recursive: true, force: true });
+  }
+});
+
+test('state groups sessions through the live workspaceRegistry service', async () => {
+  const context = setup();
+  try {
+    const liveWorkspace = path.join(context.root, 'live-workspace');
+    const scopes = new MemoryScopes(context.root);
+    scopes.sessionStoreFor('session-registry-ws', { label: 'Registry', public: true }).store
+      .remember({ doc_id: 'k_registry_ws', text: 'registry workspace fact', category: 'project_facts' });
+    context.deps.getService = (name) => (name === 'workspaceRegistry'
+      ? {
+        environments: { mainDirectory: (id) => (id === 'env-1' ? liveWorkspace : '') },
+        list: () => [{
+          id: 'ws-1',
+          title: 'Live Workspace',
+          defaultEnvironmentId: 'env-1',
+          sessionIds: ['session-registry-ws'],
+        }],
+      }
+      : undefined);
+    const res = await call(context.routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: `?root=${encodeURIComponent(context.root)}&scope=all`,
+      session: 'session-viewer',
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const row = json(res).sessions.find((item) => item.sessionId === 'session-registry-ws');
+    assert.ok(row);
+    assert.equal(row.workspace, liveWorkspace);
+  } finally {
+    fs.rmSync(context.root, { recursive: true, force: true });
+    fs.rmSync(context.registryDir, { recursive: true, force: true });
+  }
+});

@@ -723,7 +723,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         for (const item of catalogRows) {
           if (known.has(item.sessionId)) continue;
           extras.push({
-            key: '',
+            // A DSH-only conversation has no memory folder yet, but selecting
+            // it must still work: /state accepts the session id and creates the
+            // metadata row for the current conversation on first use.
+            key: item.sessionId,
             sessionId: item.sessionId,
             label: '',
             title: item.title,
@@ -779,6 +782,11 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         return id.length > 12 ? id.slice(-8) : id.slice(0, 8);
       };
       const selectedSession = data?.selectedSession ?? null;
+      const readOnlyConversation = scope?.kind === 'session'
+        && selectedSession !== null
+        && selectedSession.owned === false;
+      const writeBlockedRow = (/** @type {any} */ row) => readOnlyConversation
+        || Boolean(row && row.session_scope !== 'shared' && row.session_owned === false);
       const namePlaceholder = selectedSession
         ? (titleOf(selectedSession) || selectedSession.title || t.conversationNamePlaceholder)
         : t.conversationNamePlaceholder;
@@ -912,6 +920,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
       };
       const saveConversation = async () => {
         if (!selectedSession) return;
+        if (readOnlyConversation) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setSessionSaving(true);
         setNotice(null);
         try {
@@ -937,6 +949,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
 
       /** User confirmation for a model-authored claim: clear the yellow badge without changing its text/id. */
       const verifyKnowledgeDoc = async (/** @type {any} */ doc) => {
+        if (writeBlockedRow(doc)) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setVerifyingId(doc.doc_id);
         setNotice(null);
         const docScope = doc.session_scope === 'shared' ? 'shared' : 'session';
@@ -965,6 +981,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
       const editKnowledgeDoc = async (/** @type {any} */ doc) => {
         const text = knowledgeDraft.trim();
         if (text === '') return;
+        if (writeBlockedRow(doc)) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setVerifyingId(doc.doc_id);
         setNotice(null);
         const docScope = doc.session_scope === 'shared' ? 'shared' : 'session';
@@ -995,6 +1015,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
       const verifySelectedKnowledge = async () => {
         const chosen = (data?.knowledge ?? []).filter((/** @type {any} */ doc) => selectedKnowledge.has(knowledgeSelectionKey(doc)));
         if (chosen.length === 0) return;
+        if (chosen.some((/** @type {any} */ doc) => writeBlockedRow(doc))) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setKnowledgeBusy('verify');
         setNotice(null);
         try {
@@ -1026,6 +1050,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
       };
 
       const unverifyKnowledgeDoc = async (/** @type {any} */ doc) => {
+        if (writeBlockedRow(doc)) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setVerifyingId(doc.doc_id);
         setNotice(null);
         try {
@@ -1122,6 +1150,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         setRelationBusy(`verify:${relationId}`);
         setNotice(null);
         try {
+          if (writeBlockedRow(row)) {
+            setNotice({ kind: 'err', text: t.readOnlyConversation });
+            return;
+          }
           await callApi('/knowledge/relations/verify', {
             method: 'POST',
             body: relationRowBody(row, { relation_id: relationId, verified: row.verified !== true }),
@@ -1138,6 +1170,10 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         const relationId = row?.relation_id || row?.id;
         if (!relationId) return;
         if (!(await requestPanelConfirm(t.relationDeleteConfirm))) return;
+        if (writeBlockedRow(row)) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setRelationBusy(`forget:${relationId}`);
         setNotice(null);
         try {
@@ -1157,12 +1193,16 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         const conceptId = concept?.id;
         if (!conceptId) return;
         if (!(await requestPanelConfirm(t.conceptDeleteConfirm))) return;
+        if (writeBlockedRow(concept)) {
+          setNotice({ kind: 'err', text: t.readOnlyConversation });
+          return;
+        }
         setRelationBusy(`concept:${conceptId}`);
         setNotice(null);
         try {
           await callApi('/knowledge/concepts/delete', {
             method: 'POST',
-            body: relationBody({ concept_id: conceptId }),
+            body: relationRowBody(concept, { concept_id: conceptId }),
           });
           setNotice({ kind: 'ok', text: t.conceptDeleted });
           await load(selectedRoot);
@@ -1282,7 +1322,7 @@ const body = relationBody({ depth: 3, limit: 10, include_auto: true });
 
 
 
-      const {
+    const {
         query,
         searchHitKeys,
         searchHitQuery,
@@ -1315,11 +1355,12 @@ const body = relationBody({ depth: 3, limit: 10, include_auto: true });
         setMemoryName,
         setAskText,
         setAskDocs,
-      } = useMemoryActions({
-        selectedRoot,
-        panelSession,
-        panelScope,
-        showTool,
+    } = useMemoryActions({
+      selectedRoot,
+      panelSession,
+      panelScope,
+      readOnlyConversation,
+      showTool,
         load,
         setNotice,
         setToolBusy,
@@ -1681,6 +1722,7 @@ const glyphs = {
         panelSession,
         pendingBusy,
         query,
+        readOnlyConversation,
         relationUi,
         resolvePendingUpdate,
         restoreContextRow,
@@ -2376,6 +2418,12 @@ const active = /** @type {any} */ (globalThis.document?.activeElement);
         !isSettings && !isOverview ? h('p', { style: styles.hint }, scopeHint) : null,
 
         !isSettings && !isOverview && sharedNote !== '' ? h('p', { style: styles.hint }, sharedNote) : null,
+
+        readOnlyConversation
+          ? h('p', {
+            style: { ...styles.hint, padding: '8px 10px', borderRadius: '6px', background: 'rgba(127,127,127,0.12)' },
+          }, t.readOnlyConversation)
+          : null,
 
         isDiagnostics ? diagPage : null,
 

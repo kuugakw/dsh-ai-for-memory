@@ -55,6 +55,20 @@ function useDiagnosticsState(/** @type {any} */ {
         .catch(() => {});
       return () => { cancelled = true; };
     }, [isDiagnostics, selectedRoot]);
+    // The security report belongs to one memory root. Drop the previous
+    // root's status immediately and refresh when the diagnostic target changes.
+    React.useEffect(() => {
+      if (!isDiagnostics || selectedRoot === '') {
+        setSecurityCheck(null);
+        return undefined;
+      }
+      let cancelled = false;
+      setSecurityCheck(null);
+      void callApi(`/security/check?root=${encodeURIComponent(selectedRoot)}`)
+        .then((/** @type {any} */ payload) => { if (!cancelled) setSecurityCheck(payload?.report ?? null); })
+        .catch(() => { if (!cancelled) setSecurityCheck(null); });
+      return () => { cancelled = true; };
+    }, [isDiagnostics, selectedRoot]);
     // Overview only needs the cheap header scan; the deep validator is an
     // explicit diagnostics action because it can inflate large logs.
     React.useEffect(() => {

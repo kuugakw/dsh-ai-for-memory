@@ -2527,7 +2527,7 @@ function SettingsView(/** @type {any} */ props) {
         }, t.mcpToolsAll)),
       h('p', { style: styles.hint }, t.mcpToolsHint),
       h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } },
-        ...['aim_roots', 'aim_search', 'aim_remember', 'aim_status', 'aim_context_list', 'aim_context_restore']
+        ...['aim_roots', 'aim_search', 'aim_related', 'aim_remember', 'aim_relate', 'aim_status', 'aim_context_list', 'aim_context_restore']
           .map((name) => {
             const active = formMcpTools.length === 0 || formMcpTools.includes(name);
             return h('button', {

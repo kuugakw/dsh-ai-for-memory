@@ -277,6 +277,18 @@ test('compiled memory/admin schemas split the admin actions', async () => {
   }
 });
 
+test('core memory schema exposes concept and relation-discovery parameters', () => {
+  const compiled = createTools(normalizeConfig({}), {}).map(toRegistrableTool);
+  const memory = compiled.find((tool) => tool.name === 'aim_memory');
+  assert.ok(memory);
+  const schema = memory.parameters;
+  for (const key of ['name', 'limit', 'min_score', 'method', 'from', 'to', 'relation', 'concept_id']) {
+    assert.ok(schema.properties?.[key], `aim_memory schema must advertise ${key}`);
+  }
+  assert.match(schema.properties.limit.description ?? '', /relate_discover/);
+  assert.match(schema.properties.min_score.description ?? '', /最低分/);
+});
+
 test('tools are registered and executable against the session workspace', async () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;

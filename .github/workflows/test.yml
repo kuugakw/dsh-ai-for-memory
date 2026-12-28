@@ -74,10 +74,10 @@ jobs:
     # DSH_HOME/profile with the real CLI and checks that DSH composes the plugin
     # row. It covers the manifest/patch/package-resolution boundary the fake-host
     # tests cannot. Pin the CLI version and bump it after verifying a newer one.
-    # DSH 0.3.0-rc.5 requires Node ^24.22.3 (or >=26.13.1) and its plugin manager
+    # DSH 0.4.0-rc.1 requires Node ^24.22.3 (or >=26.13.1) and its plugin manager
     # shells out to pnpm, so this job installs both explicitly instead of relying
     # on the runner image.
-    name: DSH 0.3.0-rc.5 install smoke
+    name: DSH 0.4.0-rc.1 install smoke
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,7 +87,7 @@ jobs:
           node-version: '24.22.3'
       - name: Install DSH CLI and pnpm
         run: |
-          npm install --global @deepseek-ai/dsh@0.3.0-rc.5
+          npm install --global @deepseek-ai/dsh@0.4.0-rc.1
           npm install --global pnpm@12.18.0
       - name: Install the bundle into an isolated DSH profile
         run: npm run dsh:smoke

@@ -10,7 +10,7 @@ import { MemoryStore } from '../lib/store.js';
 import { MemoryStoreCore } from '../lib/store-core.js';
 import { defaultMemoryDirIgnoreStatus, ensureDefaultMemoryDirIgnored, ensureGitignoreEntry } from '../lib/gitignore.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
-import { decodeWorkspaceBucket, dshSessionsDir, encodeWorkspace, resolveWorkspacePath } from '../lib/dsh-workspace.js';
+import { decodeWorkspaceBucket, dshSessionsDir, encodeWorkspace, resolveWorkspacePath, workspaceIndex } from '../lib/dsh-workspace.js';
 import { userModelsDir } from '../lib/model-paths.js';
 import { isSessionActive } from '../lib/activity.js';
 import { externalConfigFrom, embedEndpoint, rerankEndpoint } from '../lib/external.js';
@@ -341,6 +341,53 @@ test('ui state merges conversation sources and labels rows', () => {
   }
 });
 
+test('ui state keeps pending-review and ownership scope for shared and all views', () => {
+  const root = tempRoot();
+  try {
+    const scopes = new MemoryScopes(root);
+    const shared = scopes.sharedStore();
+    const alpha = scopes.sessionStoreFor('conv-alpha', {});
+    const sharedPending = shared.recordPendingPromotion({
+      update_of: 'k_shared',
+      text: '共享待确认更新',
+      category: 'project_facts',
+      source: 'staging',
+    });
+    const alphaPending = alpha.store.recordPendingPromotion({
+      update_of: 'k_alpha',
+      text: '对话待确认更新',
+      category: 'project_facts',
+      source: 'staging',
+    });
+    assert.ok(sharedPending && alphaPending);
+    const state = buildUiState([
+      { store: alpha.store, scope: 'session', key: alpha.key, sessionId: 'conv-alpha', label: '对话 A', owned: false },
+      { store: shared, scope: 'shared', key: '', sessionId: '', label: '共享', owned: true },
+    ]);
+    const sharedRow = state.knowledgePendingUpdates.find((row) => row.pending_id === sharedPending.pending_id);
+    assert.ok(sharedRow);
+    assert.equal(sharedRow.session_scope, 'shared');
+    assert.equal(sharedRow.session_key, '');
+    assert.equal(sharedRow.session_owned, true);
+    const alphaRow = state.knowledgePendingUpdates.find((row) => row.pending_id === alphaPending.pending_id);
+    assert.ok(alphaRow);
+    assert.equal(alphaRow.session_scope, 'session');
+    assert.equal(alphaRow.session_key, alpha.key);
+    assert.equal(alphaRow.session_owned, false);
+
+    const sharedOnly = buildUiState([{ store: shared, scope: 'shared', key: '', sessionId: '', label: '共享', owned: true }]);
+    assert.equal(sharedOnly.knowledgePendingUpdates[0]?.session_scope, 'shared');
+    assert.equal(sharedOnly.knowledgePendingUpdates[0]?.session_key, '');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('MCP allowlist accepts the knowledge relation tools explicitly', () => {
+  const config = normalizeConfig({ mcpTools: ['aim_related', 'aim_relate'] });
+  assert.deepEqual(config.mcpTools, ['aim_related', 'aim_relate']);
+});
+
 test('default memory directory is appended to an existing project .gitignore once', () => {
   const root = tempRoot();
   try {
@@ -630,6 +677,76 @@ test('a conversation groups by the workspace that opened it, not its live cwd', 
     const hyphened = path.join(root, 'my-project');
     fs.mkdirSync(hyphened, { recursive: true });
     assert.equal(resolveWorkspacePath(decodeWorkspaceBucket(encodeWorkspace(hyphened))), hyphened);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.4 workspace v3 environment membership overrides the legacy session bucket', () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const legacyWorkspace = path.join(root, 'legacy-workspace');
+    const currentWorkspace = path.join(root, 'environment-workspace');
+    const dshDir = path.join(root, 'sessions');
+    fs.mkdirSync(path.join(dshDir, encodeWorkspace(legacyWorkspace), 'session-abc'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'storages'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'storages', 'workspace.json'), JSON.stringify({
+      unit: { name: 'workspace', version: 3 },
+      tables: {
+        workspaces: {
+          'ws-1': {
+            title: '环境工作区',
+            defaultEnvironmentId: 'env-1',
+            sessionIds: ['session-abc'],
+          },
+        },
+        environments: {
+          'env-1': { resources: [{ kind: 'dir', path: currentWorkspace }] },
+        },
+      },
+    }));
+
+    assert.equal(workspaceIndex(dshDir).get('session-abc'), currentWorkspace);
+    const scopes = new MemoryScopes(memoryRoot, { dshSessionsDir: dshDir });
+    scopes.sessionStoreFor('abc', { workspace: path.join(legacyWorkspace, 'sub') });
+    const row = scopes.listSessions().find((item) => item.sessionId === 'abc');
+    assert.ok(row);
+    assert.equal(row.workspace, currentWorkspace);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('DSH 0.4 workspaceRegistry service provides workspace paths without JSON storage', () => {
+  const root = tempRoot();
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const legacyWorkspace = path.join(root, 'legacy-workspace');
+    const liveWorkspace = path.join(root, 'sqlite-workspace');
+    const dshDir = path.join(root, 'sessions');
+    fs.mkdirSync(path.join(dshDir, encodeWorkspace(legacyWorkspace), 'session-live-1'), { recursive: true });
+    const registry = {
+      environments: {
+        mainDirectory(id) { return id === 'env-live' ? liveWorkspace : ''; },
+      },
+      list() {
+        return [{
+          id: 'ws-live',
+          title: '服务工作区',
+          defaultEnvironmentId: 'env-live',
+          sessionIds: ['session-live-1'],
+        }];
+      },
+    };
+    const index = workspaceIndex(dshDir, registry);
+    assert.equal(index.get('live-1'), liveWorkspace);
+    assert.equal(index.get('session-live-1'), liveWorkspace);
+    const scopes = new MemoryScopes(memoryRoot, { dshSessionsDir: dshDir, workspaceRegistry: registry });
+    scopes.sessionStoreFor('live-1', { workspace: path.join(legacyWorkspace, 'stale-sub') });
+    const row = scopes.listSessions().find((item) => item.sessionId === 'live-1');
+    assert.ok(row);
+    assert.equal(row.workspace, liveWorkspace);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

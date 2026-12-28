@@ -52,6 +52,7 @@ function LayersView(/** @type {any} */ props) {
       panelSession,
       pendingBusy,
       query,
+      readOnlyConversation,
       resolvePendingUpdate,
       relationUi,
       restoreContextRow,
@@ -96,6 +97,8 @@ function LayersView(/** @type {any} */ props) {
       verifySelectedKnowledge,
       verifyingId,
     } = props;
+    const writeBlocked = (/** @type {any} */ row) => readOnlyConversation
+      || Boolean(row && row.session_scope !== 'shared' && row.session_owned === false);
     const [userShareDraft, setUserShareDraft] = React.useState(null);
     const [pendingEdit, setPendingEdit] = React.useState({ id: '', text: '' });
     const [snapshotImportPath, setSnapshotImportPath] = React.useState('');
@@ -453,7 +456,7 @@ function LayersView(/** @type {any} */ props) {
           }, t.selectAll),
           h('button', {
             type: 'button', className: 'aim-btn', style: styles.primary,
-            disabled: knowledgeBusy !== '' || selectedKnowledge.size === 0,
+            disabled: knowledgeBusy !== '' || selectedKnowledge.size === 0 || readOnlyConversation,
             onClick: verifySelectedKnowledge,
           }, knowledgeBusy === 'verify' ? '…' : `${t.batchVerify} (${selectedKnowledge.size})`),
           h('span', { style: { ...styles.meta, marginLeft: 'auto' } },
@@ -610,7 +613,7 @@ function LayersView(/** @type {any} */ props) {
                   type: 'button',
                   className: 'aim-btn',
                   style: styles.primary,
-                  disabled: pendingBusy === row.pending_id || pendingEdit.text.trim() === '',
+                  disabled: pendingBusy === row.pending_id || pendingEdit.text.trim() === '' || writeBlocked(row),
                   onClick: (/** @type {any} */ event) => {
                     event.stopPropagation();
                     resolvePendingUpdate(row, 'accept', pendingEdit.text);
@@ -620,7 +623,7 @@ function LayersView(/** @type {any} */ props) {
                   type: 'button',
                   className: 'aim-btn',
                   style: styles.button,
-                  disabled: pendingBusy === row.pending_id,
+                  disabled: pendingBusy === row.pending_id || writeBlocked(row),
                   onClick: (/** @type {any} */ event) => {
                     event.stopPropagation();
                     setPendingEdit({ id: row.pending_id, text: row.text });
@@ -631,7 +634,7 @@ function LayersView(/** @type {any} */ props) {
               type: 'button',
               className: 'aim-btn',
               style: styles.primary,
-              disabled: pendingBusy === row.pending_id,
+              disabled: pendingBusy === row.pending_id || writeBlocked(row),
               onClick: (/** @type {any} */ event) => {
                 event.stopPropagation();
                 if (pendingEdit.id === row.pending_id) {
@@ -657,7 +660,7 @@ function LayersView(/** @type {any} */ props) {
               type: 'button',
               className: 'aim-btn',
               style: styles.button,
-              disabled: pendingBusy === row.pending_id,
+              disabled: pendingBusy === row.pending_id || writeBlocked(row),
               onClick: (/** @type {any} */ event) => {
                 event.stopPropagation();
                 resolvePendingUpdate(row, 'reject');
@@ -786,12 +789,12 @@ function LayersView(/** @type {any} */ props) {
                   h('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } },
                     h('button', {
                       type: 'button', className: 'aim-btn', style: styles.button,
-                      disabled: relationUi.busy === `verify:${relationId}`,
+                      disabled: relationUi.busy === `verify:${relationId}` || writeBlocked(row),
                       onClick: () => void relationUi.verify(row),
                     }, row.verified === true ? t.relationUnverify : t.relationVerify),
                     h('button', {
                       type: 'button', className: 'aim-btn', style: styles.button,
-                      disabled: relationUi.busy === `forget:${relationId}`,
+                      disabled: relationUi.busy === `forget:${relationId}` || writeBlocked(row),
                       onClick: () => void relationUi.forget(row),
                     }, t.relationForget)));
               })),
@@ -807,7 +810,7 @@ function LayersView(/** @type {any} */ props) {
                   + (concept.description ? `｜${concept.description}` : '')),
               h('button', {
                 type: 'button', className: 'aim-btn', style: styles.button,
-                disabled: relationUi.busy === `concept:${concept.id}`,
+                disabled: relationUi.busy === `concept:${concept.id}` || writeBlocked(concept),
                 onClick: () => void relationUi.forgetConcept(concept),
               }, relationUi.busy === `concept:${concept.id}` ? '…' : t.conceptForget))))
             : h('p', { style: styles.hint }, t.conceptsEmpty),
@@ -937,7 +940,7 @@ function LayersView(/** @type {any} */ props) {
                       },
                     }, t.knowledgeCancel))
                     : null,
-                  modelClaim && knowledgeEditingId !== doc.doc_id
+                  modelClaim && !writeBlocked(doc) && knowledgeEditingId !== doc.doc_id
                     ? h('button', {
                       key: 'edit-btn',
                       type: 'button',
@@ -951,7 +954,7 @@ function LayersView(/** @type {any} */ props) {
                       },
                     }, t.knowledgeEdit)
                     : null,
-                  modelClaim
+                  modelClaim && !writeBlocked(doc)
                     ? h('button', {
                       key: 'verify',
                       type: 'button',
@@ -964,7 +967,7 @@ function LayersView(/** @type {any} */ props) {
                       },
                     }, verifyingId === doc.doc_id ? t.verifying : t.verifyClaim)
                     : null,
-                  doc.verified === true && doc.source === 'user-confirmed'
+                  doc.verified === true && doc.source === 'user-confirmed' && !writeBlocked(doc)
                     ? h('button', {
                       key: 'unverify',
                       type: 'button',
@@ -1011,19 +1014,21 @@ function LayersView(/** @type {any} */ props) {
                     style: { ...styles.button, textDecoration: 'none' },
                     onClick: (/** @type {any} */ event) => event.stopPropagation(),
                   }, t.diagDownload),
-                  h('button', {
-                    key: 'delete',
-                    type: 'button',
-                    className: 'aim-btn',
-                    style: {
-                      ...styles.button,
-                      color: deleteArmed === doc.doc_id ? colors.error : undefined,
-                    },
-                    onClick: (/** @type {any} */ event) => {
-                      event.stopPropagation();
-                      void forgetKnowledgeDoc(doc);
-                    },
-                  }, deleteArmed === doc.doc_id ? t.confirmDelete : t.delete),
+                  writeBlocked(doc)
+                    ? null
+                    : h('button', {
+                      key: 'delete',
+                      type: 'button',
+                      className: 'aim-btn',
+                      style: {
+                        ...styles.button,
+                        color: deleteArmed === doc.doc_id ? colors.error : undefined,
+                      },
+                      onClick: (/** @type {any} */ event) => {
+                        event.stopPropagation();
+                        void forgetKnowledgeDoc(doc);
+                      },
+                    }, deleteArmed === doc.doc_id ? t.confirmDelete : t.delete),
                   h('p', { key: 'text', style: styles.content }, doc.text),
                   h('div', {
                     key: 'why',
