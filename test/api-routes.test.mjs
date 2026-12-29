@@ -742,6 +742,9 @@ test('panel destructive and export routes require their capability grant', async
       ['/ai-for-memory/api/network/action', {
         body: { root, action: 'push' },
       }],
+      ['/ai-for-memory/api/network/action', {
+        body: { root, action: 'rebase' },
+      }],
     ]) {
       const res = await call(routes, route, options);
       assert.equal(res.statusCode, 403, `${route}: ${res.body}`);

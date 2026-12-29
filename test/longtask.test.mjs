@@ -395,13 +395,18 @@ test('turn-end automatic clear keeps the task brief instead of only an archive p
       pressure: { pressureTokens: 100, contextWindow: 100000 },
       config: { autoEveryRounds: 1 },
     };
-    const { preStep, onSessionEvent } = install(root, session, state);
+    const { preStep, onSessionEvent, store } = install(root, session, state);
     const signal = new AbortController().signal;
     await preStep({ agent: { session }, step: 1, turn: 1, messages: [userMessage(LONG_TASK)], signal }, () => {});
     await preStep({
       agent: { session }, step: 1, turn: 2,
       messages: [userMessage('继续把剩下的步骤做完，最后通知我结果')], signal,
     }, () => {});
+    store().saveWorkState({
+      files: ['src/release.js'],
+      todos: ['完成发布'],
+      constraints: ['不要跳过测试'],
+    });
 
     onSessionEvent(session, { type: 'turn/end', data: { turn: 3 } });
     assert.equal(
@@ -416,6 +421,12 @@ test('turn-end automatic clear keeps the task brief instead of only an archive p
     assert.match(brief, /最后通知我结果/);
     assert.match(brief, /不是新的用户请求/);
     assert.equal(briefNodes(log, nodes).length, 1, 'only one task brief stays in the window');
+    const archived = store().listContexts()[0];
+    assert.ok(archived, 'automatic clear should leave an archive');
+    const record = store().loadContext(archived.context_id);
+    assert.ok(record?.work_state, 'archive should snapshot the working set');
+    assert.deepEqual(record.work_state.files, ['src/release.js']);
+    assert.deepEqual(record.work_state.constraints, ['不要跳过测试']);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

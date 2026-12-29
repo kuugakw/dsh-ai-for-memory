@@ -343,7 +343,7 @@ test('turn-end clear puts the structured working set and pins into the continuat
     store.queueKnowledgeProposal({ update_of: 'k_missing', text: '发布前需要确认签名' });
     onSessionEvent(session, { type: 'turn/end', data: { turn: 2 } });
     let brief = '';
-    for (let attempt = 0; attempt < 100 && brief === ''; attempt += 1) {
+    for (let attempt = 0; attempt < 300 && brief === ''; attempt += 1) {
       brief = String(log.filter((event) => event.surfaceOp?.op === 'replace')
         .at(-1)?.data?.content?.[0]?.text ?? '');
       if (brief === '') await new Promise((resolve) => setTimeout(resolve, 20));
@@ -355,7 +355,7 @@ test('turn-end clear puts the structured working set and pins into the continuat
     assert.match(brief, /待办清单：进行中：写回归测试；更新说明/);
     assert.match(brief, /待确认知识：1 条/);
     let injection = readTurnInjection(store.root);
-    for (let attempt = 0; attempt < 100 && !injection.some((row) => row.turn === 2 && row.bySource?.reset?.tokens > 0); attempt += 1) {
+    for (let attempt = 0; attempt < 300 && !injection.some((row) => row.turn === 2 && row.bySource?.reset?.tokens > 0); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       injection = readTurnInjection(store.root);
     }

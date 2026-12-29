@@ -110,6 +110,8 @@ const SETTINGS_FIELDS = Object.freeze([
   settingField('formTriggerCue', 'triggerOnCue', 'bool'),
   settingField('formTriggerError', 'triggerOnError', 'bool'),
   settingField('formTriggerWrite', 'triggerOnWrite', 'bool'),
+  settingField('formTriggerTopic', 'triggerOnTopic', 'bool'),
+  settingField('formAutoCaptureExplicit', 'autoCaptureExplicit', 'bool'),
   settingField('formTriggerMaxHits', 'triggerMaxHits', 'integer', { fallback: 3, zeroAllowed: true }),
   settingField('formTriggerBudget', 'triggerBudgetChars', 'integer', { fallback: 480, zeroAllowed: true }),
   settingField('formDefaultPublic', 'defaultPublic', 'bool'),
@@ -120,6 +122,9 @@ const SETTINGS_FIELDS = Object.freeze([
   settingField('formRetrievalMode', 'retrievalMode', 'string', {
     trim: false, fallback: 'auto',
     loadKeys: ['retrievalModeConfigured', 'ragModeConfigured'], compareKey: 'retrievalModeConfigured',
+  }),
+  settingField('formRagFusion', 'ragFusion', 'string', {
+    trim: false, fallback: 'rrf',
   }),
   settingField('formRetrievalOverrides', 'retrievalOverrides', 'object', {
     fallback: {}, compareFallback: {},

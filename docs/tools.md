@@ -16,11 +16,12 @@
 |---|---|---|
 | `stage` | `content`；可选 `kind`、`source`、`risk`、`verify` | 追加一条过程记录，并同步写入归档分类（status 显示「已同步归档」） |
 | `archive` | 可选 `category` | 幂等回填 / 重新分类；已归档的记录只会补缺失的标签 |
-| `remember` | `text`；可选分类、标签、URL、置信度、`user_stated` | 写入一条知识；`user_stated=true` 时必须匹配当前用户消息，才记为已确认 |
-| `learn` | `items`（可逐条带 `user_stated`） | 批量写入知识，最多 100 条 |
+| `remember` | `text`；可选分类、标签、URL、置信度、`user_stated`、`paths[]` | 写入一条知识；`user_stated=true` 时必须匹配当前用户消息，才记为已确认；`paths` 为可选的本地文件绑定 |
+| `learn` | `items`（可逐条带 `user_stated`、`paths[]`） | 批量写入知识，最多 100 条 |
 | `incident` | `title` 等 | 记录一次事故，归入 `incidents` |
 | `status` | — | 查看各层统计和运行状态 |
 | `diagnose` | — | 存储异常自诊断：根目录、权限、空间、不可读项和 JSON 层解析；只读 |
+| `revalidate` | `doc_id` | 重新扫描该条绑定文件的 mtime/size，刷新复核时间；不改写正文和修订号 |
 | `relate` | `from`、`to`、`relation`；可选 `weight`、`evidence` | 创建/更新一条概念或知识之间的关系；端点用 `doc_id` 或 `concept:名称`，`concept:` 不存在时自动创建概念；模型写入默认待确认 |
 | `unrelate` | `relation_id` | 删除一条关系 |
 | `concept` | `name`；可选 `aliases`、`description`、`concept_id` | 创建/更新概念节点（别名用于“机械/机构”这类同义入口） |
@@ -28,6 +29,8 @@
 | `relate_discover` | 可选 `method`（`lexical` 默认 / `embedding` / `llm`）、`category`；面板/HTTP 路由还可传 `limit`、`min_score` | 只返回候选关系，不写入图谱；`embedding`/`llm` 显式调用已配置外部模型并发送本次范围内的知识文本 |
 
 `remember` / `learn` 默认自动核对当前真实用户消息：原文命中直接确认；带“记住/约定/必须”等意图的改写需要更高 token 重合。通过后写入 `user-confirmed` 来源、`verified=true` 和用户消息引用。`user_stated=true` 可强制走核对，`user_stated=false` 可强制按模型自述写入。自动或显式核对失败时仍按模型自述降权写入，并在显式要求核对时说明原因。模型不能只靠填写布尔值把自己的推断变成用户事实。
+
+`paths[]` 最多 8 个文件，相对路径按当前工作区解析并保存为绝对路径；显式传空数组清除绑定。文件变化或缺失时，该条仍可检索，但会带 `⚠ 关联文件已变化（待复核）`，不会自动进入记忆触发便条；面板知识卡片显示同一提醒。重新核对后执行 `revalidate`（或 `remember` 传原 `doc_id` + `confirm=true`）刷新指纹；文件变化并不等于事实一定错误，是否改写正文仍由用户决定。
 
 ### `aim_user`：用户层（第七层，面向 AI）
 
@@ -132,11 +135,12 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 | `clear` | 按话题相似度清理，默认在下一次模型请求前执行 |
 | `restore` | 把存档重新注入当前会话 |
 | `search` | 检索上下文存档和过程记录原文，返回 `context_id` / 轮次 |
+| `index` | 建立/更新历史上下文语义索引（`scope=session` 或 `shared`，`force=true` 全量重建）；外部 Embedding 必须显式调用 |
 | `list` | 列出上下文存档 |
 | `status` | 查看清理策略、上下文占用和最近状态 |
 | `sessions` | 列出所有对话及其记忆规模 |
 | `prune` | 清理空壳存档：无轮次、无正文、且只有插件清理提示的存档；默认只预览，`confirm=true` 才删除，并需要 `capabilityForget=true`。含步骤事件的存档会保留 |
-| `workstate` | 写入当前任务的结构化工作集 `{files?, commands?, todos?, pending?, constraints?}`；数组替换对应字段，省略的字段和 pin 保留。清理时会自动用最近事件刷新（`todos` 取最新 `todo_write` 的未完成项），并写入续接包 |
+| `workstate` | 写入当前任务的结构化工作集 `{files?, commands?, todos?, pending?, constraints?}`；数组替换对应字段，省略的字段和 pin 保留。清理时会自动用最近事件刷新（`todos` 取最新 `todo_write` 的未完成项），写入续接包，并把当时的快照存进上下文存档 |
 | `pin` | 钉住一段关键内容（`text`，可选 `turn`），之后每次续接包都会带上，直到 `unpin` 或新任务清空 |
 | `unpin` | 按 `pin_id` 或 `text` 取消 pin |
 
@@ -151,12 +155,18 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 只返回匹配条数、上下文存档数和过程记录数；计数覆盖可检索的最新 4000 条轮次/过程记录，适合
 “这件事我们聊过几次”这类问题，不等于全量历史总数。
 
+「上下文检索方式」为 Embedding / Embedding + Rerank 时，`search` 会先查独立的 `context-rag/`
+语义索引；索引缺失、模型不可用或条目过期时按存储回退词面 BM25，并在结果里说明原因。本机
+Embedding 首次语义检索会后台建立索引；外部 Embedding 不自动上传历史，需先执行
+`aim_context action=index`（或面板「历史上下文语义索引」）显式建立。`detail=count` 仍是词面计数。
+
 特点：
 
 - 最近 `keepRecentTurns` 轮始终保留，当前轮最近 `keepRecentSteps` 步也始终保留；
 - 旧轮次按话题相似度选择，低相似度才清出；
 - 清理前先完整存档，`restore` 可以调回；
 - 恢复不会整份塞回去，按 `restoreMaxChars` 从尾部取最近的轮次/事件段；截断时说明里会点名最前面那轮，并给出 `before=<轮次>`，用它再 `restore` 一次即可往前翻页。整轮保留时同一轮不会重复注入；若预算截在某一轮中间，提示会自动加一，重新取该轮全文，宁可重叠边界轮也不丢失前段；
+- 存档会附带存档时刻的工作集（`work_state`：已改文件/命令/待办/待处理/约束/pin）。`restore` 的最新页在当前预算内优先恢复它（最多占 40%），标注「存档时，非当前工作集」；用 `before` 往前翻页时不重复，旧存档没有该字段时行为不变；
 - 恢复按步骤附带存档里的 `reasoning` 摘录（`restoreReasoningChars`，默认 2000 字符、最新步骤优先、每步 ≤200 字符），逐条标「存档推理，非当前推理」——那是当时的“为什么”，不是当前推理；
 - 恢复内容作为一条带通知标记的 `user/message` 注入（`role: 'user'`、`source.kind = ai-for-memory`、`source.form = notice`），下一步生效，不是新的用户请求；
 - `clear` 登记后在下一次模型请求前执行，不会等到轮末；
@@ -189,7 +199,11 @@ JSON 导出保留 `provenance`、`verified`、`changes`、`confidence`、`eviden
 
 如果本次可见范围里存在待确认知识，结果末尾会自动附带“待确认知识：N 条”，并提示在面板处理；SQL/hybrid 路径也同样附带。模型不需要额外调用一次队列查询。写入、提炼和上下文续接包也带同样的数量提示。面板在共享层或全部对话范围审核时，每条待确认行都携带自己的 `session_scope` / `session_key`，不会误用当前选中的对话。
 
+真实 Embedding/Rerank 模式下，知识检索默认仍把语义通道与本地 BM25 做 RRF。配置 `ragFusion=dense` 时只按语义通道排序（含使用/确认/置信度先验），输出为「Dense 语义排序」且不再显示 `RAG#/BM25#`，可避免词面通道稀释同义改写；代价是词面精确命中可能让位，所以默认仍为 `rrf`。本机 llama.cpp Embedding 引擎已就绪但知识索引缺失时，首次语义检索会在后台自动建立/重建本机索引（外部端点仍需显式 `aim_memory_admin action=index`，不会自动上传），本次先回退词面检索。
+
 引用信号单独的曝光/引用计数、公开读数和边界见 [引用率](citation-rate.md)。
+
+检索反馈闭环：`aim_search ({ feedback: 'helpful' | 'unhelpful' | 'clear', doc_id: 'k_...', scope?: 'session' | 'shared' })` 可以显式评价一条知识，不需要 `query`。`scope=all` 时的反馈作用于当前对话自有文档；共享层文档用 `scope=shared`，跨对话文档请到所属对话反馈。`helpful` / `unhelpful` 分别累计，净反馈以最多 ±20% 的乘数作用在该文档所属检索通道内（local BM25、BM25/vector/hybrid 与 RAG 通道都生效），不修改知识正文、证据或确认状态，也不写入最近使用的 `count` / `at`；`clear` 只清除反馈计数，保留普通使用记录。
 
 混合检索里有三条通道：BM25、哈希向量、时间序。时间序**只对追问句生效**（`刚才说的…`），普通查询锁 0、不付时间税；最近 72 小时按 `updated_at` 与 `_usage.json` **首次**使用时间中较新的一个排名（重复读取不刷新自身时间）。结果带 `bm25_rank` / `vector_rank` / `recency_rank` / `recency_at`，追问句还可能带回与查询零共同词、但刚写下或刚被使用的文档（`recency_only=true`）。`recencyWeight` 默认 0.35：它和 BM25 同处 `1/(10+rank)` 尺度，在追问路径约等于 21 个 BM25 名次；普通查询不调用这条通道。
 

@@ -16,12 +16,13 @@
 - `_usage.json`、RAG 索引、`knowledge.sqlite`（含 WAL/SHM）、`compaction_status.json`、`task-state.json`、`prefix-note.json`、`work-state.json`、导出目录、`.sync/` 本地设置，以及 `.generation`、`.index-log`、`.index-snapshot`、锁目录和临时文件不会同步；旧版本已经提交进仓库的这些派生文件会在下一次提交时从索引移除；
 - **上传** = 提交本地变化 + `git push`；
 - **拉取** = `git fetch` + `git merge --ff-only`；
-- 上传因远端 `main` 领先而被拒时，如果本次上传刚创建了本地提交，会撤销这一个新提交并保留工作区改动，避免留下只能手工 rebase/合并的分叉；如果本地原本就有未上传提交，则保留它并明确提示用 Git 的 `pull --rebase`/手动合并恢复；
+- 上传因远端 `main` 领先而被拒时，如果本次上传刚创建了本地提交，会撤销这一个新提交并保留工作区改动，避免留下只能手工 rebase/合并的分叉；如果本地原本就有未上传提交，则保留它并明确提示用面板「变基本地提交」、API `action=rebase` 或 Git 的 `pull --rebase`/手动合并恢复；
+- **变基本地提交**是显式的分叉恢复操作：先 fetch，确认 `origin/main`，要求工作区干净，然后执行 `git rebase origin/main`；发生冲突或任何 rebase 失败时立即 `git rebase --abort`，本地提交和工作区回到调用前状态，并报告冲突文件。成功后刷新当前进程的 live store，但仍需要再执行一次上传，不会自动 force-push；自动同步仍然只用 fast-forward；
 - 同步仓库固定使用 `main` 分支，不继承本机 `init.defaultBranch`；已有仓库若停在 `master`，会明确提示先执行 `git branch -m main`，不会静默推出第二个分支；
 - 拉取前先确认 `origin/main` 存在；不存在时列出远端现有分支，并说明是分支名不一致，而不是误报“本地已分叉”；
 - 推送失败或远端已有其他分支时，会列出远端分支；
 - 面板状态中的 `ahead` / `behind` 来自 `git rev-list --count --left-right HEAD...@{upstream}`，没有 upstream 时为 0；
-- 上传被拒或拉取不能 fast-forward 时停止并报告，不自动合并、不覆盖本地；
+- 上传被拒或拉取不能 fast-forward 时停止并报告，不自动合并、不覆盖本地；需要恢复分叉时由用户显式点「变基本地提交」或调用 `action=rebase`；
 - 主机和普通设备都使用同一个 remote；主机角色只用于组织项目组和操作方向。
 
 Git 仓库建在当前记忆目录根部，本地同步配置放在 `$DSH_HOME/ai-for-memory/sync/<root-hash>.json`（设备本地，不进入同步仓库）。工作区里的 `.sync/config.json` 不再作为信任来源：远端提交可以带进同名文件，但读取时会被忽略。默认记忆目录位于项目仓库内时，初始化会把该目录加入父仓库的 `.git/info/exclude`（只在本机生效、不提交），避免项目 `git add .` 把它当成 embedded repository；不会改写项目的 `.gitignore`。

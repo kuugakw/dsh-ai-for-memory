@@ -76,6 +76,17 @@
 
 普通使用不需要手改 JSON；它是给你审查和备份用的。
 
+### 文件绑定与复核
+
+写入知识时可传 `paths`（最多 8 个本地文件；`aim_memory action=remember/learn`）。相对路径在写入时按当前工作区解析，文档记录 `watch_paths`、每个文件的 `watch_state`（`mtimeMs` / `size`）和 `watch_checked_at`。之后每次检索或面板读取都会对比文件系统：
+
+- 文件变化或缺失：检索结果带 `⚠ 关联文件已变化（待复核）`，面板知识卡片显示红色提醒；
+- 仍然可读、可搜索、可导出，但**不进入记忆触发便条**，避免把过时约定自动当成当前事实；
+- 旧文档没有 `watch_paths` 时行为不变；`ttlDays`/过期语义也不受影响；
+- 用 `aim_memory action=revalidate doc_id=...` 可重新扫描并刷新复核时间；`remember` 传原 `doc_id` + `confirm=true` 也会在合并时刷新绑定，显式传 `paths: []` 清除绑定。
+
+检测使用 mtime/size 作为低成本指纹，不读取全文哈希；保留原时间戳的等长改写可能漏检。文件绑定是提醒，不是自动裁决或回滚，旧结论是否仍成立仍需用户确认。
+
 ### 重要度与 TTL
 
 每条知识都有一个 0–1 的**重要度**，由可解释的信号合成（`lib/importance.js`）：用户确认（最强）、来源（user > authored > model）、证据条数、本对话的最近使用（7 天内全额、之后减半）、被改写次数（越常改写越不稳定）和长期未被确认的年龄。检索命中带 `importance` 与 `importance_factors`，面板和 TTL 用的是同一个数，不会各算一套。

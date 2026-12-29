@@ -196,6 +196,9 @@ lib/artifact-egress.js          # 出口字节的唯一出口：原子写与出�
 lib/retrieval-defaults.js       # 检索默认值的唯一来源
 lib/route-journal.js            # 路由误投日志
 lib/episode-hits.js             # 上下文（情节）检索辅助：aim_search / aim_context 共用
+lib/context-rag.js              # 历史上下文可选语义索引与查询
+lib/explicit-capture.js         # 用户明确“记住/约定”请求的待确认捕获
+lib/knowledge-watch.js          # 知识文件绑定、指纹与待复核判断
 
 lib/store.js                    # MemoryStore 最终类（扁平 mixin 组合，原型链直达 Core，含层字段种子初始化）
 lib/store-core.js               # 构造器、缓存、初始化与共享辅助
@@ -339,7 +342,7 @@ test/store.test.mjs             # 分层存储、快照、迁移、锁、路径
 test/context.test.mjs           # 上下文清理/恢复、锚点、预算
 test/hot-swap-cache.test.mjs    # 库级索引内存热交换层与常驻下限
 test/prefetch.test.mjs          # 热层预取：排序、预算、存档、调度去抖
-test/trigger.test.mjs           # 记忆触发：线索/报错/改动、去抖、预算与注入记账
+test/trigger.test.mjs           # 记忆触发：线索/主题/报错/改动、去抖、预算与注入记账
 test/context-engine.test.mjs    # 引擎生命周期工厂（注入式）
 test/retrieval.test.mjs         # BM25/SQL/RAG、RRF、查询理解
 test/tools.test.mjs             # 工具/面板/MCP/外部模型/引擎
@@ -370,6 +373,10 @@ test/coverage-store-extra.test.mjs  # 存储层损坏、空集、回退与保留
 test/api-core-branches.test.mjs     # 面板 API 公共层：根解析、会话身份、存储摘要、访问与信任分支
 test/cloud-rate-limit-extra.test.mjs # 云限流文件清洗、部分更新与 token 估算分支
 test/episode-hits.test.mjs          # 情景检索合并、排序、格式化与重排降级分支
+test/context-rag.test.mjs           # 历史上下文语义索引、独立命名空间、文本剥离与词面回退
+test/explicit-capture.test.mjs      # 明确要求提取、待确认队列去重与不进入检索
+test/knowledge-watch.test.mjs        # 文件绑定指纹、检索/触发标记、确认刷新与工具接线
+test/context-workstate.test.mjs      # 上下文存档工作集快照、恢复预算与最新页/翻页行为
 test/mcp-token.test.mjs             # MCP/外部 API token 文件、空文件与显式配置分支
 test/model-kind.test.mjs            # 模型文件名分类边界
 test/rag-auto-edge.test.mjs         # 自动 RAG 刷新：非法输入与重试计划边界

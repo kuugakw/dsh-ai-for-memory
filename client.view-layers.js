@@ -888,6 +888,12 @@ function LayersView(/** @type {any} */ props) {
                       style: { ...badgeStyle('pending'), background: '#fef3c7', color: '#92400e', borderColor: '#f59e0b' },
                     }, `⚠ ${t.modelClaim}`)
                     : null,
+                  doc.watch_stale
+                    ? h('span', {
+                      key: 'watch-stale',
+                      style: { ...badgeStyle('fail'), background: '#fee2e2', color: '#991b1b', borderColor: '#fca5a5' },
+                    }, `⚠ ${t.watchStale}`)
+                    : null,
                   doc.source ? h('span', { key: 'src', style: badgeStyle('pending') }, doc.source) : null,
                   h('span', { key: 'hits', style: styles.meta }, `${t.diagHits}: ${doc.hits ?? 0}`),
                   h('span', { key: 'weight', style: styles.meta }, `${t.diagWeight}: ${Number(doc.weight ?? 0).toFixed(2)}`),
@@ -908,6 +914,13 @@ function LayersView(/** @type {any} */ props) {
                   modelClaim
                     ? h('p', { key: 'claim-hint', style: { ...styles.hint, color: '#92400e' } },
                       `⚠ ${t.modelClaimHint}`)
+                    : null,
+                  doc.watch_stale
+                    ? h('p', { key: 'watch-hint', style: { ...styles.hint, color: '#991b1b' } },
+                      `⚠ ${t.watchStaleHint}`
+                      + ([...(doc.watch_changed ?? []), ...(doc.watch_missing ?? [])].length > 0
+                        ? `（${[...(doc.watch_changed ?? []), ...(doc.watch_missing ?? [])].slice(0, 4).join('、')}）`
+                        : ''))
                     : null,
                   knowledgeEditingId === doc.doc_id
                     ? h('div', {

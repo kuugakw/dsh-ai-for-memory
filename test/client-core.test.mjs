@@ -145,6 +145,7 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     formEnabledTools: null,
     formDisabledFeatures: [],
     formRetrievalMode: 'auto',
+    formRagFusion: 'rrf',
     formRetrievalOverrides: {},
     formWorkerMode: 'auto',
     formMcpToken: 'typed-secret',
@@ -155,6 +156,7 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     setFormEnabledTools(value) { state.formEnabledTools = value; },
     setFormDisabledFeatures(value) { state.formDisabledFeatures = value; },
     setFormRetrievalMode(value) { state.formRetrievalMode = value; },
+    setFormRagFusion(value) { state.formRagFusion = value; },
     setFormRetrievalOverrides(value) { state.formRetrievalOverrides = value; },
     setFormWorkerMode(value) { state.formWorkerMode = value; },
     setFormMcpToken(value) { state.formMcpToken = value; },
@@ -167,6 +169,7 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     enabledTools: null,
     disabledFeatures: ['x'],
     retrievalModeConfigured: 'hybrid',
+    ragFusion: 'dense',
     retrievalOverrides: { knowledge: { topK: 5 } },
     workerMode: 'bogus',
     mcpToken: 'server-secret',
@@ -179,19 +182,21 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
   assert.equal(state.formEnabledTools, null);
   assert.deepEqual(plain(state.formDisabledFeatures), ['x']);
   assert.equal(state.formRetrievalMode, 'hybrid');
+  assert.equal(state.formRagFusion, 'dense');
   assert.deepEqual(plain(state.formRetrievalOverrides), { knowledge: { topK: 5 } });
   assert.equal(state.formWorkerMode, 'auto');
   assert.equal(state.formMcpToken, 'typed-secret');
 
   state.formMode = 'auto';
   const body = exports.settingsPayload(state);
-  assert.equal(Object.keys(body).length, 124);
+  assert.equal(Object.keys(body).length, 127);
   assert.equal(body.root, '/new-root');
   assert.equal(body.autoEnabled, true);
   assert.equal(body.contextMaxTokens, 0);
   assert.equal(body.prefetchMaxBytes, 3 * 1048576);
   assert.equal(body.mcpToken, 'typed-secret');
   assert.equal(body.retrievalMode, 'hybrid');
+  assert.equal(body.ragFusion, 'dense');
   const matchingPayload = {
     ...body,
     fixedRoot: body.root,

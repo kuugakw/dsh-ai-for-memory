@@ -44,6 +44,8 @@ function useSettingsFormState() {
     const [formTriggerCue, setFormTriggerCue] = React.useState(true);
     const [formTriggerError, setFormTriggerError] = React.useState(true);
     const [formTriggerWrite, setFormTriggerWrite] = React.useState(true);
+    const [formTriggerTopic, setFormTriggerTopic] = React.useState(true);
+    const [formAutoCaptureExplicit, setFormAutoCaptureExplicit] = React.useState(true);
     const [formTriggerMaxHits, setFormTriggerMaxHits] = React.useState(3);
     const [formTriggerBudget, setFormTriggerBudget] = React.useState(480);
     const [formQueryExpand, setFormQueryExpand] = React.useState(true);
@@ -95,6 +97,7 @@ function useSettingsFormState() {
     const [formUserProfileChars, setFormUserProfileChars] = React.useState(400);
     const [formUserProfileDefaultScope, setFormUserProfileDefaultScope] = React.useState('session');
     const [formRetrievalMode, setFormRetrievalMode] = React.useState('auto');
+    const [formRagFusion, setFormRagFusion] = React.useState('rrf');
     const [formWorkerMode, setFormWorkerMode] = React.useState('auto');
     const [formRetrievalOverrides, setFormRetrievalOverrides] = React.useState({});
     const [formMcpEnabled, setFormMcpEnabled] = React.useState(false);
@@ -170,7 +173,8 @@ function useSettingsFormState() {
       setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,
       formPrefetchMiB, setFormPrefetchMiB, formTriggerCue,
       setFormTriggerCue, formTriggerError, setFormTriggerError,
-      formTriggerWrite, setFormTriggerWrite, formTriggerMaxHits,
+      formTriggerWrite, setFormTriggerWrite, formTriggerTopic, setFormTriggerTopic,
+      formAutoCaptureExplicit, setFormAutoCaptureExplicit, formTriggerMaxHits,
       setFormTriggerMaxHits, formTriggerBudget, setFormTriggerBudget,
       formQueryExpand, setFormQueryExpand, formLocalRerank,
       setFormLocalRerank, formLlmRewrite, setFormLlmRewrite,
@@ -206,6 +210,7 @@ function useSettingsFormState() {
       formUserProfileChars, setFormUserProfileChars,
       formUserProfileDefaultScope, setFormUserProfileDefaultScope, formRetrievalMode,
       setFormRetrievalMode, formWorkerMode, setFormWorkerMode,
+      formRagFusion, setFormRagFusion,
       formRetrievalOverrides, setFormRetrievalOverrides, formMcpEnabled,
       setFormMcpEnabled, formCapabilityExport, setFormCapabilityExport,
       formCapabilityForget, setFormCapabilityForget, formCapabilityRepair,
@@ -569,7 +574,7 @@ function useSettingsActions(/** @type {any} */ {
         : [...current, id]));
     };
     /** Build/refresh the RAG index for the currently visible scope. */
-    const buildRag = async (full = false) => {
+    const buildRag = async (full = false, target = 'knowledge') => {
       if (scope?.kind === 'all') {
         setNotice({ kind: 'err', text: t.ragAllUnavailable });
         return;
@@ -582,6 +587,7 @@ function useSettingsActions(/** @type {any} */ {
           body: {
             root: selectedRoot,
             full: full === true,
+            target: target === 'context' ? 'context' : 'knowledge',
             scope: scope?.kind === 'shared' ? 'shared' : 'session',
             // The scope picker is the target; the tab identity is only a
             // fallback and never the process-wide recent conversation.
@@ -592,7 +598,7 @@ function useSettingsActions(/** @type {any} */ {
           },
         });
         if (payload?.ok) {
-          setRagIndex({
+          const next = {
             built: true,
             docs: payload.docs ?? payload.indexed ?? 0,
             considered: payload.considered ?? payload.docs ?? payload.indexed ?? 0,
@@ -601,14 +607,23 @@ function useSettingsActions(/** @type {any} */ {
             dim: payload.dim ?? 0,
             model: payload.model ?? '',
             built_at: payload.built_at ?? '',
-          });
-          const capped = Number(payload.truncated) > 0
-            ? `；${t.ragConsidered} ${payload.considered ?? 0} 篇，${t.ragTruncated} ${payload.truncated} 篇`
-            : '';
-          setNotice({
-            kind: 'ok',
-            text: `${full ? t.ragFullBuilt : t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
-          });
+          };
+          if (target === 'context') {
+            setRagIndex((/** @type {any} */ prev) => ({ ...prev, context: next }));
+            setNotice({
+              kind: 'ok',
+              text: `${full ? t.contextRagFullBuilt : t.contextRagBuilt} ${payload.indexed ?? payload.docs ?? 0} 条`,
+            });
+          } else {
+            setRagIndex((/** @type {any} */ prev) => ({ ...next, context: prev?.context }));
+            const capped = Number(payload.truncated) > 0
+              ? `；${t.ragConsidered} ${payload.considered ?? 0} 篇，${t.ragTruncated} ${payload.truncated} 篇`
+              : '';
+            setNotice({
+              kind: 'ok',
+              text: `${full ? t.ragFullBuilt : t.ragBuilt} ${payload.indexed ?? payload.docs ?? 0} 篇${capped}`,
+            });
+          }
           load(selectedRoot, scope);
         } else {
           setNotice({ kind: 'err', text: `${t.ragBuildFail}: ${payload?.error ?? ''}` });

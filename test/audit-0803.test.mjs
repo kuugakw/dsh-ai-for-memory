@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { MemoryStore } from '../lib/store.js';
 import { UserProfile, setUserEntryVisibility } from '../lib/user-profile.js';
 import { listJsonlFiles, readJsonl, hourKey } from '../lib/util.js';
-import { SYNC_PATHS, commitSync, initSync, pullSync, pushSync, writeSyncConfig } from '../lib/git-sync.js';
+import { SYNC_PATHS, commitSync, initSync, pullSync, pushSync, rebaseSync, writeSyncConfig } from '../lib/git-sync.js';
 import { normalizeConfig } from '../lib/config.js';
 import { EXTERNAL_API_IDEMPOTENCY_LIMITS, createExternalApiServer } from '../lib/external-api.js';
 import { tempRoot, REPO_ROOT } from './helpers.mjs';
@@ -259,6 +259,100 @@ test('push undoes its just-created commit when remote main is ahead', async (t) 
     assert.equal(recovered.ok, true, recovered.error);
     assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'remote.json')), true);
     assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'local.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('explicit rebase recovers a diverged peer and refuses a dirty worktree', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    const peer = path.join(root, 'peer');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(host, 'knowledge', 'base.json'), '{"doc_id":"k_base"}\n');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await commitSync(host, 'initial')).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+    fs.mkdirSync(peer, { recursive: true });
+    writeSyncConfig(peer, { enabled: true, role: 'peer', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(peer)).ok, true);
+    assert.equal((await pullSync(peer)).ok, true);
+
+    fs.writeFileSync(path.join(host, 'knowledge', 'remote.json'), '{"doc_id":"k_remote"}\n');
+    assert.equal((await pushSync(host, 'host advance')).ok, true);
+    fs.writeFileSync(path.join(peer, 'knowledge', 'local.json'), '{"doc_id":"k_local"}\n');
+    const dirty = await rebaseSync(peer);
+    assert.equal(dirty.ok, false);
+    assert.match(String(dirty.error), /未提交改动/);
+    assert.equal(fs.readFileSync(path.join(peer, 'knowledge', 'local.json'), 'utf8'),
+      '{"doc_id":"k_local"}\n');
+    assert.equal((await commitSync(peer, 'peer local change')).ok, true);
+
+    const blocked = await pullSync(peer);
+    assert.equal(blocked.ok, false, 'fast-forward-only pull must keep refusing divergence');
+    const rebased = await rebaseSync(peer);
+    assert.equal(rebased.ok, true, rebased.error);
+    assert.equal(rebased.rebased, true);
+    assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'remote.json')), true);
+    assert.equal(fs.existsSync(path.join(peer, 'knowledge', 'local.json')), true);
+    assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: peer, encoding: 'utf8' }).trim(), '');
+
+    const pushed = await pushSync(peer, 'rebased local change');
+    assert.equal(pushed.ok, true, pushed.error);
+    assert.equal((await pullSync(host)).ok, true);
+    assert.equal(fs.existsSync(path.join(host, 'knowledge', 'local.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('rebaseSync aborts a conflicting rebase and leaves local commits untouched', async (t) => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+  } catch {
+    t.skip('git is not installed');
+    return;
+  }
+  const root = tempRoot();
+  try {
+    const remote = path.join(root, 'remote.git');
+    const host = path.join(root, 'host');
+    const peer = path.join(root, 'peer');
+    execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
+    fs.mkdirSync(path.join(host, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(host, 'knowledge', 'base.json'), '{"v":"base"}\n');
+    writeSyncConfig(host, { enabled: true, role: 'host', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(host)).ok, true);
+    assert.equal((await commitSync(host, 'initial')).ok, true);
+    assert.equal((await pushSync(host, 'initial')).ok, true);
+    fs.mkdirSync(peer, { recursive: true });
+    writeSyncConfig(peer, { enabled: true, role: 'peer', remote, paths: ['knowledge'] });
+    assert.equal((await initSync(peer)).ok, true);
+    assert.equal((await pullSync(peer)).ok, true);
+
+    fs.writeFileSync(path.join(host, 'knowledge', 'base.json'), '{"v":"remote"}\n');
+    assert.equal((await pushSync(host, 'host change')).ok, true);
+    fs.writeFileSync(path.join(peer, 'knowledge', 'base.json'), '{"v":"local"}\n');
+    assert.equal((await commitSync(peer, 'peer conflicting change')).ok, true);
+    const before = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: peer, encoding: 'utf8' }).trim();
+    const result = await rebaseSync(peer);
+    assert.equal(result.ok, false);
+    assert.match(String(result.error), /冲突文件/);
+    assert.match(String(result.error), /knowledge\/base\.json/);
+    assert.match(String(result.error), /已中止 rebase/);
+    assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: peer, encoding: 'utf8' }).trim(), before);
+    assert.equal(fs.readFileSync(path.join(peer, 'knowledge', 'base.json'), 'utf8').trim(), '{"v":"local"}');
+    assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: peer, encoding: 'utf8' }).trim(), '');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

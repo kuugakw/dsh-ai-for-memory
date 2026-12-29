@@ -54,6 +54,7 @@ function SettingsView(/** @type {any} */ props) {
       formArchiveExternal,
       formAutoDecisionLog,
       formAutoDecisionRetention,
+      formAutoCaptureExplicit,
       formAutoKnowledge,
       formKnowledgeReviewQueue,
       formAutoKnowledgeLimit,
@@ -142,6 +143,7 @@ function SettingsView(/** @type {any} */ props) {
       formRestoreMax,
       formRestoreReasoning,
       formRetrievalMode,
+      formRagFusion,
       formRetrievalOverrides,
       formReviewHighRiskOnly,
       formRoot,
@@ -164,6 +166,7 @@ function SettingsView(/** @type {any} */ props) {
       formTriggerCue,
       formTriggerError,
       formTriggerMaxHits,
+      formTriggerTopic,
       formTriggerWrite,
       formTtlDays,
       formUsage,
@@ -235,6 +238,7 @@ function SettingsView(/** @type {any} */ props) {
       setFormArchiveExternal,
       setFormAutoDecisionLog,
       setFormAutoDecisionRetention,
+      setFormAutoCaptureExplicit,
       setFormAutoKnowledge,
       setFormKnowledgeReviewQueue,
       setFormAutoKnowledgeLimit,
@@ -319,6 +323,7 @@ function SettingsView(/** @type {any} */ props) {
       setFormRestoreMax,
       setFormRestoreReasoning,
       setFormRetrievalMode,
+      setFormRagFusion,
       setFormRetrievalOverrides,
       setFormReviewHighRiskOnly,
       setFormRoot,
@@ -337,6 +342,7 @@ function SettingsView(/** @type {any} */ props) {
       setFormTriggerCue,
       setFormTriggerError,
       setFormTriggerMaxHits,
+      setFormTriggerTopic,
       setFormTriggerWrite,
       setFormTtlDays,
       setFormUsage,
@@ -597,6 +603,17 @@ function SettingsView(/** @type {any} */ props) {
           : formRetrievalMode === 'embedding' ? t.ragModeHintEmbedding
             : formRetrievalMode === 'hybrid' ? t.ragModeHintHybrid
               : t.ragModeHintAuto),
+      h('div', { style: { ...styles.modeRow, marginTop: '8px' } },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.ragFusion),
+        h('select', {
+          style: { ...styles.input, width: 'auto', minWidth: '260px' },
+          value: formRagFusion,
+          onChange: (/** @type {any} */ event) => setFormRagFusion(event.target.value),
+        },
+        h('option', { value: 'rrf' }, t.ragFusionRrf),
+        h('option', { value: 'dense' }, t.ragFusionDense))),
+      h('p', { style: styles.hint },
+        formRagFusion === 'dense' ? t.ragFusionHintDense : t.ragFusionHintRrf),
       h('div', { style: { ...styles.grid2, marginTop: '8px' } },
         h('label', { style: styles.label }, t.retrievalKnowledge,
           h('select', {
@@ -652,6 +669,34 @@ function SettingsView(/** @type {any} */ props) {
       ragIndex?.stale
         ? h('p', { style: { ...styles.hint, color: '#c2410c', margin: '6px 0 0' } },
           `${t.ragStale}（${ragIndex.dim}d · ${ragIndex.model || 'local'} → ${ragIndex.current_model || 'local'}）`)
+        : null,
+      h('h3', { style: { ...styles.cardTitle, marginTop: '14px' } }, t.contextRagTitle),
+      h('p', { style: styles.hint }, t.contextRagHint),
+      h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('button', {
+          type: 'button',
+          className: 'aim-btn',
+          style: styles.button,
+          disabled: ragBusy,
+          onClick: () => buildRag(false, 'context'),
+        }, ragBusy ? t.ragBuilding : t.contextRagBuild),
+        h('button', {
+          type: 'button',
+          className: 'aim-btn',
+          style: styles.button,
+          disabled: ragBusy,
+          onClick: () => {
+            void requestPanelConfirm(t.contextRagFullConfirm).then((/** @type {any} */ confirmed) => {
+              if (confirmed) void buildRag(true, 'context');
+            });
+          },
+        }, ragBusy ? t.ragBuilding : t.contextRagFullBuild),
+        h('span', { style: styles.hint }, ragIndex?.context?.built
+          ? `${t.ragIndexed} ${ragIndex.context.docs} 条 · ${ragIndex.context.dim}d · ${ragIndex.context.model || 'local'}`
+          : t.contextRagNoIndex)),
+      ragIndex?.context?.stale
+        ? h('p', { style: { ...styles.hint, color: '#c2410c', margin: '6px 0 0' } },
+          `${t.ragStale}（${ragIndex.context.dim}d · ${ragIndex.context.model || 'local'} → ${ragIndex.context.current_model || 'local'}）`)
         : null,
       formKnowledgeMode !== 'local' && !ragFormReady
         ? h('p', { style: { ...styles.hint, color: '#c2410c' } },
@@ -1340,6 +1385,15 @@ function SettingsView(/** @type {any} */ props) {
           disabled: networkBusy || !formNetworkEnabled,
           onClick: () => runNetwork('pull'),
         }, t.networkPull),
+        h('button', {
+          type: 'button',
+          className: 'aim-btn',
+          style: styles.button,
+          title: t.networkRebaseHint,
+          disabled: networkBusy || !formNetworkEnabled
+            || !(Number(networkStatus?.ahead) > 0 && Number(networkStatus?.behind) > 0),
+          onClick: () => runNetwork('rebase'),
+        }, t.networkRebase),
         h('button', {
           type: 'button',
           className: 'aim-btn',
@@ -2082,6 +2136,15 @@ function SettingsView(/** @type {any} */ props) {
             onChange: (/** @type {any} */ event) => setFormTriggerWrite(event.target.value === 'on'),
           },
           h('option', { value: 'on' }, t.switchOn),
+          h('option', { value: 'off' }, t.switchOff))),
+        h('label', { style: { ...styles.label, maxWidth: '200px' } },
+          t.triggerTopic,
+          h('select', {
+            style: styles.input,
+            value: formTriggerTopic ? 'on' : 'off',
+            onChange: (/** @type {any} */ event) => setFormTriggerTopic(event.target.value === 'on'),
+          },
+          h('option', { value: 'on' }, t.switchOn),
           h('option', { value: 'off' }, t.switchOff)))),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
         h('label', { style: { ...styles.label, maxWidth: '220px' } },
@@ -2105,6 +2168,21 @@ function SettingsView(/** @type {any} */ props) {
             value: formTriggerBudget,
             onChange: (/** @type {any} */ event) => setFormTriggerBudget(event.target.value),
           }))),
+      h('div', { style: styles.modeRow },
+        h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.autoCaptureExplicit),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': formAutoCaptureExplicit,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(formAutoCaptureExplicit ? styles.switchOptionOn : {}) },
+          onClick: () => setFormAutoCaptureExplicit(true),
+        }, t.switchOn),
+        h('button', {
+          type: 'button', role: 'switch', 'aria-checked': !formAutoCaptureExplicit,
+          className: 'aim-switch',
+          style: { ...styles.switchOption, ...(!formAutoCaptureExplicit ? styles.switchOptionOn : {}) },
+          onClick: () => setFormAutoCaptureExplicit(false),
+        }, t.switchOff)),
+      h('p', { style: styles.hint }, t.autoCaptureExplicitHint),
       ) : null,
       isSettings && settingsSection === 'tools'
       ? h('section', { style: styles.card },

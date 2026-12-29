@@ -22,9 +22,12 @@ import { buildUiState } from '../lib/ui-state.js';
 
 import { materialChange } from '../lib/knowledge.js';
 import { apply, createTools, normalizeConfig, searchWithRag } from '../index.js';
+import { validateConfig } from '../lib/config.js';
 import { __normalizedAcrossStores } from '../lib/tools.js';
 import { localRrfRows } from '../lib/tool-core.js';
 import { effectivePluginConfig, isOwnedEngineBase, retrievalModeFor, routedKey } from '../lib/model-routing.js';
+import { engines } from '../lib/local-engine-base.js';
+import { rankChannelWithPriors } from '../lib/retrieval-orchestrator.js';
 import { clearRetrievalMode, freezeRetrievalMode, retrievalModeForSession } from '../lib/retrieval-session.js';
 import { tempRoot, restoreDshHome, localExternal, fakeExec } from './helpers.mjs';
 
@@ -852,6 +855,124 @@ test('RAG + local BM25 are fused with RRF and the deduped old doc remains visibl
     }
     assert.match(result.text, /通道内先按使用率/);
   } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('ragFusion=dense orders by the semantic channel without local BM25 dilution', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  try {
+    const store = new MemoryStore(root);
+    const semantic = store.remember({
+      text: '语义目标是发布入口使用 release.yml。',
+      category: 'project_facts',
+    }, { confirm: true });
+    const lexical = store.remember({
+      text: 'target-term 只是词面干扰项，并不是答案。',
+      category: 'project_facts',
+    }, { confirm: true });
+    const endpoint = normalizeExternal({ baseUrl: 'http://mock.local', model: 'mock-embed' });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map((text) => ({
+            embedding: text === 'target-term'
+              ? [1, 0]
+              : (String(text).includes('语义目标') ? [1, 0] : [0.5, 0.5]),
+          })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    await buildRagIndex(store, endpoint, { fetchImpl: fake });
+    const base = {
+      root,
+      ragMount: true,
+      ragMode: 'embedding',
+      externalBaseUrl: 'http://mock.local',
+      externalEmbedBaseUrl: 'http://mock.local',
+      externalEmbedModel: 'mock-embed',
+    };
+    globalThis.fetch = fake;
+    const sources = [{ store, label: '本对话', key: 's1', scope: 'session' }];
+    const dense = await searchWithRag(normalizeConfig({ ...base, ragFusion: 'dense' }), sources, 'target-term', {
+      topK: 5,
+      store,
+    });
+    assert.equal(dense.ok, true);
+    assert.equal(dense.resolved_fusion, 'dense');
+    assert.match(dense.text, /Dense 语义排序/);
+    assert.match(dense.text, /未融合本地 BM25/);
+    assert.doesNotMatch(dense.text, /RRF 融合/);
+    assert.equal(dense.bench_hits[0].doc_id, semantic.doc_id);
+
+    const rrf = await searchWithRag(normalizeConfig({ ...base, ragFusion: 'rrf' }), sources, 'target-term', {
+      topK: 5,
+      store,
+    });
+    assert.equal(rrf.ok, true);
+    assert.equal(rrf.resolved_fusion, 'rrf');
+    assert.match(rrf.text, /RRF 融合/);
+    assert.equal(rrf.bench_hits[0].doc_id, lexical.doc_id,
+      'the lexical channel should win under RRF in this fixture');
+    assert.equal(normalizeConfig({ ...base, ragFusion: 'dense' }).ragFusion, 'dense');
+    assert.equal(validateConfig({ ...base, ragFusion: 'bogus' }).ok, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('first semantic search with a ready local engine builds the knowledge index in the background', async () => {
+  const root = tempRoot();
+  const previousFetch = globalThis.fetch;
+  const engineId = 'Embedding/mock-local-auto-index';
+  try {
+    const store = new MemoryStore(root);
+    store.remember({
+      text: '语义目标：本机索引应该自动建立。',
+      category: 'project_facts',
+    }, { confirm: true });
+    const fake = async (url, init) => {
+      if (url.endsWith('/embeddings')) {
+        const body = JSON.parse(init.body);
+        const inputs = Array.isArray(body.input) ? body.input : [body.input];
+        return new Response(JSON.stringify({
+          data: inputs.map(() => ({ embedding: [1, 0] })),
+        }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    globalThis.fetch = fake;
+    engines.set(engineId, {
+      id: engineId,
+      kind: 'embedding',
+      ready: true,
+      baseUrl: 'http://127.0.0.1:59991/v1',
+      model: { model: 'mock-local-embed' },
+    });
+    const config = normalizeConfig({ root, retrievalMode: 'auto' });
+    const sources = [{ store, label: '本对话', key: 's1', scope: 'session' }];
+    const first = await searchWithRag(config, sources, '语义目标', { topK: 3, store });
+    assert.equal(first.ok, false);
+    assert.match(first.note, /后台建立语义索引/);
+    const deadline = Date.now() + 5000;
+    while (!ragStats(root).built && Date.now() < deadline) {
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+    await flushRagRefresh(root);
+    assert.equal(ragStats(root).built, true, 'the background index should appear');
+    const second = await searchWithRag(config, sources, '语义目标', { topK: 3, store });
+    assert.equal(second.ok, true);
+    assert.equal(second.resolved_mode, 'embedding');
+    assert.ok(second.bench_hits.length > 0);
+  } finally {
+    cancelRagRefresh();
+    engines.delete(engineId);
     globalThis.fetch = previousFetch;
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -2402,6 +2523,181 @@ test('aim_search 记录本对话使用并标注权重', async () => {
     restoreDshHome(previousHome);
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('aim_search explicit feedback adjusts local ranking and stays separate from recency', async () => {
+  const root = tempRoot();
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = path.join(root, 'dsh-home');
+  try {
+    const memoryRoot = path.join(root, 'memory');
+    const registered = [];
+    apply({
+      tools: { register: (tool) => { registered.push(tool); return () => {}; } },
+      effect: (fn) => fn(),
+      on: () => () => {},
+      get: () => undefined,
+    }, { root: memoryRoot });
+    const memory = registered.find((tool) => tool.name === 'aim_memory');
+    const searchTool = registered.find((tool) => tool.name === 'aim_search');
+    const execA = {
+      agent: { session: { id: 'conv-feedback', header: { cwd: root }, ownEvents: () => [] } },
+    };
+    const execB = {
+      agent: { session: { id: 'conv-feedback-other', header: { cwd: root }, ownEvents: () => [] } },
+    };
+    for (const [docId, suffix] of [
+      ['k_fb_a', '发布前检查签名标签'],
+      ['k_fb_b', '部署后检查健康接口'],
+    ]) {
+      await memory.execute({
+        action: 'remember',
+        doc_id: docId,
+        text: `反馈门禁测试 ${suffix}`,
+        category: 'project_facts',
+        source: 'user',
+      }, execA);
+    }
+    const store = new MemoryScopes(memoryRoot).sessionStore(sessionKey('conv-feedback'));
+    assert.ok(store.documents().some((doc) => doc.doc_id === 'k_fb_a'));
+    assert.ok(store.documents().some((doc) => doc.doc_id === 'k_fb_b'),
+      'fixture must keep both documents distinct');
+    const helpful = await searchTool.execute({
+      feedback: 'helpful', doc_id: 'k_fb_a', scope: 'session',
+    }, execA);
+    assert.match(helpful, /已记录检索反馈：k_fb_a 有用/);
+    assert.match(helpful, /累计有用 1 \/ 无用 0/);
+    await searchTool.execute({ feedback: 'unhelpful', doc_id: 'k_fb_b', scope: 'session' }, execA);
+    assert.equal(store.knowledgeUsage().k_fb_a.helpful, 1);
+    assert.equal(store.knowledgeUsage().k_fb_b.unhelpful, 1);
+    store.remember({
+      doc_id: 'k_fb_nouse',
+      text: '从未检索使用的文档也可以单独反馈。',
+      category: 'project_facts',
+    }, { confirm: true });
+    await store.recordKnowledgeFeedback('k_fb_nouse', 'helpful');
+    assert.equal(store.knowledgeUsage().k_fb_nouse.helpful, 1);
+    assert.equal(store.knowledgeWeights().k_fb_nouse, 0,
+      'feedback alone must not be counted as a recency use');
+    await store.recordKnowledgeUsage(['k_fb_nouse']);
+    assert.equal(store.knowledgeUsage().k_fb_nouse.helpful, 1,
+      'a later usage write must preserve feedback counters');
+
+    const found = await searchTool.execute({ query: '反馈门禁测试', scope: 'session' }, execA);
+    assert.ok(found.includes('k_fb_a') && found.includes('k_fb_b'), found);
+    assert.ok(found.indexOf('k_fb_a') < found.indexOf('k_fb_b'),
+      'helpful feedback should outrank an equally-worded unhelpful document');
+    assert.equal(store.knowledgeUsage().k_fb_a.helpful, 1,
+      'a later usage write must preserve feedback counters');
+    assert.equal(store.knowledgeUsage().k_fb_a.unhelpful ?? 0, 0);
+
+    const cleared = await searchTool.execute({
+      feedback: 'clear', doc_id: 'k_fb_a', scope: 'session',
+    }, execA);
+    assert.match(cleared, /已清除 k_fb_a 的检索反馈/);
+    assert.equal(store.knowledgeFeedback().k_fb_a, undefined);
+    assert.ok(store.knowledgeUsage().k_fb_a.count >= 1,
+      'clearing feedback must keep ordinary usage counters');
+
+    await memory.execute({
+      action: 'remember',
+      doc_id: 'k_fb_foreign',
+      text: '另一对话的文档不能由当前对话写反馈。',
+      category: 'project_facts',
+      source: 'user',
+    }, execB);
+    await assert.rejects(
+      searchTool.execute({ feedback: 'helpful', doc_id: 'k_fb_foreign', scope: 'all' }, execA),
+      /只能对当前对话或共享层/,
+    );
+  } finally {
+    restoreDshHome(previousHome);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('knowledge feedback validates input and handles usage-only or feedback-only entries', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    const first = store.remember({
+      text: '反馈边界测试文档：发布前检查签名标签',
+      category: 'project_facts',
+      source: 'user',
+    }, { confirm: true });
+    const second = store.remember({
+      text: '反馈边界测试文档：部署后检查健康接口',
+      category: 'project_facts',
+      source: 'user',
+    }, { confirm: true });
+    const third = store.remember({
+      text: '反馈边界测试文档：回滚前检查数据备份',
+      category: 'project_facts',
+      source: 'user',
+    }, { confirm: true });
+    await assert.rejects(store.recordKnowledgeFeedback('', 'helpful'), /doc_id/);
+    await assert.rejects(store.recordKnowledgeFeedback(undefined, 'helpful'), /doc_id/);
+    await assert.rejects(store.recordKnowledgeFeedback(first.doc_id, 'unknown'), /feedback/);
+    await assert.rejects(store.recordKnowledgeFeedback('k_missing_feedback', 'helpful'), /未找到/);
+
+    await store.recordKnowledgeFeedback(third.doc_id, 'helpful');
+    await store.recordKnowledgeUsage([second.doc_id, third.doc_id]);
+    await store.recordKnowledgeFeedback(first.doc_id, 'helpful', { at: '2026-01-02T03:04:05.000Z' });
+    assert.equal(store.knowledgeUsage()[first.doc_id].feedback_at, '2026-01-02T03:04:05.000Z');
+    assert.deepEqual(store.knowledgeFeedback()[first.doc_id], { helpful: 1, unhelpful: 0 });
+    assert.equal(store.knowledgeFeedback()[second.doc_id], undefined,
+      'usage without feedback is not an explicit feedback entry');
+    // Re-sort a mixed set: one feedback-only entry has no `at`, while usage rows
+    // have `at` but no `feedback_at`. Both timestamp fallbacks must stay valid.
+    await store.recordKnowledgeUsage([second.doc_id]);
+
+    await store.recordKnowledgeFeedback(second.doc_id, 'clear');
+    assert.ok(store.knowledgeUsage()[second.doc_id].count >= 1,
+      'clearing a usage row removes only feedback fields');
+    await store.recordKnowledgeFeedback(first.doc_id, 'clear');
+    assert.equal(store.knowledgeUsage()[first.doc_id], undefined,
+      'clearing a feedback-only entry removes it instead of leaving an empty row');
+    await store.recordKnowledgeFeedback(first.doc_id, 'clear');
+    assert.equal(store.knowledgeUsage()[first.doc_id], undefined);
+
+    await store.recordKnowledgeUsage([first.doc_id]);
+    await store.recordKnowledgeFeedback(first.doc_id, 'unhelpful');
+    await store.recordKnowledgeUsage([first.doc_id]);
+    const kept = store.knowledgeUsage()[first.doc_id];
+    assert.equal(kept.unhelpful, 1);
+    assert.equal(kept.last_feedback, 'unhelpful');
+    assert.equal(kept.count, 2);
+
+    // A malformed usage sidecar must not break feedback for an owned document.
+    fs.writeFileSync(store.knowledgeUsageFile, '{"version":1,"docs":null}', 'utf8');
+    await store.recordKnowledgeFeedback(first.doc_id, 'helpful');
+    assert.equal(store.knowledgeUsage()[first.doc_id].helpful, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('explicit feedback is a bounded prior inside a semantic/local retrieval channel', () => {
+  const rows = [
+    { doc_id: 'a', score: 0.5, provenance: 'authored', confidence: 0.8, origin_key: 's', origin_scope: 'session' },
+    { doc_id: 'b', score: 0.6, provenance: 'authored', confidence: 0.8, origin_key: 's', origin_scope: 'session' },
+  ];
+  const ranked = rankChannelWithPriors(rows, {}, { key: 's', scope: 'session' }, {
+    feedback: {
+      a: { helpful: 5, unhelpful: 0 },
+      b: { helpful: 0, unhelpful: 5 },
+    },
+  });
+  assert.deepEqual(ranked.map((row) => row.doc_id), ['a', 'b']);
+  const quality = 0.85 + 0.15 * 0.8;
+  assert.ok(Math.abs(ranked[0].channel_score / (0.5 * quality) - 1.2) < 1e-9);
+  assert.ok(Math.abs(ranked[1].channel_score / (0.6 * quality) - 0.8) < 1e-9);
+  // Feedback from a foreign owner must not leak into this conversation's rows.
+  const foreign = rankChannelWithPriors(rows, {}, { key: 'other', scope: 'session' }, {
+    feedback: { a: { helpful: 0, unhelpful: 100 } },
+  });
+  const base = rankChannelWithPriors(rows, {}, { key: 'other', scope: 'session' });
+  assert.deepEqual(foreign.map((row) => row.doc_id), base.map((row) => row.doc_id));
 });
 
 test('local embedding identity survives ephemeral port changes', () => {

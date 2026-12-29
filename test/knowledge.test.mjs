@@ -651,6 +651,39 @@ test('rememberAsync warms tokens for a large corpus before taking the write lock
   }
 });
 
+test('knowledge writes reuse token sets for unchanged frozen documents', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({
+      doc_id: 'token_reuse_1',
+      text: '数据库连接池默认上限是 20，超时是 5 秒',
+      category: 'errors_fixes',
+      source: 'user',
+    }, { confirm: true });
+    const second = store.remember({
+      doc_id: 'token_reuse_2',
+      text: '部署脚本位于 scripts/release.ps1，发布前执行测试',
+      category: 'workflow_rules',
+      source: 'user',
+    }, { confirm: true });
+    const before = store.documents().find((doc) => doc.doc_id === second.doc_id);
+    const tokens = store._tokensForDoc(before);
+    store.remember({
+      doc_id: 'token_reuse_3',
+      text: '检索 worker 默认使用两个线程',
+      category: 'project_facts',
+      source: 'user',
+    }, { confirm: true });
+    const after = store.documents().find((doc) => doc.doc_id === second.doc_id);
+    assert.equal(after, before, 'unchanged frozen documents survive the cache rebuild');
+    assert.equal(store._tokensForDoc(after), tokens,
+      'a later write must reuse the unchanged document tokens instead of retokenizing it');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('knowledge writes publish a generation and keep the parsed cache warm', () => {
   const root = tempRoot();
   try {

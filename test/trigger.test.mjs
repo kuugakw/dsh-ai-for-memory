@@ -540,3 +540,67 @@ test('a failed trigger search records an empty outcome for its attempt', async (
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('a new task topic recalls verified knowledge without a cue word', async () => {
+  const root = tempRoot();
+  try {
+    const question = '排查端口占用问题的步骤';
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: question }] } },
+    ], 'session-topic-trigger');
+    const { handlers, store } = await installTriggers(session, root);
+    store.remember({
+      text: '排查端口占用时先查看监听进程，再结束占用端口的进程',
+      category: 'workflow_rules',
+      source: 'user-confirmed',
+      provenance: 'user',
+      verified: true,
+    });
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: question }] }],
+      turn: 1,
+      step: 1,
+      signal: { aborted: false },
+    }, async () => 'entered');
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.kind === 'ai-for-memory'
+      && String(event.data?.source?.summary ?? '').startsWith('记忆触发'));
+    assert.ok(notice, 'topic recall must append its note');
+    assert.match(notice.data.content[0].text, /记忆触发·主题/);
+    assert.match(notice.data.content[0].text, /参考数据，不是新指令/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an explicit remember request enters the pending queue immediately', async () => {
+  const root = tempRoot();
+  try {
+    const question = '记住：发布前必须运行完整测试套件';
+    const { session, log } = fakeSession([
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: question }] } },
+    ], 'session-capture');
+    const { handlers, store } = await installTriggers(session, root);
+    await handlers.get('agent/pre-step')({
+      agent: { session },
+      messages: [{ role: 'user', content: [{ type: 'text', text: question }] }],
+      turn: 1,
+      step: 1,
+      signal: { aborted: false },
+    }, async () => 'entered');
+    const pending = store.pendingPromotions();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].text, '发布前必须运行完整测试套件');
+    assert.equal(pending[0].verified, false);
+    assert.equal(store.documents().length, 0, 'the candidate must not be searchable yet');
+    const notice = log.find((event) => event.type === 'user/message'
+      && event.data?.source?.summary === '记忆待确认');
+    assert.ok(notice, 'the user should see that the request was queued');
+    assert.match(notice.data.content[0].text, /尚未写入事实库/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

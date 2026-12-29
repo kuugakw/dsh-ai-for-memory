@@ -31,7 +31,7 @@
 
 根目录是共享层，`sessions/s_*/` 是每个对话自己的六层准确性数据；第七层 `user/` 在根目录是跨对话共享画像，在每个会话目录里是仅该对话生效的画像。目录名使用 Session id 的稳定哈希，不直接暴露真实 id。
 
-会话的 `contexts/` 下还可能有本机运行态文件：`task-state.json`（任务锚点/最近用户补充/最近进展/上一任务快照）、`prefix-note.json` 和 `work-state.json`（结构化工作集与 pin）。它们不参与 Git 同步，也不属于可跨设备恢复的记忆层；`work-state.json` 可由 `aim_context action=workstate/pin` 更新，清理前自动刷新（包括最新 `todo_write` 的未完成清单）并写入续接包。
+会话的 `contexts/` 下还可能有本机运行态文件：`task-state.json`（任务锚点/最近用户补充/最近进展/上一任务快照）、`prefix-note.json` 和 `work-state.json`（结构化工作集与 pin）。它们不参与 Git 同步，也不属于可跨设备恢复的记忆层；`work-state.json` 可由 `aim_context action=workstate/pin` 更新，清理前自动刷新（包括最新 `todo_write` 的未完成清单）并写入续接包。上下文存档自身另存一份存档时刻的 `work_state` 快照，随存档文件导出/恢复；它不是实时的 `work-state.json`。
 
 记忆目录可以改：
 
@@ -190,9 +190,12 @@
 | `triggerOnCue` | `true` | 本次请求自带回忆线索（“上次/为什么/约定/不许改”）时触发检索 |
 | `triggerOnError` | `true` | 上一步工具调用失败时，在重试前检索相关错误记忆 |
 | `triggerOnWrite` | `true` | 上一步改动了文件、本步即将读或改它时，按该文件检索约定与旧决策（`workflow_rules` / `project_facts` / `decisions_reasoning` / `errors_fixes`） |
+| `triggerOnTopic` | `true` | 新一轮的第一步没有线索时，按请求主题召回已确认知识（最多 2 条、320 字符、需 BM25 词面证据） |
+| `autoCaptureExplicit` | `true` | 用户明确说“记住… / 以后必须… / 约定…”时，首步进入待确认知识队列；接受前不检索 |
 | `triggerMaxHits` | 3 | 单次触发最多注入几条（1–5） |
 | `triggerBudgetChars` | 480 | 单次触发注入的字符预算（160–2000）；只收已确认条目 |
-| `ragMaxDocs` | 1000 | 每个存储进入语义索引的最大文档数（50–10000）；BM25 仍覆盖全部知识，调低可减少 Embedding 成本 |
+| `ragMaxDocs` | 1000 | 每个存储进入语义索引的最大文档数（50–10000）；知识库与历史上下文语义索引共用该上限，BM25 仍覆盖全部知识，调低可减少 Embedding 成本 |
+| `ragFusion` | `rrf` | 真实语义模式下的最终排序：`rrf`（默认，与本地 BM25 按名次融合）或 `dense`（只用语义通道，不融合本地 BM25；适合同义改写，但可能让词面精确命中让位，属显式质量选项） |
 | `ragMount` | 派生 | 旧版布尔开关；由知识库检索方式派生，保留兼容 |
 | `externalBaseUrl` | 空 | 外部模型主地址；空=未配置，不发起探活或请求。示例见面板 placeholder |
 | `externalModel` | 空 | 外部 Chat 模型 id（改写/路由/提炼时使用） |

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { MemoryStore } from '../lib/store.js';
-import { MemoryStoreCore } from '../lib/store-core.js';
+import { MemoryStoreCore, hotDataCache } from '../lib/store-core.js';
 import { defaultMemoryDirIgnoreStatus, ensureDefaultMemoryDirIgnored, ensureGitignoreEntry } from '../lib/gitignore.js';
 import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import { decodeWorkspaceBucket, dshSessionsDir, encodeWorkspace, resolveWorkspacePath, workspaceIndex } from '../lib/dsh-workspace.js';
@@ -2638,6 +2638,43 @@ test('knowledge hot layer skips reparsing unchanged document files', () => {
     assert.equal(second.length, 1);
     assert.equal(reads, firstReads, 'unchanged docs come from the hot data layer');
     assert.equal(second[0], first[0], 'the frozen document instance is reused');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cold knowledge scan reads each JSON file once for parse and digest', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'single_read_1', text: '数据库连接池默认上限是 20，超时是 5 秒', category: 'errors_fixes' });
+    store.remember({ doc_id: 'single_read_2', text: '部署脚本位于 scripts/release.ps1，发布前执行测试', category: 'workflow_rules' });
+    fs.rmSync(store.knowledgeIndexFile(), { force: true });
+    fs.rmSync(store.knowledgeIndexLogFile(), { force: true });
+    store._documentsCache = null;
+    store._fileCache.clear();
+    hotDataCache.clear();
+    const targets = new Set([
+      path.join(store.knowledgeDir, 'single_read_1.json'),
+      path.join(store.knowledgeDir, 'single_read_2.json'),
+    ]);
+    const counts = new Map();
+    const originalRead = fs.readFileSync;
+    fs.readFileSync = function (/** @type {any} */ file, ...rest) {
+      const key = String(file);
+      if (targets.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+      return originalRead.call(fs, file, ...rest);
+    };
+    try {
+      const docs = store.documents();
+      assert.equal(docs.length, 2);
+      for (const file of targets) {
+        assert.equal(counts.get(file), 1,
+          `cold parse should read ${path.basename(file)} once for both JSON and its content digest`);
+      }
+    } finally {
+      fs.readFileSync = originalRead;
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

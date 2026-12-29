@@ -3,8 +3,8 @@
 [![tests](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml/badge.svg)](https://github.com/kuugakw/dsh-ai-for-memory/actions/workflows/test.yml)
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/kuugakw/dsh-ai-for-memory)
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-ai-for-memory.svg)](https://www.dsh.so/artifact/dsh-ai-for-memory/?ref=badge)
-[![Status](https://img.shields.io/badge/status-stable%200.9.2-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/version-0.9.2-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
+[![Status](https://img.shields.io/badge/status-stable%200.9.3-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.9.3-lightgrey.svg)](https://github.com/kuugakw/dsh-ai-for-memory/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **项目级记忆，而不是聊天记录收藏夹。** AI for Memory 给 DSH 加上六层准确性记忆、一层面向 AI 的用户画像、十一个 `aim_*` 工具和一块 Web 面板：项目事实一条一句、可审查可迁移；对话上下文清理前先存档，之后能按问题检索、按预算恢复；跨对话读取默认关闭，需要时在面板按对话授权。默认本地优先——不联网、不需要 API Key，JSON 是底座，模型自述默认未确认。
@@ -52,9 +52,9 @@ AI for Memory 把这些信息分开保存、按需取回：
 |---|---|
 | 七层记忆 | 过程记录、归档、快照、知识库、决策、上下文六层准确性记忆，加一层面向 AI 的用户画像；每层都有检索、列表和恢复入口（见下节） |
 | 对话隔离 | 每个对话默认只读写自己的记忆；`scope=all` 默认含共享层，可用 `include_shared=false` 排除；跨对话读取要在面板按对话授权，结果会明确提示仍未开放的对话数量 |
-| 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 已改文件/命令/待办清单/失败项/约束 + 已钉住内容 + 待确认数量 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
-| 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；`related=true` 可附带知识联想（[检索](docs/search.md)） |
-| 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
+| 上下文清理与续接 | 每 N 轮或占用超阈值触发，清理前完整存档；任务中途清出会注入续接包（当前请求 + 最近进展 + 已改文件/命令/待办清单/失败项/约束 + 已钉住内容 + 待确认数量 + 相关记忆）继续同一个任务，轮末清出走同一条存档/恢复路径；另有请求锚点与便条边界；历史上下文可按可选语义索引检索并回退词面（[上下文](docs/context.md) · [清理机制](docs/context-clearing.md)） |
+| 检索 | 本地 BM25 + 128 维哈希向量排名融合，追问句才启用时间序通道；长文档按块计分、渐进披露、倒排/LRU 缓存；SQL 只读通道回答计数/分组/精确 id；可选 RAG 语义检索与 `fts5`；历史上下文有独立 `context-rag/` 可选语义索引；`related=true` 可附带知识联想（[检索](docs/search.md)） |
+| 知识库与联想 | 九类、来源与确认状态、冲突/更新闸门、重要度 + TTL、可选文件绑定与待复核、改正后确认、SQLite 镜像与导出；概念节点 + 带类型/方向/权重/证据的关系图，支持手动关系、词面/embedding/LLM 候选发现、多跳联想、概念删除、分类级图 ACL 与面板审核；`aim_related`（[知识库](docs/knowledge.md)） |
 | 十一个工具 | 默认 core 注册 `aim_memory` / `aim_search` / `aim_context` / `aim_user` 四个；`aim_related` / `aim_skill` / `aim_decide` / `aim_memory_admin` / `aim_ask` / `aim_api` / `aim_repair` 需 `toolsMode: 'full'` 或 `enabledTools`；常规决策由自动活动记录承担，每个工具有「模型可见」和「整体停用」两个开关（[工具参考](docs/tools.md)） |
 | 技能库 | `aim_skill` 是可选的本地 `SKILL.md` 技能库，按需搜索/读取，不自动注入正文；DSH 原生技能仍用 DSH 自己的技能入口（[工具参考](docs/tools.md)） |
 | 面板 | 总览、六层准确性记忆页、用户画像、设置、诊断与修复；含文件操作、操作审计、触发注入率/读缓存命中率、SLO 与存储体检（[面板](docs/panel.md)） |
@@ -154,7 +154,7 @@ verified: false
 ## 快速开始
 
 ```bash
-dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.2
+dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.3
 ```
 
 也可以在 DSH **设置 → 插件 → 添加插件** 中填 `dsh-ai-for-memory`。本地开发用目录安装：
@@ -261,10 +261,10 @@ plugin_manager action=install_bundle target=<dsh-ai-for-memory 目录>
 
 ## 版本与更新
 
-当前版本 **0.9.2**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
+当前版本 **0.9.3**。版本号规则：本地开发和未发布改动不改版本号；只有正式发布到 GitHub 时才更新 `package.json`、README 徽章与 tag/Release。
 
 - 完整版本记录：[CHANGELOG.md](CHANGELOG.md)
-- 本版发布说明：[0.9.2](docs/release-notes-v0.9.2.md)
+- 本版发布说明：[0.9.3](docs/release-notes-v0.9.3.md)
 - 升级与迁移：[安装与首次使用](docs/installation.md) · [配置与数据目录](docs/configuration.md#格式版本与迁移)
 - 发布校验与签名：[发布校验](docs/release-verification.md)
 

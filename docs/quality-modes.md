@@ -21,7 +21,9 @@
 - 配置：`retrievalMode: 'embedding'`
 - 需要一个 OpenAI 兼容的 Embedding 服务（面板「外部模型」里配置）
 - 首次使用要对知识库建 RAG 索引：`aim_memory_admin action=index`
+- 如果使用的是本机 llama.cpp Embedding 引擎且索引尚未建立，首次 `aim_search` 语义检索会先回退词面并在后台自动建立本机索引；外部 Embedding 端点仍需显式 `action=index`，不会自动上传知识正文
 - 索引是**离线**的；查询时只做向量计算
+- 默认排序仍把语义通道与本地 BM25 做 RRF；需要避免词面通道稀释同义改写时，可显式设置 `ragFusion: 'dense'` 只用语义通道（默认不改，短记忆语料应自行实测）
 
 参考成本（本机实测，Qwen3-Embedding-4B Q4，CPU）：
 

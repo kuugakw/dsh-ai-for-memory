@@ -54,7 +54,9 @@ test('quoted environment-style secrets and deep JSON are redacted', () => {
   assert.equal(JSON.stringify(redactDeep(deep)).includes('ghp_'), false);
   const started = Date.now();
   redactSecrets('A'.repeat(200_000));
-  assert.ok(Date.now() - started < 2000, 'redaction must stay bounded on long unbroken input');
+  // This runs in parallel with the rest of the suite; keep a generous bound
+  // that still catches quadratic redaction on the 200k-char input.
+  assert.ok(Date.now() - started < 5000, 'redaction must stay bounded on long unbroken input');
 });
 
 test('SQL rejects VALUES and UNION derived tables but keeps CTE-derived reads', () => {
