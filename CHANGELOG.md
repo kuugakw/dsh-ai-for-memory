@@ -2,6 +2,10 @@
 
 本项目从 `0.1.0` 起使用三段式版本号，规则见 [开发与测试](docs/development.md#版本号与发布)。
 
+## 未发布
+
+- **跨对话来源单次枚举**：`aim_search` 的 `scope=all` 原先先为来源列表扫描一次全部 `session.json`，再为实现“未对外开放对话数”扫描一次；`aim_context status/sessions` 同样各读两遍会话元数据。现在来源列表与隐藏计数共享同一次 `listSessions()` 结果，减少高会话数下的同步文件读取。
+
 ## 0.9.3（2026-12-29）
 
 - **历史上下文语义检索**：`aim_context search` 与知识为空时的历史回退现在可使用独立的 `context-rag/` 语义索引（遵循「上下文检索方式」，支持 Embedding / Embedding + Rerank）；每条存档轮次独立建向量，不做知识的语义去重合并。索引缺失、模型不可用或条目过期时按存储回退 BM25，并在输出中说明原因；本机 Embedding 首次检索自动后台建索引，外部 Embedding 只能通过 `aim_context action=index` 或面板显式建立。`aim_context action=status` 与 `ragIndex.context`/面板显示其状态。

@@ -8,6 +8,7 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import {
   closedConversationCount, memorySources, readableConversations, scopeVisibleTo,
 } from '../index.js';
+import { memorySourcesWithVisibility } from '../lib/memory-context.js';
 
 function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-access-'));
@@ -101,6 +102,33 @@ test('conversation access: summaries count only readable conversations', async (
     // A conversation always reads itself even with an empty allowlist.
     assert.equal(readableConversations({ scopes, sessionId: 'conv-a' }).length, 1);
     assert.equal(sessionKey('conv-a') !== keyA, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('conversation access: all-scope source listing scans sessions once and keeps the hidden count', async () => {
+  const root = tempRoot();
+  try {
+    const scopes = makeScopes(root);
+    const keyA = scopes.ensureSession('conv-a', { label: 'A' });
+    const keyB = scopes.ensureSession('conv-b', { label: 'B' });
+    scopes.ensureSession('conv-c', { label: 'C' });
+    await scopes.setViewers(keyA, ['conv-b']);
+    let scans = 0;
+    const list = scopes.listSessions.bind(scopes);
+    scopes.listSessions = () => {
+      scans += 1;
+      return list();
+    };
+    const context = { scopes, sessionId: 'conv-b' };
+    const listing = memorySourcesWithVisibility(context, 'all');
+    assert.equal(scans, 1, 'all-scope sources and the hidden count share one directory scan');
+    assert.deepEqual(sourceKeys(listing.sources).sort(), [keyA, keyB].sort());
+    assert.equal(listing.hiddenConversations, 1);
+    const own = memorySourcesWithVisibility(context, 'session');
+    assert.equal(own.hiddenConversations, 0);
+    assert.equal(scans, 1, 'session scope does not enumerate other conversations');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
