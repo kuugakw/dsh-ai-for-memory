@@ -59,6 +59,28 @@ test('quoted environment-style secrets and deep JSON are redacted', () => {
   assert.ok(Date.now() - started < 5000, 'redaction must stay bounded on long unbroken input');
 });
 
+test('redaction keeps code references, ignores structural key names and handles cycles', () => {
+  for (const input of [
+    'token = req.headers[0]',
+    'Cookie: req.headers.cookie',
+    '{"token": "getToken()"}',
+    '{"client_secret": "getToken()"}',
+    'key_foo=abcdef123',
+  ]) {
+    assert.equal(redactSecrets(input), input, `code/structural value was corrupted: ${input}`);
+  }
+  assert.equal(redactSecrets(null), '');
+  const object = { value: 'plain' };
+  object.self = object;
+  const objectCopy = redactDeep(object);
+  assert.equal(objectCopy.self, objectCopy);
+  assert.equal(objectCopy.value, 'plain');
+  const array = [];
+  array.push(array);
+  const arrayCopy = redactDeep(array);
+  assert.equal(arrayCopy[0], arrayCopy);
+});
+
 test('SQL rejects VALUES and UNION derived tables but keeps CTE-derived reads', () => {
   assert.equal(isSafeSelect('SELECT count(*) FROM knowledge_docs, (VALUES (1),(1),(1))'), false);
   assert.equal(isSafeSelect('SELECT * FROM (SELECT 1 UNION ALL SELECT 1)'), false);
