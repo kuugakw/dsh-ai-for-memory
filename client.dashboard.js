@@ -168,6 +168,7 @@ function Dashboard(/** @type {import('./client.types').DashboardProps} */ props)
       relationEvidence,
       setRelationEvidence,
     } = useKnowledgeState();
+    const [serverKnowledgeQuery, setServerKnowledgeQuery] = React.useState('');
 
 
 
@@ -537,6 +538,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
           if (knowledgeCategory !== 'all') params.set('knowledgeCategory', knowledgeCategory);
           if (knowledgeSource !== 'all') params.set('knowledgeSource', knowledgeSource);
           if (knowledgeStatus !== 'all') params.set('knowledgeStatus', knowledgeStatus);
+          if (serverKnowledgeQuery !== '') params.set('knowledgeQuery', serverKnowledgeQuery);
           const payload = await callApi(`/state?${params.toString()}`);
           if (stateRequestSeq.current !== requestId) return null;
           setData(payload);
@@ -587,7 +589,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         } finally {
           if (stateRequestSeq.current === requestId) setBusy(false);
         }
-      }, [applyScope, knowledgePage, knowledgeCategory, knowledgeSource, knowledgeStatus, knowledgeSort]);
+      }, [applyScope, knowledgePage, knowledgeCategory, knowledgeSource, knowledgeStatus, knowledgeSort, serverKnowledgeQuery]);
 
       React.useEffect(() => { load(); }, [load]);
 
@@ -1365,7 +1367,7 @@ const body = relationBody({ depth: 3, limit: 10, include_auto: true });
         setMemoryName,
         setAskText,
         setAskDocs,
-    } = useMemoryActions({
+      } = useMemoryActions({
       selectedRoot,
       panelSession,
       panelScope,
@@ -1375,6 +1377,21 @@ const body = relationBody({ depth: 3, limit: 10, include_auto: true });
         setNotice,
         setToolBusy,
       });
+
+      // Push the knowledge substring filter to /state after the user pauses
+      // typing. Structured search hits come from /search/hits and may not
+      // contain the literal query, so that mode keeps the server query empty
+      // and filters the current page by session_key:doc_id as before.
+      React.useEffect(() => {
+        const needle = query.trim();
+        const structured = needle !== '' && searchHitQuery === needle && searchHitKeys !== null;
+        const next = structured ? '' : needle;
+        const timer = setTimeout(() => {
+          setKnowledgePage(0);
+          setServerKnowledgeQuery((/** @type {string} */ previous) => (previous === next ? previous : next));
+        }, 300);
+        return () => clearTimeout(timer);
+      }, [query, searchHitQuery, searchHitKeys, setKnowledgePage]);
 
       const {
         saveConfig,
