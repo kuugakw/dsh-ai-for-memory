@@ -68,6 +68,7 @@ import { normalizeConfig } from '../lib/config.js';
 import { normalizeExternal } from '../lib/external.js';
 import { CATEGORIES } from '../lib/util.js';
 import { tempRoot } from './helpers.mjs';
+import { boundCrossSourceEntries } from '../lib/retrieval-orchestrator.js';
 
 after(() => {
   if (process.env.DSH_HOME) fs.rmSync(process.env.DSH_HOME, { recursive: true, force: true });
@@ -201,6 +202,47 @@ test('normalizedAcrossStores handles empty, zero, single-source and multi-source
 
   const zeroWithin = normalizedAcrossStores([{ raw: 0, sourceKey: 'a' }, { raw: 3, sourceKey: 'b' }]);
   assert.ok(zeroWithin.every((score) => Number.isFinite(score)));
+});
+
+test('cross-source candidate budget bounds the merge while keeping per-source leaders', () => {
+  const entries = [];
+  for (let source = 0; source < 20; source += 1) {
+    for (let index = 0; index < 10; index += 1) {
+      entries.push({ sourceKey: String(source), raw: 100 - index - source, id: `${source}:${index}` });
+    }
+  }
+  const kept = boundCrossSourceEntries(entries, 25);
+  assert.equal(kept.length, 25);
+  assert.ok(kept.some((entry) => entry.id === '0:0'));
+  assert.ok(kept.some((entry) => entry.id === '19:0'), 'each source keeps its own leader');
+  for (let index = 1; index < kept.length; index += 1) {
+    assert.ok(entries.indexOf(kept[index - 1]) < entries.indexOf(kept[index]),
+      'budgeted entries keep their original input order');
+  }
+  assert.equal(boundCrossSourceEntries(entries, 500).length, entries.length);
+  assert.equal(boundCrossSourceEntries([{ sourceKey: 'a', raw: 1 }], 1).length, 1);
+});
+
+test('localRrfRows bounds candidates when many conversations match', () => {
+  const sources = Array.from({ length: 30 }, (_value, source) => ({
+    scope: 'session',
+    key: `k${source}`,
+    label: `L${source}`,
+    store: {
+      search: () => Array.from({ length: 10 }, (_hit, index) => ({
+        doc_id: `d${source}_${index}`,
+        text: `deployment ${source} ${index}`,
+        score: 10 - index,
+        bm25_score: 10 - index,
+        tags: [],
+        origin_key: `k${source}`,
+        origin_scope: 'session',
+      })),
+    },
+  }));
+  const rows = localRrfRows(sources, 'deployment');
+  assert.ok(rows.length > 0);
+  assert.ok(rows.length <= 120, 'cross-conversation candidates are budgeted');
 });
 
 test('rankChannelWithPriors applies ownership, usage, confidence and unverified priors', () => {

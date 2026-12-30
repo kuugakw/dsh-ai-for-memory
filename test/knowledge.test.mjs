@@ -1498,6 +1498,74 @@ test('ui state exposes knowledge provenance and pending count', async () => {
   }
 });
 
+test('ui state pushes knowledge filters, sort and pagination to the server', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    for (const input of [
+      { doc_id: 'ui_page_1', text: 'alpha deployment rule', category: 'project_facts', source: 'user', confidence: 0.9, verified: true },
+      { doc_id: 'ui_page_2', text: 'beta incident note', category: 'errors_fixes', source: 'user', confidence: 0.5 },
+      { doc_id: 'ui_page_3', text: 'gamma deployment note', category: 'project_facts', source: 'reasoning', confidence: 0.7 },
+    ]) store.remember(input, { confirm: true });
+    await store.recordKnowledgeUsage(['ui_page_2']);
+    const source = { store, scope: 'session', key: '', sessionId: '', label: '本对话' };
+
+    const filtered = buildUiState([source], { knowledgeCategory: 'project_facts', knowledgeSort: 'confidence' });
+    assert.equal(filtered.knowledgeTotal, 3);
+    assert.equal(filtered.knowledgeMatchedTotal, 2);
+    assert.deepEqual(filtered.knowledge.map((doc) => doc.doc_id), ['ui_page_1', 'ui_page_3']);
+    assert.deepEqual(filtered.knowledgeFacets.categories, ['errors_fixes', 'project_facts']);
+    assert.equal(filtered.knowledgeHasMore, false);
+
+    const firstPage = buildUiState([source], {
+      knowledgeCategory: 'project_facts', knowledgeSort: 'confidence', knowledgeLimit: 1, knowledgeOffset: 0,
+    });
+    assert.equal(firstPage.knowledge.length, 1);
+    assert.equal(firstPage.knowledge[0].doc_id, 'ui_page_1');
+    assert.equal(firstPage.knowledgeLimit, 1);
+    assert.equal(firstPage.knowledgeOffset, 0);
+    assert.equal(firstPage.knowledgeHasMore, true);
+    assert.equal(firstPage.knowledgeLimited, true);
+    const secondPage = buildUiState([source], {
+      knowledgeCategory: 'project_facts', knowledgeSort: 'confidence', knowledgeLimit: 1, knowledgeOffset: 1,
+    });
+    assert.equal(secondPage.knowledge[0].doc_id, 'ui_page_3');
+    assert.equal(secondPage.knowledgeHasMore, false);
+    assert.equal(secondPage.knowledgeLimited, false);
+
+    const query = buildUiState([source], { knowledgeQuery: 'gamma' });
+    assert.equal(query.knowledgeMatchedTotal, 1);
+    assert.deepEqual(query.knowledge.map((doc) => doc.doc_id), ['ui_page_3']);
+    const unverified = buildUiState([source], { knowledgeStatus: 'unverified' });
+    const expectedUnverified = store.documents().filter((doc) => doc.verified !== true);
+    assert.equal(unverified.knowledgeMatchedTotal, expectedUnverified.length);
+    assert.deepEqual(
+      unverified.knowledge.map((doc) => doc.doc_id).sort(),
+      expectedUnverified.map((doc) => doc.doc_id).sort(),
+    );
+    const hits = buildUiState([source], { knowledgeSort: 'hits' });
+    assert.equal(hits.knowledge[0].doc_id, 'ui_page_2');
+    const weight = buildUiState([source], { knowledgeSort: 'weight' });
+    assert.equal(weight.knowledge[0].doc_id, 'ui_page_2');
+
+    const fallback = buildUiState([source], {
+      knowledgeLimit: 0,
+      knowledgeOffset: -5,
+      knowledgeCategory: 'all',
+      knowledgeSource: 'all',
+      knowledgeStatus: 'invalid',
+      knowledgeSort: 'invalid',
+      knowledgeQuery: 42,
+    });
+    assert.equal(fallback.knowledge.length, 3);
+    assert.equal(fallback.knowledgeLimit, 200);
+    assert.equal(fallback.knowledgeOffset, 0);
+    assert.equal(buildUiState([source], { knowledgeLimit: 9999 }).knowledgeLimit, 500);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ui state discloses the 200-row knowledge cap instead of hiding rows', () => {
   const root = tempRoot();
   try {

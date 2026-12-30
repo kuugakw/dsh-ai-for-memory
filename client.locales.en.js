@@ -977,6 +977,8 @@
         batchVerify: 'Confirm selected',
         loadedOf: 'Showing',
         cappedNotice: 'only the newest {n} are loaded',
+        prevPage: 'Previous page',
+        nextPage: 'Next page',
         clearSearch: 'Clear',
         state: 'State',
         time: 'Time',

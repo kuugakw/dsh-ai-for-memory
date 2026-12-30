@@ -17,6 +17,7 @@ function useKnowledgeState() {
       const [knowledgeSource, setKnowledgeSource] = React.useState('all');
       const [knowledgeStatus, setKnowledgeStatus] = React.useState('all');
       const [knowledgeSort, setKnowledgeSort] = React.useState('updated');
+      const [knowledgePage, setKnowledgePage] = React.useState(0);
       const [selectedKnowledge, setSelectedKnowledge] = React.useState(() => new Set());
       const [knowledgeBusy, setKnowledgeBusy] = React.useState('');
       const [verifyingId, setVerifyingId] = React.useState('');
@@ -41,6 +42,8 @@ function useKnowledgeState() {
       setKnowledgeStatus,
       knowledgeSort,
       setKnowledgeSort,
+      knowledgePage,
+      setKnowledgePage,
       selectedKnowledge,
       setSelectedKnowledge,
       knowledgeBusy,

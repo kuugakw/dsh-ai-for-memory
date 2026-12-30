@@ -977,6 +977,8 @@
         batchVerify: '批量确认',
         loadedOf: '当前显示',
         cappedNotice: '只加载最新 {n} 条',
+        prevPage: '上一页',
+        nextPage: '下一页',
         clearSearch: '清空',
         state: '状态',
         time: '时间',

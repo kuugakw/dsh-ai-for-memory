@@ -38,6 +38,7 @@ function LayersView(/** @type {any} */ props) {
       knowledgeConflicts,
       knowledgeDraft,
       knowledgeEditingId,
+      knowledgePage,
       knowledgeRows,
       knowledgeSelectionKey,
       knowledgeSort,
@@ -70,6 +71,7 @@ function LayersView(/** @type {any} */ props) {
       setKnowledgeDraft,
       setKnowledgeEditingId,
       setKnowledgeSort,
+      setKnowledgePage,
       setKnowledgeSource,
       setKnowledgeStatus,
       setMemoryAction,
@@ -416,26 +418,38 @@ function LayersView(/** @type {any} */ props) {
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
           h('select', {
             style: { ...styles.input, width: 'auto', minWidth: '150px' }, value: knowledgeCategory,
-            onChange: (/** @type {any} */ event) => setKnowledgeCategory(event.target.value),
+            onChange: (/** @type {any} */ event) => {
+              setKnowledgeCategory(event.target.value);
+              setKnowledgePage(0);
+            },
           },
           h('option', { value: 'all' }, `${t.filterCategory}: ${t.all}`),
           knowledgeCategories.map((/** @type {any} */ category) => h('option', { key: category, value: category }, category))),
           h('select', {
             style: { ...styles.input, width: 'auto', minWidth: '130px' }, value: knowledgeSource,
-            onChange: (/** @type {any} */ event) => setKnowledgeSource(event.target.value),
+            onChange: (/** @type {any} */ event) => {
+              setKnowledgeSource(event.target.value);
+              setKnowledgePage(0);
+            },
           },
           h('option', { value: 'all' }, `${t.filterSource}: ${t.all}`),
           knowledgeSources.map((/** @type {any} */ source) => h('option', { key: source, value: source }, source))),
           h('select', {
             style: { ...styles.input, width: 'auto', minWidth: '130px' }, value: knowledgeStatus,
-            onChange: (/** @type {any} */ event) => setKnowledgeStatus(event.target.value),
+            onChange: (/** @type {any} */ event) => {
+              setKnowledgeStatus(event.target.value);
+              setKnowledgePage(0);
+            },
           },
           h('option', { value: 'all' }, `${t.filterStatus}: ${t.all}`),
           h('option', { value: 'unverified' }, t.unverified),
           h('option', { value: 'verified' }, t.verified)),
           h('select', {
             style: { ...styles.input, width: 'auto', minWidth: '140px' }, value: knowledgeSort,
-            onChange: (/** @type {any} */ event) => setKnowledgeSort(event.target.value),
+            onChange: (/** @type {any} */ event) => {
+              setKnowledgeSort(event.target.value);
+              setKnowledgePage(0);
+            },
           },
           h('option', { value: 'updated' }, t.sortUpdated),
           h('option', { value: 'confidence' }, t.sortConfidence),
@@ -460,10 +474,23 @@ function LayersView(/** @type {any} */ props) {
             onClick: verifySelectedKnowledge,
           }, knowledgeBusy === 'verify' ? '…' : `${t.batchVerify} (${selectedKnowledge.size})`),
           h('span', { style: { ...styles.meta, marginLeft: 'auto' } },
-            `${t.loadedOf}: ${knowledge.length}/${data?.knowledgeTotal ?? knowledgeRows.length}`
+            `${t.loadedOf}: ${knowledge.length}/${data?.knowledgeMatchedTotal ?? data?.knowledgeTotal ?? knowledgeRows.length}`
               + (data?.knowledgeLimited
                 ? `｜${t.cappedNotice.replace('{n}', String(data?.knowledgeLimit ?? 200))}`
-                : ''))),
+                : '')),
+          h('button', {
+            type: 'button', className: 'aim-btn', style: styles.button,
+            title: t.prevPage, 'aria-label': t.prevPage,
+            disabled: Number(knowledgePage ?? 0) <= 0,
+            onClick: () => setKnowledgePage((/** @type {any} */ value) => Math.max(0, Number(value ?? 0) - 1)),
+          }, '‹'),
+          h('span', { style: styles.meta }, String(Number(knowledgePage ?? 0) + 1)),
+          h('button', {
+            type: 'button', className: 'aim-btn', style: styles.button,
+            title: t.nextPage, 'aria-label': t.nextPage,
+            disabled: data?.knowledgeHasMore !== true,
+            onClick: () => setKnowledgePage((/** @type {any} */ value) => Number(value ?? 0) + 1),
+          }, '›')),
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
           h('input', {
             style: { ...styles.input, maxWidth: '520px' },

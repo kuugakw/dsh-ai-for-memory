@@ -135,6 +135,8 @@ function Dashboard(/** @type {import('./client.types').DashboardProps} */ props)
       setKnowledgeStatus,
       knowledgeSort,
       setKnowledgeSort,
+      knowledgePage,
+      setKnowledgePage,
       selectedKnowledge,
       setSelectedKnowledge,
       knowledgeBusy,
@@ -529,6 +531,12 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
           if (typeof root === 'string' && root !== '') params.set('root', root);
           params.set('scope', kind);
           if (kind === 'session' && active?.key) params.set('session', active.key);
+          params.set('knowledgeOffset', String(knowledgePage * 200));
+          params.set('knowledgeLimit', '200');
+          params.set('knowledgeSort', knowledgeSort);
+          if (knowledgeCategory !== 'all') params.set('knowledgeCategory', knowledgeCategory);
+          if (knowledgeSource !== 'all') params.set('knowledgeSource', knowledgeSource);
+          if (knowledgeStatus !== 'all') params.set('knowledgeStatus', knowledgeStatus);
           const payload = await callApi(`/state?${params.toString()}`);
           if (stateRequestSeq.current !== requestId) return null;
           setData(payload);
@@ -579,7 +587,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         } finally {
           if (stateRequestSeq.current === requestId) setBusy(false);
         }
-      }, [applyScope]);
+      }, [applyScope, knowledgePage, knowledgeCategory, knowledgeSource, knowledgeStatus, knowledgeSort]);
 
       React.useEffect(() => { load(); }, [load]);
 
@@ -608,6 +616,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
       React.useEffect(() => {
         setSearchHitKeys(null);
         setSearchHitQuery('');
+        setKnowledgePage(0);
       }, [scope?.kind, scope?.key, selectedRoot]);
 
       const localModelRows = (data?.localModels?.categories ?? [])
@@ -1552,11 +1561,16 @@ const glyphs = {
       const knowledgeRows = data?.knowledge ?? [];
       const knowledgeConflicts = Array.isArray(data?.knowledgeConflicts) ? data.knowledgeConflicts : [];
       const knowledgeConflictOpen = Number(data?.knowledgeConflictOpen ?? 0);
-      const knowledgeCategories = [...new Set(knowledgeRows.map((/** @type {any} */ doc) => String(doc.category ?? '')).filter(Boolean))].sort();
-      const knowledgeSources = [...new Set(knowledgeRows.flatMap((/** @type {any} */ doc) => [
-        String(doc.source ?? 'unknown'),
-        String(doc.provenance ?? ''),
-      ]).filter(Boolean))].sort();
+      const serverKnowledgeFacets = data?.knowledgeFacets ?? {};
+      const knowledgeCategories = Array.isArray(serverKnowledgeFacets.categories)
+        ? serverKnowledgeFacets.categories
+        : [...new Set(knowledgeRows.map((/** @type {any} */ doc) => String(doc.category ?? '')).filter(Boolean))].sort();
+      const knowledgeSources = Array.isArray(serverKnowledgeFacets.sources)
+        ? serverKnowledgeFacets.sources
+        : [...new Set(knowledgeRows.flatMap((/** @type {any} */ doc) => [
+          String(doc.source ?? 'unknown'),
+          String(doc.provenance ?? ''),
+        ]).filter(Boolean))].sort();
       const useStructuredHits = query.trim() !== '' && searchHitQuery === query.trim() && searchHitKeys !== null;
       const structuredHitSet = new Set(useStructuredHits ? searchHitKeys : []);
       const knowledge = knowledgeRows
@@ -1709,6 +1723,7 @@ const glyphs = {
         knowledgeConflicts,
         knowledgeDraft,
         knowledgeEditingId,
+        knowledgePage,
         knowledgeRows,
         knowledgeSelectionKey,
         knowledgeSort,
@@ -1741,6 +1756,7 @@ const glyphs = {
         setKnowledgeDraft,
         setKnowledgeEditingId,
         setKnowledgeSort,
+        setKnowledgePage,
         setKnowledgeSource,
         setKnowledgeStatus,
         setMemoryAction,

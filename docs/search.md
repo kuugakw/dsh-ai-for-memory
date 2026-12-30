@@ -4,7 +4,7 @@
 
 ## 六条检索路径的默认值口径
 
-六条路径可以同时存在，但**用户可见的默认值只有一套**，定义在 [`lib/retrieval-defaults.js`](../lib/retrieval-defaults.js)：默认 `mode=bm25`、`topK=5`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2。BM25 / vector / hybrid / FTS5 / RAG 的返回条数都从这一套默认值取；内部候选窗口（本地 BM25 前 40、RAG 前 20、重排前 24）不是用户默认值。
+六条路径可以同时存在，但**用户可见的默认值只有一套**，定义在 [`lib/retrieval-defaults.js`](../lib/retrieval-defaults.js)：默认 `mode=bm25`、`topK=5`、追问时间序 `recencyWeight=0.35`、窗口 72 小时、gap-fill 2。BM25 / vector / hybrid / FTS5 / RAG 的返回条数都从这一套默认值取；内部候选窗口（本地 BM25 前 40、RAG 前 20、重排前 24）不是用户默认值。跨对话搜索再叠加总候选预算 `crossSourceCandidateBudget=120`：每个来源先保留自己的代表候选，再在全局合并/重排前截断，避免对话数增长时把 `来源数 × 候选数` 全部带进融合和重排。
 
 | 路径 | 默认入口 | 默认条数 | 时间序 | 边界 |
 |---|---|---|---:|---|

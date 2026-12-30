@@ -340,6 +340,34 @@ test('state exposes the prefetch and trigger knobs the panel edits', async () =>
   }
 });
 
+test('state applies knowledge pagination and filter query parameters', async () => {
+  const { root, routes } = setup();
+  try {
+    const first = await call(routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: '?scope=shared&knowledgeLimit=1&knowledgeOffset=0&knowledgeCategory=project_facts',
+    });
+    assert.equal(first.statusCode, 200, first.body);
+    const firstBody = json(first);
+    assert.equal(firstBody.knowledgeLimit, 1);
+    assert.equal(firstBody.knowledgeOffset, 0);
+    assert.equal(firstBody.knowledge.length, 1);
+    assert.equal(firstBody.knowledgeMatchedTotal, firstBody.knowledgeTotal, 'fixture rows share the requested category');
+    assert.ok(firstBody.knowledgeFacets.categories.includes('project_facts'));
+
+    const unverified = await call(routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: '?scope=shared&knowledgeStatus=unverified',
+    });
+    const unverifiedBody = json(unverified);
+    assert.equal(unverified.statusCode, 200, unverified.body);
+    assert.equal(unverifiedBody.knowledgeMatchedTotal, 1);
+    assert.equal(unverifiedBody.knowledge[0].doc_id, 'k_claim');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('state exposes live clear, prefetch and trigger status for the overview card', async () => {
   const { root, store, deps, routes } = setup();
   try {
