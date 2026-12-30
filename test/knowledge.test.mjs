@@ -1547,6 +1547,12 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
     assert.equal(hits.knowledge[0].doc_id, 'ui_page_2');
     const weight = buildUiState([source], { knowledgeSort: 'weight' });
     assert.equal(weight.knowledge[0].doc_id, 'ui_page_2');
+    const keyed = buildUiState([source], { knowledgeKeys: [':ui_page_2'] });
+    assert.equal(keyed.knowledgeMatchedTotal, 1);
+    assert.deepEqual(keyed.knowledge.map((doc) => doc.doc_id), ['ui_page_2']);
+    const noKeys = buildUiState([source], { knowledgeKeys: [] });
+    assert.equal(noKeys.knowledgeMatchedTotal, 0);
+    assert.equal(noKeys.knowledge.length, 0);
 
     const fallback = buildUiState([source], {
       knowledgeLimit: 0,

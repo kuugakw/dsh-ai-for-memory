@@ -363,6 +363,21 @@ test('state applies knowledge pagination and filter query parameters', async () 
     assert.equal(unverified.statusCode, 200, unverified.body);
     assert.equal(unverifiedBody.knowledgeMatchedTotal, 1);
     assert.equal(unverifiedBody.knowledge[0].doc_id, 'k_claim');
+
+    const keyed = await call(routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: `?scope=shared&knowledgeKeys=${encodeURIComponent(JSON.stringify([':k_claim']))}`,
+    });
+    const keyedBody = json(keyed);
+    assert.equal(keyed.statusCode, 200, keyed.body);
+    assert.equal(keyedBody.knowledgeMatchedTotal, 1);
+    assert.equal(keyedBody.knowledge[0].doc_id, 'k_claim');
+    const invalidKeys = await call(routes, `${PREFIX}/state`, {
+      method: 'GET',
+      query: '?scope=shared&knowledgeKeys=not-json',
+    });
+    assert.equal(invalidKeys.statusCode, 200, invalidKeys.body);
+    assert.equal(json(invalidKeys).knowledgeMatchedTotal, 0, 'invalid keys must not mean no filter');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

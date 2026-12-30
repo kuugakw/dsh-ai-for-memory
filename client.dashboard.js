@@ -169,6 +169,7 @@ function Dashboard(/** @type {import('./client.types').DashboardProps} */ props)
       setRelationEvidence,
     } = useKnowledgeState();
     const [serverKnowledgeQuery, setServerKnowledgeQuery] = React.useState('');
+    const [serverKnowledgeKeys, setServerKnowledgeKeys] = React.useState(/** @type {string[] | null} */ (null));
 
 
 
@@ -539,6 +540,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
           if (knowledgeSource !== 'all') params.set('knowledgeSource', knowledgeSource);
           if (knowledgeStatus !== 'all') params.set('knowledgeStatus', knowledgeStatus);
           if (serverKnowledgeQuery !== '') params.set('knowledgeQuery', serverKnowledgeQuery);
+          if (serverKnowledgeKeys !== null) params.set('knowledgeKeys', JSON.stringify(serverKnowledgeKeys));
           const payload = await callApi(`/state?${params.toString()}`);
           if (stateRequestSeq.current !== requestId) return null;
           setData(payload);
@@ -589,7 +591,7 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         } finally {
           if (stateRequestSeq.current === requestId) setBusy(false);
         }
-      }, [applyScope, knowledgePage, knowledgeCategory, knowledgeSource, knowledgeStatus, knowledgeSort, serverKnowledgeQuery]);
+      }, [applyScope, knowledgePage, knowledgeCategory, knowledgeSource, knowledgeStatus, knowledgeSort, serverKnowledgeQuery, serverKnowledgeKeys]);
 
       React.useEffect(() => { load(); }, [load]);
 
@@ -619,6 +621,8 @@ const load = React.useCallback(async (/** @type {any} */ root, /** @type {any} *
         setSearchHitKeys(null);
         setSearchHitQuery('');
         setKnowledgePage(0);
+        setServerKnowledgeQuery('');
+        setServerKnowledgeKeys(null);
       }, [scope?.kind, scope?.key, selectedRoot]);
 
       const localModelRows = (data?.localModels?.categories ?? [])
@@ -1380,15 +1384,26 @@ const body = relationBody({ depth: 3, limit: 10, include_auto: true });
 
       // Push the knowledge substring filter to /state after the user pauses
       // typing. Structured search hits come from /search/hits and may not
-      // contain the literal query, so that mode keeps the server query empty
-      // and filters the current page by session_key:doc_id as before.
+      // contain the literal query, so that mode sends the exact
+      // session_key:doc_id hit set instead of a substring query; the server
+      // filters and paginates the whole visible scope by those keys.
       React.useEffect(() => {
         const needle = query.trim();
         const structured = needle !== '' && searchHitQuery === needle && searchHitKeys !== null;
         const next = structured ? '' : needle;
+        const nextKeys = structured && Array.isArray(searchHitKeys)
+          ? searchHitKeys.map((/** @type {any} */ key) => String(key))
+          : null;
         const timer = setTimeout(() => {
           setKnowledgePage(0);
           setServerKnowledgeQuery((/** @type {string} */ previous) => (previous === next ? previous : next));
+          setServerKnowledgeKeys((/** @type {string[] | null} */ previous) => {
+            if (previous === nextKeys) return previous;
+            if (Array.isArray(previous) && Array.isArray(nextKeys)
+              && previous.length === nextKeys.length
+              && previous.every((key, index) => key === nextKeys[index])) return previous;
+            return nextKeys;
+          });
         }, 300);
         return () => clearTimeout(timer);
       }, [query, searchHitQuery, searchHitKeys, setKnowledgePage]);
