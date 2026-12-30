@@ -9,6 +9,7 @@
 - **面板知识分页与筛选下推**：`/state` 支持 `knowledgeOffset`、`knowledgeLimit`、`knowledgeCategory`、`knowledgeSource`、`knowledgeStatus`、`knowledgeSort`、`knowledgeQuery`、`knowledgeKeys`；服务端按匹配结果计数并只投影当前页，返回 `knowledgeMatchedTotal`、`knowledgeHasMore`、`knowledgeFacets` 等字段；面板知识页的分类、来源、确认状态、排序、搜索框（300ms 防抖）和上一页/下一页请求都改为服务端执行，真实检索的结构化命中按 `session_key:doc_id` 集合跨页过滤。
 - **冷启动后可复用知识索引快照**：从备份/同步/手工复制得到的知识目录没有 `.index-snapshot` 时，首次完整扫描现在会在写锁下发布快照；后续进程/重启走 stat 校验的快照路径，不再重复读取和解析全部知识 JSON。空知识库不写快照，避免为没有内容的会话目录制造侧车文件。
 - **面板列表只保留有界候选行**：`buildUiState()` 不再先为全部可见来源构造并保留 staging、快照、上下文、决策、待确认知识、冲突、概念、关系和归档条目的完整行集；各列表按原有排序维护有界 top-N，知识页也只保留当前 `offset + pageSize` 的匹配候选，计数与截断语义不变。
+- **面板知识用量按需读取**：只有按命中次数/权重排序时才为所有来源读取知识 usage/weights；默认更新时间/置信度排序只为当前页涉及的来源读取，并跳过空知识库来源的用量读取，减少多会话面板的无关文件 I/O。
 
 ## 0.9.3（2026-12-29）
 
