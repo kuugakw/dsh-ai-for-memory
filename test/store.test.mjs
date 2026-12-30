@@ -2632,6 +2632,10 @@ test('knowledge hot layer skips reparsing unchanged document files', () => {
     const firstReads = reads;
     assert.ok(firstReads > 0);
 
+    // The first read published a snapshot; remove it so this test still
+    // isolates the hot-data layer instead of loading the snapshot path.
+    fs.rmSync(store.knowledgeIndexFile(), { force: true });
+    fs.rmSync(store.knowledgeIndexLogFile(), { force: true });
     store._documentsCache = null;
     store._fileCache.clear();
     const second = store.documents();

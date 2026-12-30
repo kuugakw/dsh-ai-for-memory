@@ -3905,6 +3905,41 @@ test('read-path index invalidation leaves the sidecar for the writer to rebuild'
   }
 });
 
+test('first scan of an imported knowledge directory publishes a reusable snapshot', () => {
+  const root = tempRoot();
+  const emptyRoot = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    fs.writeFileSync(store.knowledgeFilePath('imported_doc'), JSON.stringify({
+      doc_id: 'imported_doc',
+      text: '从备份导入的事实',
+      category: 'project_facts',
+      updated_at: '2026-12-30T00:00:00.000Z',
+    }), 'utf8');
+    assert.equal(fs.existsSync(store.knowledgeIndexFile()), false, 'fixture has canonical JSON only');
+    const first = new MemoryStore(root).init();
+    assert.equal(first.documents().length, 1);
+    assert.equal(fs.existsSync(first.knowledgeIndexFile()), true, 'the cold scan publishes a snapshot');
+
+    const second = new MemoryStore(root).init();
+    let fallbackReads = 0;
+    second._readJsonCached = () => {
+      fallbackReads += 1;
+      return null;
+    };
+    assert.equal(second.documents().length, 1);
+    assert.equal(fallbackReads, 0, 'the next process loads the stat-validated snapshot');
+
+    assert.equal(fs.existsSync(new MemoryStore(emptyRoot).init().knowledgeIndexFile()), false);
+    new MemoryStore(emptyRoot).init().documents();
+    assert.equal(fs.existsSync(new MemoryStore(emptyRoot).init().knowledgeIndexFile()), false,
+      'empty knowledge directories do not get sidecar files');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    fs.rmSync(emptyRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('read path repairs an invalid index under the writer lock', () => {
   const root = tempRoot();
   try {

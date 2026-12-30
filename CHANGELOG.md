@@ -7,6 +7,7 @@
 - **跨对话来源单次枚举**：`aim_search` 的 `scope=all` 原先先为来源列表扫描一次全部 `session.json`，再为实现“未对外开放对话数”扫描一次；`aim_context status/sessions` 同样各读两遍会话元数据。现在来源列表与隐藏计数共享同一次 `listSessions()` 结果，减少高会话数下的同步文件读取。
 - **跨对话搜索总候选预算**：多对话本地/RAG 检索合并前增加 `crossSourceCandidateBudget=120` 的总候选上限（保留各来源自己的代表候选，再截断低质量尾部），避免会话数量增长时把 `来源数 × 每来源候选` 全部带入跨来源排序、去重和重排；`localRrfRows`、`tools-search` 本地融合与 RAG 候选收集都遵守该预算。
 - **面板知识分页与筛选下推**：`/state` 支持 `knowledgeOffset`、`knowledgeLimit`、`knowledgeCategory`、`knowledgeSource`、`knowledgeStatus`、`knowledgeSort`、`knowledgeQuery`；服务端按匹配结果计数并只投影当前页，返回 `knowledgeMatchedTotal`、`knowledgeHasMore`、`knowledgeFacets` 等字段；面板知识页的分类、来源、确认状态、排序、搜索框（300ms 防抖）和上一页/下一页请求都改为服务端执行。
+- **冷启动后可复用知识索引快照**：从备份/同步/手工复制得到的知识目录没有 `.index-snapshot` 时，首次完整扫描现在会在写锁下发布快照；后续进程/重启走 stat 校验的快照路径，不再重复读取和解析全部知识 JSON。空知识库不写快照，避免为没有内容的会话目录制造侧车文件。
 
 ## 0.9.3（2026-12-29）
 
