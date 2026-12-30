@@ -8,6 +8,7 @@
 - **跨对话搜索总候选预算**：多对话本地/RAG 检索合并前增加 `crossSourceCandidateBudget=120` 的总候选上限（保留各来源自己的代表候选，再截断低质量尾部），避免会话数量增长时把 `来源数 × 每来源候选` 全部带入跨来源排序、去重和重排；`localRrfRows`、`tools-search` 本地融合与 RAG 候选收集都遵守该预算。
 - **面板知识分页与筛选下推**：`/state` 支持 `knowledgeOffset`、`knowledgeLimit`、`knowledgeCategory`、`knowledgeSource`、`knowledgeStatus`、`knowledgeSort`、`knowledgeQuery`、`knowledgeKeys`；服务端按匹配结果计数并只投影当前页，返回 `knowledgeMatchedTotal`、`knowledgeHasMore`、`knowledgeFacets` 等字段；面板知识页的分类、来源、确认状态、排序、搜索框（300ms 防抖）和上一页/下一页请求都改为服务端执行，真实检索的结构化命中按 `session_key:doc_id` 集合跨页过滤。
 - **冷启动后可复用知识索引快照**：从备份/同步/手工复制得到的知识目录没有 `.index-snapshot` 时，首次完整扫描现在会在写锁下发布快照；后续进程/重启走 stat 校验的快照路径，不再重复读取和解析全部知识 JSON。空知识库不写快照，避免为没有内容的会话目录制造侧车文件。
+- **面板列表只保留有界候选行**：`buildUiState()` 不再先为全部可见来源构造并保留 staging、快照、上下文、决策、待确认知识、冲突、概念、关系和归档条目的完整行集；各列表按原有排序维护有界 top-N，知识页也只保留当前 `offset + pageSize` 的匹配候选，计数与截断语义不变。
 
 ## 0.9.3（2026-12-29）
 
