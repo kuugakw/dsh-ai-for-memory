@@ -123,6 +123,37 @@ test('snapshot order comes from the record, not a coarse filesystem mtime', () =
   }
 });
 
+test('snapshot listing reuses its metadata cache until a snapshot file changes', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    const saved = store.snapshot({ name: 'cached', state: { step: 1 } });
+    const file = path.join(root, saved.file);
+    assert.equal(store.listSnapshots().length, 1);
+    const originalRead = fs.readFileSync;
+    let reads = 0;
+    fs.readFileSync = function (/** @type {any} */ target, ...rest) {
+      if (String(target) === file) reads += 1;
+      return originalRead.call(fs, target, ...rest);
+    };
+    try {
+      assert.equal(store.listSnapshots().length, 1);
+      assert.equal(reads, 0, 'unchanged snapshot metadata must not be reparsed');
+      fs.writeFileSync(
+        path.join(store.snapshotDir, 'external.json'),
+        JSON.stringify({ snapshot_id: 'external', name: 'external', timestamp: '2026-12-31T00:00:00.000Z', state: {} }),
+        'utf8',
+      );
+      const rows = store.listSnapshots();
+      assert.deepEqual(rows.map((row) => row.snapshot_id).sort(), ['external', saved.snapshot_id].sort());
+    } finally {
+      fs.readFileSync = originalRead;
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('a snapshot written by an older build still resolves by name', () => {
   const root = tempRoot();
   try {
