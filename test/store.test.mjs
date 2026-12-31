@@ -1473,6 +1473,51 @@ test('auto activity retention removes only old decision_auto records', () => {
   }
 });
 
+test('decisionRecords serves review, auto and combined views from one scan', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(path.join(root, 'memory'));
+    store.recordDecision({
+      decision_id: 'decision_review_cache_old', decision: 'old review', outcome: 'approved',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    });
+    store.recordDecision({
+      decision_id: 'decision_review_cache', decision: 'new review', outcome: 'approved',
+      timestamp: '2026-01-03T00:00:00.000Z',
+    });
+    store.recordDecision({
+      decision_id: 'decision_auto_cache_old', decision: 'old auto', outcome: 'observed', origin: 'auto',
+      timestamp: '2026-01-02T00:00:00.000Z',
+    });
+    store.recordDecision({
+      decision_id: 'decision_auto_cache', decision: 'new auto', outcome: 'observed', origin: 'auto',
+      timestamp: '2026-01-04T00:00:00.000Z',
+    });
+    const original = store._readJsonCached.bind(store);
+    let reads = 0;
+    store._readJsonCached = (/** @type {any} */ file, /** @type {any} */ meta) => {
+      reads += 1;
+      return original(file, meta);
+    };
+    assert.deepEqual(
+      store.decisionRecords(10).map((row) => row.decision_id),
+      ['decision_review_cache', 'decision_review_cache_old'],
+    );
+    const firstReads = reads;
+    assert.ok(firstReads >= 4);
+    assert.equal(store.decisionRecords(10, { onlyAuto: true }).length, 2);
+    assert.deepEqual(
+      store.decisionRecords(10, { includeAuto: true }).map((row) => row.decision_id),
+      ['decision_auto_cache', 'decision_review_cache', 'decision_auto_cache_old', 'decision_review_cache_old'],
+    );
+    assert.equal(reads, firstReads, 'review and auto views share the cached scan');
+    assert.equal(store.decisionRecords(20).length, 2);
+    assert.ok(reads > firstReads, 'a wider limit rescans instead of serving a short cache');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('process-wide file caches stay bounded by entries and bytes', () => {
   // Entry budget: reading an entry refreshes it, so the least recently used one
   // is the one that leaves.
