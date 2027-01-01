@@ -1551,6 +1551,12 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
       knowledgeQuery: 'deployment', knowledgeCategory: 'errors_fixes',
     });
     assert.equal(prefixEmpty.knowledgeMatchedTotal, 0);
+    const scattered = buildUiState([source], { knowledgeQuery: 'alrule' });
+    assert.equal(scattered.knowledgeMatchedTotal, 0, 'character matches still need a contiguous substring');
+    const singleChar = buildUiState([source], { knowledgeQuery: 'a' });
+    assert.equal(singleChar.knowledgeMatchedTotal, 3);
+    const missingChar = buildUiState([source], { knowledgeQuery: 'zzz' });
+    assert.equal(missingChar.knowledgeMatchedTotal, 0);
     const unverified = buildUiState([source], { knowledgeStatus: 'unverified' });
     const expectedUnverified = store.documents().filter((doc) => doc.verified !== true);
     assert.equal(unverified.knowledgeMatchedTotal, expectedUnverified.length);
