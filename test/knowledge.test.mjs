@@ -4068,6 +4068,30 @@ test('read path repairs an invalid index under the writer lock', () => {
   }
 });
 
+test('knowledge snapshot ignores the relation graph and stays reusable', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.remember({ doc_id: 'graph_ignored', text: '关系图不应让快照失效', category: 'project_facts' });
+    fs.writeFileSync(path.join(store.knowledgeDir, '_graph.json'), JSON.stringify({
+      version: 1, concepts: [], relations: [],
+    }), 'utf8');
+    const reader = new MemoryStore(root).init();
+    let fallbackReads = 0;
+    reader._readJsonCached = () => {
+      fallbackReads += 1;
+      return null;
+    };
+    const docs = reader.documents();
+    assert.equal(docs.length, 1);
+    assert.equal(docs[0].doc_id, 'graph_ignored');
+    assert.equal(fallbackReads, 0, 'the snapshot path must not fall back for _graph.json');
+    assert.equal(reader._knowledgeIndexInvalid, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
 test('a failed SQLite mirror write does not fail an already-durable remember', () => {
   const root = tempRoot();
   try {
