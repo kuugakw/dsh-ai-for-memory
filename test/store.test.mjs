@@ -1944,6 +1944,32 @@ test('archive honours model-chosen categories and ignores unknown ones', () => {
   assert.equal(store.archivedCount('action_logs'), 1);
 });
 
+test('archive entry projection cache reuses unchanged files and sees external edits', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root).init();
+    store.stage({ kind: 'action', content: '缓存前的归档内容' });
+    store.archive();
+    const first = store.archiveEntries('action_logs', 20);
+    assert.equal(first[0].content, '缓存前的归档内容');
+    const second = store.archiveEntries('action_logs', 20);
+    assert.deepEqual(second, first);
+
+    const file = store.categoryFile('action_logs');
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '');
+    const edited = lines.map((line) => {
+      const row = JSON.parse(line);
+      if (row.type === 'ARCHIVE_ENTRY') row.content = '外部手改后的归档内容';
+      return JSON.stringify(row);
+    });
+    fs.writeFileSync(file, `${edited.join('\n')}\n`, 'utf8');
+    const reread = store.archiveEntries('action_logs', 20);
+    assert.equal(reread[0].content, '外部手改后的归档内容');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('default model configuration lives under DSH home, not the plugin install root', () => {
   const root = tempRoot();
   const previousHome = process.env.DSH_HOME;
