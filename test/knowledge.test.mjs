@@ -3895,10 +3895,21 @@ test('snapshot writer re-reads a hand-edited file instead of pinning stale text'
     // The write path still has the old parsed body in memory; snapshot writing
     // must notice the file mtime changed and read the newest JSON.
     store._writeKnowledgeIndexSnapshot(store._documentsCache.docs, store._knowledgeGenerationSeq);
+    const snapshot = readJson(store.knowledgeIndexFile());
+    assert.equal(snapshot.docs[0].normalized, true);
 
     const reloaded = new MemoryStore(root).init().documents();
     assert.equal(reloaded.length, 1);
     assert.equal(reloaded[0].text, '用户手改后的新正文');
+
+    // A snapshot written by an older build has no marker and still gets the
+    // normalization pass instead of exposing its persisted shape raw.
+    delete snapshot.docs[0].normalized;
+    writeJson(store.knowledgeIndexFile(), snapshot);
+    const legacy = new MemoryStore(root).init().documents();
+    assert.equal(legacy.length, 1);
+    assert.equal(legacy[0].text, '用户手改后的新正文');
+    assert.ok(Array.isArray(legacy[0].tags));
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
