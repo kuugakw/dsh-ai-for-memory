@@ -3975,6 +3975,16 @@ test('knowledge prewarm can run in a bounded worker and be cancelled', async () 
     assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), true);
     const skipped = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
     assert.equal(await skipped.done, null, 'an existing snapshot skips the worker');
+    const newSessionRoot = path.join(root, 'sessions', 's_fedcba9876543210');
+    fs.mkdirSync(path.join(newSessionRoot, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(newSessionRoot, 'knowledge', 'late.json'), JSON.stringify({
+      doc_id: 'late_session_doc', text: '后来新增的会话知识', category: 'project_facts', source: 'user',
+    }), 'utf8');
+    const sessionOnly = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
+    const sessionResult = await sessionOnly.done;
+    assert.equal(sessionResult.sessions.length, 1, 'a cold session is warmed even when the shared snapshot exists');
+    assert.equal(sessionResult.sessions[0].docs, 1);
+    assert.equal(fs.existsSync(path.join(newSessionRoot, 'knowledge', '.index-snapshot')), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
