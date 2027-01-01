@@ -96,6 +96,9 @@ test('prefetch warms exactly the knowledge docs this conversation used', async (
     assert.equal(hotDataCache.peek(knowledgeHotKey(store, unused.doc_id)), undefined);
 
     // The read path now sees a valid entry: documents() only has to stat it.
+    // Force the cold-scan path because the prefetch cache is only consulted
+    // there; a valid index snapshot already has the parsed documents.
+    fs.rmSync(store.knowledgeIndexFile(), { force: true });
     store._documentsCache = null;
     const hitsAfterPrefetch = hotDataCache.stats().hits;
     const docs = store.documents();
