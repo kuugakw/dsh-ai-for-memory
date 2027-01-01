@@ -12,7 +12,7 @@
 - **面板知识用量按需读取**：只有按命中次数/权重排序时才为所有来源读取知识 usage/weights；默认更新时间/置信度排序只为当前页涉及的来源读取，并跳过空知识库来源的用量读取，减少多会话面板的无关文件 I/O。
 - **快照列表复用 stat 校验缓存**：`listSnapshots()` 不再在每次 `/state` 刷新时重新解析全部快照 JSON；文件新增、删除或 mtime/size 变化会立即使缓存失效，未变化时只复制轻量元数据行。
 - **决策列表一次扫描供三种视图复用**：`decisionRecords()` 一次扫描同时缓存 review、auto 两个有界视图，面板同一次 `/state` 里请求 review 与 auto 记录不再重复遍历决策文件；includeAuto 合并视图也从缓存派生，扩大 limit 时才重新扫描。
-- **真实模型基准可直接对比 dense 融合并已复测**：`scripts/bench-recall-rag.mjs` 新增 `--fusion=rrf|dense`（默认 `rrf`），JSON 结果记录所用融合；2027-01-01 在 41 条记忆 / 20 条开发查询上实测 Qwen3 Embedding + Reranker，`ragFusion=dense` R@1 80.0% 对 1:1 RRF 60.0%（nDCG 0.926 对 0.829），但 trap R@1 仍为 0%、provenance 仍为 66.7%，未切换默认 RAG 融合。
+- **真实模型基准可直接对比 dense 融合并已复测**：`scripts/bench-recall-rag.mjs` 新增 `--fusion=rrf|dense`（默认 `rrf`），JSON 结果记录所用融合；2027-01-01 在 41 条记忆 / 20 条开发查询上实测 Qwen3 Embedding + Reranker，`ragFusion=dense` R@1 80.0% 对 1:1 RRF 60.0%（nDCG 0.926 对 0.829），但 trap R@1 仍为 0%、provenance 仍为 66.7%；第三波 8 条真实 held-out 上两者 R@1 都是 75.0%、trap R@1 都是 0%，未切换默认 RAG 融合。
 - **面板知识搜索复用文档检索文本**：同一份规范化知识文档的 id/category/tags/url/text 搜索文本按对象缓存，面板连续输入不同关键词时只重新小写拼接变化过的文档；文档被写回后会生成新对象，不会读到旧文本。
 - **关系图面板读取复用 stat 校验解析**：`graphSnapshot()`/`relationStats()` 在关系图文件 mtime/size/ctime 未变时复用已规范化图，不再每次 `/state` 重新解析整份 `_graph.json`；对外仍返回独立的概念/关系/证据副本，外部编辑会失效缓存，写入后也清空缓存。
 - **跨对话检索增加显式来源扇出预算**：`aim_search` 默认最多扇出 200 个可读对话（本对话优先、其余按最近活动顺序，共享层不计数），超过时结果明确提示跳过数量并可用 `max_sources=0` 取消限制；避免大量可见对话时无上限逐来源检索。

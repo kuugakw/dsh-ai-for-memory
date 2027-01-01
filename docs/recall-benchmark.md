@@ -136,7 +136,7 @@ node scripts/bench-recall-rag.mjs \
 
 按 kind 的 R@1：dense 在 exact **100%**、paraphrase **100%**、trap **0%**、provenance **66.7%**；1:1 RRF 分别是 75.0%、66.7%、0%、66.7%；本地 hybrid 是 100%、66.7%、33.3%、66.7%。RRF 唯一的 top-5 外命中是 `q-engine-para`（rank 4），dense 没有 top-5 外命中。两边 provenance 查询的未确认说法进入 top-3 比例都是 **66.7%**，所以 dense 提高了召回但**没有解决 trap/provenance 与未确认项问题**。
 
-这组 20 条是开发集，不是新的 held-out；真实模型推理的绝对耗时也受 CPU/上下文参数影响，不能与上表 2026-11-30 的 512 ms 直接横比。质量上 dense 在这批查询上把 R@1 从 60% 提到 80%，但小样本且 provenance/trap 未改善，因此**默认仍保持 1:1 RRF 与无模型的 BM25 默认不变**，`ragFusion=dense` 继续是显式的质量选项；需要新的 held-out 和独立复测后再评估是否切换默认。
+这组 20 条是开发集，不是新的 held-out；真实模型推理的绝对耗时也受 CPU/上下文参数影响，不能与上表 2026-11-30 的 512 ms 直接横比。质量上 dense 在这批查询上把 R@1 从 60% 提到 80%，但小样本且 provenance/trap 未改善。随后用同一对真实模型复测了第三波 8 条 held-out（`--heldout3`），结果见下方「2027-01-01 held-out wave 3 复测」；dense 与 RRF 在 R@1/R@3/R@5/MRR/nDCG 上完全相同，trap R@1 仍为 0%。因此**默认仍保持 1:1 RRF 与无模型的 BM25 默认不变**，`ragFusion=dense` 继续是显式的质量选项。
 
 再试了一版**按查询类型路由**（基准参数 `--route-default`，尚未接入默认行为）：
 
@@ -184,6 +184,18 @@ node scripts/bench-recall-rag.mjs \
 | RAG 权重 2 | 66.7% | 100% | 100% | 0.833 | 0.877 |
 
 这比第一波更谨慎：**两波方向相反**——第一波本地 75% 对 RAG 58.3%，第二波 RAG 75% 对本地 66.7%；合并后本地 70.8% 对 RAG 66.7%，RAG 的 R@3 是 100%（本地 95.8%），但 R@1/MRR/nDCG 仍略低。**没有稳定的赢家，路由/加权不能上线。**
+
+### 2027-01-01 held-out wave 3 复测：dense 与 RRF 持平
+
+第三波 8 条（`scripts/recall-heldout.mjs` 的 `QUERIES_WAVE3`）在同一对 Qwen 模型和同一份 41 篇文档上重新分别跑 `--fusion=rrf` 与 `--fusion=dense`：
+
+| 模式 | R@1 | R@3 | R@5 | MRR | nDCG |
+|---|---:|---:|---:|---:|---:|
+| 本地 hybrid | 75.0% | 100% | 100% | 0.854 | 0.891 |
+| 插件真实 RAG（1:1 RRF） | 75.0% | 100% | 100% | 0.875 | 0.908 |
+| 插件真实 RAG（`ragFusion=dense`） | 75.0% | 100% | 100% | 0.875 | 0.908 |
+
+两种融合的逐条排序完全相同：exact / paraphrase / provenance 的 R@1 都是 100%，**trap R@1 都是 0%**（`h3-rag-trap` rank 2、`h3-snapshot-trap` rank 2）；provenance 查询的未确认项进入 top-3 比例为 **0%**。这波 held-out 没有复现开发集上 dense 的 R@1 优势，因此不能据此切换默认融合；dense 仍是显式选项。
 
 ### trap / provenance 失败分析
 

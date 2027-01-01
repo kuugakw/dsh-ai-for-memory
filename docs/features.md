@@ -635,7 +635,7 @@ RAG 索引建立在知识库上：
 - 四种检索方式：本地算法（BM25 + 哈希向量）、Embedding 语义（单模型）、Embedding + Rerank（双模型）、自动（按本机模型选择）；全局默认，知识库/上下文清理可单独覆盖；
 - 分片存储，只在内容变化时重写对应分片；
 - 支持 Embedding + Rerank；
-- 启用 RAG 时（真实 Embedding/Rerank 模型）默认用 RRF 与本地 BM25 融合；每个文档按实际命中通道数做平方根归一化，避免单通道强命中被双通道平庸命中压掉；usage/confidence/unverified 先验在通道内应用。无模型默认 BM25，不走 RRF。外部基准的旧等权 RRF 数字不能直接套到当前实现；`ragFusion=dense` 已接线，可显式切换为只用语义通道（不融合本地 BM25），默认仍是 `rrf`。2027-01-01 的真实 Qwen 开发集复核里 dense 的 R@1 为 80% 对 RRF 60%，但 trap/provenance 未改善且仍是 20 条开发集，所以尚未切换默认，需新的 held-out 复核后再评估；
+- 启用 RAG 时（真实 Embedding/Rerank 模型）默认用 RRF 与本地 BM25 融合；每个文档按实际命中通道数做平方根归一化，避免单通道强命中被双通道平庸命中压掉；usage/confidence/unverified 先验在通道内应用。无模型默认 BM25，不走 RRF。外部基准的旧等权 RRF 数字不能直接套到当前实现；`ragFusion=dense` 已接线，可显式切换为只用语义通道（不融合本地 BM25），默认仍是 `rrf`。2027-01-01 的真实 Qwen 开发集复核里 dense 的 R@1 为 80% 对 RRF 60%，但随后 8 条 held-out wave 3 上 dense 与 RRF 的 R@1 都是 75%、trap R@1 都是 0%，dense 没有稳定优势，因此尚未切换默认；
 - 索引按 embedding 空间记录模型与地址，避免混用不同模型/维度的向量；
 - 本地 Embedding 使用稳定的 `local:<model>` 身份，llama-server 重启换临时端口不会让索引失效；
 - 超过 600 字符的长文档按 360 字符切块（相邻块重叠 80 字符，优先段落/句子边界），每个块单独嵌入；
