@@ -2587,6 +2587,14 @@ test('opening the SQLite mirror drops rows deleted from canonical JSON', (t) => 
     store.remember({
       doc_id: 'k_valid', text: '仍在 JSON 里的有效知识', category: 'ui_facts', source: 'user-confirmed',
     });
+    fs.writeFileSync(store.knowledgeUsageFile, JSON.stringify({
+      version: 1,
+      updated_at: '2027-01-01T00:00:00.000Z',
+      docs: { k_valid: { first: '2027-01-01T00:00:00.000Z', at: '2027-01-01T00:00:00.000Z', count: 1 } },
+    }), 'utf8');
+    fs.writeFileSync(path.join(store.knowledgeDir, '_graph.json'), JSON.stringify({
+      version: 1, concepts: [], relations: [],
+    }), 'utf8');
     store.close();
 
     // A manual delete / git checkout removes the canonical file without
