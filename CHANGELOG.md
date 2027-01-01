@@ -23,6 +23,7 @@
 - **面板归档条目复用 stat 校验投影**：`archiveEntries()` 不再每次刷新都过滤整份归档 JSONL 的 `START_MARKER`；按文件 mtime/size/ctime/generation/digest 校验缓存过滤后的行，归档写入或外部编辑会使其失效，面板重复 `/state` 直接切页。
 - **自动知识预热更早起且覆盖已有快照的根**：激活后的自动预热从 2 秒延迟改为下一个事件循环启动；判断是否启动 worker 时同时检查共享库与 `sessions/s_*/knowledge` 的冷快照，即使共享库已有快照，只要有达到阈值的冷会话库也会预热。
 - **知识用量读取复用 stat 校验 JSON 缓存**：`knowledgeUsage()` 不再在搜索、触发和面板的每次调用都重新解析 `_usage.json`；文件变化或写入后自动失效，写路径仍在锁内直接读取最新文件。
+- **上下文运行态读取复用 stat 校验 JSON 缓存**：前缀续接包、任务状态、工作集和压缩状态不再在每次预步骤/面板读取时重新解析小 JSON；文件变化、写入或删除后自动失效，写入与清理路径保持不变。
 - **知识快照加载跳过已规范化文档的重复归一化**：新快照行带 `normalized` 标记，重启/新进程加载时直接复用写入前已规范化的文档；旧快照与 mutation-log 行没有标记，仍走 `normalizeStoredDoc`，兼容旧数据且不把持久化原始形状暴露给调用方。
 - **增加显式与后台知识预热入口**：`npm run warm:knowledge -- --root=<目录>` / `scripts/warm-knowledge.mjs` 可在首次打开面板前构建 `.index-snapshot`；显式 `root` 或 `roots.json` 已登记、无快照且达到 1000 篇 JSON 的大库（最多 3 个）还会在插件激活后由可取消的 unref worker 预热，并顺带预热该根下达到阈值且没有快照的 `sessions/s_*/knowledge` 会话库。不改知识 JSON，worker 未完成时打开面板仍会冷扫描。
 
