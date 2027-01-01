@@ -19,7 +19,7 @@
 - **面板知识投影与 facets 按文档缓存复用**：`buildUiState()` 为每个 store 的稳定文档缓存建立轻量行投影（分类、来源、provenance、确认状态、复合 key）和 facets 集合；重复刷新/翻页/换筛选时不再逐文档重做 `String()` 与全量 facets 汇总，写入或外部刷新生成新文档缓存后自动重建。
 - **面板知识分页复用过滤与排序结果**：按投影缓存匹配行与文档字段排序（updated / confidence），无筛选分页与重复翻页不再遍历全部投影行；按 usage/weight 排序仍实时计算，避免把会变化的权重缓存成旧值；筛选组合缓存有界并在文档刷新时重建。
 - **知识快照加载跳过已规范化文档的重复归一化**：新快照行带 `normalized` 标记，重启/新进程加载时直接复用写入前已规范化的文档；旧快照与 mutation-log 行没有标记，仍走 `normalizeStoredDoc`，兼容旧数据且不把持久化原始形状暴露给调用方。
-- **增加显式与后台知识预热入口**：`npm run warm:knowledge -- --root=<目录>` / `scripts/warm-knowledge.mjs` 可在首次打开面板前构建 `.index-snapshot`；配置显式 `root`、无快照且达到 1000 篇 JSON 的大库还会在插件激活后由可取消的 unref worker 尝试预热。不改知识 JSON，worker 未完成时打开面板仍会冷扫描。
+- **增加显式与后台知识预热入口**：`npm run warm:knowledge -- --root=<目录>` / `scripts/warm-knowledge.mjs` 可在首次打开面板前构建 `.index-snapshot`；显式 `root` 或 `roots.json` 已登记、无快照且达到 1000 篇 JSON 的大库（最多 3 个）还会在插件激活后由可取消的 unref worker 尝试预热。不改知识 JSON，worker 未完成时打开面板仍会冷扫描。
 
 ## 0.9.3（2026-12-29）
 

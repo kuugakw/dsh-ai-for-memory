@@ -102,19 +102,33 @@ export function apply(ctx, config) {
   } catch {
     workingDirectory = undefined;
   }
-  let prewarmRoot = '';
+  const registryDir = defaultRegistryDir();
+  const prewarmRoots = new Set();
   if (typeof resolved.root === 'string' && resolved.root.trim() !== '') {
     const configuredRoot = resolved.root.trim();
-    prewarmRoot = path.isAbsolute(configuredRoot)
+    const resolvedPrewarmRoot = path.isAbsolute(configuredRoot)
       ? configuredRoot
       : (typeof workingDirectory === 'string' && workingDirectory !== ''
         ? path.resolve(workingDirectory, configuredRoot) : '');
+    if (resolvedPrewarmRoot !== '') prewarmRoots.add(resolvedPrewarmRoot);
   }
-  if (!reloading && prewarmRoot !== '' && resolved.prefetchEnabled !== false) {
-    const prewarm = scheduleKnowledgePrewarm(prewarmRoot);
-    lifecycle.addCleanup('knowledge-prewarm', () => prewarm.cancel());
+  try {
+    for (const row of listRootRows(registryDir, resolved.root)) {
+      if (typeof row?.root === 'string' && row.root.trim() !== '') prewarmRoots.add(row.root);
+    }
+  } catch {
+    // Registry discovery is optional; an unreadable list must not affect activation.
   }
-  const registryDir = defaultRegistryDir();
+  if (!reloading && prewarmRoots.size > 0 && resolved.prefetchEnabled !== false) {
+    let scheduled = 0;
+    for (const root of prewarmRoots) {
+      if (scheduled >= 3) break;
+      const prewarm = scheduleKnowledgePrewarm(root);
+      if (!prewarm.active) continue;
+      scheduled += 1;
+      lifecycle.addCleanup(`knowledge-prewarm-${scheduled}`, prewarm.cancel);
+    }
+  }
   /** @param {string} serviceName */
   const getService = (serviceName) => {
     try {
