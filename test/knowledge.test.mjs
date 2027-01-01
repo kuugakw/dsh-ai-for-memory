@@ -24,7 +24,7 @@ import { readPanelSources } from './panel-sources.mjs';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
-import { scheduleKnowledgePrewarm, warmKnowledge } from '../lib/knowledge-prewarm.js';
+import { scheduleKnowledgePrewarm, waitForKnowledgePrewarm, warmKnowledge } from '../lib/knowledge-prewarm.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { ensureCloudRateLimit, hasConfiguredLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { modelIdFromPath } from '../lib/local-engine.js';
@@ -3995,6 +3995,44 @@ test('knowledge prewarm can run in a bounded worker and be cancelled', async () 
     assert.equal(fs.existsSync(path.join(newSessionRoot, 'knowledge', '.index-snapshot')), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
+test('waitForKnowledgePrewarm joins an active worker instead of scanning cold', async () => {
+  const root = tempRoot();
+  let handle = null;
+  try {
+    const knowledgeDir = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledgeDir, { recursive: true });
+    fs.writeFileSync(path.join(knowledgeDir, 'wait_doc.json'), JSON.stringify({
+      doc_id: 'wait_doc', text: '等待预热完成', category: 'project_facts', source: 'user',
+    }), 'utf8');
+    handle = scheduleKnowledgePrewarm(root, { delayMs: 40, minFiles: 1, unref: false });
+    const result = await waitForKnowledgePrewarm(root, { timeoutMs: 5000 });
+    assert.equal(result.docs, 1);
+    assert.equal(result.snapshot, true);
+    assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), true);
+    assert.equal(await waitForKnowledgePrewarm(root), null, 'completed prewarm is no longer active');
+  } finally {
+    handle?.cancel();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
+test('prewarm sizing ignores knowledge sidecars', async () => {
+  const root = tempRoot();
+  try {
+    const knowledgeDir = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledgeDir, { recursive: true });
+    for (const name of ['_graph.json', '_promoted.json', '_usage.json']) {
+      fs.writeFileSync(path.join(knowledgeDir, name), '{}', 'utf8');
+    }
+    const handle = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
+    assert.equal(handle.active, false, 'sidecars are not knowledge documents');
+    assert.equal(await handle.done, null);
+    assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

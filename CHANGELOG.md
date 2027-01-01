@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- **面板首次读取等待正在运行的知识预热**：激活时若已为当前根启动快照预热 worker，`/state` 现在等到预热完成（最多 30 秒）再构建 UI，避免面板在 worker 尚未发布快照时又同步冷扫描一遍；没有活动预热、预热失败或等待超时仍按原路径降级，不阻塞面板打开。
+- **知识预热计数忽略全部侧车**：预热阈值判断原先把 `_usage.json`、`_promoted.json` 当作知识文档计数，导致只有侧车的小库也可能启动 worker；现在与冷扫描、快照校验、SQLite 镜像重建共用 `KNOWLEDGE_SIDECAR_FILENAMES` 常量。
 - **跨对话来源单次枚举**：`aim_search` 的 `scope=all` 原先先为来源列表扫描一次全部 `session.json`，再为实现“未对外开放对话数”扫描一次；`aim_context status/sessions` 同样各读两遍会话元数据。现在来源列表与隐藏计数共享同一次 `listSessions()` 结果，减少高会话数下的同步文件读取。
 - **跨对话搜索总候选预算**：多对话本地/RAG 检索合并前增加 `crossSourceCandidateBudget=120` 的总候选上限（保留各来源自己的代表候选，再截断低质量尾部），避免会话数量增长时把 `来源数 × 每来源候选` 全部带入跨来源排序、去重和重排；`localRrfRows`、`tools-search` 本地融合与 RAG 候选收集都遵守该预算。
 - **面板知识分页与筛选下推**：`/state` 支持 `knowledgeOffset`、`knowledgeLimit`、`knowledgeCategory`、`knowledgeSource`、`knowledgeStatus`、`knowledgeSort`、`knowledgeQuery`、`knowledgeKeys`；服务端按匹配结果计数并只投影当前页，返回 `knowledgeMatchedTotal`、`knowledgeHasMore`、`knowledgeFacets` 等字段；面板知识页的分类、来源、确认状态、排序、搜索框（300ms 防抖）和上一页/下一页请求都改为服务端执行，真实检索的结构化命中按 `session_key:doc_id` 集合跨页过滤。
