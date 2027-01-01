@@ -104,6 +104,47 @@ test('concepts and typed relations connect knowledge across hops', () => {
   }
 });
 
+test('graph snapshots reuse the stat-validated parse and return detached rows', () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    store.remember({ doc_id: 'graph_cache_doc', text: 'graph cache', category: 'project_facts' });
+    const cacheConcept = store.upsertConcept({ name: '缓存概念', aliases: ['缓存'] });
+    const concept = store.upsertConcept({ name: '邻接概念' });
+    store.relate({
+      from: `concept:${cacheConcept.concept.id}`, to: `concept:${concept.concept.id}`, relation: 'related_to',
+      evidence: ['原始证据'],
+    });
+    const first = store.graphSnapshot();
+    const cached = store._graphReadCache;
+    assert.ok(cached);
+    const second = store.graphSnapshot();
+    assert.equal(store._graphReadCache, cached, 'unchanged graph file reuses the parsed graph');
+    assert.notEqual(second.concepts, first.concepts);
+    assert.notEqual(second.relations, first.relations);
+    first.concepts[0].name = '被调用方修改';
+    first.concepts[0].aliases.push('脏别名');
+    first.relations[0].evidence.push('脏证据');
+    const third = store.graphSnapshot();
+    assert.notEqual(third.concepts[0].name, '被调用方修改');
+    assert.equal(third.concepts[0].aliases.includes('脏别名'), false);
+    assert.equal(third.relations.some((row) => row.evidence.includes('脏证据')), false);
+
+    const graphFile = store.graphFile();
+    const raw = readJson(graphFile);
+    raw.concepts[0].name = '外部改名';
+    writeJson(graphFile, raw);
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(graphFile, later, later);
+    assert.ok(store.graphSnapshot().concepts.some((row) => row.name === '外部改名'));
+
+    fs.writeFileSync(graphFile, '{', 'utf8');
+    assert.throws(() => store.graphSnapshot(), /关系图文件无法读取或已损坏/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('memory and related tools manage and expand associations', async () => {
   const root = tempRoot();
   try {
