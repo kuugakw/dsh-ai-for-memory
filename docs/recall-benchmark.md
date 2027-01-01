@@ -113,7 +113,9 @@ node scripts/bench-recall-rag.mjs \
 
 RAG 权重 2 把整体 R@1 从 65% 拉到 **70%**、paraphrase 到 **83.3%**，但 provenance R@1 仍是 **33.3%**（`q-cross-prov` 从本地第 1 掉到第 2），`q-engine-prov` 仍 miss。提高 local 权重会把 paraphrase 收益吐回去；把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1，因为竞争项不是未确认项，而是语义上相似、文本上错误的已验证项。**没有找到同时保住 65%+ provenance 和 paraphrase 收益的配置**。需要区分两件事：产品零依赖默认是 **BM25**；启用真实模型的 RAG 模式目前仍以 **1:1 RRF** 为基线，而外部 DuRetrieval 显示 dense-only 更好（27.2% vs 21.1%）。RAG 的 1:1 是兼容/可选项，不是质量默认；加权和路由只作为实验开关保留。
 
-基准脚本现在支持 `--fusion=rrf|dense`（默认 `rrf`），可以直接在同一份真实模型端点上对比两种融合；`dense` 结果会写入 JSON 的 `fusion` 字段。尚未在真实 Qwen 端点上重跑 `dense`，所以插件的融合默认保持 1:1 RRF，不能把外部 dense 结果当成插件已复测结论。复测命令只需在上面的真实模型命令后追加 `--fusion=dense`：
+### 2027-01-01 复核：真实 Qwen 上对比 RRF 与 dense
+
+基准脚本的 `--fusion=rrf|dense`（默认 `rrf`）已在同一台机器、同一份 41 条记忆 / 20 条开发查询、同一对 Qwen 模型上各跑一次；JSON 的 `fusion` 字段记录了本次取值。命令与上面的真实模型命令相同，只需追加 `--fusion=rrf` 或 `--fusion=dense`：
 
 ```bash
 node scripts/bench-recall-rag.mjs \
@@ -123,6 +125,18 @@ node scripts/bench-recall-rag.mjs \
   --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)' \
   --fusion=dense
 ```
+
+| 模式 | R@1 | R@3 | R@5 | MRR | nDCG@10 | 平均耗时 |
+|---|---:|---:|---:|---:|---:|---:|
+| 本地 hybrid | 75.0% | 90.0% | 95.0% | 0.842 | 0.881 | 2.6 ms |
+| Embedding（裸余弦） | 45.0% | 90.0% | 95.0% | 0.677 | 0.758 | 2,700 ms |
+| Rerank（裸排序） | 70.0% | 100% | 100% | 0.833 | 0.876 | 23,422 ms |
+| 插件真实 RAG（1:1 RRF） | 60.0% | 95.0% | 100% | 0.771 | 0.829 | 22,699 ms |
+| 插件真实 RAG（`ragFusion=dense`） | **80.0%** | **100%** | **100%** | **0.900** | **0.926** | 15,841 ms |
+
+按 kind 的 R@1：dense 在 exact **100%**、paraphrase **100%**、trap **0%**、provenance **66.7%**；1:1 RRF 分别是 75.0%、66.7%、0%、66.7%；本地 hybrid 是 100%、66.7%、33.3%、66.7%。RRF 唯一的 top-5 外命中是 `q-engine-para`（rank 4），dense 没有 top-5 外命中。两边 provenance 查询的未确认说法进入 top-3 比例都是 **66.7%**，所以 dense 提高了召回但**没有解决 trap/provenance 与未确认项问题**。
+
+这组 20 条是开发集，不是新的 held-out；真实模型推理的绝对耗时也受 CPU/上下文参数影响，不能与上表 2026-11-30 的 512 ms 直接横比。质量上 dense 在这批查询上把 R@1 从 60% 提到 80%，但小样本且 provenance/trap 未改善，因此**默认仍保持 1:1 RRF 与无模型的 BM25 默认不变**，`ragFusion=dense` 继续是显式的质量选项；需要新的 held-out 和独立复测后再评估是否切换默认。
 
 再试了一版**按查询类型路由**（基准参数 `--route-default`，尚未接入默认行为）：
 
