@@ -3949,6 +3949,11 @@ test('knowledge prewarm can run in a bounded worker and be cancelled', async () 
         doc_id: `worker_${index}`, text: `后台预热 ${index}`, category: 'project_facts', source: 'user',
       }), 'utf8');
     }
+    const sessionRoot = path.join(root, 'sessions', 's_0123456789abcdef');
+    fs.mkdirSync(path.join(sessionRoot, 'knowledge'), { recursive: true });
+    fs.writeFileSync(path.join(sessionRoot, 'knowledge', 'session_doc.json'), JSON.stringify({
+      doc_id: 'session_doc', text: '会话自己的知识', category: 'project_facts', source: 'user',
+    }), 'utf8');
     const small = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 10, unref: false });
     assert.equal(await small.done, null, 'small roots skip the worker');
 
@@ -3961,6 +3966,9 @@ test('knowledge prewarm can run in a bounded worker and be cancelled', async () 
     const result = await scheduled.done;
     assert.equal(result.docs, 2);
     assert.equal(result.snapshot, true);
+    assert.equal(result.sessions.length, 1);
+    assert.equal(result.sessions[0].docs, 1);
+    assert.equal(fs.existsSync(path.join(sessionRoot, 'knowledge', '.index-snapshot')), true);
     assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), true);
     const skipped = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
     assert.equal(await skipped.done, null, 'an existing snapshot skips the worker');

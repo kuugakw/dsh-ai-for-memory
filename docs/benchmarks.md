@@ -47,7 +47,7 @@ node scripts/bench-scale.mjs --docs=3000 --contexts=20 --json
 
 30k 在这次复核中没有复现 11-28 的 hybrid/SQL 非线性悬崖（10k 的 SQL 分类统计反而受采样波动影响更大）；冷启动仍主要是首次读取/解析 30k 个 JSON 文件，**不能把“去掉了三倍重复读”写成“30k 已经完全可用”**。有正常写路径生成的 `.index-snapshot` 时，重启走的是 stat 校验快照而非全量重读；直接往目录塞文件、没有快照的首次打开仍需付这段冷扫描。
 
-已知记忆根目录时，可以提前显式预热而不等首次面板打开：`npm run warm:knowledge -- --root=<记忆根目录>`（或 `node scripts/warm-knowledge.mjs --root=<目录> --json`）。它只调用一次 `documents()` 并发布 `.index-snapshot`，之后首次面板/检索只需校验快照；不会常驻，也不会改动知识 JSON。插件激活时也会从显式 `root` 和 `roots.json` 已登记项目中找出没有快照、JSON 文档达到 1000 个的大库（最多 3 个），在 2 秒后用 unref 的 worker 尝试同样预热，并在激活销毁时取消；但面板若在 worker 完成前打开，仍会走冷扫描，**不能把没有快照的自动首次打开写成已经完全解决**。
+已知记忆根目录时，可以提前显式预热而不等首次面板打开：`npm run warm:knowledge -- --root=<记忆根目录>`（或 `node scripts/warm-knowledge.mjs --root=<目录> --json`）。它按同一冷扫描路径发布共享库及达到阈值会话库的 `.index-snapshot`，之后首次面板/检索只需校验快照；不会常驻，也不会改动知识 JSON。插件激活时也会从显式 `root` 和 `roots.json` 已登记项目中找出没有快照、JSON 文档达到 1000 个的大库（最多 3 个），在 2 秒后用 unref 的 worker 尝试同样预热，并在激活销毁时取消；同一个 worker 还会顺带预热该根下达到阈值且没有快照的 `sessions/s_*/knowledge` 会话库。面板若在 worker 完成前打开，仍会走冷扫描，**不能把没有快照的自动首次打开写成已经完全解决**。
 
 ## 怎么看这些数字
 

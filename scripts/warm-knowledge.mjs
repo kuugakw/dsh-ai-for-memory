@@ -7,7 +7,7 @@
  */
 import path from 'node:path';
 
-import { warmKnowledge } from '../lib/knowledge-prewarm.js';
+import { warmKnowledgeTree } from '../lib/knowledge-prewarm.js';
 
 function argValue(name, fallback) {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -16,7 +16,7 @@ function argValue(name, fallback) {
 
 const root = path.resolve(argValue('root', process.env.AIM_MEMORY_ROOT
   || path.join(process.cwd(), '.ai-for-memory')));
-const result = warmKnowledge(root);
+const result = warmKnowledgeTree(root);
 
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify(result, null, 2));
@@ -24,5 +24,6 @@ if (process.argv.includes('--json')) {
   console.log(`knowledge prewarm: ${result.docs} docs in ${Math.round(result.elapsedMs)} ms`);
   console.log(`root: ${result.root}`);
   console.log(`snapshot: ${result.snapshot ? 'ready' : 'not published'}`);
+  console.log(`session snapshots: ${result.sessions.length}`);
 }
 process.exitCode = result.snapshot ? 0 : 1;
