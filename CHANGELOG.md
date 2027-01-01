@@ -13,6 +13,7 @@
 - **快照列表复用 stat 校验缓存**：`listSnapshots()` 不再在每次 `/state` 刷新时重新解析全部快照 JSON；文件新增、删除或 mtime/size 变化会立即使缓存失效，未变化时只复制轻量元数据行。
 - **决策列表一次扫描供三种视图复用**：`decisionRecords()` 一次扫描同时缓存 review、auto 两个有界视图，面板同一次 `/state` 里请求 review 与 auto 记录不再重复遍历决策文件；includeAuto 合并视图也从缓存派生，扩大 limit 时才重新扫描。
 - **真实模型基准可直接对比 dense 融合**：`scripts/bench-recall-rag.mjs` 新增 `--fusion=rrf|dense`（默认 `rrf`），JSON 结果记录所用融合；真实 Qwen 端点的 dense 复测仍需在具备模型服务时运行，产品默认不变。
+- **面板知识搜索复用文档检索文本**：同一份规范化知识文档的 id/category/tags/url/text 搜索文本按对象缓存，面板连续输入不同关键词时只重新小写拼接变化过的文档；文档被写回后会生成新对象，不会读到旧文本。
 
 ## 0.9.3（2026-12-29）
 
