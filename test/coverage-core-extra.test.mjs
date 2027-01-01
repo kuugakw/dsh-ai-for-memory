@@ -37,6 +37,7 @@ import {
   queryVariantHits,
   queryVariantHitsAsync,
   localRrfRows,
+  localRrfRowsAsync,
   sessionQueryExpansion,
   llmQueryRewrites,
   parseRewriteList,
@@ -523,6 +524,61 @@ test('localRrfRows fuses recency, expands variants and keeps source labels', () 
   const noRecency = localRrfRows(sources, 'alpha', { source: 'user', tag: 't', recencyWeight: Number.NaN });
   assert.equal(noRecency.every((row) => Number.isFinite(row.local_score)), true);
   assert.deepEqual(localRrfRows([], 'alpha', {}), []);
+});
+
+test('localRrfRowsAsync overlaps sources and variants while keeping sync ordering', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const calls = [];
+  const rowsFor = (q) => {
+    if (q === 'alpha') {
+      return [
+        { doc_id: 'a', bm25_score: 10, recency_rank: 2, source: 'user', tags: ['t'], score: 10 },
+        { doc_id: 'x', source: 'user', tags: ['t'], score: 5 },
+      ];
+    }
+    return [
+      { doc_id: 'd', source: 'user', tags: ['t'], score: 3 },
+      { doc_id: 'y', bm25_score: 8, recency_rank: 1, source: 'user', tags: ['t'], score: 8 },
+    ];
+  };
+  const search = (q) => {
+    calls.push(q);
+    return rowsFor(q);
+  };
+  const searchAsync = async (q) => {
+    calls.push(q);
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    active -= 1;
+    return rowsFor(q);
+  };
+  const sources = [
+    { store: { search, searchAsync }, label: 's1', key: 'k1', scope: 'session' },
+    { store: { search, searchAsync }, label: 's2', key: 'k2', scope: 'session' },
+  ];
+  const options = { expansion: 'beta', recencyWeight: 0.5, tag: 't', source: 'user' };
+  const asyncRows = await localRrfRowsAsync(sources, 'alpha', options);
+  assert.ok(maxActive >= 2, 'base or variant searches should overlap');
+  assert.deepEqual(asyncRows, localRrfRows(sources, 'alpha', options));
+  assert.equal(asyncRows.some((row) => row.doc_id === 'd' && row.expanded === true), true);
+
+  const fallbackCalls = [];
+  const fallback = [{
+    store: {
+      search(q) {
+        fallbackCalls.push(q);
+        return [{ doc_id: 'z', source: 'user', score: 2 }];
+      },
+    },
+    label: 's3',
+    key: 'k3',
+    scope: 'session',
+  }];
+  const fallbackRows = await localRrfRowsAsync(fallback, 'alpha', {});
+  assert.deepEqual(fallbackRows.map((row) => row.doc_id), ['z']);
+  assert.deepEqual(fallbackCalls, ['alpha']);
 });
 
 test('sessionQueryExpansion and parseRewriteList cover disabled, throwing and lenient replies', () => {
