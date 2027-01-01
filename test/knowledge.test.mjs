@@ -1607,6 +1607,31 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
   }
 });
 
+test('panel keyword search scans the first query, refines prefixes, then indexes jumps', async () => {
+  const root = tempRoot();
+  try {
+    const store = new MemoryStore(root);
+    for (const input of [
+      { doc_id: 'adaptive_1', text: 'alpha deployment rule', category: 'project_facts', source: 'user' },
+      { doc_id: 'adaptive_2', text: 'beta incident note', category: 'errors_fixes', source: 'user' },
+      { doc_id: 'adaptive_3', text: 'gamma deployment note', category: 'project_facts', source: 'reasoning' },
+    ]) store.remember(input, { confirm: true });
+    const source = { store, scope: 'session', key: '', sessionId: '', label: '本对话' };
+    const first = buildUiState([source], { knowledgeQuery: 'deploy' });
+    assert.equal(first.knowledgeMatchedTotal, 2);
+    const prefix = buildUiState([source], { knowledgeQuery: 'deployment' });
+    assert.equal(prefix.knowledgeMatchedTotal, 2);
+    const jump = buildUiState([source], { knowledgeQuery: 'alpha' });
+    assert.deepEqual(jump.knowledge.map((doc) => doc.doc_id), ['adaptive_1']);
+    const indexed = buildUiState([source], { knowledgeQuery: 'alrule' });
+    assert.equal(indexed.knowledgeMatchedTotal, 0);
+    const indexedMissing = buildUiState([source], { knowledgeQuery: 'zzz' });
+    assert.equal(indexedMissing.knowledgeMatchedTotal, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ui state discloses the 200-row knowledge cap instead of hiding rows', () => {
   const root = tempRoot();
   try {
