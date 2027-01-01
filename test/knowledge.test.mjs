@@ -24,7 +24,7 @@ import { readPanelSources } from './panel-sources.mjs';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
-import { warmKnowledge } from '../lib/knowledge-prewarm.js';
+import { scheduleKnowledgePrewarm, warmKnowledge } from '../lib/knowledge-prewarm.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { ensureCloudRateLimit, hasConfiguredLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { modelIdFromPath } from '../lib/local-engine.js';
@@ -3936,6 +3936,36 @@ test('knowledge prewarm publishes a snapshot before the first panel read', () =>
     assert.equal(new MemoryStore(root).init().documents().length, 2);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('knowledge prewarm can run in a bounded worker and be cancelled', async () => {
+  const root = tempRoot();
+  try {
+    const knowledgeDir = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledgeDir, { recursive: true });
+    for (const index of [1, 2]) {
+      fs.writeFileSync(path.join(knowledgeDir, `worker_${index}.json`), JSON.stringify({
+        doc_id: `worker_${index}`, text: `后台预热 ${index}`, category: 'project_facts', source: 'user',
+      }), 'utf8');
+    }
+    const small = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 10, unref: false });
+    assert.equal(await small.done, null, 'small roots skip the worker');
+
+    const cancelled = scheduleKnowledgePrewarm(root, { delayMs: 100, minFiles: 1, unref: false });
+    cancelled.cancel();
+    assert.equal(await cancelled.done, null);
+    assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), false);
+
+    const scheduled = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
+    const result = await scheduled.done;
+    assert.equal(result.docs, 2);
+    assert.equal(result.snapshot, true);
+    assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), true);
+    const skipped = scheduleKnowledgePrewarm(root, { delayMs: 0, minFiles: 1, unref: false });
+    assert.equal(await skipped.done, null, 'an existing snapshot skips the worker');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 });
 

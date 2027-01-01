@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { errorMessage } from './lib/errors.js';
 /**
  * AI for Memory — layered project memory for DeepSeek Harness.
@@ -52,7 +54,8 @@ let activatedOnce = false;
 // Configuration lives in lib/config.js; re-exported here for existing callers.
 import { auditCapability, normalizeConfig } from './lib/config.js';
 export { Config, DEFAULTS, NUMERIC_BOUNDS, PROMOTE_BOUNDARY_NOTE, normalizeConfig } from './lib/config.js';
-export { warmKnowledge } from './lib/knowledge-prewarm.js';
+export { scheduleKnowledgePrewarm, warmKnowledge } from './lib/knowledge-prewarm.js';
+import { scheduleKnowledgePrewarm } from './lib/knowledge-prewarm.js';
 export {
   CORE_TOOL_NAMES, MEMORY_TOOL_NAMES, closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
   readableConversations, scopeVisibleTo, searchWithRag, selectTools, workspaceOf,
@@ -98,6 +101,18 @@ export function apply(ctx, config) {
     workingDirectory = typeof ctx?.get === 'function' ? ctx.get('workingDirectory') : undefined;
   } catch {
     workingDirectory = undefined;
+  }
+  let prewarmRoot = '';
+  if (typeof resolved.root === 'string' && resolved.root.trim() !== '') {
+    const configuredRoot = resolved.root.trim();
+    prewarmRoot = path.isAbsolute(configuredRoot)
+      ? configuredRoot
+      : (typeof workingDirectory === 'string' && workingDirectory !== ''
+        ? path.resolve(workingDirectory, configuredRoot) : '');
+  }
+  if (!reloading && prewarmRoot !== '' && resolved.prefetchEnabled !== false) {
+    const prewarm = scheduleKnowledgePrewarm(prewarmRoot);
+    lifecycle.addCleanup('knowledge-prewarm', () => prewarm.cancel());
   }
   const registryDir = defaultRegistryDir();
   /** @param {string} serviceName */
