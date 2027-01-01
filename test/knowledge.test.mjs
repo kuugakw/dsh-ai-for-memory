@@ -1557,6 +1557,9 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
     const noKeys = buildUiState([source], { knowledgeKeys: [] });
     assert.equal(noKeys.knowledgeMatchedTotal, 0);
     assert.equal(noKeys.knowledge.length, 0);
+    const bySource = buildUiState([source], { knowledgeSource: 'reasoning' });
+    assert.equal(bySource.knowledgeMatchedTotal, 1);
+    assert.deepEqual(bySource.knowledge.map((doc) => doc.doc_id), ['ui_page_3']);
 
     const fallback = buildUiState([source], {
       knowledgeLimit: 0,
