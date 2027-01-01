@@ -47,6 +47,8 @@ node scripts/bench-scale.mjs --docs=3000 --contexts=20 --json
 
 30k 在这次复核中没有复现 11-28 的 hybrid/SQL 非线性悬崖（10k 的 SQL 分类统计反而受采样波动影响更大）；冷启动仍主要是首次读取/解析 30k 个 JSON 文件，**不能把“去掉了三倍重复读”写成“30k 已经完全可用”**。有正常写路径生成的 `.index-snapshot` 时，重启走的是 stat 校验快照而非全量重读；直接往目录塞文件、没有快照的首次打开仍需付这段冷扫描。
 
+已知记忆根目录时，可以提前显式预热而不等首次面板打开：`npm run warm:knowledge -- --root=<记忆根目录>`（或 `node scripts/warm-knowledge.mjs --root=<目录> --json`）。它只调用一次 `documents()` 并发布 `.index-snapshot`，之后首次面板/检索只需校验快照；不会自动在后台常驻，也不会改动知识 JSON。这只降低“预热后”的首次等待，**不能把没有快照的自动首次打开写成已经解决**。
+
 ## 怎么看这些数字
 
 - **冷启动基本线性**：约 0.6 ms/篇（3k 3.1 s、10k 5.7 s、30k 18.6 s），主要花在逐文件 stat/read 与 JSON 解析。面板首次打开大库要等这段，之后 `documents()` 命中进程内缓存为 0 ms。

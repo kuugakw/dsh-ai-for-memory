@@ -163,6 +163,7 @@ lib/store-context-ranges.js     # 上下文归档去重范围索引与侧车 sha
 lib/store-context-index.js      # 上下文归档元数据索引、分片重写与缺失清理（store mixin）
 lib/context-record.js           # 上下文归档行预览长度与空壳判定（store 层共用 helper）
 lib/store-knowledge-index.js    # 知识派生索引快照/变更日志、generation 与文档路径解析（store mixin）
+lib/knowledge-prewarm.js        # 显式预热：提前调用 documents() 发布可校验快照
 lib/store-knowledge-review.js   # 知识提炼台账、待审核队列与冲突审计（store mixin）
 lib/store-knowledge-catalog.js  # 知识文档目录扫描、派生索引读取与 doc-id 映射（store mixin）
 lib/store-knowledge-lifecycle.js # 知识文档定位、持久化、确认/编辑/撤销/删除（store mixin）

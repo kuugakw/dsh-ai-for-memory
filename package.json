@@ -94,6 +94,7 @@
     "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
     "route:misroutes": "node scripts/route-misroutes.mjs",
     "storage:doctor": "node scripts/storage-doctor.mjs",
+    "warm:knowledge": "node scripts/warm-knowledge.mjs",
     "gguf:trust": "node scripts/gguf-trust.mjs",
     "counterfactual:report": "node scripts/counterfactual.mjs",
     "latency:slo": "node scripts/latency-slo.mjs",

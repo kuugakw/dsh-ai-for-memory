@@ -52,6 +52,7 @@ let activatedOnce = false;
 // Configuration lives in lib/config.js; re-exported here for existing callers.
 import { auditCapability, normalizeConfig } from './lib/config.js';
 export { Config, DEFAULTS, NUMERIC_BOUNDS, PROMOTE_BOUNDARY_NOTE, normalizeConfig } from './lib/config.js';
+export { warmKnowledge } from './lib/knowledge-prewarm.js';
 export {
   CORE_TOOL_NAMES, MEMORY_TOOL_NAMES, closedConversationCount, compileParameterSchema, createTools, memoryContext, memorySources,
   readableConversations, scopeVisibleTo, searchWithRag, selectTools, workspaceOf,

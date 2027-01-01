@@ -24,6 +24,7 @@ import { readPanelSources } from './panel-sources.mjs';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
+import { warmKnowledge } from '../lib/knowledge-prewarm.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { ensureCloudRateLimit, hasConfiguredLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { modelIdFromPath } from '../lib/local-engine.js';
@@ -3912,6 +3913,29 @@ test('snapshot writer re-reads a hand-edited file instead of pinning stale text'
     assert.ok(Array.isArray(legacy[0].tags));
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  }
+});
+
+test('knowledge prewarm publishes a snapshot before the first panel read', () => {
+  const root = tempRoot();
+  try {
+    const knowledgeDir = path.join(root, 'knowledge');
+    fs.mkdirSync(knowledgeDir, { recursive: true });
+    for (const [index, text] of ['预热第一条', '预热第二条'].entries()) {
+      fs.writeFileSync(path.join(knowledgeDir, `warm_${index}.json`), JSON.stringify({
+        doc_id: `warm_${index}`, text, category: 'project_facts', source: 'user',
+      }), 'utf8');
+    }
+    const first = warmKnowledge(root);
+    assert.equal(first.docs, 2);
+    assert.equal(first.snapshot, true);
+    assert.ok(first.elapsedMs >= 0);
+    assert.ok(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')));
+    const second = warmKnowledge(root);
+    assert.equal(second.docs, 2);
+    assert.equal(new MemoryStore(root).init().documents().length, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
