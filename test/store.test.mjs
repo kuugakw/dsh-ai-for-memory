@@ -334,6 +334,27 @@ test('conversation scopes isolate records and resolve by id or prefix', () => {
   }
 });
 
+test('session metadata cache reuses unchanged parses and sees same-length edits', () => {
+  const root = tempRoot();
+  try {
+    const scopes = new MemoryScopes(root);
+    const alpha = scopes.sessionStoreFor('meta-cache-session', { label: 'one' });
+    assert.equal(scopes.readMeta(alpha.key).label, 'one');
+    assert.equal(scopes.readMeta(alpha.key).label, 'one');
+    const file = path.join(scopes.sessionDir(alpha.key), 'session.json');
+    const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+    meta.label = 'two';
+    fs.writeFileSync(file, JSON.stringify(meta), 'utf8');
+    assert.equal(scopes.readMeta(alpha.key).label, 'two');
+    scopes.touch(alpha.key, { label: 'three' });
+    assert.equal(scopes.readMeta(alpha.key).label, 'three');
+    fs.rmSync(file);
+    assert.equal(scopes.readMeta(alpha.key), null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('ui state merges conversation sources and labels rows', () => {
   const root = tempRoot();
   try {
