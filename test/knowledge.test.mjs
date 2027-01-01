@@ -24,7 +24,9 @@ import { readPanelSources } from './panel-sources.mjs';
 import { detectPolarityConflicts } from '../lib/polarity.js';
 import { SCHEMA_VERSION, readJson, redactSecrets, withFileLock, writeJson } from '../lib/util.js';
 import { buildUiState } from '../lib/ui-state.js';
-import { scheduleKnowledgePrewarm, waitForKnowledgePrewarm, warmKnowledge } from '../lib/knowledge-prewarm.js';
+import {
+  scheduleKnowledgePrewarm, startKnowledgePrewarmIfIdle, waitForKnowledgePrewarm, warmKnowledge,
+} from '../lib/knowledge-prewarm.js';
 import { listLocalModels, listLocalModelsCached, resetLocalModelsCache } from '../lib/model-catalog.js';
 import { ensureCloudRateLimit, hasConfiguredLimits, saveModelLimit } from '../lib/cloud-rate-limit.js';
 import { modelIdFromPath } from '../lib/local-engine.js';
@@ -4050,6 +4052,47 @@ test('prewarm sizing ignores knowledge sidecars', async () => {
     assert.equal(fs.existsSync(path.join(knowledgeDir, '.index-snapshot')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('knowledge prewarm can be started on demand without duplicating an active worker', async () => {
+  const root = tempRoot();
+  const otherRoot = tempRoot();
+  /** @type {Array<{cancel: () => void}>} */
+  const handles = [];
+  try {
+    for (const dir of [root, otherRoot]) {
+      const knowledgeDir = path.join(dir, 'knowledge');
+      fs.mkdirSync(knowledgeDir, { recursive: true });
+      fs.writeFileSync(path.join(knowledgeDir, 'ondemand_doc.json'), JSON.stringify({
+        doc_id: 'ondemand_doc', text: '按需预热', category: 'project_facts', source: 'user',
+      }), 'utf8');
+    }
+    handles.push(scheduleKnowledgePrewarm(root, { delayMs: 30, minFiles: 1, unref: false }));
+    assert.equal(
+      startKnowledgePrewarmIfIdle(root, { delayMs: 0, minFiles: 1, unref: false }),
+      true,
+      'an active worker satisfies the on-demand request',
+    );
+    assert.equal((await waitForKnowledgePrewarm(root, { timeoutMs: 5000 })).docs, 1);
+
+    assert.equal(
+      startKnowledgePrewarmIfIdle(otherRoot, { delayMs: 0, minFiles: 1, unref: false }),
+      true,
+      'a cold root starts a worker even without an activation schedule',
+    );
+    const result = await waitForKnowledgePrewarm(otherRoot, { timeoutMs: 5000 });
+    assert.equal(result.docs, 1);
+    assert.equal(fs.existsSync(path.join(otherRoot, 'knowledge', '.index-snapshot')), true);
+    assert.equal(
+      startKnowledgePrewarmIfIdle(otherRoot, { minFiles: 1 }),
+      false,
+      'a warm root no longer starts a worker',
+    );
+  } finally {
+    for (const handle of handles) handle.cancel();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    fs.rmSync(otherRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 });
 
