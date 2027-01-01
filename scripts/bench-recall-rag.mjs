@@ -18,6 +18,7 @@
  *
  * Optional fusion experiments:
  *   --weights=2 --local-weights=1.5,2 --gate=0.1 --route-default
+ *   --fusion=dense   (compare semantic-only ordering with the default 1:1 RRF)
  *
  * This is a benchmark, not a test. Do not put the printed numbers in CI
  * thresholds: model versions and CPU speeds legitimately change them.
@@ -61,6 +62,11 @@ const LOCAL_WEIGHTS = (argValue('local-weights', '') || '')
   .filter((value) => Number.isFinite(value) && value > 0);
 const ROUTE_DEFAULT = process.argv.includes('--route-default');
 const ROUTE_LOCAL_FIRST = process.argv.includes('--route-local-first');
+const FUSION = argValue('fusion', 'rrf');
+if (FUSION !== 'rrf' && FUSION !== 'dense') {
+  console.error('--fusion must be rrf or dense');
+  process.exit(2);
+}
 const HELDOUT = process.argv.includes('--heldout');
 const HELDOUT2 = process.argv.includes('--heldout2');
 const HELDOUT3 = process.argv.includes('--heldout3');
@@ -80,7 +86,7 @@ const KINDS = ['exact', 'paraphrase', 'trap', 'provenance'];
 if (EMBED_BASE === '' || EMBED_MODEL === '') {
   console.error('usage: node scripts/bench-recall-rag.mjs --embed-base=<url> --embed-model=<name> '
     + '[--rerank-base=<url> --rerank-model=<name>] [--topk=10] [--weights=1,2] '
-    + '[--local-weights=1.5,2] [--gate=0.1] [--route-default] [--route-local-first] '
+    + '[--local-weights=1.5,2] [--gate=0.1] [--fusion=rrf|dense] [--route-default] [--route-local-first] '
     + '[--heldout|--heldout2|--heldout3|--heldout-all] [--json]');
   process.exit(2);
 }
@@ -193,6 +199,7 @@ try {
     externalRerankBaseUrl: RERANK_BASE,
     externalRerankModel: RERANK_MODEL,
     externalTimeoutMs: 120000,
+    ragFusion: FUSION,
   });
 
   for (const query of EVAL_QUERIES) {
@@ -420,6 +427,7 @@ try {
     docs: docs.length,
     queries: EVAL_QUERIES.length,
     topK: TOP_K,
+    fusion: FUSION,
     models: {
       embed: { baseUrl: EMBED_BASE, model: EMBED_MODEL, dim: stats.dim },
       rerank: HAS_RERANK ? { baseUrl: RERANK_BASE, model: RERANK_MODEL } : null,
@@ -436,6 +444,7 @@ try {
     console.log(`recall benchmark (real models): ${docs.length} memories, ${EVAL_QUERIES.length} queries, top${TOP_K}${EVAL_LABEL}`);
     console.log(`embedding: ${EMBED_MODEL} (${stats.dim}d) @ ${EMBED_BASE}`);
     if (HAS_RERANK) console.log(`rerank:    ${RERANK_MODEL} @ ${RERANK_BASE}`);
+    console.log(`rag fusion: ${FUSION}`);
     console.log('');
     console.log('mode        R@1      R@3      R@5      MRR      nDCG     avg ms');
     for (const mode of modes) {

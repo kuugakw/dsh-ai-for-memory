@@ -113,6 +113,17 @@ node scripts/bench-recall-rag.mjs \
 
 RAG 权重 2 把整体 R@1 从 65% 拉到 **70%**、paraphrase 到 **83.3%**，但 provenance R@1 仍是 **33.3%**（`q-cross-prov` 从本地第 1 掉到第 2），`q-engine-prov` 仍 miss。提高 local 权重会把 paraphrase 收益吐回去；把未确认惩罚调到 0/0.1 也没有把 `q-cross-prov` 拉回第 1，因为竞争项不是未确认项，而是语义上相似、文本上错误的已验证项。**没有找到同时保住 65%+ provenance 和 paraphrase 收益的配置**。需要区分两件事：产品零依赖默认是 **BM25**；启用真实模型的 RAG 模式目前仍以 **1:1 RRF** 为基线，而外部 DuRetrieval 显示 dense-only 更好（27.2% vs 21.1%）。RAG 的 1:1 是兼容/可选项，不是质量默认；加权和路由只作为实验开关保留。
 
+基准脚本现在支持 `--fusion=rrf|dense`（默认 `rrf`），可以直接在同一份真实模型端点上对比两种融合；`dense` 结果会写入 JSON 的 `fusion` 字段。尚未在真实 Qwen 端点上重跑 `dense`，所以插件的融合默认保持 1:1 RRF，不能把外部 dense 结果当成插件已复测结论。复测命令只需在上面的真实模型命令后追加 `--fusion=dense`：
+
+```bash
+node scripts/bench-recall-rag.mjs \
+  --embed-base=http://127.0.0.1:61430 \
+  --embed-model=Qwen3-Embedding-4B-Q4_K_M \
+  --rerank-base=http://127.0.0.1:61444 \
+  --rerank-model='Qwen3-Reranker-4B-Q4_K_M (1)' \
+  --fusion=dense
+```
+
 再试了一版**按查询类型路由**（基准参数 `--route-default`，尚未接入默认行为）：
 
 - 查询文本含「默认」→ 走本地 hybrid；
