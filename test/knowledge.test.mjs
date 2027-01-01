@@ -1570,6 +1570,15 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
     assert.equal(fallback.knowledgeLimit, 200);
     assert.equal(fallback.knowledgeOffset, 0);
     assert.equal(buildUiState([source], { knowledgeLimit: 9999 }).knowledgeLimit, 500);
+
+    store.remember({
+      doc_id: 'ui_page_4', text: 'delta panel invalidation', category: 'ui_facts',
+      source: 'user', confidence: 0.8, verified: true,
+    }, { confirm: true });
+    const afterWrite = buildUiState([source], { knowledgeQuery: 'delta' });
+    assert.equal(afterWrite.knowledgeTotal, 4);
+    assert.deepEqual(afterWrite.knowledge.map((doc) => doc.doc_id), ['ui_page_4']);
+    assert.ok(afterWrite.knowledgeFacets.categories.includes('ui_facts'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
