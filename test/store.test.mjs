@@ -799,6 +799,9 @@ test('DSH 0.4 workspaceRegistry service provides workspace paths without JSON st
     const row = scopes.listSessions().find((item) => item.sessionId === 'live-1');
     assert.ok(row);
     assert.equal(row.workspace, liveWorkspace);
+    const again = scopes.listSessions().find((item) => item.sessionId === 'live-1');
+    assert.ok(again);
+    assert.equal(again.workspace, liveWorkspace);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

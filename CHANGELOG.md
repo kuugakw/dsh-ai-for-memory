@@ -27,6 +27,7 @@
 - **热层预取复用用量 JSON 缓存**：轮末预取读取 `_usage.json` 时复用 store 的 stat 校验解析缓存，不再每次重新解析；仍只取原始用量并逐候选校验文件存在，不触发全库 `documents()`。
 - **会话元数据读取复用内容校验解析缓存**：`readMeta()`/`listSessions()` 不再在面板一次请求中的多次枚举里反复解析每个 `session.json`；按 stat、写入 generation 与近期文件 digest 校验，文件新增、删除或修改后立即失效。
 - **知识用量归属过滤结果缓存**：`knowledgeUsage()`/`knowledgeFeedback()`/`knowledgeWeights()` 在用量文件解析对象和本库文档集合都未变化时复用已按归属过滤的用量映射，不再在每次检索、触发和面板读取时重复遍历全部用量条目；文件变化、文档写入或发现外部归属条目并清理后缓存自动失效。
+- **工作区索引缓存覆盖 live registry**：提供 `workspaceRegistry` 服务时，`listSessions()` 原先每次重新扫描 DSH 会话目录并读取 registry；现在同样走 5 秒 TTL 缓存（缓存键包含 registry 对象），面板一次请求内多次枚举会话不再重复做工作区解析。
 - **知识快照加载跳过已规范化文档的重复归一化**：新快照行带 `normalized` 标记，重启/新进程加载时直接复用写入前已规范化的文档；旧快照与 mutation-log 行没有标记，仍走 `normalizeStoredDoc`，兼容旧数据且不把持久化原始形状暴露给调用方。
 - **增加显式与后台知识预热入口**：`npm run warm:knowledge -- --root=<目录>` / `scripts/warm-knowledge.mjs` 可在首次打开面板前构建 `.index-snapshot`；显式 `root` 或 `roots.json` 已登记、无快照且达到 1000 篇 JSON 的大库（最多 3 个）还会在插件激活后由可取消的 unref worker 预热，并顺带预热该根下达到阈值且没有快照的 `sessions/s_*/knowledge` 会话库。不改知识 JSON，worker 未完成时打开面板仍会冷扫描。
 
