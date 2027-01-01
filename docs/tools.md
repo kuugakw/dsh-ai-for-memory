@@ -179,6 +179,7 @@ Embedding 首次语义检索会后台建立索引；外部 Embedding 不自动�
 | `query` | 检索词或自然语言问题，必填 |
 | `scope` | `all`（默认）/ `session` / `shared`；`all` 默认包含共享层 |
 | `include_shared` | `scope=all` 时是否包含共享层，默认 `true`；显式 `false` 才排除 |
+| `max_sources` | 一次跨对话检索最多扇出的可读对话数，默认 `200`；`0` 表示不限；共享层不计入预算，超限时结果会说明跳过的对话数 |
 | `route` | `auto`（默认）/ `sql` / `vector` / `hybrid` |
 | `mode` | `bm25`（默认）叠加追问时间序通道 / `vector`（纯语义）/ `hybrid`（+哈希向量）/ `fts5`（SQLite FTS5，需 `knowledgeBackend=sqlite`）；省略且 RAG 可用时按配置走 RAG；显式传任何一个 mode 只走对应本地通道，即使 RAG 已启用也不调用 RAG；`recencyWeight=0` 可关掉时间序 |
 | `category` | 只搜某个分类 |

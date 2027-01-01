@@ -8,7 +8,9 @@ import { MemoryScopes, sessionKey } from '../lib/scopes.js';
 import {
   closedConversationCount, memorySources, readableConversations, scopeVisibleTo,
 } from '../index.js';
-import { memorySourcesWithVisibility } from '../lib/memory-context.js';
+import {
+  limitSearchSources, memorySourcesWithVisibility, SEARCH_SOURCE_BUDGET,
+} from '../lib/memory-context.js';
 
 function tempRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'aim-access-'));
@@ -132,4 +134,20 @@ test('conversation access: all-scope source listing scans sessions once and keep
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('search source budget keeps the shared layer and reports skipped conversations', () => {
+  const session = (key) => ({ scope: 'session', key, store: null });
+  const shared = { scope: 'shared', key: '', store: null };
+  const sources = [session('own'), session('second'), session('third'), shared];
+  const limited = limitSearchSources(sources, 2);
+  assert.deepEqual(limited.sources.map((source) => source.key), ['own', 'second', '']);
+  assert.equal(limited.sources[2], shared);
+  assert.equal(limited.skipped, 1);
+  assert.equal(limited.sources.some((source) => source.key === 'third'), false);
+  assert.equal(limitSearchSources(sources, 0).skipped, 0);
+  assert.deepEqual(limitSearchSources(sources, 0).sources, sources);
+  assert.equal(limitSearchSources(sources, -1).skipped, 0);
+  assert.deepEqual(limitSearchSources(null, 5), { sources: [], skipped: 0 });
+  assert.equal(SEARCH_SOURCE_BUDGET, 200);
 });

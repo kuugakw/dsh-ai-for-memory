@@ -840,6 +840,7 @@ test('config validator accepts defaults and rejects wrong types', () => {
   const tools = createTools(normalizeConfig({ defaultTopK: 7 }));
   const searchTool = tools.find((tool) => tool.name === 'aim_search');
   assert.match(searchTool.parameters.top_k.description, /7/);
+  assert.match(searchTool.parameters.max_sources.description, /200/);
   assert.ok(CATEGORIES.length === 7);
   assert.ok(tokenize('API 超时').includes('超时'));
 });
