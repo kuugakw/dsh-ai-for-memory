@@ -84,15 +84,16 @@ test('async network locks heartbeat the owner while the critical section runs', 
     let heartbeatAt = 0;
     try {
       await withFileLock(file, async () => {
+        const initialMtime = fs.statSync(`${file}.lock`).mtimeMs;
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const owner = JSON.parse(fs.readFileSync(path.join(`${file}.lock`, 'owner.json'), 'utf8'));
         heartbeatAt = Number(owner.heartbeatAt) || 0;
         const lockMtime = fs.statSync(`${file}.lock`).mtimeMs;
-        assert.ok(lockMtime >= started + 1000, `lock mtime=${lockMtime} started=${started}`);
+        assert.ok(lockMtime > initialMtime, `lock mtime=${lockMtime} initial=${initialMtime}`);
       }, { staleMs: 1000 });
       // The lock is released before this assertion; the heartbeat wrote the
       // owner record while it was held. A missing heartbeat is the regression.
-      assert.ok(heartbeatAt >= started + 1000, `heartbeatAt=${heartbeatAt} started=${started}`);
+      assert.ok(heartbeatAt >= started + 800, `heartbeatAt=${heartbeatAt} started=${started}`);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

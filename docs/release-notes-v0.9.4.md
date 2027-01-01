@@ -53,4 +53,5 @@ dsh plugin --profile <profile> add dsh-ai-for-memory@0.9.4
 
 - `npm run check`：通过。
 - `npm test`：通过（1210 项，1203 通过、7 跳过、0 失败）。
-- `npm run coverage`：通过；全局行 96.19% / 函数 95.24% / 分支 85.4%，逐文件地板全部满足。
+- `npm run coverage`（本机 Windows / Node 26）：通过；全局行 96.19% / 函数 95.24% / 分支 85.4%。
+- `npm run coverage`（WSL Debian / Node 22，对应 CI 覆盖率门禁）：通过；全局行 95.72% / 函数 92.68% / 分支 86.74%，逐文件地板全部满足。
