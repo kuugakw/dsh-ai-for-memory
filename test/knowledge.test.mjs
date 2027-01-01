@@ -1540,6 +1540,17 @@ test('ui state pushes knowledge filters, sort and pagination to the server', asy
     const queryAgain = buildUiState([source], { knowledgeQuery: 'alpha' });
     assert.equal(queryAgain.knowledgeMatchedTotal, 1);
     assert.deepEqual(queryAgain.knowledge.map((doc) => doc.doc_id), ['ui_page_1']);
+    const prefixShort = buildUiState([source], { knowledgeQuery: 'deploy' });
+    assert.equal(prefixShort.knowledgeMatchedTotal, 2);
+    const prefixLong = buildUiState([source], {
+      knowledgeQuery: 'deployment', knowledgeStatus: 'verified',
+    });
+    assert.equal(prefixLong.knowledgeMatchedTotal, 1);
+    assert.deepEqual(prefixLong.knowledge.map((doc) => doc.doc_id), ['ui_page_1']);
+    const prefixEmpty = buildUiState([source], {
+      knowledgeQuery: 'deployment', knowledgeCategory: 'errors_fixes',
+    });
+    assert.equal(prefixEmpty.knowledgeMatchedTotal, 0);
     const unverified = buildUiState([source], { knowledgeStatus: 'unverified' });
     const expectedUnverified = store.documents().filter((doc) => doc.verified !== true);
     assert.equal(unverified.knowledgeMatchedTotal, expectedUnverified.length);
