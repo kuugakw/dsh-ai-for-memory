@@ -443,6 +443,52 @@ test('queryVariantHits sync and async filter scope, add expansions and short-cir
   assert.deepEqual(await queryVariantHitsAsync(syncOnly, '', {}), []);
 });
 
+test('queryVariantHitsAsync starts same-source variants concurrently', async () => {
+  const started = [];
+  let release;
+  let allStartedResolve;
+  let released = false;
+  let startedBeforeRelease = false;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const allStarted = new Promise((resolve) => { allStartedResolve = resolve; });
+  const store = {
+    async searchAsync(query) {
+      started.push(query);
+      if (query === '端口呢') {
+        return [{ doc_id: 'base', score: 1, text: '端口呢', origin_key: 'k', source: 'user', tags: ['t'] }];
+      }
+      if (started.length === 3) {
+        startedBeforeRelease = !released;
+        allStartedResolve();
+      }
+      await gate;
+      return [
+        { doc_id: query, score: 2, text: query, origin_key: 'k', source: 'user', tags: ['t'] },
+      ];
+    },
+    search() { throw new Error('sync search must not run when searchAsync exists'); },
+  };
+  const timer = setTimeout(() => {
+    released = true;
+    release();
+    allStartedResolve();
+  }, 500);
+  try {
+    const pending = queryVariantHitsAsync(store, '端口呢', { source: 'user', tag: 't', topK: 5 });
+    await allStarted;
+    assert.equal(startedBeforeRelease, true, 'every variant starts before the first one finishes');
+    assert.deepEqual(started, ['端口呢', '端口', 'port呢']);
+    released = true;
+    release();
+    const rows = await pending;
+    assert.equal(rows.some((hit) => hit.doc_id === 'base'), true);
+  } finally {
+    clearTimeout(timer);
+    released = true;
+    release();
+  }
+});
+
 test('localRrfRows fuses recency, expands variants and keeps source labels', () => {
   const calls = [];
   const store = {
