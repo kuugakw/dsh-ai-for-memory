@@ -53,6 +53,17 @@ function OverviewView(/** @type {any} */ props) {
       setOverviewQuery,
       statusPills,
     } = props;
+  const contextProfile = data?.contextProfile ?? null;
+  const contextPolicy = contextProfile?.policy ?? {};
+  const contextUsage = Number(contextPolicy.contextUsagePercent ?? data?.contextUsagePercent ?? 50);
+  const contextKeepTurns = Number(contextPolicy.keepRecentTurns ?? data?.keepRecentTurns ?? 2);
+  const contextPeriodicRounds = Number(contextPolicy.autoEveryRounds ?? data?.autoEveryRounds ?? 5);
+  const contextProfileLabel = contextProfile
+    ? (contextProfile.kind === 'local' ? t.contextProfileLocal : t.contextProfileCloud)
+    : '';
+  const contextPeriodicLabel = contextPeriodicRounds > 0
+    ? t.overviewContextPeriodicEvery.replace('{n}', String(contextPeriodicRounds))
+    : t.overviewContextPeriodicOff;
   return h('div', { className: 'aim-fade-up', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
       h('section', { style: styles.card },
         h('div', { style: styles.overviewToolbar },
@@ -61,7 +72,14 @@ function OverviewView(/** @type {any} */ props) {
             ? h('span', { style: styles.overviewPill }, `${t.overviewContextUsage}: —`)
             : h('span', { style: styles.overviewPill },
               `${t.overviewContextUsage}: ${Number(data.contextMeasuredPercent).toFixed(1)}% / `
-                + `${Number(data?.contextUsagePercent ?? 50)}%`),
+                + `${contextUsage}%`),
+          contextProfile
+            ? h('span', { key: 'context-profile', style: styles.overviewPill },
+              `${t.overviewContextProfile}: ${contextProfileLabel}`
+              + (contextProfile.mode === 'local'
+                ? ` · ${t.contextProfileForcedLocal}`
+                : (contextProfile.mode === 'cloud' ? ` · ${t.contextProfileForcedCloud}` : '')))
+            : null,
           h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' } },
             h('button', { type: 'button', className: 'aim-btn', style: styles.button, onClick: copyPath }, t.copy),
             h('button', { type: 'button', className: 'aim-btn', style: styles.button, disabled: busy, onClick: reveal }, t.reveal),
@@ -185,9 +203,15 @@ function OverviewView(/** @type {any} */ props) {
       h('details', { style: styles.overviewNote },
         h('summary', { style: styles.summary }, t.overviewContextBehavior),
         h('p', { style: { ...styles.hint, marginTop: '6px' } },
-          t.overviewContextBehaviorText
-            .replace('{n}', String(data?.contextUsagePercent ?? 50))
-            .replace('{k}', String(data?.keepRecentTurns ?? 2)))),
+          contextProfile
+            ? t.overviewContextBehaviorProfileText
+              .replace('{profile}', contextProfileLabel)
+              .replace('{n}', String(contextUsage))
+              .replace('{k}', String(contextKeepTurns))
+              .replace('{periodic}', contextPeriodicLabel)
+            : t.overviewContextBehaviorText
+              .replace('{n}', String(contextUsage))
+              .replace('{k}', String(contextKeepTurns)))),
       h('p', { style: { ...styles.hint, margin: 0 } },
         `${t.overviewGenerated}：${formatTime(data?.generatedAt)}`));
   }

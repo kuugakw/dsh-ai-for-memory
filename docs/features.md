@@ -495,7 +495,7 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 ### 5.3.1 云端模型与本地模型的上下文配置
 
-云端模型按 token 计费，上下文策略优先省钱；本地模型没有按 token 计费的压力，优先保留足够的工作上下文。`contextModelMode` 默认 `auto`：按当前对话路由的模型判断，provider 的 base URL 是本机/内网地址或来自已知本地引擎时应用本地配置，其余应用云端配置，无法判断时按云端处理；也可在面板「设置 → 常规与存储 → 本地模型上下文」强制云端或本地。云端沿用 `autoEveryRounds=5`、`contextUsagePercent=50`、`contextMaxTokens=60000`、`keepRecentTurns=2`、`keepRecentSteps=3`、`restoreMaxChars=12000`；本地默认 `localContextUsagePercent=85`、`localContextMaxTokens=0`、`localContextAutoEveryRounds=0`（只按占用阈值清理）、`localContextKeepRecentTurns=4`、`localContextKeepRecentSteps=6`、`localContextRestoreMaxChars=24000`、`localContextRestoreReasoningChars=4000`。两套配置按会话当前模型分别生效，`aim_context status` 显示当前判定与预算。
+云端模型按 token 计费，上下文策略优先省钱；本地模型没有按 token 计费的压力，优先保留足够的工作上下文。`contextModelMode` 默认 `auto`：按当前对话路由的模型判断，provider 的 base URL 是本机/内网地址或来自已知本地引擎时应用本地配置，其余应用云端配置，无法判断时按云端处理；也可在面板「设置 → 常规与存储 → 本地模型上下文」强制云端或本地。云端沿用 `autoEveryRounds=5`、`contextUsagePercent=50`、`contextMaxTokens=60000`、`keepRecentTurns=2`、`keepRecentSteps=3`、`restoreMaxChars=12000`；本地默认 `localContextUsagePercent=85`、`localContextMaxTokens=0`、`localContextAutoEveryRounds=0`（只按占用阈值清理）、`localContextKeepRecentTurns=4`、`localContextKeepRecentSteps=6`、`localContextRestoreMaxChars=24000`、`localContextRestoreReasoningChars=4000`。两套配置按会话当前模型分别生效，`aim_context status` 显示当前判定与预算，面板总览标出当前云端/本地档位并用实际生效的清理阈值与保留轮数显示。
 
 ### 5.4 任务续接
 

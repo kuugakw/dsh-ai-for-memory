@@ -8,6 +8,7 @@ import { apply } from '../index.js';
 import { createContextClearFlow } from '../lib/context-clear-flow.js';
 import { createTurnEndMaintenance } from '../lib/context-turn-end.js';
 import {
+  contextProfileSummary,
   isLocalModelEndpoint,
   localContextConfig,
   resolveContextProfile,
@@ -127,6 +128,26 @@ test('context model mode can force local or cloud and provider names are a fallb
     runtime: { modelSelections: new Map([['s1', 'p\u0000m']]) },
   }).model, 'm');
   assert.equal(localContextConfig(null), null);
+});
+
+test('UI profile summary carries the effective policy without the full config', () => {
+  const config = normalizeConfig({});
+  const local = contextProfileSummary(resolveContextProfile(config, { id: 's1' }, modelOptions('local', 'qwen')));
+  assert.equal(local.kind, 'local');
+  assert.deepEqual(local.policy, {
+    contextUsagePercent: 85,
+    contextMaxTokens: 0,
+    autoEveryRounds: 0,
+    keepRecentTurns: 4,
+    keepRecentSteps: 6,
+    restoreMaxChars: 24000,
+    restoreReasoningChars: 4000,
+  });
+  const cloud = contextProfileSummary(resolveContextProfile(config, { id: 's1' }, modelOptions('cloud', 'deepseek-chat')));
+  assert.equal(cloud.kind, 'cloud');
+  assert.equal(cloud.policy.contextUsagePercent, 50);
+  assert.equal(cloud.policy.contextMaxTokens, 60000);
+  assert.equal(cloud.policy.autoEveryRounds, 5);
 });
 
 test('context clear uses the local threshold and retention for a local conversation', async () => {

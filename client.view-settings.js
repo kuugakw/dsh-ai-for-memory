@@ -2297,6 +2297,8 @@ function SettingsView(/** @type {any} */ props) {
       isSettings && settingsSection === 'general'
       ? h('section', { style: styles.card },
       h('h3', { style: styles.cardTitle }, t.storageSettings),
+      h('h4', { style: { ...styles.cardTitle, marginTop: '12px' } }, t.contextCloudTitle),
+      h('p', { style: styles.hint }, t.contextCloudHint),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.autoMode),
         h('button', {
@@ -2367,7 +2369,22 @@ function SettingsView(/** @type {any} */ props) {
             : (data.contextProfile.mode === 'local' ? t.contextProfileForcedLocal : t.contextProfileForcedCloud)}`
           + `${data.contextProfile.model
             ? `；${data.contextProfile.model.provider}/${data.contextProfile.model.model}`
-            : ''}）`)
+            : (data.contextProfile.mode === 'auto' && data.contextProfile.source === 'unknown'
+              ? `；${t.contextProfileUnknown}`
+              : '')}）`)
+        : null,
+      data?.contextProfile?.policy
+        ? (() => {
+          const p = data.contextProfile.policy;
+          const tokenCap = Number(p.contextMaxTokens) > 0 ? String(p.contextMaxTokens) : t.contextProfileOff;
+          const rounds = Number(p.autoEveryRounds) > 0 ? String(p.autoEveryRounds) : t.contextProfileOff;
+          return h('p', { style: styles.hint },
+            `${t.contextProfileEffective}：${t.contextProfileEffectiveUsage.replace('{n}', String(p.contextUsagePercent))}`
+            + ` · ${t.contextProfileEffectiveTokenCap.replace('{n}', tokenCap)}`
+            + ` · ${t.contextProfileEffectiveRounds.replace('{n}', rounds)}`
+            + ` · ${t.contextProfileEffectiveKeep.replace('{n}', String(p.keepRecentTurns))}`
+            + ` · ${t.contextProfileEffectiveSteps.replace('{n}', String(p.keepRecentSteps))}`);
+        })()
         : null,
       h('label', { style: styles.label }, t.contextModelMode,
         h('select', {

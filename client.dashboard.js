@@ -1911,12 +1911,16 @@ const glyphs = {
         { id: 'user', label: t.tabUser, value: counts.user },
       ];
       const firstRun = layerTiles.every((item) => Number(item.value ?? 0) === 0);
+      const activeContextProfile = data?.contextProfile ?? null;
+      const activeContextUsage = Number(
+        activeContextProfile?.policy?.contextUsagePercent ?? data?.contextUsagePercent ?? 50,
+      );
       const statusPills = [
         `${t.overviewBackend}: ${data?.knowledgeBackend === 'sqlite' ? 'SQLite' : 'JSON'}`,
         `${t.overviewRag}: ${formKnowledgeMode !== 'local' ? (ragIndex?.built ? `${ragIndex.docs} 篇` : t.overviewOn) : t.overviewOff}`,
         `${t.overviewGitignore}: ${gitignoreText}`,
         `${t.overviewLimits}: ${data?.maxContentChars ?? 30000} 字符`,
-        `${t.overviewClear}: ${data?.contextUsagePercent ?? 50}%`,
+        `${t.overviewClear}: ${activeContextUsage}%`,
         `${t.overviewUserProfile}: ${data?.userProfileInject === true
           ? `${data?.userProfile?.count ?? 0} 条`
           : ((data?.userProfile?.count ?? 0) > 0 ? `关（${data.userProfile.count} 条）` : '关')}`,
