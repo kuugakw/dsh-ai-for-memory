@@ -34,6 +34,14 @@ function useSettingsFormState() {
     const [formSnapshotMax, setFormSnapshotMax] = React.useState(10);
     const [formUsage, setFormUsage] = React.useState(50);
     const [formMaxTokens, setFormMaxTokens] = React.useState(60000);
+    const [formContextModelMode, setFormContextModelMode] = React.useState('auto');
+    const [formLocalContextUsagePercent, setFormLocalContextUsagePercent] = React.useState(85);
+    const [formLocalContextMaxTokens, setFormLocalContextMaxTokens] = React.useState(0);
+    const [formLocalContextAutoEveryRounds, setFormLocalContextAutoEveryRounds] = React.useState(0);
+    const [formLocalContextKeepRecentTurns, setFormLocalContextKeepRecentTurns] = React.useState(4);
+    const [formLocalContextKeepRecentSteps, setFormLocalContextKeepRecentSteps] = React.useState(6);
+    const [formLocalContextRestoreMaxChars, setFormLocalContextRestoreMaxChars] = React.useState(24000);
+    const [formLocalContextRestoreReasoningChars, setFormLocalContextRestoreReasoningChars] = React.useState(4000);
     const [formToolsMode, setFormToolsMode] = React.useState('core');
     const [formEnabledTools, setFormEnabledTools] = React.useState(null);
     const [formDisabledFeatures, setFormDisabledFeatures] = React.useState([]);
@@ -168,6 +176,14 @@ function useSettingsFormState() {
       setFormSnapshotEvery, formSnapshotMax, setFormSnapshotMax,
       formUsage, setFormUsage, formMaxTokens,
       setFormMaxTokens, formToolsMode, setFormToolsMode, formEnabledTools, setFormEnabledTools,
+      formContextModelMode, setFormContextModelMode,
+      formLocalContextUsagePercent, setFormLocalContextUsagePercent,
+      formLocalContextMaxTokens, setFormLocalContextMaxTokens,
+      formLocalContextAutoEveryRounds, setFormLocalContextAutoEveryRounds,
+      formLocalContextKeepRecentTurns, setFormLocalContextKeepRecentTurns,
+      formLocalContextKeepRecentSteps, setFormLocalContextKeepRecentSteps,
+      formLocalContextRestoreMaxChars, setFormLocalContextRestoreMaxChars,
+      formLocalContextRestoreReasoningChars, setFormLocalContextRestoreReasoningChars,
       formDisabledFeatures, setFormDisabledFeatures,
       formPrefetchEnabled, setFormPrefetchEnabled, formPrefetchDocs,
       setFormPrefetchDocs, formPrefetchContexts, setFormPrefetchContexts,

@@ -20,6 +20,12 @@
 2. 执行归档；
 3. 如果 `autoKnowledge !== false`，顺带提炼知识；有新增/合并时，按同一套本地 RAG 规则安排防抖索引刷新（要求已经建过索引且端点在回环地址，云端仍不会自动上传）。
 
+### 云端与本地模型的上下文配置
+
+云端模型按输入 token 计费，每次请求都会重发历史；本地模型没有按 token 计费的压力，更重要的是保留足够上下文把事情做完。`contextModelMode` 默认 `auto`：按当前对话路由的 provider/model 判断，provider 的 base URL 在回环/内网地址或模型来自已知本地引擎时使用本地配置，否则使用云端配置；无法判断时按云端处理。也可以在面板「设置 → 常规与存储 → 本地模型上下文」手动强制云端或本地。
+
+云端配置沿用 `autoEveryRounds`（默认 5）、`contextUsagePercent`（默认 50%）、`contextMaxTokens`（默认 60000）、`keepRecentTurns`（2）、`keepRecentSteps`（3）、`restoreMaxChars`（12000）等默认值，优先省钱。本地配置默认是 `localContextUsagePercent=85`、`localContextMaxTokens=0`、`localContextAutoEveryRounds=0`（不做定期整理，只按占用阈值清理）、`localContextKeepRecentTurns=4`、`localContextKeepRecentSteps=6`、`localContextRestoreMaxChars=24000`、`localContextRestoreReasoningChars=4000`，优先完成任务。两套配置按每个对话当前路由的模型分别生效，切换模型后会按新模型使用对应配置；`aim_context status` 会显示当前判定结果和实际预算。
+
 **上下文超过预算时走硬重置**（占用 ≥ `contextUsagePercent` 或输入 > `contextMaxTokens`）：
 
 - DSH 的真实任务是“一个请求 + 很多工具步骤”，所以硬重置按**步骤**而不是只按轮次工作：在任务进行中的任意一次模型请求前都会检查占用，超阈值就清出旧的步骤，注入续接包，然后**继续同一个任务**，不需要等这一轮结束；

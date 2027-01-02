@@ -141,6 +141,14 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     formRoot: '',
     formMode: 'manual',
     formMaxTokens: 60000,
+    formContextModelMode: 'auto',
+    formLocalContextUsagePercent: 85,
+    formLocalContextMaxTokens: 0,
+    formLocalContextAutoEveryRounds: 0,
+    formLocalContextKeepRecentTurns: 4,
+    formLocalContextKeepRecentSteps: 6,
+    formLocalContextRestoreMaxChars: 24000,
+    formLocalContextRestoreReasoningChars: 4000,
     formPrefetchMiB: 8,
     formEnabledTools: null,
     formDisabledFeatures: [],
@@ -152,6 +160,14 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     setFormRoot(value) { state.formRoot = value; },
     setFormMode(value) { state.formMode = value; },
     setFormMaxTokens(value) { state.formMaxTokens = value; },
+    setFormContextModelMode(value) { state.formContextModelMode = value; },
+    setFormLocalContextUsagePercent(value) { state.formLocalContextUsagePercent = value; },
+    setFormLocalContextMaxTokens(value) { state.formLocalContextMaxTokens = value; },
+    setFormLocalContextAutoEveryRounds(value) { state.formLocalContextAutoEveryRounds = value; },
+    setFormLocalContextKeepRecentTurns(value) { state.formLocalContextKeepRecentTurns = value; },
+    setFormLocalContextKeepRecentSteps(value) { state.formLocalContextKeepRecentSteps = value; },
+    setFormLocalContextRestoreMaxChars(value) { state.formLocalContextRestoreMaxChars = value; },
+    setFormLocalContextRestoreReasoningChars(value) { state.formLocalContextRestoreReasoningChars = value; },
     setFormPrefetchMiB(value) { state.formPrefetchMiB = value; },
     setFormEnabledTools(value) { state.formEnabledTools = value; },
     setFormDisabledFeatures(value) { state.formDisabledFeatures = value; },
@@ -165,6 +181,14 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
     fixedRoot: '/new-root',
     autoEnabled: true,
     contextMaxTokens: 0,
+    contextModelMode: 'local',
+    localContextUsagePercent: 90,
+    localContextMaxTokens: 120000,
+    localContextAutoEveryRounds: 3,
+    localContextKeepRecentTurns: 5,
+    localContextKeepRecentSteps: 7,
+    localContextRestoreMaxChars: 26000,
+    localContextRestoreReasoningChars: 4500,
     prefetchMaxBytes: 3 * 1048576,
     enabledTools: null,
     disabledFeatures: ['x'],
@@ -178,6 +202,14 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
   assert.equal(state.formRoot, '/new-root');
   assert.equal(state.formMode, 'auto');
   assert.equal(state.formMaxTokens, 0);
+  assert.equal(state.formContextModelMode, 'local');
+  assert.equal(state.formLocalContextUsagePercent, 90);
+  assert.equal(state.formLocalContextMaxTokens, 120000);
+  assert.equal(state.formLocalContextAutoEveryRounds, 3);
+  assert.equal(state.formLocalContextKeepRecentTurns, 5);
+  assert.equal(state.formLocalContextKeepRecentSteps, 7);
+  assert.equal(state.formLocalContextRestoreMaxChars, 26000);
+  assert.equal(state.formLocalContextRestoreReasoningChars, 4500);
   assert.equal(state.formPrefetchMiB, 3);
   assert.equal(state.formEnabledTools, null);
   assert.deepEqual(plain(state.formDisabledFeatures), ['x']);
@@ -189,10 +221,14 @@ test('settings mapping covers custom fields, secret handling, and non-compared g
 
   state.formMode = 'auto';
   const body = exports.settingsPayload(state);
-  assert.equal(Object.keys(body).length, 127);
+  assert.equal(Object.keys(body).length, 135);
   assert.equal(body.root, '/new-root');
   assert.equal(body.autoEnabled, true);
   assert.equal(body.contextMaxTokens, 0);
+  assert.equal(body.contextModelMode, 'local');
+  assert.equal(body.localContextUsagePercent, 90);
+  assert.equal(body.localContextMaxTokens, 120000);
+  assert.equal(body.localContextAutoEveryRounds, 3);
   assert.equal(body.prefetchMaxBytes, 3 * 1048576);
   assert.equal(body.mcpToken, 'typed-secret');
   assert.equal(body.retrievalMode, 'hybrid');

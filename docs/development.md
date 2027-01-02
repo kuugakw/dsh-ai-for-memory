@@ -146,6 +146,7 @@ lib/context-task-state.js       # 每会话任务锚点/进展/上次任务的�
 lib/context-turn-metrics.js     # 逐轮注入与延迟统计、影子节点 token 估价
 lib/context-surface.js          # 表面节点索引、turn 范围校验、连续清理段分组与替换
 lib/context-session-access.js   # 会话 store/model/压力/标题访问与相关记忆 brief 行
+lib/context-model-profile.js     # 当前模型云端/本地识别与按会话上下文配置档
 lib/context-trigger.js          # 报错/记忆线索/写文件触发的确定性召回
 lib/context-clear-flow.js       # 压力重置判定、清理策略选择与旧压缩回退
 lib/context-notices.js          # 用户画像/请求锚点/长步骤提醒与通知载体
@@ -378,6 +379,7 @@ test/context-rag.test.mjs           # 历史上下文语义索引、独立命名
 test/explicit-capture.test.mjs      # 明确要求提取、待确认队列去重与不进入检索
 test/knowledge-watch.test.mjs        # 文件绑定指纹、检索/触发标记、确认刷新与工具接线
 test/context-workstate.test.mjs      # 上下文存档工作集快照、恢复预算与最新页/翻页行为
+test/context-model-profile.test.mjs  # 当前模型云端/本地识别、强制档位与按会话上下文配置
 test/mcp-token.test.mjs             # MCP/外部 API token 文件、空文件与显式配置分支
 test/model-kind.test.mjs            # 模型文件名分类边界
 test/rag-auto-edge.test.mjs         # 自动 RAG 刷新：非法输入与重试计划边界

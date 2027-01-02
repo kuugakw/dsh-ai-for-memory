@@ -170,6 +170,8 @@ DSH 的一次任务不是「一问一答」，而是「一条用户请求 + 很�
 | `autoKnowledge` | `true` | `true` | 整理时顺带提炼知识 |
 | `autoKnowledgeLimit` | `10` | `10` | 单次提炼上限 |
 | `contextRetentionDays` | `0` | `0` | 上下文存档保留天数；0 = 不自动删（restore 来源） |
+
+> **云端与本地**：以上是云端模型使用的默认配置。本地模型通过 `contextModelMode=auto` 自动识别（或手动强制）后，改用 `localContextUsagePercent=85`、`localContextMaxTokens=0`、`localContextAutoEveryRounds=0`（只按占用阈值清理）、`localContextKeepRecentTurns=4`、`localContextKeepRecentSteps=6`、`localContextRestoreMaxChars=24000`、`localContextRestoreReasoningChars=4000`；两套配置按当前会话模型分别生效，完整说明见 [配置与数据目录](configuration.md)。
 | `restoreMaxChars` | `12000` | `12000` | 单次恢复注入的字符预算 |
 | `restoreReasoningChars` | `2000` | `2000` | 恢复时附带存档推理摘录的总字符预算（最新步骤优先、每步 ≤200 字符；`0` 关闭） |
 | `maxContextChars` | `30000` | `30000` | 单条存档/快照文本的渲染上限（原始事件不受限） |

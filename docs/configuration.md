@@ -106,6 +106,12 @@
 | `disabledFeatures` | `[]` | **整体停用的功能**：工具名数组。停用后不发给模型、不能通过面板/MCP/外部 API 调用（包括直接路由 `/search/hits`→`aim_search`、`/rag/index`→`aim_memory_admin`），并停止该功能对应的自动行为（如 `aim_context` 的模型切换 handoff/任务锚点、`aim_memory` 的轮末 digest 入队、`aim_search` 的自动 RAG 刷新、自动注入、自动清理、自动决策/知识提炼、预取等）；已有数据保留。与 `enabledTools` 独立，`enabledTools` 即使列出了它也不会注册。面板的「整体」开关写此字段 |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
+| `contextModelMode` | `auto` | 上下文配置档：`auto` 按当前对话路由的 provider/model 自动判断云端/本地；`cloud` 强制云端（省钱优先）；`local` 强制本地（完成工作优先）。自动判断把回环/内网地址、已知本地引擎视为本地，无法判断时按云端 |
+| `localContextUsagePercent` | 85 | **仅本地模型**使用的上下文占用清理阈值（%）；云端仍用 `contextUsagePercent` |
+| `localContextMaxTokens` | 0 | **仅本地模型**使用的单次请求 token 上限；0=不设绝对上限，只按窗口百分比清理 |
+| `localContextAutoEveryRounds` | 0 | **仅本地模型**使用的自动整理间隔；0=不做定期整理，只在占用达到阈值时清理 |
+| `localContextKeepRecentTurns` / `localContextKeepRecentSteps` | 4 / 6 | **仅本地模型**保留的最近轮数和当前任务步骤数 |
+| `localContextRestoreMaxChars` / `localContextRestoreReasoningChars` | 24000 / 4000 | **仅本地模型**的 restore 字符预算和存档推理摘录预算 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：`manual` 常闭（面板手动启停）、`always` 常开、`turn` 每轮开始启动、空闲约 2 分钟后释放由该模式启动的实例 |
 | `enginePreferredEmbedding` | 空 | 常开/每轮开关时优先启动的 Embedding 模型 id（如 `Loose/xxx.gguf` 或 `Embedding/<folder>`）；空=已运行优先，否则按目录 |
 | `enginePreferredRerank` | 空 | 同上，针对 Rerank 模型 |

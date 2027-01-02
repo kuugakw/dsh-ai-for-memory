@@ -493,6 +493,10 @@ DSH 把每个对话写成 `session.v4.jsonl.zstd`。其中一条事件结构不�
 
 自动触发需要 `autoEnabled=true`。
 
+### 5.3.1 云端模型与本地模型的上下文配置
+
+云端模型按 token 计费，上下文策略优先省钱；本地模型没有按 token 计费的压力，优先保留足够的工作上下文。`contextModelMode` 默认 `auto`：按当前对话路由的模型判断，provider 的 base URL 是本机/内网地址或来自已知本地引擎时应用本地配置，其余应用云端配置，无法判断时按云端处理；也可在面板「设置 → 常规与存储 → 本地模型上下文」强制云端或本地。云端沿用 `autoEveryRounds=5`、`contextUsagePercent=50`、`contextMaxTokens=60000`、`keepRecentTurns=2`、`keepRecentSteps=3`、`restoreMaxChars=12000`；本地默认 `localContextUsagePercent=85`、`localContextMaxTokens=0`、`localContextAutoEveryRounds=0`（只按占用阈值清理）、`localContextKeepRecentTurns=4`、`localContextKeepRecentSteps=6`、`localContextRestoreMaxChars=24000`、`localContextRestoreReasoningChars=4000`。两套配置按会话当前模型分别生效，`aim_context status` 显示当前判定与预算。
+
 ### 5.4 任务续接
 
 自动清理后，不是只留一条“已清理”的空提示，而是重新载入：
@@ -1004,6 +1008,11 @@ Web 服务器：
 | `reviewHighRiskOnly` | `true` | 只审查 high，medium 直接放行；false 才审查 medium |
 | `autoEnabled` | `true` | 自动整理总开关 |
 | `autoEveryRounds` | 5 | 每几轮自动整理 |
+| `contextModelMode` | `auto` | 上下文配置档：`auto` 自动区分云端/本地模型，`cloud` 强制云端，`local` 强制本地 |
+| `localContextUsagePercent` / `localContextMaxTokens` | 85 / 0 | **仅本地模型**：占用到 85% 清理，不设单次请求 token 上限 |
+| `localContextAutoEveryRounds` | 0 | **仅本地模型**：不做定期整理，只在占用达到阈值时清理 |
+| `localContextKeepRecentTurns` / `localContextKeepRecentSteps` | 4 / 6 | **仅本地模型**保留的最近轮数与当前任务步骤 |
+| `localContextRestoreMaxChars` / `localContextRestoreReasoningChars` | 24000 / 4000 | **仅本地模型**的 restore 预算与推理摘录预算 |
 | `engineLifecycle` | `manual` | 本地引擎运行方式：常闭 / 常开 / 每轮开关（空闲约 2 分钟后释放） |
 | `enginePreferredEmbedding` / `enginePreferredRerank` | 空 | 常开/每轮开关时优先启动的同类模型 id；空=已运行优先，否则按目录 |
 | `engineStartCount` | 1 | 每类自动启动的备用模型数量：0=不自动启动，1=只启动默认模型，范围 0–20；它不控制并发请求数 |

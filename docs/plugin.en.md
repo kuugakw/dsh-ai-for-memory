@@ -153,6 +153,8 @@ Automatic cleanup (`autoEnabled`, default **on**) checks the context budget befo
 - when usage reaches `contextUsagePercent` (default **50%**), or
 - when the measured input exceeds `contextMaxTokens` (default **60000 tokens**) — on a 1M-token window, 50% is still 500k tokens per request, so the absolute cap is the real budget. The cap exists to backstop external (web/third-party) models whose context windows may be smaller than 1M; on a large window it fires first (80,000 ≈ 7.6% of 1M), and setting it to 0 leaves the percentage budget alone.
 
+`contextModelMode` defaults to `auto`: conversations routed to loopback/private endpoints or known local engines use the local profile (`localContextUsagePercent=85`, `localContextMaxTokens=0`, no periodic tidy, more recent turns/steps kept and a larger restore budget); other providers use the cost-aware cloud defaults above. The panel **Settings → General & storage → Local model context** can force either profile or tune its values.
+
 When over budget, the plugin performs a **hard reset by step**, not just by turn:
 
 - during a task ("one request + many tool steps"), any pre-step can trigger it; old steps are cut, a continuation brief is injected, and the same task continues without waiting for the turn to end;

@@ -69,6 +69,7 @@ function SettingsView(/** @type {any} */ props) {
       formCapabilityRepair,
       formContextExternal,
       formContextExternalTimeout,
+      formContextModelMode,
       formContextRetention,
       formDecisionRetention,
       formDefaultPublic,
@@ -100,6 +101,13 @@ function SettingsView(/** @type {any} */ props) {
       formLibraryCacheMinEntries,
       formLlmRewrite,
       formLocalLlamaServer,
+      formLocalContextAutoEveryRounds,
+      formLocalContextKeepRecentSteps,
+      formLocalContextKeepRecentTurns,
+      formLocalContextMaxTokens,
+      formLocalContextRestoreMaxChars,
+      formLocalContextRestoreReasoningChars,
+      formLocalContextUsagePercent,
       formLocalModelsRoot,
       formLocalRerank,
       formMaxClearChars,
@@ -253,6 +261,7 @@ function SettingsView(/** @type {any} */ props) {
       setFormCapabilityRepair,
       setFormContextExternal,
       setFormContextExternalTimeout,
+      setFormContextModelMode,
       setFormContextRetention,
       setFormDecisionRetention,
       setFormDefaultPublic,
@@ -281,6 +290,13 @@ function SettingsView(/** @type {any} */ props) {
       setFormLibraryCacheMinEntries,
       setFormLlmRewrite,
       setFormLocalLlamaServer,
+      setFormLocalContextAutoEveryRounds,
+      setFormLocalContextKeepRecentSteps,
+      setFormLocalContextKeepRecentTurns,
+      setFormLocalContextMaxTokens,
+      setFormLocalContextRestoreMaxChars,
+      setFormLocalContextRestoreReasoningChars,
+      setFormLocalContextUsagePercent,
       setFormLocalModelsRoot,
       setFormLocalRerank,
       setFormMaxClearChars,
@@ -2341,6 +2357,75 @@ function SettingsView(/** @type {any} */ props) {
         : null,
       h('p', { style: styles.hint }, t.modeBudgetHint),
       h('p', { style: styles.budgetNote }, t.modeBudgetNote),
+      h('h4', { style: { ...styles.cardTitle, marginTop: '16px' } }, t.contextModelProfileTitle),
+      h('p', { style: styles.hint }, t.contextModelProfileHint),
+      data?.contextProfile
+        ? h('p', { style: styles.hint },
+          `${t.contextProfileCurrent}：${data.contextProfile.kind === 'local' ? t.contextProfileLocal : t.contextProfileCloud}`
+          + `（${data.contextProfile.mode === 'auto'
+            ? t.contextProfileAuto
+            : (data.contextProfile.mode === 'local' ? t.contextProfileForcedLocal : t.contextProfileForcedCloud)}`
+          + `${data.contextProfile.model
+            ? `；${data.contextProfile.model.provider}/${data.contextProfile.model.model}`
+            : ''}）`)
+        : null,
+      h('label', { style: styles.label }, t.contextModelMode,
+        h('select', {
+          style: styles.input,
+          value: formContextModelMode,
+          onChange: (/** @type {any} */ event) => setFormContextModelMode(event.target.value),
+        },
+        h('option', { value: 'auto' }, t.contextModelModeAuto),
+        h('option', { value: 'cloud' }, t.contextModelModeCloud),
+        h('option', { value: 'local' }, t.contextModelModeLocal))),
+      h('p', { style: styles.hint }, t.contextModelModeHint),
+      formContextModelMode !== 'cloud'
+        ? h('div', null,
+          h('div', { style: styles.grid2 },
+            h('label', { style: styles.label }, t.localContextUsage,
+              h('input', {
+                style: styles.input, type: 'number', min: 1, max: 100,
+                value: formLocalContextUsagePercent,
+                onChange: (/** @type {any} */ event) => setFormLocalContextUsagePercent(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextMaxTokens,
+              h('input', {
+                style: styles.input, type: 'number', min: 0, max: 2000000, step: 1000,
+                value: formLocalContextMaxTokens,
+                onChange: (/** @type {any} */ event) => setFormLocalContextMaxTokens(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextAutoEveryRounds,
+              h('input', {
+                style: styles.input, type: 'number', min: 0, max: 100,
+                value: formLocalContextAutoEveryRounds,
+                onChange: (/** @type {any} */ event) => setFormLocalContextAutoEveryRounds(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextKeepRecentTurns,
+              h('input', {
+                style: styles.input, type: 'number', min: 1, max: 20,
+                value: formLocalContextKeepRecentTurns,
+                onChange: (/** @type {any} */ event) => setFormLocalContextKeepRecentTurns(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextKeepRecentSteps,
+              h('input', {
+                style: styles.input, type: 'number', min: 1, max: 20,
+                value: formLocalContextKeepRecentSteps,
+                onChange: (/** @type {any} */ event) => setFormLocalContextKeepRecentSteps(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextRestoreMaxChars,
+              h('input', {
+                style: styles.input, type: 'number', min: 1000, max: 100000, step: 1000,
+                value: formLocalContextRestoreMaxChars,
+                onChange: (/** @type {any} */ event) => setFormLocalContextRestoreMaxChars(event.target.value),
+              })),
+            h('label', { style: styles.label }, t.localContextRestoreReasoningChars,
+              h('input', {
+                style: styles.input, type: 'number', min: 0, max: 20000, step: 200,
+                value: formLocalContextRestoreReasoningChars,
+                onChange: (/** @type {any} */ event) => setFormLocalContextRestoreReasoningChars(event.target.value),
+              }))),
+          h('p', { style: styles.hint }, t.localContextHint))
+        : h('p', { style: styles.hint }, t.contextModelLocalDisabled),
       h('div', { style: styles.modeRow },
         h('span', { style: { fontSize: '13px', fontWeight: 600 } }, t.snapshotTitle),
         h('button', {

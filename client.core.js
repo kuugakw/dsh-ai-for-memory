@@ -85,6 +85,30 @@ const SETTINGS_FIELDS = Object.freeze([
       Number.isInteger(payload.contextMaxTokens) ? payload.contextMaxTokens : undefined
     ),
   }),
+  settingField('formContextModelMode', 'contextModelMode', 'enum', {
+    values: ['auto', 'cloud', 'local'], fallback: 'auto',
+  }),
+  settingField('formLocalContextUsagePercent', 'localContextUsagePercent', 'integer', {
+    fallback: 85, min: 1, max: 100,
+  }),
+  settingField('formLocalContextMaxTokens', 'localContextMaxTokens', 'integer', {
+    fallback: 0, zeroAllowed: true, min: 0, max: 2000000,
+  }),
+  settingField('formLocalContextAutoEveryRounds', 'localContextAutoEveryRounds', 'integer', {
+    fallback: 0, zeroAllowed: true, min: 0, max: 100,
+  }),
+  settingField('formLocalContextKeepRecentTurns', 'localContextKeepRecentTurns', 'integer', {
+    fallback: 4, min: 1, max: 20,
+  }),
+  settingField('formLocalContextKeepRecentSteps', 'localContextKeepRecentSteps', 'integer', {
+    fallback: 6, min: 1, max: 20,
+  }),
+  settingField('formLocalContextRestoreMaxChars', 'localContextRestoreMaxChars', 'integer', {
+    fallback: 24000, min: 1000, max: 100000,
+  }),
+  settingField('formLocalContextRestoreReasoningChars', 'localContextRestoreReasoningChars', 'integer', {
+    fallback: 4000, zeroAllowed: true, min: 0, max: 20000,
+  }),
 
   // Tools / retrieval triggers.
   settingField('formToolsMode', 'toolsMode', 'enum', { values: ['core', 'full'], fallback: 'core' }),
